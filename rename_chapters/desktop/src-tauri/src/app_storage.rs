@@ -27,6 +27,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "upload-workspace",
     "wiki-works",
     "wiki-browser",
+    "shared-browser",
     "private",
     "EBWebView",
     "webkitgtk",

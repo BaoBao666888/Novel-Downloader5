@@ -1,8 +1,7 @@
 use std::{fs, io, path::PathBuf};
 
 use serde::Deserialize;
-use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Url};
 
 use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 
@@ -55,13 +54,6 @@ fn profile_root(app: &AppHandle) -> Result<PathBuf, String> {
     crate::app_storage::root(app).map(|dir| dir.join("wiki-browser"))
 }
 
-fn profile_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
-    if !valid_profile(name) {
-        return Err("Tên hồ sơ cần bắt đầu bằng chữ thường, dài tối đa 32 ký tự, chỉ dùng a–z, số và dấu gạch ngang.".into());
-    }
-    Ok(profile_root(app)?.join(name))
-}
-
 #[tauri::command]
 pub fn list_wiki_profiles(app: AppHandle) -> Result<Vec<String>, String> {
     let root = profile_root(&app)?;
@@ -89,23 +81,10 @@ pub fn list_wiki_profiles(app: AppHandle) -> Result<Vec<String>, String> {
 #[tauri::command]
 pub async fn open_wiki(app: AppHandle, options: OpenOptions) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let directory = profile_path(&app, &options.profile)?;
+        let _ = options.profile;
         let url = resolve_address(&options.address)?;
-        let label = format!("wiki-browser-{}", options.profile);
-        if let Some(existing) = app.get_webview_window(&label) {
-            existing.set_focus().map_err(|err| err.to_string())?;
-            return Err("Hồ sơ đang mở. Đóng cửa sổ đó nếu muốn đổi địa chỉ.".into());
-        }
-        let data = directory.join("webview");
-        fs::create_dir_all(&data).map_err(|err| err.to_string())?;
-        let builder = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(url))
-            .title(format!("Wikidich — {}", options.profile))
-            .inner_size(1050.0, 720.0)
-            .data_directory(data)
-            .on_navigation(allowed_url)
-            .on_new_window(|_, _| NewWindowResponse::Deny);
-        builder.build().map_err(|err| err.to_string())?;
-        Ok(())
+        crate::shared_browser::open_in_shared_browser(&app, url.as_str(), Some("Wikidich"), false)
+            .map(|_| ())
     })
     .await
     .map_err(|err| err.to_string())?

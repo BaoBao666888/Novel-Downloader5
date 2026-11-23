@@ -117,3 +117,57 @@ pub async fn remove_local_wiki_works(
     .await
     .map_err(|err| err.to_string())?
 }
+
+#[tauri::command]
+pub async fn update_wiki_book_meta(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    notes: String,
+    extra_links: Vec<String>,
+) -> Result<WorksView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<WikiWorksRuntime>();
+        let _guard = runtime
+            .write
+            .try_lock()
+            .map_err(|_| "Đang xử lý danh sách Wikidich.")?;
+        store(&app)?
+            .update_book_meta(&account, &book_id, notes, extra_links)
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn refresh_wiki_book_detail(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+) -> Result<WorksView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<WikiWorksRuntime>();
+        let _guard = runtime
+            .write
+            .try_lock()
+            .map_err(|_| "Đang xử lý danh sách Wikidich.")?;
+        let store = store(&app)?;
+        let cookie = SessionSecretStore::new(upload_workspace_dir(&app)?)
+            .load()?
+            .ok_or("Hãy lưu phiên Wikidich trong Cài đặt → Tài khoản.")?;
+        let mut transport = open_desktop_transport(DEFAULT_WIKI_HOST, Some(&cookie))
+            .map_err(|err| err.to_string())?;
+        let cancel = ReadCancellation::new();
+        store
+            .refresh_book_detail(
+                &account,
+                &book_id,
+                &mut TransportReadAdapter(&mut transport),
+                &cancel,
+            )
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}

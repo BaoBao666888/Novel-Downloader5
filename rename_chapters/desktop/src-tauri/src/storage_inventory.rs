@@ -361,6 +361,7 @@ fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
     }
     for (label, folder) in [
         ("Hồ sơ trình duyệt", "EBWebView"),
+        ("Trình duyệt chung (vBook & Wikidich)", "shared-browser"),
         ("Hồ sơ Wikidich", "wiki-browser"),
         ("Công việc đăng tải", "upload-workspace"),
         ("Dữ liệu Wikidich", "wiki-works"),

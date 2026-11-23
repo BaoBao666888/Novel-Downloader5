@@ -685,24 +685,25 @@ pub fn open_visible_page(
     location: &str,
     player: bool,
 ) -> Result<(), String> {
+    if !player {
+        return crate::shared_browser::open_in_shared_browser(app, location, Some(title), false)
+            .map(|_| ());
+    }
     let url = Url::parse(location).map_err(|_| "Trang nguồn không có địa chỉ hợp lệ.")?;
     if !visible_web_url(&url) {
         return Err("Địa chỉ này không mở được trong cửa sổ nguồn.".into());
     }
-    let label = if player {
-        "vbook-web-player"
-    } else {
-        "vbook-source-site"
-    };
+    let label = "vbook-web-player";
     if let Some(window) = app.get_webview_window(label) {
         window.navigate(url).map_err(|err| err.to_string())?;
         window.set_title(title).map_err(|err| err.to_string())?;
         return window.set_focus().map_err(|err| err.to_string());
     }
+    let data_dir = crate::shared_browser::shared_browser_webview_dir(app)?;
     WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(title)
         .inner_size(1080., 760.)
-        .incognito(true)
+        .data_directory(data_dir)
         .on_navigation(visible_web_url)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()

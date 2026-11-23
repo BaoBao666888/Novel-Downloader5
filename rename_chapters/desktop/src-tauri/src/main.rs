@@ -19,6 +19,7 @@ mod quick_translate;
 mod reader_cache;
 mod reader_web;
 mod secret_store;
+mod shared_browser;
 mod storage_inventory;
 mod translate_commands;
 mod upload_commands;
@@ -706,6 +707,7 @@ fn main() {
             app.manage(upload_runtime::UploadRuntime::default());
             app.manage(reader_web::ReaderWeb::default());
             app.manage(wikidich::works::WikiWorksRuntime::default());
+            app.manage(shared_browser::SharedBrowserState::default());
             app.manage(vbook_commands::VBookDownloadState::default());
             app.manage(quick_translate::QuickTranslation::default());
             let bridge_state = vbook_browser::VBookBrowserBridgeState::default();
@@ -806,6 +808,18 @@ fn main() {
             wikidich::works::sync_wiki_works,
             wikidich::works::cancel_wiki_sync,
             wikidich::works::remove_local_wiki_works,
+            wikidich::works::update_wiki_book_meta,
+            wikidich::works::refresh_wiki_book_detail,
+            shared_browser::shared_browser_state,
+            shared_browser::shared_browser_open,
+            shared_browser::shared_browser_focus_tab,
+            shared_browser::shared_browser_close_tab,
+            shared_browser::shared_browser_navigate,
+            shared_browser::shared_browser_action,
+            shared_browser::shared_browser_set_zoom,
+            shared_browser::shared_browser_add_bookmark,
+            shared_browser::shared_browser_remove_bookmark,
+            shared_browser::shared_browser_clear_history,
             quick_translate::quick_translate_config,
             quick_translate::choose_quick_translate_directory,
             quick_translate::quick_translate_text,
