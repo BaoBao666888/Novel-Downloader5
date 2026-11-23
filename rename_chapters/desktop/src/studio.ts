@@ -1082,6 +1082,20 @@ export type VBookBatchUpdateResult = {
   failed: VBookRefreshError[];
 };
 
+export type StorageLocation = { root: string; pending: string | null; notice: string | null };
+export type StorageItem = { kind: string; id?: string | number };
+export type StorageInventory = {
+  total_bytes: number;
+  rows: { selection: StorageItem | null; category: string; name: string; detail: string; bytes: number }[];
+};
+export const storageLocation = () => invoke<StorageLocation>('storage_location');
+export const chooseStorageLocation = () => invoke<StorageLocation | null>('choose_storage_location');
+export const cancelStorageMove = () => invoke<StorageLocation>('cancel_storage_move');
+export const restartForStorage = () => invoke<void>('restart_for_storage');
+export const readerStorageInventory = () => invoke<StorageInventory>('reader_storage_inventory');
+export const deleteReaderStorage = (items: StorageItem[]) =>
+  invoke<{ deleted: number; errors: string[]; inventory: StorageInventory }>('delete_reader_storage', { items });
+
 export const vbookGetSnapshot = () => invoke<VBookWorkspaceSnapshot>('vbook_get_snapshot');
 export const vbookAddRepo = (url: string) =>
   invoke<VBookWorkspaceSnapshot>('vbook_add_repo', { url });
@@ -1300,8 +1314,9 @@ export const vbookPickCustomJavaPath = () =>
   invoke<VBookRunnerStatus | null>('vbook_pick_custom_java_path');
 export const getLibraryStats = (refreshStale = false) =>
   invoke<LibraryStats>('library_stats', { refreshStale });
-export const vbookReadImage = (installedId: string, chapterUrl: string, image: VBookMediaImage) =>
-  invoke<string>('vbook_read_image', { installedId, chapterUrl, image });
+export const vbookReadImage = (
+  installedId: string, chapterUrl: string, image: VBookMediaImage, chapterTitle?: string, page?: number, bookTitle?: string,
+) => invoke<string>('vbook_read_image', { installedId, chapterUrl, image, chapterTitle, page, bookTitle });
 
 export const vbookSourceScreen = (installedId: string, request: VBookSourceRequest) =>
   invoke<VBookSourceResponse>('vbook_source_screen', { installedId, request });
@@ -1316,7 +1331,10 @@ export const vbookChap = (
   installedId: string,
   chapterUrl: string,
   contentTypeHint: string | null = null,
-) => invoke<VBookChapterContent>('vbook_chap', { installedId, chapterUrl, contentTypeHint });
+  chapterTitle?: string,
+  refresh = false,
+  bookTitle?: string,
+) => invoke<VBookChapterContent>('vbook_chap', { installedId, chapterUrl, contentTypeHint, chapterTitle, refresh, bookTitle });
 export const vbookResolveTrack = (installedId: string, trackData: string) =>
   invoke<VBookResolvedTrack>('vbook_resolve_track', { installedId, trackData });
 export const vbookTtsVoices = (installedId: string) =>

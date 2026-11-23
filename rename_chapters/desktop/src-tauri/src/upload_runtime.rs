@@ -54,6 +54,10 @@ impl Default for UploadRuntime {
     }
 }
 
+pub fn upload_active(app: &AppHandle) -> bool {
+    app.state::<UploadRuntime>().running.load(Ordering::SeqCst)
+}
+
 impl UploadRuntime {
     pub fn status(&self) -> UploadRuntimeStatus {
         let guard = self.inner.lock().expect("runtime mutex");

@@ -9,10 +9,11 @@
   type Props = {
     extension: InstalledExtension;
     blocked: boolean;
+    initialList?: VBookListSource | null;
     onOpen: (url: string, itemType?: string) => void;
   };
 
-  let { extension, blocked, onOpen }: Props = $props();
+  let { extension, blocked, initialList = null, onOpen }: Props = $props();
   type View = 'home' | 'explore' | 'genre' | 'search';
   const tabs = $derived([
     ...(extension.scripts.explore ? [{ view: 'explore' as const, name: 'Khám phá' }] : []),
@@ -35,7 +36,8 @@
 
   onMount(() => {
     const initial = tabs[0]?.view;
-    if (initial) void select(initial);
+    if (initialList) openList(initialList);
+    else if (initial) void select(initial);
     return () => { epoch += 1; };
   });
 

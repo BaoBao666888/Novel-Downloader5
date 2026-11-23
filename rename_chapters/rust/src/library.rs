@@ -170,6 +170,15 @@ pub struct Item {
     pub(crate) notes: Option<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct BookStorage {
+    pub id: u32,
+    pub title: String,
+    pub bytes: u64,
+    pub chapters: Option<usize>,
+    pub managed: bool,
+}
+
 #[derive(Serialize)]
 pub struct ShelfBook {
     pub id: u32,
@@ -396,6 +405,72 @@ impl Library {
             self.save(&catalog)?;
         }
         Ok(catalog.items())
+    }
+
+    pub fn storage_paths(&self) -> Result<Vec<PathBuf>, CoreError> {
+        let _lock = self.lock()?;
+        Ok(self
+            .load()?
+            .entries
+            .into_iter()
+            .map(|entry| entry.path.canonicalize().unwrap_or(entry.path))
+            .collect())
+    }
+
+    pub fn storage_books(&self) -> Result<Vec<BookStorage>, CoreError> {
+        let _lock = self.lock()?;
+        let catalog = self.load()?;
+        Ok(catalog
+            .items()
+            .into_iter()
+            .zip(catalog.entries.into_iter().rev())
+            .map(|(item, entry)| BookStorage {
+                id: item.id,
+                title: item.title,
+                bytes: item.size,
+                chapters: entry.metrics.map(|metrics| metrics.chapter_count),
+                managed: self.managed_book(&entry.path),
+            })
+            .collect())
+    }
+
+    fn managed_book(&self, path: &Path) -> bool {
+        let managed = self.directory.join("vbook-saved");
+        let Ok(directory) = managed.canonicalize() else {
+            return false;
+        };
+        let Ok(root) = self.directory.canonicalize() else {
+            return false;
+        };
+        // Only direct, regular files in the app-owned download folder may be deleted.
+        directory == root.join("vbook-saved")
+            && path
+                .parent()
+                .and_then(|parent| parent.canonicalize().ok())
+                .as_deref()
+                == Some(directory.as_path())
+            && fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+    }
+
+    pub fn remove_storage_book(&self, id: u32) -> Result<(), CoreError> {
+        let _lock = self.lock()?;
+        let mut catalog = self.load()?;
+        let index = catalog
+            .entries
+            .iter()
+            .position(|entry| entry.id == id)
+            .ok_or("Truyện này đã được gỡ khỏi thư viện.")?;
+        let entry = catalog.entries.remove(index);
+        if !self.managed_book(&entry.path) {
+            return self.save(&catalog);
+        }
+        self.save(&catalog)?;
+        if let Err(err) = fs::remove_file(&entry.path) {
+            catalog.entries.insert(index, entry);
+            self.save(&catalog)?;
+            return Err(err.into());
+        }
+        Ok(())
     }
 
     fn lookup_path(&self, id: u32) -> Result<PathBuf, CoreError> {
@@ -1378,6 +1453,32 @@ fn read_page(mut file: File, cursor: Option<Cursor>) -> Result<Page, CoreError> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn storage_deletion_keeps_linked_originals_and_deletes_only_app_downloads() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("library");
+        let own = root.join("vbook-saved");
+        fs::create_dir_all(&own).unwrap();
+        let linked = temp.path().join("linked.txt");
+        let downloaded = own.join("downloaded.txt");
+        fs::write(&linked, "keep").unwrap();
+        fs::write(&downloaded, "remove").unwrap();
+        let library = Library::new(root);
+        library
+            .import(vec![linked.clone(), downloaded.clone()])
+            .unwrap();
+        let statuses = library.storage_books().unwrap();
+        assert_eq!(statuses.len(), 2);
+        assert!(statuses[0].managed);
+        assert!(!statuses[1].managed);
+        for entry in statuses {
+            library.remove_storage_book(entry.id).unwrap();
+        }
+        assert_eq!(fs::read_to_string(linked).unwrap(), "keep");
+        assert!(!downloaded.exists());
+        assert!(library.list().unwrap().is_empty());
+    }
+
     use super::*;
 
     #[test]

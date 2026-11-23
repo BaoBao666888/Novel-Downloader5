@@ -211,6 +211,16 @@ pub struct TranslationStore {
     directory: PathBuf,
 }
 
+fn chapter_cache_group(key: &str) -> String {
+    let chapter = key.split('|').next().unwrap_or_default();
+    chapter
+        .strip_prefix("lib_")
+        .and_then(|value| value.split_once("_ch_"))
+        .filter(|(id, _)| id.parse::<u32>().is_ok())
+        .map(|(id, _)| format!("lib_{id}"))
+        .unwrap_or_else(|| "other".to_owned())
+}
+
 impl TranslationStore {
     pub fn new(directory: impl Into<PathBuf>) -> Self {
         Self {
@@ -697,6 +707,35 @@ impl TranslationStore {
             translation_unit_map_count: unit_count,
             chapter_cache_count: ch.latest_by_chapter_mode.len(),
         })
+    }
+
+    pub fn chapter_cache_storage(&self) -> Result<BTreeMap<String, (usize, u64)>, CoreError> {
+        let _guard = self.lock()?;
+        let cache = self.load_chapters_file()?;
+        let mut groups = BTreeMap::<String, (usize, u64)>::new();
+        for (key, entry) in &cache.latest_by_chapter_mode {
+            let group = chapter_cache_group(key);
+            let totals = groups.entry(group).or_default();
+            totals.0 += 1;
+            totals.1 += serde_json::to_vec(entry)?.len() as u64;
+        }
+        Ok(groups)
+    }
+
+    pub fn clear_chapter_cache_group(&self, group: &str) -> Result<(), CoreError> {
+        let _guard = self.lock()?;
+        let mut cache = self.load_chapters_file()?;
+        cache
+            .latest_by_chapter_mode
+            .retain(|key, _| chapter_cache_group(key) != group);
+        self.save_chapters_file(&cache)
+    }
+
+    pub fn clear_translation_memory(&self) -> Result<(), CoreError> {
+        let _guard = self.lock()?;
+        let mut memory = self.load_memory_file()?;
+        memory.entries.clear();
+        self.save_memory_file(&memory)
     }
 
     /// Xóa riêng cache dịch của chương hiện tại (phục vụ nút `Tải lại chương`, không đụng `translation_memory` toàn cục).

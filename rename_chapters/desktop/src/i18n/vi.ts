@@ -33,6 +33,7 @@ export const vi = {
   'settings.group_account': 'Tài khoản',
   'settings.group_translation': 'Dịch thuật',
   'settings.group_web': 'Dịch vụ web',
+  'settings.group_storage': 'Nơi lưu trữ',
   'settings.group_runtime': 'Môi trường chạy',
   'settings.python_default': 'Mặc định',
   'settings.python_pick': 'Chọn Python…',

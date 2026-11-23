@@ -35,6 +35,7 @@ export const en: Record<I18nKey, string> = {
   'settings.group_account': 'Account',
   'settings.group_translation': 'Translation',
   'settings.group_web': 'Web sharing',
+  'settings.group_storage': 'Storage',
   'settings.group_runtime': 'Runtime',
   'settings.python_default': 'Default',
   'settings.python_pick': 'Choose Python…',

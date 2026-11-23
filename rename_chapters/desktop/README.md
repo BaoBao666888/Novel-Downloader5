@@ -56,15 +56,19 @@ Nếu dùng bộ NSIS riêng, thêm thư mục chứa `makensis` vào `PATH` và
 
 Bản cài x64 nằm tại `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. Lệnh chuẩn bị dùng CPython 3.14.10 embeddable từ Python.org, kiểm SHA-256 trước khi giải nén và giữ nguyên giấy phép kèm theo. Archive cache và runtime dàn dựng nằm trong `src-tauri/runtime/` đã ignore.
 
-## Nguồn vBook trong Thư viện
+## Reader và nơi lưu trữ
 
-Mở nguồn để duyệt Khám phá, Trang nguồn, Thể loại hoặc Tìm kiếm theo khả năng của extension. Chi tiết truyện liên kết tới gợi ý, đánh giá và bình luận mà nguồn cung cấp. Mục lục giữ thao tác chọn phạm vi để tải, sao chép tiêu đề hoặc gửi sang Đổi tên.
+Trong **Thư viện → Nguồn vBook**, dán URL truyện ở trang danh sách nguồn. App dùng các nguồn đã cài để tìm nguồn phù hợp. Nếu chỉ có một nguồn khớp, app mở thẳng trang truyện. Nút **Khám phá** mở trang riêng của nguồn, gồm các màn nó khai báo. Từ trang truyện có thể đọc chương, mở gợi ý, xem bình luận và dùng mục lục để chọn phạm vi tải hoặc đổi tên.
 
-Nguồn Fanqie đi kèm bộ cài. Dán URL truyện trong nguồn này sau khi bật bridge tự build trên máy. Cài đặt nguồn nhận cổng bridge và mã client nếu bridge yêu cầu.
+**Thống kê** mở trang **Dung lượng Reader**, có danh sách truyện, bản dịch tạm, chương đã đọc, ảnh và gói nguồn. Chọn các mục rồi xác nhận xóa. Khi gỡ truyện liên kết, app giữ tệp gốc. Khi xóa truyện tải về, app xóa tệp trong kho tải của chính ứng dụng.
+
+**Cài đặt → Nơi lưu trữ** hiển thị thư mục đang dùng và đích chuyển. Máy mới mặc định dùng `Documents/Novel Studio`. Với dữ liệu đã có, chọn thư mục mới rồi mở lại app. Đích trống được dùng trực tiếp. Với thư mục đã có dữ liệu, app dùng thư mục con `Novel Studio` nếu còn trống theo lượt chọn. App xác minh bản sao trước khi chuyển vị trí hoạt động. Tệp ngoài kho giữ liên kết. Một tệp nhỏ trong thư mục cấu hình của hệ điều hành lưu vị trí để nạp ở lần mở tiếp theo.
+
+Nguồn Fanqie đi kèm bộ cài. Dán URL truyện sau khi bật bridge tự build trên máy. Cài đặt nguồn nhận cổng bridge và mã client nếu bridge yêu cầu.
 
 ## Bộ chạy vBook local
 
-Nếu tự build exe từ mã nguồn, tạo thư mục `%LOCALAPPDATA%\io.github.baobao666888.novelstudio\private` rồi đặt `vbook_runner.jar` vào đó. Mở lại Cài đặt để kiểm tra bộ chạy. Nếu Java chưa được nhận diện, chọn Java 21 trong Cài đặt. Chỉ dùng JAR từ nguồn tin cậy.
+Nếu tự build exe từ mã nguồn, tạo thư mục con `private` trong vị trí ghi ở **Cài đặt → Nơi lưu trữ**, rồi đặt `vbook_runner.jar` vào đó. Mở lại Cài đặt để kiểm tra bộ chạy. Nếu Java chưa được nhận diện, chọn Java 21 trong Cài đặt. Chỉ dùng JAR từ nguồn tin cậy.
 
 NSIS cài theo tài khoản Windows hiện tại. Khi mở app trên máy thiếu WebView2, hộp thoại Windows xin phép tải bản Microsoft Fixed Version vào `runtime/webview2`. Nếu thiếu Java, dùng **Cài đặt → Môi trường chạy → Tải Java 21** để xác nhận tải Temurin vào `runtime/java`. Cần quyền ghi vào thư mục ứng dụng. Nếu từ chối WebView2, app đóng và hỏi lại ở lần mở sau. Sau khi cài, app chạy Python được bố trí sẵn tại `runtime/python/python.exe` trong thư mục cài; không giải nén Python ra vùng tạm mỗi lần mở app. Vẫn có thể chọn Python khác trong phiên bằng hộp thoại. [CPython](https://www.python.org/downloads/release/python-31410/) · [Windows Installer của Tauri](https://v2.tauri.app/distribute/windows-installer/)
 

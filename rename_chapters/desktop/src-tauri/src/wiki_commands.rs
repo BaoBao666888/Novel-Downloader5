@@ -19,10 +19,7 @@ pub struct WikiWorksRuntime {
 }
 
 fn store(app: &AppHandle) -> Result<WorksStore, String> {
-    app.path()
-        .app_local_data_dir()
-        .map(|dir| WorksStore::new(dir.join("wiki-works")))
-        .map_err(|err| err.to_string())
+    crate::app_storage::root(app).map(|dir| WorksStore::new(dir.join("wiki-works")))
 }
 
 #[tauri::command]

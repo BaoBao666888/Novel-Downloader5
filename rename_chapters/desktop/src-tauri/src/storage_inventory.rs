@@ -1,0 +1,413 @@
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+use novel_studio_core::CoreError;
+use novel_studio_core::library::{Library, ReadCache};
+use novel_studio_core::translate::storage::TranslationStore;
+use novel_studio_core::vbook::store::VBookExtensionStore;
+
+use crate::app_storage::{MANAGED, regular, root};
+use crate::reader_cache::{self, CHAPTERS, IMAGES, safe_id, safe_subdir};
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
+pub enum StorageItem {
+    Book(u32),
+    Extension(String),
+    ExtensionCache(String),
+    Chapter(String),
+    Image(String),
+    ChapterTranslation(String),
+    TranslationMemory,
+    CatalogCache,
+    Download(String),
+}
+
+#[derive(Serialize)]
+pub struct StorageRow {
+    selection: Option<StorageItem>,
+    category: &'static str,
+    name: String,
+    detail: String,
+    bytes: u64,
+}
+
+#[derive(Serialize)]
+pub struct StorageInventory {
+    rows: Vec<StorageRow>,
+    total_bytes: u64,
+}
+
+#[derive(Serialize)]
+pub struct StorageDeleteResult {
+    deleted: usize,
+    errors: Vec<String>,
+    inventory: StorageInventory,
+}
+
+fn bytes(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !regular(&meta) {
+        return 0;
+    }
+    if meta.is_file() {
+        return meta.len();
+    }
+    directory_entries(path)
+        .map(|entry| bytes(&entry.path()))
+        .sum()
+}
+
+fn directory_entries(root: &Path) -> impl Iterator<Item = fs::DirEntry> {
+    fs::symlink_metadata(root)
+        .is_ok_and(|meta| regular(&meta) && meta.is_dir())
+        .then(|| fs::read_dir(root).ok())
+        .flatten()
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+}
+
+fn safe_file_name(name: &str) -> bool {
+    let mut components = Path::new(name).components();
+    matches!(components.next(), Some(std::path::Component::Normal(_)))
+        && components.next().is_none()
+        && !name.contains(['/', '\\', ':'])
+}
+
+fn cache_path(root: &Path, folder: &str, id: &str) -> Option<PathBuf> {
+    let (source, key) = id.split_once('/')?;
+    if !safe_id(source) || key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let path = root.join(folder).join(source).join(key);
+    safe_subdir(root, &path).then_some(path)
+}
+
+fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
+    let active = root(app)?;
+    let library_dir = crate::translate_commands::library_workspace_dir(app)?;
+    let translation_dir = crate::translate_commands::translate_workspace_dir(app)?;
+    let vbook_dir = crate::vbook_commands::resolve_vbook_dir(app)?;
+    let library = Library::new(library_dir.clone());
+    let books = library.storage_books()?;
+    let names: HashMap<_, _> = books
+        .iter()
+        .map(|book| (format!("lib_{}", book.id), book.title.clone()))
+        .collect();
+    let mut rows: Vec<_> = books
+        .into_iter()
+        .map(|book| StorageRow {
+            selection: Some(StorageItem::Book(book.id)),
+            category: "books",
+            name: book.title,
+            detail: match (book.managed, book.chapters) {
+                (true, Some(count)) => format!("{count} chương · Tệp tải về"),
+                (false, Some(count)) => format!("{count} chương · Tệp liên kết"),
+                (true, None) => "Tệp tải về".into(),
+                (false, None) => "Tệp liên kết · giữ tệp gốc khi gỡ".into(),
+            },
+            bytes: book.bytes,
+        })
+        .collect();
+
+    // List downloaded files which are no longer attached to the shelf.
+    let linked: HashSet<PathBuf> = library.storage_paths()?.into_iter().collect();
+    let downloads = library_dir.join("vbook-saved");
+    for entry in directory_entries(&downloads) {
+        let path = entry.path();
+        if fs::symlink_metadata(&path).is_ok_and(|meta| regular(&meta) && meta.is_file())
+            && !path.canonicalize().is_ok_and(|path| linked.contains(&path))
+            && let Some(name) = path.file_name().and_then(|name| name.to_str())
+            && safe_file_name(name)
+        {
+            rows.push(StorageRow {
+                selection: Some(StorageItem::Download(name.to_owned())),
+                category: "books",
+                name: name.to_owned(),
+                detail: "Tệp tải chưa nằm trong thư viện".into(),
+                bytes: bytes(&path),
+            });
+        }
+    }
+
+    let store = VBookExtensionStore::new(&vbook_dir)?;
+    let extensions = store.snapshot()?.installed;
+    let source_names: HashMap<_, _> = extensions
+        .into_iter()
+        .map(|ext| (ext.id, ext.name))
+        .collect();
+    for (id, title) in source_names.iter().filter(|(id, _)| safe_id(id)) {
+        rows.push(StorageRow {
+            selection: Some(StorageItem::Extension(id.clone())),
+            category: "extensions",
+            name: title.clone(),
+            detail: "Gói nguồn đã cài".into(),
+            bytes: bytes(&store.package_dir(id)),
+        });
+    }
+    for entry in directory_entries(&vbook_dir.join("storage")) {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let Some(id) = name
+            .strip_suffix(".json.cache")
+            .filter(|value| safe_id(value))
+        else {
+            continue;
+        };
+        if !fs::symlink_metadata(&path).is_ok_and(|meta| regular(&meta) && meta.is_file()) {
+            continue;
+        }
+        rows.push(StorageRow {
+            selection: Some(StorageItem::ExtensionCache(id.to_owned())),
+            category: "cache",
+            name: source_names
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| "Nguồn đã gỡ".into()),
+            detail: "Bộ nhớ tạm của nguồn".into(),
+            bytes: bytes(&path),
+        });
+    }
+    if vbook_dir.join("catalog-cache.json").is_file() {
+        rows.push(StorageRow {
+            selection: Some(StorageItem::CatalogCache),
+            category: "cache",
+            name: "Danh mục kho vBook".into(),
+            detail: "Có thể tải lại từ kho".into(),
+            bytes: bytes(&vbook_dir.join("catalog-cache.json")),
+        });
+    }
+
+    let translation = TranslationStore::new(translation_dir.clone());
+    for (group, (count, size)) in translation.chapter_cache_storage()? {
+        rows.push(StorageRow {
+            selection: Some(StorageItem::ChapterTranslation(group.clone())),
+            category: "cache",
+            name: names
+                .get(&group)
+                .cloned()
+                .unwrap_or_else(|| "Truyện khác".into()),
+            detail: format!("{count} bản dịch chương · dung lượng ước tính"),
+            bytes: size,
+        });
+    }
+    if translation_dir.join("translation-memory.json").is_file() {
+        rows.push(StorageRow {
+            selection: Some(StorageItem::TranslationMemory),
+            category: "cache",
+            name: "Bộ nhớ dịch dùng chung".into(),
+            detail: "Các câu đã dịch".into(),
+            bytes: bytes(&translation_dir.join("translation-memory.json")),
+        });
+    }
+
+    for (folder, is_image) in [(CHAPTERS, false), (IMAGES, true)] {
+        for source in directory_entries(&active.join(folder)) {
+            let Some(id) = source.file_name().to_str().map(ToOwned::to_owned) else {
+                continue;
+            };
+            for slot in directory_entries(&source.path()) {
+                let key = format!("{id}/{}", slot.file_name().to_string_lossy());
+                let Some(path) = cache_path(&active, folder, &key) else {
+                    continue;
+                };
+                if !path.join("value.json").is_file() {
+                    continue;
+                }
+                let label_path = path.join("label.json");
+                let label: Option<reader_cache::CacheLabel> = fs::symlink_metadata(&label_path)
+                    .ok()
+                    .filter(|meta| regular(meta) && meta.is_file() && meta.len() <= (64 << 10))
+                    .and_then(|_| fs::File::open(label_path).ok())
+                    .and_then(|f| serde_json::from_reader(f).ok());
+                let title = label
+                    .as_ref()
+                    .map(|v| v.chapter.as_str())
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or(if is_image {
+                        "Trang ảnh"
+                    } else {
+                        "Chương đã đọc"
+                    });
+                let source = label
+                    .as_ref()
+                    .map(|v| v.source.clone())
+                    .or_else(|| source_names.get(&id).cloned())
+                    .unwrap_or_default();
+                let book = label.as_ref().map_or("", |v| v.book.as_str());
+                let page = label
+                    .as_ref()
+                    .and_then(|v| v.page)
+                    .map(|page| format!("Trang {page}"));
+                let detail = [Some(book), Some(source.as_str()), page.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                rows.push(StorageRow {
+                    selection: Some(if is_image {
+                        StorageItem::Image(key)
+                    } else {
+                        StorageItem::Chapter(key)
+                    }),
+                    category: if is_image { "images" } else { "cache" },
+                    name: title.to_owned(),
+                    detail,
+                    bytes: bytes(&path),
+                });
+            }
+        }
+    }
+    let mut total_bytes = 0u64;
+    for &folder in MANAGED {
+        total_bytes = total_bytes.saturating_add(bytes(&active.join(folder)));
+    }
+    for (label, folder) in [
+        ("Hồ sơ trình duyệt", "EBWebView"),
+        ("Hồ sơ Wikidich", "wiki-browser"),
+        ("Công việc đăng tải", "upload-workspace"),
+        ("Dữ liệu Wikidich", "wiki-works"),
+        ("Dữ liệu và cấu hình nguồn", "vbook-extensions/storage"),
+        ("Dữ liệu thư viện", "library.json"),
+        (
+            "Từ điển và cấu hình dịch",
+            "translate-workspace/translation-workspace.json",
+        ),
+    ] {
+        let size = bytes(&active.join(folder));
+        if size > 0 {
+            rows.push(StorageRow {
+                selection: None,
+                category: "other",
+                name: label.into(),
+                detail: String::new(),
+                bytes: size,
+            });
+        }
+    }
+    rows.sort_by(|left, right| {
+        left.category
+            .cmp(right.category)
+            .then_with(|| left.name.cmp(&right.name))
+    });
+    Ok(StorageInventory { rows, total_bytes })
+}
+
+fn remove_file(path: &Path) -> Result<(), CoreError> {
+    let meta = fs::symlink_metadata(path)?;
+    if !regular(&meta) || !meta.is_file() {
+        return Err("Tệp không hợp lệ.".into());
+    }
+    fs::remove_file(path)?;
+    Ok(())
+}
+
+fn remove_item(app: &AppHandle, item: &StorageItem) -> Result<(), CoreError> {
+    let active = root(app)?;
+    let library_dir = crate::translate_commands::library_workspace_dir(app)?;
+    let vbook_dir = crate::vbook_commands::resolve_vbook_dir(app)?;
+    let translation =
+        TranslationStore::new(crate::translate_commands::translate_workspace_dir(app)?);
+    match item {
+        StorageItem::Book(id) => {
+            Library::new(library_dir).remove_storage_book(*id)?;
+            if let Ok(mut cache) = app.state::<Mutex<ReadCache>>().lock() {
+                cache.invalidate(*id);
+            }
+        }
+        StorageItem::Download(name) if safe_file_name(name) => {
+            let folder = library_dir.join("vbook-saved");
+            if !safe_subdir(&library_dir, &folder) {
+                return Err("Thư mục tải không hợp lệ.".into());
+            }
+            let file = folder.join(name);
+            let canonical = file.canonicalize()?;
+            if Library::new(library_dir)
+                .storage_paths()?
+                .contains(&canonical)
+            {
+                return Err("Tệp đã được thêm vào thư viện. Hãy chọn mục truyện để gỡ.".into());
+            }
+            remove_file(&file)?;
+        }
+        StorageItem::Extension(id) if safe_id(id) => {
+            VBookExtensionStore::new(vbook_dir)?.uninstall_extension(id)?;
+        }
+        StorageItem::ExtensionCache(id) if safe_id(id) => {
+            let folder = vbook_dir.join("storage");
+            if !safe_subdir(&vbook_dir, &folder) {
+                return Err("Thư mục nguồn không hợp lệ.".into());
+            }
+            remove_file(&folder.join(format!("{id}.json.cache")))?;
+        }
+        StorageItem::Chapter(id) | StorageItem::Image(id) => {
+            let folder = if matches!(item, StorageItem::Image(_)) {
+                IMAGES
+            } else {
+                CHAPTERS
+            };
+            let path = cache_path(&active, folder, id).ok_or("Bộ nhớ tạm không hợp lệ.")?;
+            if !fs::symlink_metadata(&path).is_ok_and(|meta| regular(&meta) && meta.is_dir()) {
+                return Err("Bộ nhớ tạm đã thay đổi.".into());
+            }
+            fs::remove_dir_all(&path)?;
+        }
+        StorageItem::ChapterTranslation(group) => translation.clear_chapter_cache_group(group)?,
+        StorageItem::TranslationMemory => translation.clear_translation_memory()?,
+        StorageItem::CatalogCache => remove_file(&vbook_dir.join("catalog-cache.json"))?,
+        _ => return Err("Mục lưu trữ không hợp lệ.".into()),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn reader_storage_inventory(app: AppHandle) -> Result<StorageInventory, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        build_inventory(&app).map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn delete_reader_storage(
+    app: AppHandle,
+    items: Vec<StorageItem>,
+) -> Result<StorageDeleteResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if crate::vbook_commands::download_active(&app) {
+            return Err("Hãy chờ lượt tải truyện hoàn tất trước khi xóa.".into());
+        }
+        let selected: HashSet<_> = items.into_iter().collect();
+        let before = build_inventory(&app).map_err(|err| err.to_string())?;
+        let mut result = StorageDeleteResult {
+            deleted: 0,
+            errors: Vec::new(),
+            inventory: before,
+        };
+        for row in &result.inventory.rows {
+            let Some(item) = &row.selection else { continue };
+            if selected.contains(item) {
+                match remove_item(&app, item) {
+                    Ok(()) => result.deleted += 1,
+                    Err(err) => result.errors.push(format!("{} · {err}", row.name)),
+                }
+            }
+        }
+        result.inventory = build_inventory(&app).map_err(|err| err.to_string())?;
+        Ok(result)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}

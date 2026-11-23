@@ -420,6 +420,10 @@ fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, CoreError> {
     Ok(u32::from_le_bytes(slice))
 }
 
+pub fn content_key(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
 pub fn encode_base64(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);

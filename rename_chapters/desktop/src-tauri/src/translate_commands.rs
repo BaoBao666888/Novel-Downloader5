@@ -100,10 +100,7 @@ pub fn translate_workspace_dir(app: &AppHandle) -> Result<PathBuf, String> {
     {
         return Ok(PathBuf::from(custom.trim()));
     }
-    let base = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|err| err.to_string())?;
+    let base = crate::app_storage::root(app)?;
     Ok(base.join("translate-workspace"))
 }
 
@@ -113,9 +110,7 @@ pub fn library_workspace_dir(app: &AppHandle) -> Result<PathBuf, String> {
     {
         return Ok(PathBuf::from(custom.trim()));
     }
-    app.path()
-        .app_local_data_dir()
-        .map_err(|err| err.to_string())
+    crate::app_storage::root(app)
 }
 
 fn book_key(book_id: Option<u32>) -> Option<String> {

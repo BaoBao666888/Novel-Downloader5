@@ -13,9 +13,12 @@ use workspace::{
     SplitOptions, SplitPreview, SplitSelection, TextPreview, TextResult, Workspace,
 };
 
+mod app_storage;
 mod library_commands;
+mod reader_cache;
 mod reader_web;
 mod secret_store;
+mod storage_inventory;
 mod translate_commands;
 mod upload_commands;
 mod upload_runtime;
@@ -684,6 +687,10 @@ fn main() {
 
     tauri::Builder::default()
         .setup(|app| {
+            app.manage(
+                app_storage::AppStorage::open(app.handle())
+                    .map_err(|err| std::io::Error::other(err.to_string()))?,
+            );
             vbook_commands::install_bundled_extensions(app.handle())
                 .map_err(std::io::Error::other)?;
             let bundled = app
@@ -709,10 +716,27 @@ fn main() {
                 app.handle().clone(),
                 upload_commands::upload_workspace_dir,
             );
+            if let Some(window) = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|window| window.label == "main")
+            {
+                tauri::WebviewWindowBuilder::from_config(app, window)?
+                    .data_directory(app_storage::root(app.handle()).map_err(std::io::Error::other)?)
+                    .build()?;
+            }
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            app_storage::storage_location,
+            storage_inventory::reader_storage_inventory,
+            storage_inventory::delete_reader_storage,
+            app_storage::choose_storage_location,
+            app_storage::cancel_storage_move,
+            app_storage::restart_for_storage,
             choose_folder,
             choose_python,
             preview_rename,

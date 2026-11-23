@@ -3,6 +3,8 @@
   import ArchiveWorkbench from './ArchiveWorkbench.svelte';
   import LibraryWorkbench from './LibraryWorkbench.svelte';
   import MergeWorkbench from './MergeWorkbench.svelte';
+  import ReaderStorageWorkbench from './ReaderStorageWorkbench.svelte';
+  import StorageLocationSettings from './StorageLocationSettings.svelte';
   import ReaderWebSettings from './ReaderWebSettings.svelte';
   import SettingsServices from './SettingsServices.svelte';
   import SplitWorkbench from './SplitWorkbench.svelte';
@@ -44,7 +46,7 @@
   type Area = typeof areas[number]['id'];
   type EditTool = typeof editTools[number]['id'];
   type FileTool = typeof fileTools[number]['id'];
-  type LibraryTool = 'library' | 'vbook' | 'wiki';
+  type LibraryTool = 'library' | 'vbook' | 'wiki' | 'storage';
   type Mode = EditTool | FileTool | LibraryTool | 'upload' | 'settings';
   let folder = $state('');
   let area = $state<Area>('edit');
@@ -81,7 +83,7 @@
   let formatInput = $state<HTMLInputElement | undefined>(undefined);
   let confirmation = $state<HTMLDialogElement | undefined>(undefined);
   let lineConfirmation = $state<HTMLDialogElement | undefined>(undefined);
-  const settingsGroups = ['general', 'appearance', 'account', 'translation', 'web', 'runtime'] as const;
+  const settingsGroups = ['general', 'appearance', 'account', 'translation', 'storage', 'web', 'runtime'] as const;
   type SettingsGroup = typeof settingsGroups[number];
   let settingsGroup = $state<SettingsGroup>('general');
   let runtimeStatus = $state<VBookRunnerStatus | null>(null);
@@ -208,6 +210,11 @@
     area = next;
     if (next !== 'edit') visited = new Set(visited).add(next === 'files' ? fileTool : next === 'library' ? libraryTool : next);
     window.scrollTo(0, 0);
+  }
+
+  function showReaderStorage() {
+    changeArea('library');
+    changeLibraryTool('storage');
   }
 
   function changeLibraryTool(next: LibraryTool) {
@@ -455,13 +462,16 @@
     </nav>
   {/if}
   {#if visited.has('library')}
-    <div hidden={mode !== 'library'}><LibraryWorkbench locale={uiPrefs.locale} active={mode === 'library'}
+    <div hidden={mode !== 'library'}><LibraryWorkbench onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
       onFullscreenChange={(enabled) => (readerFullscreen = enabled)} onTranslationSettings={() => showSettings('translation')} /></div>
   {/if}
   {#if visited.has('vbook')}
     <div hidden={mode !== 'vbook'}>
-      <VBookExtensionsWorkbench parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
+      <VBookExtensionsWorkbench onStorage={showReaderStorage} parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
     </div>
+  {/if}
+  {#if mode === 'storage'}
+    <ReaderStorageWorkbench onBack={() => changeLibraryTool('library')} />
   {/if}
   {#if visited.has('wiki')}
     <div hidden={mode !== 'wiki'}><WikiWorkbench onAccountSettings={() => showSettings('account')} /></div>
@@ -676,6 +686,8 @@
       </div>
     {/if}
   </section>
+  {:else if settingsGroup === 'storage'}
+    <StorageLocationSettings onInventory={showReaderStorage} />
   {:else if settingsGroup === 'web'}
     <ReaderWebSettings />
   {:else}

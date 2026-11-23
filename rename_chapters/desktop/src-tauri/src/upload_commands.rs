@@ -64,12 +64,7 @@ pub(crate) fn resolve_workspace_dir(
 
 pub fn upload_workspace_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let override_dir = std::env::var(UPLOAD_WORKSPACE_ENV).ok();
-    resolve_workspace_dir(
-        override_dir.as_deref(),
-        app.path()
-            .app_local_data_dir()
-            .map_err(|err| err.to_string()),
-    )
+    resolve_workspace_dir(override_dir.as_deref(), crate::app_storage::root(app))
 }
 
 fn now_ms() -> u64 {

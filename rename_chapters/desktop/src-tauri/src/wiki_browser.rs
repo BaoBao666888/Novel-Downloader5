@@ -52,10 +52,7 @@ fn valid_profile(name: &str) -> bool {
 }
 
 fn profile_root(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_local_data_dir()
-        .map(|dir| dir.join("wiki-browser"))
-        .map_err(|err| err.to_string())
+    crate::app_storage::root(app).map(|dir| dir.join("wiki-browser"))
 }
 
 fn profile_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {

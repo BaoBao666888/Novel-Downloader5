@@ -37,6 +37,12 @@ use crate::translate_commands::library_workspace_dir;
 use crate::vbook_browser::VBookBrowserBridgeState;
 use crate::winhttp_transport::open_desktop_vbook_transport;
 
+pub fn download_active(app: &AppHandle) -> bool {
+    app.state::<VBookDownloadState>()
+        .active
+        .load(Ordering::SeqCst)
+}
+
 pub const VBOOK_DIR_ENV: &str = "NOVEL_STUDIO_VBOOK_DIR";
 pub const VBOOK_MOCK_RUNNER_ENV: &str = "NOVEL_STUDIO_VBOOK_MOCK_RUNNER";
 
@@ -79,9 +85,7 @@ fn open_executor_with_java(
 ) -> (CoreVBookExecutor, bool) {
     let custom_java = custom_java.or_else(crate::windows_runtime::local_java);
     let (bridge_url, bridge_token, bridge_ready) = bridge_runtime_info(app);
-    let local_runner_dir = app
-        .path()
-        .app_local_data_dir()
+    let local_runner_dir = crate::app_storage::root(app)
         .ok()
         .map(|dir| dir.join("private"));
     let executor = CoreVBookExecutor::open_with_runtime(
@@ -142,10 +146,7 @@ pub fn resolve_vbook_dir(app: &AppHandle) -> Result<PathBuf, String> {
             return Ok(PathBuf::from(trimmed));
         }
     }
-    let root = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|err| format!("Không xác định được thư mục dữ liệu ứng dụng: {err}"))?;
+    let root = crate::app_storage::root(app)?;
     Ok(root.join("vbook-extensions"))
 }
 
@@ -637,11 +638,29 @@ pub async fn vbook_read_image(
     installed_id: String,
     chapter_url: String,
     image: novel_studio_core::vbook::runner::VBookMediaImage,
+    chapter_title: Option<String>,
+    book_title: Option<String>,
+    page: Option<usize>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use novel_studio_core::vbook::package::encode_base64;
 
+        use crate::reader_cache::{self, CacheLabel, IMAGES};
+
         let store = open_store(&app)?;
+        let ext = store
+            .get_installed(&installed_id)
+            .map_err(|err| err.to_string())?;
+        let slot = reader_cache::cache_slot(&app, IMAGES, &ext, &(&chapter_url, &image));
+        if let Some(data) = reader_cache::load(slot.as_deref()) {
+            return Ok(data);
+        }
+        let label = CacheLabel {
+            source: ext.name,
+            book: book_title.unwrap_or_default(),
+            chapter: chapter_title.unwrap_or_default(),
+            page,
+        };
         let service = VBookRunnerService::new(&store);
         let referer = match image.referrer_policy.as_str() {
             "no-referrer" => String::new(),
@@ -669,11 +688,14 @@ pub async fn vbook_read_image(
                 if let Ok(data) = crate::winhttp_transport::read_vbook_image(url, &referer)
                     && supported_image(&data)
                 {
-                    return Ok(encode_base64(&data));
+                    let data = encode_base64(&data);
+                    reader_cache::save(slot.as_deref(), &label, &data);
+                    return Ok(data);
                 }
             } else if let Ok(data) =
                 service.image_script(&installed_id, &image.script, url, &mut open_executor(&app))
             {
+                reader_cache::save(slot.as_deref(), &label, &data);
                 return Ok(data);
             }
         }
@@ -767,18 +789,55 @@ pub async fn vbook_chap(
     installed_id: String,
     chapter_url: String,
     content_type_hint: Option<String>,
+    chapter_title: Option<String>,
+    book_title: Option<String>,
+    refresh: Option<bool>,
 ) -> Result<VBookChapterContent, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        use crate::reader_cache::{self, CHAPTERS, CacheLabel};
+        use novel_studio_core::vbook::store::is_bundled_fanqie;
+
         let store = open_store(&app)?;
+        let ext = store
+            .get_installed(&installed_id)
+            .map_err(|err| err.to_string())?;
+        let slot = if is_bundled_fanqie(&installed_id) {
+            None
+        } else {
+            reader_cache::cache_slot(&app, CHAPTERS, &ext, &(&chapter_url, &content_type_hint))
+        };
+        if refresh != Some(true)
+            && let Some(data) = reader_cache::load(slot.as_deref())
+        {
+            return Ok(data);
+        }
         let mut exec = open_executor(&app);
-        VBookRunnerService::new(&store)
+        let result = VBookRunnerService::new(&store)
             .chap(
                 &installed_id,
                 &chapter_url,
                 content_type_hint.as_deref(),
                 &mut exec,
             )
-            .map_err(|err| err.to_string())
+            .map_err(|err| err.to_string())?;
+        if let VBookChapterContent::Novel { title, text, .. } = &result
+            && !text.trim().is_empty()
+        {
+            let chapter = chapter_title
+                .filter(|title| !title.trim().is_empty())
+                .unwrap_or_else(|| title.clone());
+            reader_cache::save(
+                slot.as_deref(),
+                &CacheLabel {
+                    source: ext.name,
+                    book: book_title.unwrap_or_default(),
+                    chapter,
+                    page: None,
+                },
+                &result,
+            );
+        }
+        Ok(result)
     })
     .await
     .map_err(|err| err.to_string())?
