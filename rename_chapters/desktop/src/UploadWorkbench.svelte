@@ -36,14 +36,29 @@
     type UploadWorkspaceSnapshot,
   } from './studio';
 
+  type UploadPrefillBook = {
+    account: string;
+    title: string;
+    url: string;
+    nonce: number;
+  };
+
   type Props = {
     parentBusy: boolean;
     active: boolean;
     onAccountSettings: () => void;
+    prefillBook?: UploadPrefillBook | null;
   };
 
-  let { parentBusy, active, onAccountSettings }: Props = $props();
+  let { parentBusy, active, onAccountSettings, prefillBook = null }: Props = $props();
+  let lastPrefillNonce = 0;
   $effect(() => { if (active) void reloadAccountState(); });
+  $effect(() => {
+    if (active && prefillBook && prefillBook.nonce > 0 && prefillBook.nonce !== lastPrefillNonce) {
+      lastPrefillNonce = prefillBook.nonce;
+      openCreateDialogWithPrefill(prefillBook);
+    }
+  });
 
   async function reloadAccountState() {
     try {
@@ -465,17 +480,16 @@
     }
   }
 
-  function openCreateDialog() {
-    if (isBusy) return;
+  function resetCreateDialog(prefill?: { account: string; title: string; url: string }) {
     createFolderPath = '';
     createScan = null;
-    createMode = 'new';
-    createAccount = runtime?.verifiedAccount || 'local-draft';
-    createTitleVi = '';
+    createMode = prefill ? 'existing' : 'new';
+    createAccount = prefill?.account.trim() || runtime?.verifiedAccount || 'local-draft';
+    createTitleVi = prefill?.title ?? '';
     createTitleCn = '';
     createAuthorCn = '';
     createDescVi = '';
-    createBookUrl = '';
+    createBookUrl = prefill?.url ?? '';
     createVolumeName = 'Chính văn';
     createVolumeNote = '';
     createAppend = false;
@@ -483,7 +497,18 @@
     createCreditKind = 'end';
     createCreditLine = 2;
     createError = '';
+  }
+
+  function openCreateDialog() {
+    if (isBusy) return;
+    resetCreateDialog();
     createDialog?.showModal();
+  }
+
+  function openCreateDialogWithPrefill(prefill: { account: string; title: string; url: string }) {
+    if (isBusy) return;
+    resetCreateDialog(prefill);
+    void tick().then(() => createDialog?.showModal());
   }
 
   async function pickCreateFolder() {

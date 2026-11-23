@@ -7,11 +7,77 @@ export const getReaderWebStatus = () => invoke<ReaderWebStatus>('reader_web_stat
 export const startReaderWeb = (lan: boolean, port: number) => invoke<ReaderWebStatus>('start_reader_web', { lan, port });
 export const stopReaderWeb = () => invoke<ReaderWebStatus>('stop_reader_web');
 
+export type BrowserBookmark = {
+  id: string;
+  title: string;
+  url: string;
+  created_at_ms: number;
+};
+export type BrowserHistoryEntry = {
+  title: string;
+  url: string;
+  visited_at_ms: number;
+};
+export type BrowserTabInfo = {
+  id: number;
+  label: string;
+  title: string;
+  url: string;
+  zoom: number;
+};
+export type SharedBrowserSnapshot = {
+  tabs: BrowserTabInfo[];
+  active_tab_id: number | null;
+  bookmarks: BrowserBookmark[];
+  history: BrowserHistoryEntry[];
+};
+
+export const getSharedBrowserState = () => invoke<SharedBrowserSnapshot>('shared_browser_state');
+export const sharedBrowserOpen = (url: string, title?: string | null, newTab?: boolean) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_open', {
+    url,
+    title: title ?? null,
+    newTab: newTab ?? false,
+  });
+export const sharedBrowserFocusTab = (tabId: number) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_focus_tab', { tabId });
+export const sharedBrowserCloseTab = (tabId: number) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_close_tab', { tabId });
+export const sharedBrowserNavigate = (tabId: number, url: string) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_navigate', { tabId, url });
+export const sharedBrowserAction = (tabId: number, action: 'back' | 'forward' | 'reload') =>
+  invoke<SharedBrowserSnapshot>('shared_browser_action', { tabId, action });
+export const sharedBrowserSetZoom = (tabId: number, zoom: number) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_set_zoom', { tabId, zoom });
+export const sharedBrowserAddBookmark = (title: string, url: string) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_add_bookmark', { title, url });
+export const sharedBrowserRemoveBookmark = (id: string) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_remove_bookmark', { id });
+export const sharedBrowserClearHistory = () =>
+  invoke<SharedBrowserSnapshot>('shared_browser_clear_history');
+
 export const listWikiProfiles = () => invoke<string[]>('list_wiki_profiles');
 export const openWiki = (profile: string, address: string) =>
   invoke<void>('open_wiki', { options: { profile, address } });
 
-export type WikiWork = { id: string; title: string; url: string | null; chapter_count: number | null; local_only: boolean };
+export type WikiWork = {
+  id: string;
+  title: string;
+  url: string | null;
+  chapter_count: number | null;
+  local_only: boolean;
+  author: string;
+  status: string;
+  updated_text: string;
+  updated_ts: number;
+  views: number | null;
+  rating: number | null;
+  tags: string[];
+  notes: string;
+  extra_links: string[];
+  cover_url: string | null;
+  new_chapters: number | null;
+};
 export type WikiWorks = { account: string; server_count: number | null; rows: WikiWork[] };
 export const loadWikiWorks = (account: string) => invoke<WikiWorks>('load_wiki_works', { account });
 export const importWikiWorks = () => invoke<WikiWorks | null>('import_wiki_works');
@@ -19,6 +85,14 @@ export const syncWikiWorks = (account: string) => invoke<WikiWorks>('sync_wiki_w
 export const cancelWikiSync = () => invoke<void>('cancel_wiki_sync');
 export const removeLocalWikiWorks = (account: string, ids: string[]) =>
   invoke<WikiWorks>('remove_local_wiki_works', { account, ids });
+export const updateWikiBookMeta = (
+  account: string,
+  bookId: string,
+  notes: string,
+  extraLinks: string[],
+) => invoke<WikiWorks>('update_wiki_book_meta', { account, bookId, notes, extraLinks });
+export const refreshWikiBookDetail = (account: string, bookId: string) =>
+  invoke<WikiWorks>('refresh_wiki_book_detail', { account, bookId });
 
 export type CreditPlacement = 'start' | 'end' | { line: number };
 export type CreditPreview = { revision: number; rows: { name: string; error: string | null }[] };
