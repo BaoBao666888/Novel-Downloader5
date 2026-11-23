@@ -90,6 +90,37 @@ pub async fn open_wiki(app: AppHandle, options: OpenOptions) -> Result<(), Strin
     .map_err(|err| err.to_string())?
 }
 
+#[tauri::command]
+pub async fn import_wiki_cookie_from_browser(
+    app: AppHandle,
+) -> Result<crate::secret_store::SessionSecretStatus, String> {
+    use tauri::Manager;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let primary = format!("https://{DEFAULT_WIKI_HOST}/");
+        let mut cookie = crate::shared_browser::export_cookies_for_url(&app, &primary)?;
+        if cookie.trim().is_empty() {
+            cookie = crate::shared_browser::export_cookies_for_url(&app, "https://wikicv.net/")?;
+        }
+        if cookie.trim().is_empty() {
+            return Err(
+                "Chưa tìm thấy cookie Wikidich trong Trình duyệt. Hãy mở Trình duyệt và đăng nhập Wikidich trước."
+                    .into(),
+            );
+        }
+        let dir = crate::upload_commands::upload_workspace_dir(&app)?;
+        let status = crate::secret_store::SessionSecretStore::new(dir).save(&cookie)?;
+        app.state::<crate::upload_runtime::UploadRuntime>()
+            .set_verified_result(
+                None,
+                Some("Đã lấy cookie phiên từ Trình duyệt vào kho bảo mật.".to_owned()),
+            );
+        Ok(status)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
