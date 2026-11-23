@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
 
 
 PREFIX = "rename_chapters/"
@@ -73,6 +74,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--runner-jar", type=Path, help="Stage the locally built vBook runner for NSIS")
+    parser.add_argument("--fanqie-extension", type=Path, help="Stage the local Fanqie extension for NSIS")
     args = parser.parse_args()
     dest = args.destination.expanduser().resolve()
     sync(Path(__file__).resolve().parents[2], dest)
@@ -86,3 +88,18 @@ if __name__ == "__main__":
                 shutil.copy2(jar, pending)
                 pending.replace(staged)
         print("Staged vbook_runner.jar from the selected local artifact.")
+    if args.fanqie_extension is not None:
+        source = args.fanqie_extension.expanduser().resolve(strict=True)
+        files = ("plugin.json", "src/detail.js", "src/toc.js", "src/chap.js", "src/bridge.js")
+        runtime = dest / PREFIX / "desktop/src-tauri/runtime"
+        runtime.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=runtime) as temp:
+            archive = Path(temp) / "fanqie-bridge.zip"
+            with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zip_file:
+                for name in files:
+                    path = source / name
+                    if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(source):
+                        raise ValueError(f"Invalid extension source file: {name}")
+                    zip_file.write(path, name)
+            archive.replace(runtime / archive.name)
+        print("Staged the Fanqie extension for the local installer.")

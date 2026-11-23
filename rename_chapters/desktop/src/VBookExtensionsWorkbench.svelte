@@ -1,6 +1,9 @@
 <script lang="ts">
   import { listen } from '@tauri-apps/api/event';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import VBookSourceBrowser from './VBookSourceBrowser.svelte';
+  import VBookComments from './VBookComments.svelte';
+  import VBookComicPage from './VBookComicPage.svelte';
   import {
     vbookAddRepo,
     vbookAiChat,
@@ -18,7 +21,6 @@
     vbookRunnerStatus,
     vbookSaveChapterToLibrary,
     vbookSaveExtensionConfig,
-    vbookSearch,
     vbookToc,
     vbookTogglePinExtension,
     vbookToggleRepo,
@@ -42,7 +44,7 @@
     type VBookExportFormat,
     type VBookResolvedTrack,
     type VBookRunnerStatus,
-    type VBookSearchItem,
+    type VBookListSource,
     type VBookTocItem,
     type VBookTranslateMeta,
     type VBookTranslateResult,
@@ -88,17 +90,19 @@
   // Modal Khám phá (novel / chinese_novel / comic / video / audio / forum / news)
   let exploreDialog = $state<HTMLDialogElement | undefined>(undefined);
   let exploreTarget = $state<InstalledExtension | null>(null);
-  let exploreQuery = $state('');
   let exploreDirectUrl = $state('');
-  let exploreResults = $state<VBookSearchItem[]>([]);
-  let exploreNext = $state<string | null>(null);
+  let sourceBrowser = $state<ReturnType<typeof VBookSourceBrowser>>();
+  let commentSource = $state<VBookListSource | null>(null);
+  let playerUrl = $state('');
+  let playerFailed = $state(false);
+  const hasDiscovery = $derived(exploreTarget && ['home', 'explore', 'genre', 'search'].some(key => exploreTarget?.scripts[key]));
   let exploreDetail = $state<VBookDetail | null>(null);
   let exploreToc = $state<VBookTocItem[]>([]);
   let firstTitle = $state<number | undefined>(1);
   let lastTitle = $state<number | undefined>(undefined);
   const titleRows = $derived(
     exploreToc.filter((item) => item.item_type !== 'section')
-      .map((item) => ({ index: item.index, title: item.name.replace(/\s+/g, ' ').trim(), url: item.url }))
+      .map((item) => ({ index: item.index, title: item.name.replace(/\s+/g, ' ').trim(), url: item.url, pay: item.pay }))
       .filter((item) => item.title)
   );
   const titlePositions = $derived(new Map(titleRows.map((item, index) => [item.index, index + 1])));
@@ -108,7 +112,12 @@
     firstTitle >= 1 && firstTitle <= lastTitle && lastTitle <= titleRows.length
   );
   let exploreChap = $state<VBookChapterContent | null>(null);
+  const chapterComments = $derived(exploreChap?.kind === 'novel' ? paragraphComments(exploreChap.html) : []);
+  const canExportText = $derived(!['comic', 'audio', 'video'].includes(exploreDetail?.detail_type || exploreTarget?.ext_type || ''));
+
   let exploreChapTitle = $state('');
+  let chapterUrl = $state('');
+  let chapterPreview = $state<HTMLDivElement>();
   let exploreSavedNotice = $state('');
   let copyNotice = $state('');
   let batchNotice = $state('');
@@ -580,10 +589,7 @@
 
   function openExploreDialog(ext: InstalledExtension) {
     exploreTarget = ext;
-    exploreQuery = '';
     exploreDirectUrl = '';
-    exploreResults = [];
-    exploreNext = null;
     exploreDetail = null;
     exploreToc = [];
     exploreChap = null;
@@ -594,23 +600,11 @@
     batchProgress = null;
     batchResult = null;
     resolvedTrack = null;
+    playerUrl = '';
+    playerFailed = false;
+    commentSource = null;
     exploreError = '';
     exploreDialog?.showModal();
-  }
-
-  async function runExploreSearch(pageToken: string | null = null) {
-    if (!exploreTarget || exploreBusy) return;
-    exploreBusy = true;
-    exploreError = '';
-    try {
-      const res = await vbookSearch(exploreTarget.id, exploreQuery, pageToken);
-      exploreResults = pageToken ? [...exploreResults, ...res.items] : res.items;
-      exploreNext = res.next;
-    } catch (cause) {
-      exploreError = String(cause);
-    } finally {
-      exploreBusy = false;
-    }
   }
 
   async function loadExploreBookByUrl(bookUrl: string) {
@@ -626,13 +620,20 @@
     batchNotice = '';
     batchResult = null;
     resolvedTrack = null;
+    playerUrl = '';
+    playerFailed = false;
+    commentSource = null;
     try {
-      const [detail, toc] = await Promise.all([
-        vbookDetail(exploreTarget.id, bookUrl),
-        vbookToc(exploreTarget.id, bookUrl),
-      ]);
-      exploreDetail = detail;
-      exploreToc = toc;
+      if (exploreTarget.scripts.detail) {
+        exploreDetail = await vbookDetail(exploreTarget.id, bookUrl);
+      }
+      if (exploreTarget.scripts.toc) {
+        exploreToc = await vbookToc(exploreTarget.id, exploreDetail?.url || bookUrl);
+      } else if (exploreTarget.scripts.chap && !exploreTarget.scripts.detail) {
+        chapterUrl = bookUrl;
+        exploreChap = await vbookChap(exploreTarget.id, bookUrl, exploreTarget.ext_type);
+        await revealChapter();
+      }
       firstTitle = 1;
       lastTitle = titleRows.length;
     } catch (cause) {
@@ -642,9 +643,43 @@
     }
   }
 
-  async function openExploreItem(item: VBookSearchItem) {
-    exploreDirectUrl = item.link;
-    await loadExploreBookByUrl(item.link);
+  async function openExploreItem(url: string, itemType?: string) {
+    if (!exploreTarget || exploreBusy || batchBusy) return;
+    exploreDirectUrl = url;
+    if (itemType === 'stream' || itemType === 'short') {
+      exploreDetail = null;
+      exploreToc = [];
+      await openExploreChap({ name: '', url, host: '', pay: false, item_type: 'chapter', index: 0 }, 'video');
+      return;
+    }
+    await loadExploreBookByUrl(url);
+  }
+
+  function paragraphComments(html: string): VBookListSource[] {
+    const fragment = document.createElement('template');
+    fragment.innerHTML = html;
+    return [...fragment.content.querySelectorAll('comment')].flatMap((tag, index) => {
+      const script = tag.getAttribute('script');
+      const count = Number(tag.getAttribute('count'));
+      if (!script || !Number.isInteger(count) || count <= 0) return [];
+      return [{ title: `Đoạn ${index + 1} · ${count} bình luận`, script, input: tag.getAttribute('input') || '' }];
+    });
+  }
+
+  function imageUrl(url: string) {
+    return /^https:\/\//i.test(url) ? url : undefined;
+  }
+
+  async function openComments(source: VBookListSource) {
+    commentSource = source;
+    await tick();
+    exploreDialog?.querySelector('.comments-pane')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function revealChapter() {
+    await tick();
+    chapterPreview?.scrollIntoView({ block: 'nearest' });
+    chapterPreview?.focus({ preventScroll: true });
   }
 
   async function openExploreByUrl() {
@@ -657,7 +692,7 @@
     if (!canUseTitles || firstTitle === undefined || lastTitle === undefined) return [];
     return titleRows
       .slice(firstTitle - 1, lastTitle)
-      .filter((item) => item.url.trim().length > 0)
+      .filter((item) => !item.pay && item.url.trim().length > 0)
       .map((item) => ({ index: item.index, title: item.title, url: item.url }));
   }
 
@@ -753,17 +788,22 @@
     }
   }
 
-  async function openExploreChap(entry: VBookTocItem) {
-    if (!exploreTarget || exploreBusy || entry.item_type === 'section') return;
+  async function openExploreChap(entry: VBookTocItem, contentType?: string) {
+    if (!exploreTarget || exploreBusy || batchBusy || !entry.url || entry.item_type === 'section' || entry.pay) return;
     exploreBusy = true;
     exploreError = '';
     exploreChap = null;
     exploreChapTitle = entry.name;
+    chapterUrl = entry.url;
     exploreSavedNotice = '';
     resolvedTrack = null;
+    playerUrl = '';
+    playerFailed = false;
+    commentSource = null;
     try {
-      const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
+      const hint = contentType || exploreDetail?.detail_type || exploreTarget.ext_type;
       exploreChap = await vbookChap(exploreTarget.id, entry.url, hint);
+      await revealChapter();
     } catch (cause) {
       exploreError = String(cause);
     } finally {
@@ -794,8 +834,19 @@
     exploreBusy = true;
     exploreError = '';
     resolvedTrack = null;
+    playerUrl = '';
+    playerFailed = false;
+    commentSource = null;
     try {
-      resolvedTrack = await vbookResolveTrack(exploreTarget.id, trackData);
+      if (exploreTarget.scripts.track) {
+        resolvedTrack = await vbookResolveTrack(exploreTarget.id, trackData);
+        if (!Object.keys(resolvedTrack.headers).length && resolvedTrack.track_type !== 'webview') {
+          playerUrl = imageUrl(resolvedTrack.data) || '';
+        }
+      } else {
+        playerUrl = imageUrl(trackData) || '';
+      }
+      if (!playerUrl) exploreError = 'Nguồn này cần trình phát hoặc thông tin truy cập riêng.';
     } catch (cause) {
       exploreError = String(cause);
     } finally {
@@ -1406,19 +1457,6 @@
     {/if}
   </h3>
 
-  <div class="repo-form-row">
-    <input
-      id="vbook-explore-query"
-      type="search"
-      bind:value={exploreQuery}
-      placeholder="Nhập từ khóa tìm kiếm trên nguồn…"
-      aria-label="Từ khóa tìm kiếm trên nguồn"
-    />
-    <button class="button primary" type="button" onclick={() => runExploreSearch(null)} disabled={exploreBusy || batchBusy}>
-      {exploreBusy ? 'Đang chạy…' : 'Tìm kiếm'}
-    </button>
-  </div>
-
   <div class="repo-form-row direct-url-row">
     <input
       id="vbook-direct-url-input"
@@ -1436,51 +1474,62 @@
     <div class="vbook-banner warn runner-err" role="alert">{exploreError}</div>
   {/if}
 
-  <div class="explore-grid">
-    <div class="explore-col">
-      <h4>Kết quả (<span class="num">{exploreResults.length}</span>)</h4>
-      {#if exploreResults.length === 0}
-        <p class="muted-hint">Tìm theo tên truyện.</p>
-      {:else}
-        <ul class="explore-list">
-          {#each exploreResults as item (item.link)}
-            <li>
-              <button type="button" class="explore-item-btn" onclick={() => openExploreItem(item)} disabled={exploreBusy}>
-                <strong>{item.name}</strong>
-                <span>{item.description || item.link}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-        {#if exploreNext}
-          <button class="mini-btn" type="button" onclick={() => runExploreSearch(exploreNext)} disabled={exploreBusy}>
-            Tải thêm…
-          </button>
-        {/if}
-      {/if}
-    </div>
-
+  <div class="explore-grid" class:single-source={!hasDiscovery && !exploreDetail?.genre_sources.length && !exploreDetail?.suggestions.length && !exploreDetail?.reviews.length}>
+    {#if exploreTarget}
+      {#key exploreTarget.id}
+        <div class="explore-col source-column">
+          <VBookSourceBrowser extension={exploreTarget} blocked={exploreBusy || batchBusy} onOpen={openExploreItem} bind:this={sourceBrowser} />
+        </div>
+      {/key}
+    {/if}
     <div class="explore-col">
       {#if exploreDetail}
         <div class="detail-box">
+          {#if imageUrl(exploreDetail.cover)}
+            <img class="detail-cover" src={imageUrl(exploreDetail.cover)} alt="" referrerpolicy="no-referrer" />
+          {/if}
           <strong>{exploreDetail.name}</strong>
           <div class="ext-meta">
             {#if exploreDetail.author}<span>{exploreDetail.author}</span>{/if}
             {#if exploreDetail.genres.length > 0}<span>· {exploreDetail.genres.join(', ')}</span>{/if}
           </div>
-          {#if exploreDetail.detail_text}
+          {#if exploreDetail.description}
+            <p class="ext-desc">{exploreDetail.description}</p>
+          {/if}
+          {#if exploreDetail.detail_text && exploreDetail.detail_text !== exploreDetail.description}
             <p class="ext-desc">{exploreDetail.detail_text}</p>
           {/if}
+          <div class="detail-links">
+            {#each exploreDetail.genre_sources as source}
+              <button class="mini-btn" type="button" onclick={() => sourceBrowser?.openList(source)}>{source.title || 'Thể loại'}</button>
+            {/each}
+            {#each exploreDetail.suggestions as source}
+              <button class="mini-btn" type="button" onclick={() => sourceBrowser?.openList(source)}>{source.title || 'Truyện gợi ý'}</button>
+            {/each}
+            {#each exploreDetail.reviews as source}
+              <button class="mini-btn" type="button" onclick={() => sourceBrowser?.openList(source)}>{source.title || 'Đánh giá'}</button>
+            {/each}
+            {#each exploreDetail.comments as source}
+              <button class="mini-btn" type="button" onclick={() => openComments(source)}>{source.title || 'Bình luận'}</button>
+            {/each}
+          </div>
         </div>
       {/if}
 
+      {#if commentSource && exploreTarget}
+        {#key commentSource}
+          <VBookComments extensionId={exploreTarget.id} source={commentSource} onClose={() => commentSource = null} />
+        {/key}
+      {/if}
+
+      {#if exploreTarget?.scripts.toc}
       <h4>Mục lục (<span class="num">{exploreToc.length}</span>)</h4>
       {#if exploreToc.length === 0}
         <p class="muted-hint">Chọn truyện để xem mục lục.</p>
       {:else}
         {#if titleRows.length > 0}
-          <details class="toc-titles" open>
-            <summary>Thao tác hàng loạt &amp; Đổi tên theo phạm vi (<span class="num">{titleRows.length}</span> mục)</summary>
+          <details class="toc-titles">
+            <summary>Chọn phạm vi chương</summary>
             <form class="toc-range" onsubmit={useChapterTitles}>
               <label>
                 Từ mục
@@ -1505,6 +1554,7 @@
                 Sao chép tiêu đề
               </button>
             </form>
+            {#if canExportText}
             <div class="batch-actions">
               <button
                 id="vbook-batch-save-library-btn"
@@ -1544,6 +1594,7 @@
                 </button>
               {/if}
             </div>
+            {/if}
             {#if copyNotice}
               <p class="muted-hint" role="status">{copyNotice}</p>
             {/if}
@@ -1571,7 +1622,7 @@
                 type="button"
                 class="explore-item-btn"
                 onclick={() => openExploreChap(ch)}
-                disabled={exploreBusy || ch.item_type === 'section'}
+                disabled={exploreBusy || batchBusy || ch.item_type === 'section' || ch.pay || !ch.url}
               >
                 <strong>
                   {#if titlePositions.has(ch.index)}
@@ -1579,15 +1630,17 @@
                   {/if}
                   {ch.name}
                 </strong>
-                <span>{ch.url}</span>
+                {#if ch.pay}<span>Cần quyền truy cập</span>{/if}
               </button>
             </li>
           {/each}
         </ul>
       {/if}
 
+      {/if}
+
       {#if exploreChap}
-        <div class="chap-preview">
+        <div class="chap-preview" tabindex="-1" bind:this={chapterPreview}>
           <div class="chap-preview-head">
             <h4>{exploreChapTitle || 'Nội dung chương / tập'}</h4>
             {#if exploreChap.kind === 'novel' && exploreChap.text.trim().length > 0}
@@ -1607,15 +1660,23 @@
           {/if}
           {#if exploreChap.kind === 'novel'}
             <pre class="chap-text">{exploreChap.text}</pre>
+            {#if chapterComments.length}
+              <div class="detail-links">
+                {#each chapterComments as source}
+                  <button class="mini-btn" type="button" onclick={() => openComments(source)}>{source.title}</button>
+                {/each}
+              </div>
+            {/if}
           {:else if exploreChap.kind === 'comic'}
-            <p class="muted-hint num">Truyện tranh gồm {exploreChap.images.length} khung ảnh:</p>
-            <ul class="explore-list">
-              {#each exploreChap.images as img, idx (idx)}
-                <li>
-                  <span class="repo-url num">{idx + 1}. {img.url}</span>
-                </li>
+            <div class="comic-pages">
+              {#each exploreChap.images as image, index}
+                {#if exploreTarget}
+                  <VBookComicPage extensionId={exploreTarget.id} {chapterUrl} {image} page={index + 1} />
+                {/if}
+              {:else}
+                <p class="muted-hint">Chương này chưa có ảnh.</p>
               {/each}
-            </ul>
+            </div>
           {:else if exploreChap.kind === 'media_tracks'}
             <p class="muted-hint">Chọn nguồn phát.</p>
             <div class="track-list">
@@ -1633,17 +1694,14 @@
                 </div>
               {/each}
             </div>
-            {#if resolvedTrack}
-              <div class="resolved-box">
-                <div class="ext-name-row">
-                  <span class="badge accent">{resolvedTrack.track_type}</span>
-                  {#if resolvedTrack.mime_type}<span class="badge muted">{resolvedTrack.mime_type}</span>{/if}
-                </div>
-                <p class="repo-url">{resolvedTrack.data}</p>
-                {#if resolvedTrack.subtitles.length > 0}
-                  <p class="muted-hint num">Phụ đề: {resolvedTrack.subtitles.length} kênh</p>
-                {/if}
-              </div>
+            {#if playerUrl}
+              {#if exploreChap.media_kind === 'audio'}
+                <audio controls preload="none" src={playerUrl} onerror={() => playerFailed = true}></audio>
+              {:else}
+                <!-- svelte-ignore a11y_media_has_caption -->
+                <video controls playsinline preload="none" src={playerUrl} onerror={() => playerFailed = true}></video>
+              {/if}
+              {#if playerFailed}<p role="alert">Không phát được nguồn này trên máy.</p>{/if}
             {/if}
           {:else}
             <p class="muted-hint">Định dạng này chưa mở được trong ứng dụng.</p>
@@ -2199,6 +2257,12 @@
     color: var(--ink);
   }
 
+  .explore-grid.single-source { grid-template-columns: minmax(0, 1fr); }
+  .single-source .source-column { display: none; }
+  .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
+  .detail-cover { max-width: 72px; float: right; margin-inline-start: 8px; border-radius: 4px; }
+  .comic-pages { display: grid; justify-items: center; gap: 4px; }
+  .chap-preview video, .chap-preview audio { width: 100%; max-width: 100%; }
   .explore-grid {
     display: grid;
     grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.3fr);

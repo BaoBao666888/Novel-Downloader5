@@ -1,3 +1,4 @@
+use super::discovery::{ItemAction, ListSource, list_source, list_sources, parse_items};
 use std::collections::BTreeMap;
 use std::env;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,10 @@ pub struct VBookSearchItem {
     pub description: String,
     pub host: String,
     pub item_type: String,
+    #[serde(default)]
+    pub tag: String,
+    #[serde(default)]
+    pub action: Option<ItemAction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +47,14 @@ pub struct VBookDetail {
     pub detail_text: String,
     pub ongoing: Option<bool>,
     pub genres: Vec<String>,
+    #[serde(default)]
+    pub genre_sources: Vec<ListSource>,
+    #[serde(default)]
+    pub suggestions: Vec<ListSource>,
+    #[serde(default)]
+    pub reviews: Vec<ListSource>,
+    #[serde(default)]
+    pub comments: Vec<ListSource>,
     pub detail_type: String,
     pub format: String,
     pub url: String,
@@ -62,6 +75,12 @@ pub struct VBookMediaImage {
     pub url: String,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    #[serde(default)]
+    pub fallback: Vec<String>,
+    #[serde(default)]
+    pub referrer_policy: String,
+    #[serde(default)]
+    pub script: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -334,14 +353,31 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
         let config_json = serde_json::to_string(&merged_config)?;
         let args_b64 = encode_base64(args_json.as_bytes());
         let config_b64 = encode_base64(config_json.as_bytes());
+        let plugin_dir = std::path::absolute(plugin_dir)?;
+        let plugin_b64 = encode_base64(
+            plugin_dir
+                .to_str()
+                .ok_or("Đường dẫn extension không hợp lệ.")?
+                .as_bytes(),
+        );
+        let jar = std::path::absolute(jar)?;
 
-        let mut cmd = Command::new(&java);
-        cmd.arg("-Dfile.encoding=UTF-8")
-            .arg("-jar")
-            .arg(&jar)
-            .arg("run")
+        let mut cmd = Command::new(std::path::absolute(java)?);
+        cmd.arg("-Dfile.encoding=UTF-8").arg("-jar");
+        if let Some(parent) = jar.parent()
+            && let Some(name) = jar
+                .file_name()
+                .filter(|name| name.to_string_lossy().is_ascii())
+        {
+            cmd.current_dir(parent).arg(name);
+        } else {
+            cmd.arg(&jar);
+        }
+        cmd.arg("run")
             .arg("--plugin")
             .arg(plugin_dir)
+            .arg("--plugin-base64")
+            .arg(plugin_b64)
             .arg("--script")
             .arg(script_key)
             .arg("--args-base64")
@@ -543,7 +579,11 @@ impl<'a> VBookRunnerService<'a> {
         Self { store }
     }
 
-    fn exec_for(
+    pub(super) fn extension(&self, id: &str) -> Result<InstalledExtension, CoreError> {
+        self.store.get_installed(id)
+    }
+
+    pub(super) fn exec_for(
         &self,
         installed_id: &str,
         script_key: &str,
@@ -569,50 +609,19 @@ impl<'a> VBookRunnerService<'a> {
         if !ext.scripts.contains_key("search") {
             return Err("Nguồn này không khai báo script tìm kiếm (`search`).".into());
         }
-        let page_arg = page.unwrap_or("1");
         let (_, raw) = self.exec_for(
             installed_id,
             "search",
-            &[json!(query.trim()), json!(page_arg)],
+            &[json!(query.trim()), json!(page.unwrap_or_default())],
             executor,
         )?;
-        let (data, next_opt) = unwrap_vbook_response(&raw)?;
-        let items_arr = data
-            .as_array()
-            .ok_or("Kết quả tìm kiếm phải là danh sách mục.")?;
-        let mut items = Vec::with_capacity(items_arr.len());
-        for entry in items_arr {
-            let Some(obj) = entry.as_object() else {
-                continue;
-            };
-            let name = read_str_any(obj, &["name", "title"]);
-            let host = first_non_empty(&[read_str_any(obj, &["host"]), ext.source.clone()]);
-            let raw_link = read_str_any(obj, &["link", "url"]);
-            let link = normalize_vbook_link(&host, &raw_link);
-            if name.is_empty() || link.is_empty() {
-                continue;
-            }
-            let raw_cover = read_str_any(obj, &["cover", "icon"]);
-            let cover = if raw_cover.is_empty() {
-                String::new()
-            } else {
-                resolve_relative_url(&host, &raw_cover)
-            };
-            items.push(VBookSearchItem {
-                name,
-                link,
-                cover,
-                description: read_str_any(obj, &["description", "desc"]),
-                host,
-                item_type: first_non_empty(&[
-                    read_str_any(obj, &["type"]),
-                    ext.ext_type.as_str().to_owned(),
-                ]),
-            });
+        let (data, next) = unwrap_vbook_response(&raw)?;
+        if !data.is_array() {
+            return Err("Nguồn không trả danh sách kết quả.".into());
         }
         Ok(VBookSearchPage {
-            items,
-            next: next_opt.filter(|s| !s.is_empty()),
+            items: parse_items(&data, &ext.source, ext.ext_type.as_str(), true),
+            next: next.filter(|s| !s.is_empty()),
         })
     }
 
@@ -662,19 +671,31 @@ impl<'a> VBookRunnerService<'a> {
         Ok(VBookDetail {
             name: read_str_any(obj, &["name", "title"]),
             cover,
-            host,
+            host: host.clone(),
             author: read_str_any(obj, &["author"]),
-            description,
+            description: html_to_plain_text(&description),
             detail_html: detail_html.clone(),
             detail_text: html_to_plain_text(&detail_html),
             ongoing: obj.get("ongoing").and_then(Value::as_bool),
             genres,
+            genre_sources: list_sources(&data["genres"]),
+            suggestions: list_sources(&data["suggests"]),
+            reviews: list_sources(&data["reviews"]),
+            comments: list_source(&data["comment"])
+                .into_iter()
+                .chain(list_sources(&data["comments"]))
+                .collect(),
             detail_type: first_non_empty(&[
                 read_str_any(obj, &["type"]),
                 ext.ext_type.as_str().to_owned(),
             ]),
             format: read_str_any(obj, &["format"]),
-            url: clean_url,
+            url: obj
+                .get("url")
+                .and_then(Value::as_str)
+                .map(|url| normalize_vbook_link(&host, url))
+                .filter(|url| !url.is_empty())
+                .unwrap_or(clean_url),
         })
     }
 
@@ -764,28 +785,42 @@ impl<'a> VBookRunnerService<'a> {
 
         match resolved_type {
             ExtensionType::Comic => {
-                let mut images = Vec::new();
-                if let Some(arr) = data.as_array() {
-                    for entry in arr {
-                        if let Some(url) = entry.as_str() {
-                            let clean = url.trim();
-                            if !clean.is_empty() {
-                                images.push(VBookMediaImage {
-                                    url: resolve_relative_url(&ext.source, clean),
-                                    headers: BTreeMap::new(),
-                                });
-                            }
-                        } else if let Some(obj) = entry.as_object() {
-                            let link = read_str_any(obj, &["link", "url", "data"]);
-                            if !link.is_empty() {
-                                images.push(VBookMediaImage {
-                                    url: resolve_relative_url(&ext.source, &link),
-                                    headers: parse_header_map(obj.get("headers")),
-                                });
-                            }
+                let images = data
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|entry| {
+                        let link = entry.as_str().map(str::to_owned).or_else(|| {
+                            entry
+                                .as_object()
+                                .map(|obj| read_str_any(obj, &["link", "url", "data"]))
+                        })?;
+                        if link.trim().is_empty() {
+                            return None;
                         }
-                    }
-                }
+                        let (link, fragment_policy) = link
+                            .split_once("#referrerpolicy=")
+                            .map_or((link.as_str(), ""), |(url, policy)| (url, policy));
+                        let referrer_policy = entry["referrerpolicy"]
+                            .as_str()
+                            .unwrap_or(fragment_policy)
+                            .to_owned();
+                        Some(VBookMediaImage {
+                            url: normalize_vbook_link(&ext.source, link),
+                            headers: parse_header_map(entry.get("headers")),
+                            fallback: entry["fallback"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(Value::as_str)
+                                .filter(|url| !url.trim().is_empty())
+                                .map(|url| normalize_vbook_link(&ext.source, url))
+                                .collect(),
+                            referrer_policy,
+                            script: entry["script"].as_str().unwrap_or_default().to_owned(),
+                        })
+                    })
+                    .collect();
                 Ok(VBookChapterContent::Comic { images })
             }
             ExtensionType::Video | ExtensionType::Audio => {
@@ -1405,7 +1440,10 @@ pub fn build_exec_config(ext: &InstalledExtension, storage_path: &Path) -> Runne
         plugin_config.entry(k.clone()).or_insert_with(|| v.clone());
     }
     RunnerExecConfig {
-        storage_path: storage_path.display().to_string(),
+        storage_path: std::path::absolute(storage_path)
+            .unwrap_or_else(|_| storage_path.to_path_buf())
+            .display()
+            .to_string(),
         plugin_config,
         browser_bridge_url: String::new(),
         browser_bridge_token: String::new(),
@@ -1417,6 +1455,11 @@ pub fn encode_json_string(value: &str) -> Result<String, CoreError> {
 }
 
 pub fn unwrap_vbook_response(raw: &Value) -> Result<(Value, Option<String>), CoreError> {
+    let decoded = raw
+        .as_str()
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .filter(|value| value.get("code").is_some() || value.get("isSuccess").is_some());
+    let raw = decoded.as_ref().unwrap_or(raw);
     let Some(obj) = raw.as_object() else {
         return Ok((raw.clone(), None));
     };
@@ -1432,7 +1475,7 @@ pub fn unwrap_vbook_response(raw: &Value) -> Result<(Value, Option<String>), Cor
 
     if is_code_error || is_flag_error {
         let msg = first_non_empty(&[
-            read_str_any(obj, &["data2", "error", "message"]),
+            read_str_any(obj, &["data", "data2", "error", "message"]),
             "Extension trả về Response.error không kèm mô tả.".to_owned(),
         ]);
         return Err(msg.into());
@@ -1477,7 +1520,7 @@ fn parse_track_list(data: &Value) -> Vec<VBookTrackEntry> {
     tracks
 }
 
-fn normalize_vbook_link(host: &str, raw_link: &str) -> String {
+pub(super) fn normalize_vbook_link(host: &str, raw_link: &str) -> String {
     let resolved = if host.is_empty() {
         raw_link.trim().to_owned()
     } else {

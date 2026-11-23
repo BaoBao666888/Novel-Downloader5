@@ -210,6 +210,12 @@ impl Drop for StoreLockGuard {
     }
 }
 
+const BUNDLED_FANQIE_ID: &str = "studio-fanqie-bridge";
+
+pub fn is_bundled_fanqie(id: &str) -> bool {
+    id == BUNDLED_FANQIE_ID
+}
+
 impl VBookExtensionStore {
     pub fn new(root: impl AsRef<Path>) -> Result<Self, CoreError> {
         let root_path = root.as_ref().to_path_buf();
@@ -542,6 +548,47 @@ impl VBookExtensionStore {
             updated_ids,
             failed,
         })
+    }
+
+    pub fn ensure_bundled_fanqie(&self, zip_bytes: &[u8]) -> Result<(), CoreError> {
+        let parsed = parse_vbook_zip(zip_bytes)?;
+        let _lock = self.acquire_lock()?;
+        let mut installed = self.load_installed()?;
+        let existing = installed.iter().position(|ext| is_bundled_fanqie(&ext.id));
+        let package_present = self
+            .package_dir(BUNDLED_FANQIE_ID)
+            .join("plugin.json")
+            .is_file();
+        if let Some(index) = existing
+            && installed[index].version >= parsed.version
+            && package_present
+        {
+            return Ok(());
+        }
+        // A marker lets an explicit uninstall persist across new app launches.
+        let marker = self.root.join("bundled-fanqie-seeded.json");
+        if existing.is_none() && marker.is_file() {
+            return Ok(());
+        }
+        let entry = self.write_package_and_merge(
+            BUNDLED_FANQIE_ID,
+            &parsed,
+            existing.map(|index| &installed[index]),
+            InstallOrigin {
+                is_local: true,
+                source_url: String::new(),
+                repo_url: String::new(),
+            },
+            now_epoch_ms(),
+        )?;
+        if let Some(index) = existing {
+            installed[index] = entry;
+        } else {
+            installed.push(entry);
+        }
+        write_json_atomic(&self.installed_path(), &installed)?;
+        write_json_atomic(&marker, &true)?;
+        Ok(())
     }
 
     pub fn install_from_local_zip(

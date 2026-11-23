@@ -149,6 +149,23 @@ pub fn resolve_vbook_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(root.join("vbook-extensions"))
 }
 
+pub fn install_bundled_extensions(app: &AppHandle) -> Result<(), String> {
+    let archive = app
+        .path()
+        .resolve(
+            "extensions/fanqie-bridge.zip",
+            tauri::path::BaseDirectory::Resource,
+        )
+        .map_err(|err| err.to_string())?;
+    match fs::read(archive) {
+        Ok(bytes) => open_store(app)?
+            .ensure_bundled_fanqie(&bytes)
+            .map_err(|err| err.to_string()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
 fn open_store(app: &AppHandle) -> Result<VBookExtensionStore, String> {
     let dir = resolve_vbook_dir(app)?;
     VBookExtensionStore::new(dir).map_err(|err| err.to_string())
@@ -513,7 +530,6 @@ pub async fn vbook_download_chapters_to_library(
         let zip_path = saved_dir.join(format!("{safe_book}.zip"));
 
         let store = open_store(&app)?;
-        let mut exec = open_executor(&app);
         let svc = VBookRunnerService::new(&store);
         let res = download_chapters_to_file(
             &svc,
@@ -523,7 +539,7 @@ pub async fn vbook_download_chapters_to_library(
             &items,
             &zip_path,
             VBookExportFormat::Zip,
-            &mut exec,
+            || open_executor(&app),
             &dl_state.cancel,
             |progress| {
                 let _ = app.emit("vbook-download-progress", progress);
@@ -585,7 +601,6 @@ pub async fn vbook_export_chapters(
         let _guard = DownloadGuard(&dl_state.active);
 
         let store = open_store(&app)?;
-        let mut exec = open_executor(&app);
         let svc = VBookRunnerService::new(&store);
         let res = download_chapters_to_file(
             &svc,
@@ -595,7 +610,7 @@ pub async fn vbook_export_chapters(
             &items,
             &out_path,
             format,
-            &mut exec,
+            || open_executor(&app),
             &dl_state.cancel,
             |progress| {
                 let _ = app.emit("vbook-download-progress", progress);
@@ -614,6 +629,84 @@ pub async fn vbook_cancel_download(app: AppHandle) -> Result<(), String> {
     let dl_state = app.state::<VBookDownloadState>();
     dl_state.cancel.store(true, Ordering::SeqCst);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn vbook_read_image(
+    app: AppHandle,
+    installed_id: String,
+    chapter_url: String,
+    image: novel_studio_core::vbook::runner::VBookMediaImage,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use novel_studio_core::vbook::package::encode_base64;
+
+        let store = open_store(&app)?;
+        let service = VBookRunnerService::new(&store);
+        let referer = match image.referrer_policy.as_str() {
+            "no-referrer" => String::new(),
+            "origin" => chapter_url
+                .split_once("://")
+                .map(|(scheme, tail)| {
+                    format!(
+                        "{scheme}://{}/",
+                        tail.split(['/', '?', '#']).next().unwrap_or_default()
+                    )
+                })
+                .unwrap_or_default(),
+            _ => image
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("referer"))
+                .map(|(_, value)| value.clone())
+                .unwrap_or(chapter_url),
+        };
+        for url in std::iter::once(&image.url).chain(image.fallback.iter()) {
+            if !url.starts_with("https://") {
+                continue;
+            }
+            if image.script.is_empty() {
+                if let Ok(data) = crate::winhttp_transport::read_vbook_image(url, &referer)
+                    && supported_image(&data)
+                {
+                    return Ok(encode_base64(&data));
+                }
+            } else if let Ok(data) =
+                service.image_script(&installed_id, &image.script, url, &mut open_executor(&app))
+            {
+                return Ok(data);
+            }
+        }
+        Err("Không mở được trang ảnh.".into())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+fn supported_image(data: &[u8]) -> bool {
+    data.starts_with(b"\x89PNG\r\n\x1a\n")
+        || data.starts_with(b"\xff\xd8\xff")
+        || data.starts_with(b"GIF87a")
+        || data.starts_with(b"GIF89a")
+        || data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP")
+        || data.get(4..12) == Some(b"ftypavif")
+}
+
+#[tauri::command]
+pub async fn vbook_source_screen(
+    app: AppHandle,
+    installed_id: String,
+    request: novel_studio_core::vbook::discovery::SourceRequest,
+) -> Result<novel_studio_core::vbook::discovery::SourceResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store(&app)?;
+        let mut executor = open_executor(&app);
+        VBookRunnerService::new(&store)
+            .source_screen(&installed_id, request, &mut executor)
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

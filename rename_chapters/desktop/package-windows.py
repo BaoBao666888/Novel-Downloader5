@@ -18,6 +18,7 @@ URL = f"https://www.python.org/ftp/python/{VERSION}/{ARCHIVE}"
 TAURI = Path(__file__).resolve().parent / "src-tauri"
 TARGET = "x86_64-pc-windows-msvc"
 RUNNER_RESOURCE = "runtime/vbook_runner.jar"
+FANQIE_RESOURCE = "runtime/fanqie-bridge.zip"
 
 
 def verified_archive(cache):
@@ -90,6 +91,16 @@ def package_windows():
 
 def build_installer(output):
     require_runner()
+    fanqie = TAURI / FANQIE_RESOURCE
+    if not fanqie.is_file():
+        raise RuntimeError("Stage the Fanqie extension using sync-wsl-build.py --fanqie-extension.")
+    with ZipFile(fanqie) as extension:
+        metadata = json.loads(extension.read("plugin.json"))
+        scripts = metadata["script"]
+        if set(scripts) != {"detail", "toc", "chap"} or any(
+            f"src/{name}" not in extension.namelist() for name in scripts.values()
+        ):
+            raise RuntimeError("The packaged Fanqie extension must declare detail, toc and chap.")
     stage_runtime()
 
     app = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
@@ -101,7 +112,10 @@ def build_installer(output):
         check=True,
     )
 
-    overlay = {"bundle": {"resources": {RUNNER_RESOURCE: "vbook_runner.jar"}}}
+    overlay = {"bundle": {"resources": {
+        RUNNER_RESOURCE: "vbook_runner.jar",
+        FANQIE_RESOURCE: "extensions/fanqie-bridge.zip",
+    }}}
     bundle = ["tauri", "bundle", *common, "--no-binary-patching", "--config", json.dumps(overlay)]
     subprocess.run(bundle, cwd=TAURI.parent, check=True)
     artifact = output / f"{base_name}-setup.exe"

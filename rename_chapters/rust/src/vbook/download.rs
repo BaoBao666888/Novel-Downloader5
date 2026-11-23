@@ -1,7 +1,9 @@
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, mpsc};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
@@ -10,6 +12,7 @@ use zip::write::SimpleFileOptions;
 
 use crate::CoreError;
 use crate::vbook::runner::{VBookChapterContent, VBookRunnerService, VBookScriptExecutor};
+use crate::vbook::store::is_bundled_fanqie;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct VBookDownloadItem {
@@ -77,8 +80,102 @@ pub fn sanitize_entry_title(raw: &str, fallback_index: usize) -> String {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct DownloadPolicy {
+    workers: usize,
+    delay_min: u64,
+    delay_max: u64,
+}
+
+impl DownloadPolicy {
+    fn new(
+        installed_id: &str,
+        config: &std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Self {
+        let numeric = |key: &str| config.get(key).and_then(serde_json::Value::as_u64);
+        let standard = numeric("delay").unwrap_or(0);
+        let first = numeric("delay_min")
+            .or_else(|| numeric("delay_max"))
+            .unwrap_or(standard);
+        let last = numeric("delay_max").unwrap_or(first);
+        Self {
+            // Only the bundled bridge adapter is known to be stateless across chapter calls.
+            workers: if is_bundled_fanqie(installed_id) {
+                numeric("thread_num").unwrap_or(30).clamp(1, 30) as usize
+            } else {
+                1
+            },
+            delay_min: first.min(last).max(standard),
+            delay_max: first.max(last).max(standard),
+        }
+    }
+
+    fn delay(&self) -> Duration {
+        if self.delay_min == self.delay_max {
+            return Duration::from_millis(self.delay_min);
+        }
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let width = u128::from(self.delay_max - self.delay_min) + 1;
+        Duration::from_millis(self.delay_min + (nanos % width) as u64)
+    }
+}
+
+fn wait_until(when: Instant, cancel: &AtomicBool) -> bool {
+    while !cancel.load(Ordering::Relaxed) {
+        let remaining = when.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return true;
+        }
+        std::thread::sleep(remaining.min(Duration::from_millis(50)));
+    }
+    false
+}
+
+type ChapterResult = Result<(String, String), VBookChapterFailure>;
+
+fn download_chapter(
+    service: &VBookRunnerService<'_>,
+    installed_id: &str,
+    content_type_hint: Option<&str>,
+    item: &VBookDownloadItem,
+    executor: &mut dyn VBookScriptExecutor,
+) -> ChapterResult {
+    let fallback_title = || format!("Chương {}", item.index + 1);
+    let chosen_title = || {
+        if item.title.trim().is_empty() {
+            fallback_title()
+        } else {
+            item.title.trim().to_owned()
+        }
+    };
+    let failure = |error: String| VBookChapterFailure {
+        index: item.index,
+        title: chosen_title(),
+        url: item.url.clone(),
+        error,
+    };
+    match service.chap(installed_id, &item.url, content_type_hint, executor) {
+        Ok(VBookChapterContent::Novel { title, text, .. }) if !text.trim().is_empty() => {
+            let title = if item.title.trim().is_empty() && !title.trim().is_empty() {
+                title.trim().to_owned()
+            } else {
+                chosen_title()
+            };
+            Ok((title, text.trim().to_owned()))
+        }
+        Ok(VBookChapterContent::Novel { .. }) => Err(failure("Nội dung chương trống.".into())),
+        Ok(_) => Err(failure(
+            "Nguồn không trả nội dung văn bản cho chương này.".into(),
+        )),
+        Err(err) => Err(failure(err.to_string())),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-pub fn download_chapters_to_file(
+pub fn download_chapters_to_file<E: VBookScriptExecutor>(
     service: &VBookRunnerService<'_>,
     installed_id: &str,
     book_title: &str,
@@ -86,7 +183,7 @@ pub fn download_chapters_to_file(
     items: &[VBookDownloadItem],
     output_path: &Path,
     format: VBookExportFormat,
-    executor: &mut dyn VBookScriptExecutor,
+    make_executor: impl Fn() -> E + Sync,
     cancel: &AtomicBool,
     mut on_progress: impl FnMut(&VBookDownloadProgress),
 ) -> Result<VBookBatchDownloadResult, CoreError> {
@@ -95,77 +192,116 @@ pub fn download_chapters_to_file(
     }
 
     let total = items.len();
-    let mut downloaded: Vec<(String, String)> = Vec::with_capacity(total);
-    let mut failures: Vec<VBookChapterFailure> = Vec::new();
-    let mut cancelled = false;
-
-    for (pos, item) in items.iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
-            cancelled = true;
-            on_progress(&VBookDownloadProgress {
-                completed: pos,
-                total,
-                succeeded: downloaded.len(),
-                failed: failures.len(),
-                current_title: item.title.clone(),
-                cancelled: true,
-            });
-            break;
-        }
-
-        let item_title = if item.title.trim().is_empty() {
-            format!("Chương {}", item.index + 1)
-        } else {
-            item.title.trim().to_owned()
+    let policy = DownloadPolicy::new(
+        installed_id,
+        &service.extension(installed_id)?.config_schema,
+    );
+    let mut completed = 0;
+    let mut successes = Vec::with_capacity(total);
+    let mut failures = Vec::new();
+    let mut record = |pos: usize, result: ChapterResult| {
+        completed += 1;
+        let current_title = match result {
+            Ok((title, text)) => {
+                successes.push((pos, (title.clone(), text)));
+                title
+            }
+            Err(failure) => {
+                let title = failure.title.clone();
+                failures.push((pos, failure));
+                title
+            }
         };
-
-        match service.chap(installed_id, &item.url, content_type_hint, executor) {
-            Ok(VBookChapterContent::Novel { title, text, .. }) => {
-                let body = text.trim();
-                if body.is_empty() {
-                    failures.push(VBookChapterFailure {
-                        index: item.index,
-                        title: item_title.clone(),
-                        url: item.url.clone(),
-                        error: "Nội dung chương trống.".to_owned(),
-                    });
-                } else {
-                    let resolved_title = if item.title.trim().is_empty() && !title.trim().is_empty()
-                    {
-                        title.trim().to_owned()
-                    } else {
-                        item_title.clone()
-                    };
-                    downloaded.push((resolved_title, body.to_owned()));
-                }
-            }
-            Ok(_) => {
-                failures.push(VBookChapterFailure {
-                    index: item.index,
-                    title: item_title.clone(),
-                    url: item.url.clone(),
-                    error: "Nguồn không trả nội dung văn bản cho chương này.".to_owned(),
-                });
-            }
-            Err(err) => {
-                failures.push(VBookChapterFailure {
-                    index: item.index,
-                    title: item_title.clone(),
-                    url: item.url.clone(),
-                    error: err.to_string(),
-                });
-            }
-        }
-
         on_progress(&VBookDownloadProgress {
-            completed: pos + 1,
+            completed,
             total,
-            succeeded: downloaded.len(),
+            succeeded: successes.len(),
             failed: failures.len(),
-            current_title: item_title,
+            current_title,
             cancelled: false,
         });
+    };
+
+    if policy.workers == 1 || total == 1 {
+        let mut executor = make_executor();
+        let mut next_start = Instant::now();
+        for (pos, item) in items.iter().enumerate() {
+            if !wait_until(next_start, cancel) {
+                break;
+            }
+            next_start = Instant::now()
+                .checked_add(policy.delay())
+                .unwrap_or_else(Instant::now);
+            record(
+                pos,
+                download_chapter(
+                    service,
+                    installed_id,
+                    content_type_hint,
+                    item,
+                    &mut executor,
+                ),
+            );
+        }
+    } else {
+        let next_start = Mutex::new(Instant::now());
+        let next_index = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let (sender, results) = mpsc::channel();
+            for _ in 0..policy.workers.min(total) {
+                let sender = sender.clone();
+                let next_index = &next_index;
+                let next_start = &next_start;
+                let policy = &policy;
+                let make_executor = &make_executor;
+                scope.spawn(move || {
+                    let mut executor = make_executor();
+                    loop {
+                        let pos = next_index.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(pos) else { break };
+                        {
+                            let mut start = next_start.lock().expect("download timing");
+                            if !wait_until(*start, cancel) {
+                                break;
+                            };
+                            *start = Instant::now()
+                                .checked_add(policy.delay())
+                                .unwrap_or_else(Instant::now);
+                        }
+                        let result = download_chapter(
+                            service,
+                            installed_id,
+                            content_type_hint,
+                            item,
+                            &mut executor,
+                        );
+                        if sender.send((pos, result)).is_err() {
+                            break;
+                        };
+                    }
+                });
+            }
+            drop(sender);
+            for (pos, result) in results {
+                record(pos, result);
+            }
+        });
     }
+    let cancelled = completed < total && cancel.load(Ordering::Relaxed);
+    if cancelled {
+        on_progress(&VBookDownloadProgress {
+            completed,
+            total,
+            succeeded: successes.len(),
+            failed: failures.len(),
+            current_title: String::new(),
+            cancelled: true,
+        });
+    }
+    successes.sort_unstable_by_key(|(pos, _)| *pos);
+    failures.sort_unstable_by_key(|(pos, _)| *pos);
+    let downloaded: Vec<_> = successes.into_iter().map(|(_, value)| value).collect();
+    let failures: Vec<_> = failures.into_iter().map(|(_, value)| value).collect();
 
     let succeeded = downloaded.len();
     let failed = failures.len();
@@ -235,6 +371,31 @@ mod tests {
     use crate::vbook::runner::MockVBookRunnerExecutor;
     use crate::vbook::store::VBookExtensionStore;
 
+    #[test]
+    fn reads_vbook_minimum_and_fixed_or_random_delay_without_rounding() {
+        let policy = |value: serde_json::Value| {
+            let config = serde_json::from_value(value).unwrap();
+            DownloadPolicy::new("studio-fanqie-bridge", &config)
+        };
+        let fixed = policy(serde_json::json!({"delay":2300,"thread_num":30}));
+        assert_eq!(fixed.workers, 30);
+        assert_eq!(fixed.delay(), Duration::from_millis(2300));
+        let single = policy(serde_json::json!({"delay_max":2700}));
+        assert_eq!(single.delay(), Duration::from_millis(2700));
+        let range = policy(
+            serde_json::json!({"thread_num":99,"delay":2200,"delay_min":2000,"delay_max":3000}),
+        );
+        assert_eq!(range.workers, 30);
+        assert_eq!((range.delay_min, range.delay_max), (2200, 3000));
+        for _ in 0..16 {
+            assert!((2200..=3000).contains(&range.delay().as_millis()));
+        }
+        assert_eq!(
+            policy(serde_json::json!({"delay":"2800"})).delay(),
+            Duration::ZERO
+        );
+    }
+
     fn seed_mock_novel_extension(store: &VBookExtensionStore) -> String {
         let plugin = r#"{
             "metadata": {
@@ -266,7 +427,6 @@ mod tests {
         let store = VBookExtensionStore::new(dir.path().join("vbook")).unwrap();
         let ext_id = seed_mock_novel_extension(&store);
         let svc = VBookRunnerService::new(&store);
-        let mut exec = MockVBookRunnerExecutor;
         let cancel = AtomicBool::new(false);
 
         let items = vec![
@@ -292,7 +452,7 @@ mod tests {
             &items,
             &zip_path,
             VBookExportFormat::Zip,
-            &mut exec,
+            || MockVBookRunnerExecutor,
             &cancel,
             |p| progress_events.push(p.clone()),
         )
@@ -320,7 +480,6 @@ mod tests {
         let store = VBookExtensionStore::new(dir.path().join("vbook")).unwrap();
         let ext_id = seed_mock_novel_extension(&store);
         let svc = VBookRunnerService::new(&store);
-        let mut exec = MockVBookRunnerExecutor;
         let cancel = AtomicBool::new(false);
 
         let items = vec![
@@ -345,7 +504,7 @@ mod tests {
             &items,
             &txt_path,
             VBookExportFormat::Txt,
-            &mut exec,
+            || MockVBookRunnerExecutor,
             &cancel,
             |p| {
                 if p.completed == 1 && !p.cancelled {

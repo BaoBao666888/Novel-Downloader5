@@ -167,6 +167,20 @@ pub fn open_desktop_vbook_transport(url_hint: &str) -> Result<DesktopVBookTransp
     }
 }
 
+pub fn read_vbook_image(_url: &str, _referer: &str) -> Result<Vec<u8>, CoreError> {
+    #[cfg(windows)]
+    {
+        if !_url.starts_with("https://") || _referer.chars().any(char::is_control) {
+            return Err("Địa chỉ ảnh không hợp lệ.".into());
+        }
+        win_impl::WinHttpVBookTransport::new()?.fetch_bytes(_url, 25, 16 << 20, Some(_referer))
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Đọc ảnh của nguồn hiện dùng trên Windows.".into())
+    }
+}
+
 impl VBookHttpTransport for DesktopVBookTransport {
     fn get_text(&mut self, url: &str, timeout_sec: u64) -> Result<String, CoreError> {
         match self {
@@ -835,16 +849,20 @@ mod win_impl {
             })
         }
 
-        fn fetch_bytes(
+        pub(super) fn fetch_bytes(
             &self,
             url: &str,
             timeout_sec: u64,
             max_bytes: usize,
+            image_referer: Option<&str>,
         ) -> Result<Vec<u8>, CoreError> {
             use novel_studio_core::vbook::catalog::resolve_relative_url;
 
             let mut current = url.trim().to_owned();
-            for _ in 0..=MAX_REDIRECTS {
+            for redirect in 0..=MAX_REDIRECTS {
+                if image_referer.is_some() && !current.starts_with("https://") {
+                    return Err("Nguồn chuyển hướng ảnh tới địa chỉ không hợp lệ.".into());
+                }
                 let (is_https, parsed) = if let Some(stripped) = current.strip_prefix("http://") {
                     let rewritten = format!("https://{stripped}");
                     (false, parse_https_url(&rewritten)?)
@@ -901,6 +919,23 @@ mod win_impl {
                     )
                 };
 
+                if redirect == 0
+                    && let Some(referer) = image_referer.filter(|referer| !referer.is_empty())
+                {
+                    let value = to_wide_null(&format!("Referer: {referer}\r\n"));
+                    if unsafe {
+                        WinHttpAddRequestHeaders(
+                            req.0,
+                            value.as_ptr(),
+                            u32::MAX,
+                            WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE,
+                        )
+                    } == 0
+                    {
+                        return Err(last_win_err("Không thể gửi địa chỉ tham chiếu của ảnh").into());
+                    }
+                }
+
                 if unsafe {
                     WinHttpSendRequest(req.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0)
                 } == 0
@@ -954,7 +989,7 @@ mod win_impl {
 
     impl VBookHttpTransport for WinHttpVBookTransport {
         fn get_text(&mut self, url: &str, timeout_sec: u64) -> Result<String, CoreError> {
-            let bytes = self.fetch_bytes(url, timeout_sec, MAX_RESPONSE_BYTES)?;
+            let bytes = self.fetch_bytes(url, timeout_sec, MAX_RESPONSE_BYTES, None)?;
             Ok(String::from_utf8(bytes)?)
         }
 
@@ -963,6 +998,7 @@ mod win_impl {
                 url,
                 timeout_sec,
                 novel_studio_core::vbook::package::MAX_PACKAGE_ZIP_BYTES,
+                None,
             )
         }
     }

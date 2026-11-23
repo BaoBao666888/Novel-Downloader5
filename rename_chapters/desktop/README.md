@@ -41,19 +41,26 @@ Giữ checkout Git ở vị trí hiện tại. Từ root của checkout, trong W
 
 ```sh
 python3 rename_chapters/desktop/sync-wsl-build.py ~/novel-studio-build \
-  --runner-jar /path/to/local/vbook_runner.jar
+  --runner-jar /path/to/local/vbook_runner.jar \
+  --fanqie-extension /path/to/local/fanqie_vbook
 cd ~/novel-studio-build/rename_chapters/desktop
 npm ci --prefer-offline
 npm run package:windows
 ```
 
-Lệnh sync chép các file build cần và giữ cache. Chọn JAR local ở lần đầu, hoặc khi cần cập nhật runner. `npm run package:windows` tạo một bộ cài đầy đủ có JAR. Mã nguồn public và CI build được khi thiếu JAR.
+Lệnh sync chép các file build cần và giữ cache. Chọn JAR local ở lần đầu, hoặc khi cần cập nhật runner. `npm run package:windows` tạo một bộ cài đầy đủ có JAR và nguồn Fanqie dùng bridge local. Mã nguồn public và CI build được khi thiếu JAR.
 
 Chạy Cargo từ `rename_chapters/rust` hoặc `rename_chapters/desktop/src-tauri` trong cùng thư mục WSL. Cấu hình `rename_chapters/.cargo/config.toml` dùng chung `desktop/src-tauri/target` cho cả hai gói. Cargo vẫn tự tách output theo nền tảng và debug/release trong thư mục này. Dùng debug cho test và release để đóng gói. Có thể đối chiếu `target_directory` và `build_directory` bằng `cargo metadata --offline --no-deps --format-version 1`. [Cấu hình cache của Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html)
 
 Nếu dùng bộ NSIS riêng, thêm thư mục chứa `makensis` vào `PATH` và đặt `NSISDIR` trỏ tới bộ dữ liệu NSIS ở WSL. [Build NSIS trên Linux](https://nsis.sourceforge.io/Docs/AppendixG.html)
 
 Bản cài x64 nằm tại `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. Lệnh chuẩn bị dùng CPython 3.14.10 embeddable từ Python.org, kiểm SHA-256 trước khi giải nén và giữ nguyên giấy phép kèm theo. Archive cache và runtime dàn dựng nằm trong `src-tauri/runtime/` đã ignore.
+
+## Nguồn vBook trong Thư viện
+
+Mở nguồn để duyệt Khám phá, Trang nguồn, Thể loại hoặc Tìm kiếm theo khả năng của extension. Chi tiết truyện liên kết tới gợi ý, đánh giá và bình luận mà nguồn cung cấp. Mục lục giữ thao tác chọn phạm vi để tải, sao chép tiêu đề hoặc gửi sang Đổi tên.
+
+Nguồn Fanqie đi kèm bộ cài. Dán URL truyện trong nguồn này sau khi bật bridge tự build trên máy. Cài đặt nguồn nhận cổng bridge và mã client nếu bridge yêu cầu.
 
 ## Bộ chạy vBook local
 

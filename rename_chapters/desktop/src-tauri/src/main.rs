@@ -684,6 +684,8 @@ fn main() {
 
     tauri::Builder::default()
         .setup(|app| {
+            vbook_commands::install_bundled_extensions(app.handle())
+                .map_err(std::io::Error::other)?;
             let bundled = app
                 .path()
                 .resolve(
@@ -839,6 +841,8 @@ fn main() {
             vbook_commands::vbook_download_chapters_to_library,
             vbook_commands::vbook_export_chapters,
             vbook_commands::vbook_cancel_download,
+            vbook_commands::vbook_source_screen,
+            vbook_commands::vbook_read_image,
             vbook_commands::vbook_search,
             vbook_commands::vbook_detail,
             vbook_commands::vbook_toc,

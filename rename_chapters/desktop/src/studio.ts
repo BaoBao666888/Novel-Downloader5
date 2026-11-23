@@ -1113,6 +1113,44 @@ export type VBookRunnerStatus = {
   message: string;
 };
 
+export type VBookListSource = {
+  title: string;
+  input: string;
+  script: string;
+};
+
+export type VBookItemAction = { type: 'list'; source: VBookListSource } | { type: 'detail'; url: string };
+
+export type VBookExploreSection = {
+  layout: string;
+  shape: string;
+  title: string;
+  subtitle: string;
+  items: VBookSearchItem[];
+  lazy: VBookListSource | null;
+  more: VBookItemAction | null;
+};
+
+export type VBookComment = {
+  name: string;
+  avatar: string;
+  content: string;
+  description: string;
+  reply_count: number;
+  replies: VBookComment[];
+  reply: VBookListSource | null;
+};
+
+export type VBookSourceRequest =
+  | { kind: 'home' | 'explore' | 'genre' }
+  | { kind: 'list' | 'comments'; source: VBookListSource; page: string };
+
+export type VBookSourceResponse =
+  | { kind: 'groups'; groups: VBookListSource[] }
+  | { kind: 'explore'; sections: VBookExploreSection[] }
+  | { kind: 'list'; items: VBookSearchItem[]; next: string | null }
+  | { kind: 'comments'; comments: VBookComment[]; next: string | null };
+
 export type VBookSearchItem = {
   name: string;
   link: string;
@@ -1120,6 +1158,8 @@ export type VBookSearchItem = {
   description: string;
   host: string;
   item_type: string;
+  tag: string;
+  action: VBookItemAction | null;
 };
 
 export type VBookSearchPage = {
@@ -1137,6 +1177,10 @@ export type VBookDetail = {
   detail_text: string;
   ongoing: boolean | null;
   genres: string[];
+  genre_sources: VBookListSource[];
+  suggestions: VBookListSource[];
+  reviews: VBookListSource[];
+  comments: VBookListSource[];
   detail_type: string;
   format: string;
   url: string;
@@ -1154,6 +1198,9 @@ export type VBookTocItem = {
 export type VBookMediaImage = {
   url: string;
   headers: Record<string, string>;
+  fallback: string[];
+  referrer_policy: string;
+  script: string;
 };
 
 export type VBookTrackEntry = {
@@ -1253,6 +1300,12 @@ export const vbookPickCustomJavaPath = () =>
   invoke<VBookRunnerStatus | null>('vbook_pick_custom_java_path');
 export const getLibraryStats = (refreshStale = false) =>
   invoke<LibraryStats>('library_stats', { refreshStale });
+export const vbookReadImage = (installedId: string, chapterUrl: string, image: VBookMediaImage) =>
+  invoke<string>('vbook_read_image', { installedId, chapterUrl, image });
+
+export const vbookSourceScreen = (installedId: string, request: VBookSourceRequest) =>
+  invoke<VBookSourceResponse>('vbook_source_screen', { installedId, request });
+
 export const vbookSearch = (installedId: string, query: string, page: string | null = null) =>
   invoke<VBookSearchPage>('vbook_search', { installedId, query, page });
 export const vbookDetail = (installedId: string, url: string) =>
