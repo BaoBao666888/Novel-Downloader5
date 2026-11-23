@@ -818,7 +818,7 @@ mod win_impl {
                 )
             };
             if session.is_null() {
-                return Err(last_win_err("Không khởi tạo được WinHTTP session cho VBook").into());
+                return Err(last_win_err("Không khởi tạo được WinHTTP session cho vBook").into());
             }
             let mut decomp: u32 =
                 WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE;
@@ -855,7 +855,7 @@ mod win_impl {
                 let host_w = to_wide_null(&parsed.host);
                 let conn_raw = unsafe { WinHttpConnect(self.session.0, host_w.as_ptr(), port, 0) };
                 if conn_raw.is_null() {
-                    return Err(last_win_err("Không kết nối được tới kho VBook").into());
+                    return Err(last_win_err("Không kết nối được tới kho vBook").into());
                 }
                 let conn = HInternet(conn_raw);
 
@@ -875,7 +875,7 @@ mod win_impl {
                     )
                 };
                 if req_raw.is_null() {
-                    return Err(last_win_err("Không mở được request tới kho VBook").into());
+                    return Err(last_win_err("Không mở được request tới kho vBook").into());
                 }
                 let req = HInternet(req_raw);
 
@@ -905,10 +905,10 @@ mod win_impl {
                     WinHttpSendRequest(req.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0)
                 } == 0
                 {
-                    return Err(last_win_err("Không gửi được yêu cầu tải từ kho VBook").into());
+                    return Err(last_win_err("Không gửi được yêu cầu tải từ kho vBook").into());
                 }
                 if unsafe { WinHttpReceiveResponse(req.0, std::ptr::null_mut()) } == 0 {
-                    return Err(last_win_err("Không nhận được phản hồi từ kho VBook").into());
+                    return Err(last_win_err("Không nhận được phản hồi từ kho vBook").into());
                 }
 
                 let mut status: u32 = 0;
@@ -925,7 +925,7 @@ mod win_impl {
                     )
                 } == 0
                 {
-                    return Err(last_win_err("Không đọc được HTTP status từ kho VBook").into());
+                    return Err(last_win_err("Không đọc được HTTP status từ kho vBook").into());
                 }
 
                 if matches!(status, 301 | 302 | 303 | 307 | 308) {
@@ -944,11 +944,11 @@ mod win_impl {
                 }
 
                 if !(200..300).contains(&status) {
-                    return Err(format!("Kho VBook trả HTTP {status}.").into());
+                    return Err(format!("Kho vBook trả HTTP {status}.").into());
                 }
                 return read_winhttp_body_limited(req.0, None, max_bytes);
             }
-            Err("Quá nhiều lần chuyển hướng HTTP từ kho VBook.".into())
+            Err("Quá nhiều lần chuyển hướng HTTP từ kho vBook.".into())
         }
     }
 

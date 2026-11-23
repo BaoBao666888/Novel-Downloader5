@@ -126,7 +126,7 @@
   // AI
   let aiModels = $state<string[]>([]);
   let aiModel = $state('');
-  let aiPrompt = $state('Tóm tắt ngắn vai trò của nguồn mở rộng VBook.');
+  let aiPrompt = $state('Tóm tắt ngắn vai trò của nguồn mở rộng vBook.');
   let aiReply = $state<VBookAiReply | null>(null);
 
   let isBusy = $derived(parentBusy || busy !== null);
@@ -642,7 +642,7 @@
     exploreError = '';
     exploreSavedNotice = '';
     try {
-      const bookTitle = exploreDetail?.name || exploreTarget?.name || 'VBook';
+      const bookTitle = exploreDetail?.name || exploreTarget?.name || 'vBook';
       const chapTitle = exploreChapTitle || exploreChap.title || 'Chương 1';
       await vbookSaveChapterToLibrary(bookTitle, chapTitle, exploreChap.text);
       exploreSavedNotice = `Đã lưu "${bookTitle} - ${chapTitle}" vào Thư viện.`;
@@ -785,7 +785,7 @@
 
 <section class="heading">
   <div>
-    <h1>Nguồn VBook</h1>
+    <h1>Nguồn vBook</h1>
   </div>
   <div class="proof-actions heading-actions">
     <button class="button" type="button" onclick={openReposDialog} disabled={isBusy}>
@@ -807,7 +807,7 @@
 {/if}
 
 <div class="vbook-tabbar">
-  <div class="vbook-tabs" role="tablist" aria-label="Danh mục nguồn VBook">
+  <div class="vbook-tabs" role="tablist" aria-label="Danh mục nguồn vBook">
     <button
       type="button"
       role="tab"
@@ -1122,8 +1122,8 @@
 </section>
 
 <dialog id="vbook-repos-dialog" class="vbook-dialog" bind:this={reposDialog}>
-  <h3>Quản lý kho nguồn VBook</h3>
-  <p>Thêm liên kết tệp <code>plugin.json</code> theo chuẩn repo VBook, hoặc cài nhanh từ một URL gói ZIP.</p>
+  <h3>Quản lý kho nguồn vBook</h3>
+  <p>Thêm liên kết tệp <code>plugin.json</code> theo chuẩn repo vBook, hoặc cài nhanh từ một URL gói ZIP.</p>
 
   <div class="repo-form-row">
     <input

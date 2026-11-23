@@ -292,7 +292,7 @@ impl JavaVBookRunnerExecutor {
                 "Chưa tìm thấy Java 21+ (hãy chọn đường dẫn java.exe trong Cài đặt hoặc tải JRE)."
                     .to_owned()
             }
-            (_, None) => "Cần thêm bộ chạy VBook để mở nguồn.".to_owned(),
+            (_, None) => "Cần thêm bộ chạy vBook để mở nguồn.".to_owned(),
         };
         RunnerStatus {
             ready,
@@ -314,7 +314,7 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
         config: &RunnerExecConfig,
     ) -> Result<Value, CoreError> {
         let jar = find_runner_jar_in(self.local_runner_dir.as_deref())
-            .ok_or("Cần thêm bộ chạy VBook để mở nguồn.")?;
+            .ok_or("Cần thêm bộ chạy vBook để mở nguồn.")?;
         let java = find_java_bin_with_custom(Some(&jar), self.custom_java_path.as_deref())
             .ok_or("Không tìm thấy Java 21+ (kiểm tra tools/jre/bin/java.exe hoặc Cài đặt).")?;
 
@@ -1089,7 +1089,7 @@ impl VBookScriptExecutor for MockVBookRunnerExecutor {
         let ext_name = meta
             .and_then(|m| m.get("name"))
             .and_then(Value::as_str)
-            .unwrap_or("Nguồn VBook")
+            .unwrap_or("Nguồn vBook")
             .to_owned();
         let ext_type = meta
             .and_then(|m| m.get("type"))

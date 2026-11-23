@@ -8,7 +8,7 @@ export const vi = {
 
   'subnav.library_aria': 'Nguồn truyện',
   'subnav.library': 'Truyện đã lưu',
-  'subnav.vbook': 'Nguồn VBook',
+  'subnav.vbook': 'Nguồn vBook',
   'subnav.wiki': 'Wikidich',
 
   'subnav.edit_aria': 'Công cụ biên tập',
@@ -53,7 +53,7 @@ export const vi = {
   'settings.motion_label': 'Hiệu ứng chuyển động',
 
   'settings.section_runtime': 'Runtime & Phụ thuộc mở rộng',
-  'settings.runtime_note': 'Cần Java 21 để mở nguồn VBook.',
+  'settings.runtime_note': 'Cần Java 21 để mở nguồn vBook.',
   'settings.runtime_ready': 'Sẵn sàng',
   'settings.runtime_mock': 'Chế độ Mock',
   'settings.runtime_missing': 'Chưa cấu hình',
@@ -62,12 +62,12 @@ export const vi = {
   'settings.java_pick': 'Chọn tệp…',
   'settings.java_get': 'Tải Java 21',
   'settings.java_wait': 'Đang chuẩn bị Java…',
-  'settings.java_installed': 'Java đã sẵn sàng để mở nguồn VBook.',
+  'settings.java_installed': 'Java đã sẵn sàng để mở nguồn vBook.',
   'settings.java_save': 'Lưu đường dẫn',
   'settings.java_clear': 'Mặc định',
   'settings.java_saved': 'Đã cập nhật đường dẫn Java runtime.',
   'settings.java_resolved_label': 'Java đang dùng',
-  'settings.jar_label': 'Thành phần VBook',
+  'settings.jar_label': 'Thành phần vBook',
   'settings.close': 'Đóng',
 
   'stats.btn': 'Thống kê',

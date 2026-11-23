@@ -19,7 +19,7 @@ pub struct ParsedRepoCatalog {
     pub items: Vec<RemoteExtension>,
 }
 
-/// Phân tích `plugin.json` từ repo VBook (hợp đồng `metadata` + `data`, tương thích mảng trần).
+/// Phân tích `plugin.json` từ repo vBook (hợp đồng `metadata` + `data`, tương thích mảng trần).
 pub fn parse_repo_catalog(repo_url: &str, body_json: &str) -> Result<ParsedRepoCatalog, CoreError> {
     let trimmed = body_json.trim_start_matches('\u{feff}').trim();
     let root: Value =

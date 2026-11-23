@@ -207,7 +207,7 @@ impl DesktopVBookBrowserBackend {
 
         let mut builder =
             WebviewWindowBuilder::new(&self.app, label.clone(), WebviewUrl::External(initial_url))
-                .title("VBook Browser Bridge")
+                .title("vBook Browser Bridge")
                 .inner_size(1024.0, 720.0)
                 .visible(false)
                 .data_directory(data_dir)
@@ -403,7 +403,7 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
         let parsed =
             Url::parse(url.trim()).map_err(|_| format!("URL trình duyệt không hợp lệ: {url}"))?;
         if !matches!(parsed.scheme(), "http" | "https") {
-            return Err("VBook browser chỉ hỗ trợ URL HTTP/HTTPS.".into());
+            return Err("vBook browser chỉ hỗ trợ URL HTTP/HTTPS.".into());
         }
         self.record_url(session_id, parsed.as_str());
 

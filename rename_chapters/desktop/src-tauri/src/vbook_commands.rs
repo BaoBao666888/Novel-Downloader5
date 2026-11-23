@@ -91,7 +91,7 @@ pub async fn vbook_install_java(window: WebviewWindow) -> Result<Option<RunnerSt
             }
             let answer = window
                 .dialog()
-                .message("Tải Java 21 từ Eclipse Adoptium vào thư mục ứng dụng để mở nguồn VBook?")
+                .message("Tải Java 21 từ Eclipse Adoptium vào thư mục ứng dụng để mở nguồn vBook?")
                 .title("Tải Java 21")
                 .parent(&window)
                 .buttons(MessageDialogButtons::OkCancelCustom(
@@ -274,8 +274,8 @@ pub async fn vbook_pick_and_install_local_zip(
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Chọn gói nguồn mở rộng VBook (.zip)")
-            .add_filter("VBook Extension ZIP", &["zip"])
+            .set_title("Chọn gói nguồn mở rộng vBook (.zip)")
+            .add_filter("vBook Extension ZIP", &["zip"])
             .blocking_pick_file()
         else {
             return Ok(None);
@@ -456,7 +456,7 @@ pub async fn vbook_save_chapter_to_library(
         let lib_dir = library_workspace_dir(&app)?;
         let saved_dir = lib_dir.join("vbook-saved");
         fs::create_dir_all(&saved_dir).map_err(|err| err.to_string())?;
-        let safe_book = sanitize_filename_part(&book_title, "VBook");
+        let safe_book = sanitize_filename_part(&book_title, "vBook");
         let safe_chap = sanitize_filename_part(&chapter_title, "Chuong");
         let file_path = saved_dir.join(format!("{safe_book} - {safe_chap}.txt"));
         let full_text = if chapter_title.trim().is_empty() {

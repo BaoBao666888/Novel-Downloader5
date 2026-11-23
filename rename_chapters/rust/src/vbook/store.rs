@@ -86,7 +86,7 @@ impl LoopbackVBookTransport {
                 let mut writer = BufWriter::new(&mut stream);
                 write!(
                     writer,
-                    "GET {req_path} HTTP/1.1\r\nHost: {host_port}\r\nConnection: close\r\nUser-Agent: NovelStudio-VBook/0.1\r\n\r\n"
+                    "GET {req_path} HTTP/1.1\r\nHost: {host_port}\r\nConnection: close\r\nUser-Agent: NovelStudio-vBook/0.1\r\n\r\n"
                 )?;
                 writer.flush()?;
             }
@@ -264,7 +264,7 @@ impl VBookExtensionStore {
         if !path.exists() {
             let defaults = vec![ExtensionRepo {
                 url: DEFAULT_VBOOK_REPO_URL.to_owned(),
-                name: "VBook Extensions Official".to_owned(),
+                name: "vBook Extensions Official".to_owned(),
                 author: "vBook".to_owned(),
                 description: "Kho nguồn mở rộng mặc định (vbookext.me)".to_owned(),
                 enabled: true,

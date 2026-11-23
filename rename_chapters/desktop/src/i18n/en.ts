@@ -10,7 +10,7 @@ export const en: Record<I18nKey, string> = {
 
   'subnav.library_aria': 'Library sources',
   'subnav.library': 'Saved Books',
-  'subnav.vbook': 'VBook Extensions',
+  'subnav.vbook': 'vBook Extensions',
   'subnav.wiki': 'Wikidich',
 
   'subnav.edit_aria': 'Editor tools',
@@ -55,7 +55,7 @@ export const en: Record<I18nKey, string> = {
   'settings.motion_label': 'Motion',
 
   'settings.section_runtime': 'Runtime & Extension Dependencies',
-  'settings.runtime_note': 'Java 21 is required to open VBook sources.',
+  'settings.runtime_note': 'Java 21 is required to open vBook sources.',
   'settings.runtime_ready': 'Ready',
   'settings.runtime_mock': 'Mock Mode',
   'settings.runtime_missing': 'Not Configured',
@@ -64,12 +64,12 @@ export const en: Record<I18nKey, string> = {
   'settings.java_pick': 'Browse…',
   'settings.java_get': 'Get Java 21',
   'settings.java_wait': 'Preparing Java…',
-  'settings.java_installed': 'Java is ready to open VBook sources.',
+  'settings.java_installed': 'Java is ready to open vBook sources.',
   'settings.java_save': 'Save Path',
   'settings.java_clear': 'Reset',
   'settings.java_saved': 'Updated Java runtime path.',
   'settings.java_resolved_label': 'Active Java',
-  'settings.jar_label': 'VBook component',
+  'settings.jar_label': 'vBook component',
   'settings.close': 'Close',
 
   'stats.btn': 'Statistics',

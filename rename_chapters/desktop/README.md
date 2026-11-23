@@ -30,7 +30,7 @@ Thanh điều hướng gồm **Thư viện**, **Biên tập** và **Tệp**. Tro
 
 Trong **Thư viện**, dùng **Thêm truyện** để mở TXT hoặc ZIP. Bấm **Tùy chọn** để chỉnh cỡ chữ, giãn dòng, khổ và màu trang. Dùng F11 để chuyển toàn màn hình và Esc để thoát. Có thể chia sẻ thư viện ở chế độ chỉ đọc trong **Cài đặt → Dịch vụ web**.
 
-Trong VBook, mở mục lục truyện và chọn **Dùng tiêu đề để đổi tên**. Chọn phạm vi theo số thứ tự ở mục lục rồi chuyển sang màn Đổi tên để kiểm tra danh sách và xem trước.
+Trong vBook, mở mục lục truyện và chọn **Dùng tiêu đề để đổi tên**. Chọn phạm vi theo số thứ tự ở mục lục rồi chuyển sang màn Đổi tên để kiểm tra danh sách và xem trước.
 
 Trong `Công cụ văn bản`, chọn một TXT để đánh số lại, áp mục lục hoặc Tìm & thay thế. Tìm & thay thế hỗ trợ văn bản thường, regex, khớp cả từ và phân biệt hoa thường. Trong regex, dùng `$1` cho nhóm bắt thứ nhất và `$$` cho một dấu đô la. Trước khi lưu, đối chiếu các đoạn theo số dòng. App lưu bản sao `.bak` cạnh tệp và cho hoàn tác lần lưu gần nhất trong phiên.
 
@@ -55,7 +55,7 @@ Nếu dùng bộ NSIS riêng, thêm thư mục chứa `makensis` vào `PATH` và
 
 Bản cài x64 nằm tại `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. Lệnh chuẩn bị dùng CPython 3.14.10 embeddable từ Python.org, kiểm SHA-256 trước khi giải nén và giữ nguyên giấy phép kèm theo. Archive cache và runtime dàn dựng nằm trong `src-tauri/runtime/` đã ignore.
 
-## Bộ chạy VBook local
+## Bộ chạy vBook local
 
 Nếu tự build exe từ mã nguồn, tạo thư mục `%LOCALAPPDATA%\io.github.baobao666888.novelstudio\private` rồi đặt `vbook_runner.jar` vào đó. Mở lại Cài đặt để kiểm tra bộ chạy. Nếu Java chưa được nhận diện, chọn Java 21 trong Cài đặt. Chỉ dùng JAR từ nguồn tin cậy.
 
