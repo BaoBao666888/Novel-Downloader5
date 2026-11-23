@@ -697,6 +697,7 @@ fn main() {
             app.manage(upload_runtime::UploadRuntime::default());
             app.manage(reader_web::ReaderWeb::default());
             app.manage(wiki_commands::WikiWorksRuntime::default());
+            app.manage(vbook_commands::VBookDownloadState::default());
             let bridge_state = vbook_browser::VBookBrowserBridgeState::default();
             if let Ok(vbook_dir) = vbook_commands::resolve_vbook_dir(app.handle()) {
                 let _ = bridge_state.init(app.handle().clone(), vbook_dir.join("browser-sessions"));
@@ -832,6 +833,9 @@ fn main() {
             vbook_commands::vbook_pick_custom_java_path,
             vbook_commands::vbook_install_java,
             vbook_commands::vbook_save_chapter_to_library,
+            vbook_commands::vbook_download_chapters_to_library,
+            vbook_commands::vbook_export_chapters,
+            vbook_commands::vbook_cancel_download,
             vbook_commands::vbook_search,
             vbook_commands::vbook_detail,
             vbook_commands::vbook_toc,

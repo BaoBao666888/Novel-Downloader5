@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
   import {
     vbookAddRepo,
     vbookAiChat,
+    vbookCancelDownload,
     vbookChap,
     vbookDetail,
+    vbookDownloadChaptersToLibrary,
+    vbookExportChapters,
     vbookGetSnapshot,
     vbookInstallFromUrl,
     vbookPickAndInstallLocalZip,
@@ -30,8 +34,12 @@
     type ExtensionUpdate,
     type InstalledExtension,
     type VBookAiReply,
+    type VBookBatchDownloadResult,
     type VBookChapterContent,
     type VBookDetail,
+    type VBookDownloadItem,
+    type VBookDownloadProgress,
+    type VBookExportFormat,
     type VBookResolvedTrack,
     type VBookRunnerStatus,
     type VBookSearchItem,
@@ -81,6 +89,7 @@
   let exploreDialog = $state<HTMLDialogElement | undefined>(undefined);
   let exploreTarget = $state<InstalledExtension | null>(null);
   let exploreQuery = $state('');
+  let exploreDirectUrl = $state('');
   let exploreResults = $state<VBookSearchItem[]>([]);
   let exploreNext = $state<string | null>(null);
   let exploreDetail = $state<VBookDetail | null>(null);
@@ -89,7 +98,7 @@
   let lastTitle = $state<number | undefined>(undefined);
   const titleRows = $derived(
     exploreToc.filter((item) => item.item_type !== 'section')
-      .map((item) => ({ index: item.index, title: item.name.replace(/\s+/g, ' ').trim() }))
+      .map((item) => ({ index: item.index, title: item.name.replace(/\s+/g, ' ').trim(), url: item.url }))
       .filter((item) => item.title)
   );
   const titlePositions = $derived(new Map(titleRows.map((item, index) => [item.index, index + 1])));
@@ -101,6 +110,11 @@
   let exploreChap = $state<VBookChapterContent | null>(null);
   let exploreChapTitle = $state('');
   let exploreSavedNotice = $state('');
+  let copyNotice = $state('');
+  let batchNotice = $state('');
+  let batchProgress = $state<VBookDownloadProgress | null>(null);
+  let batchResult = $state<VBookBatchDownloadResult | null>(null);
+  let batchBusy = $state(false);
   let resolvedTrack = $state<VBookResolvedTrack | null>(null);
   let exploreError = $state('');
   let exploreBusy = $state(false);
@@ -289,6 +303,15 @@
 
   onMount(() => {
     void loadSnapshot();
+    let unlisten: (() => void) | undefined;
+    void listen<VBookDownloadProgress>('vbook-download-progress', (ev) => {
+      batchProgress = ev.payload;
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
   });
 
   async function refreshAllRepos() {
@@ -558,6 +581,7 @@
   function openExploreDialog(ext: InstalledExtension) {
     exploreTarget = ext;
     exploreQuery = '';
+    exploreDirectUrl = '';
     exploreResults = [];
     exploreNext = null;
     exploreDetail = null;
@@ -565,6 +589,10 @@
     exploreChap = null;
     exploreChapTitle = '';
     exploreSavedNotice = '';
+    copyNotice = '';
+    batchNotice = '';
+    batchProgress = null;
+    batchResult = null;
     resolvedTrack = null;
     exploreError = '';
     exploreDialog?.showModal();
@@ -585,8 +613,8 @@
     }
   }
 
-  async function openExploreItem(item: VBookSearchItem) {
-    if (!exploreTarget || exploreBusy) return;
+  async function loadExploreBookByUrl(bookUrl: string) {
+    if (!exploreTarget || exploreBusy || batchBusy) return;
     exploreBusy = true;
     exploreError = '';
     exploreDetail = null;
@@ -594,11 +622,14 @@
     exploreChap = null;
     exploreChapTitle = '';
     exploreSavedNotice = '';
+    copyNotice = '';
+    batchNotice = '';
+    batchResult = null;
     resolvedTrack = null;
     try {
       const [detail, toc] = await Promise.all([
-        vbookDetail(exploreTarget.id, item.link),
-        vbookToc(exploreTarget.id, item.link),
+        vbookDetail(exploreTarget.id, bookUrl),
+        vbookToc(exploreTarget.id, bookUrl),
       ]);
       exploreDetail = detail;
       exploreToc = toc;
@@ -611,11 +642,115 @@
     }
   }
 
+  async function openExploreItem(item: VBookSearchItem) {
+    exploreDirectUrl = item.link;
+    await loadExploreBookByUrl(item.link);
+  }
+
+  async function openExploreByUrl() {
+    const trimmed = exploreDirectUrl.trim();
+    if (!trimmed) return;
+    await loadExploreBookByUrl(trimmed);
+  }
+
+  function selectedRangeItems(): VBookDownloadItem[] {
+    if (!canUseTitles || firstTitle === undefined || lastTitle === undefined) return [];
+    return titleRows
+      .slice(firstTitle - 1, lastTitle)
+      .filter((item) => item.url.trim().length > 0)
+      .map((item) => ({ index: item.index, title: item.title, url: item.url }));
+  }
+
   function useChapterTitles(event: SubmitEvent) {
     event.preventDefault();
     if (!canUseTitles || firstTitle === undefined || lastTitle === undefined) return;
     const titles = titleRows.slice(firstTitle - 1, lastTitle).map((item) => item.title);
     if (onUseTitles?.(titles)) exploreDialog?.close();
+  }
+
+  async function copyChapterTitles() {
+    if (!canUseTitles || firstTitle === undefined || lastTitle === undefined) return;
+    const titles = titleRows.slice(firstTitle - 1, lastTitle).map((item) => item.title);
+    if (!titles.length) return;
+    copyNotice = '';
+    exploreError = '';
+    try {
+      await navigator.clipboard.writeText(titles.join('\n'));
+      copyNotice = `Đã sao chép ${titles.length} tiêu đề vào clipboard.`;
+    } catch (cause) {
+      exploreError = `Không sao chép được vào clipboard: ${String(cause)}`;
+    }
+  }
+
+  async function downloadRangeToLibrary() {
+    if (!exploreTarget || batchBusy || exploreBusy) return;
+    const items = selectedRangeItems();
+    if (!items.length) return;
+    batchBusy = true;
+    exploreError = '';
+    batchNotice = '';
+    batchResult = null;
+    batchProgress = {
+      completed: 0,
+      total: items.length,
+      succeeded: 0,
+      failed: 0,
+      current_title: items[0].title,
+      cancelled: false,
+    };
+    try {
+      const bookTitle = exploreDetail?.name || exploreTarget.name || 'vBook';
+      const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
+      const res = await vbookDownloadChaptersToLibrary(exploreTarget.id, bookTitle, hint, items);
+      batchResult = res;
+      if (res.succeeded > 0) {
+        batchNotice = `Đã tải ${res.succeeded}/${res.total} chương vào Thư viện (ZIP).`;
+        window.dispatchEvent(new CustomEvent('novel-studio-library-changed'));
+      }
+    } catch (cause) {
+      exploreError = String(cause);
+    } finally {
+      batchBusy = false;
+    }
+  }
+
+  async function exportRange(format: VBookExportFormat) {
+    if (!exploreTarget || batchBusy || exploreBusy) return;
+    const items = selectedRangeItems();
+    if (!items.length) return;
+    batchBusy = true;
+    exploreError = '';
+    batchNotice = '';
+    batchResult = null;
+    batchProgress = {
+      completed: 0,
+      total: items.length,
+      succeeded: 0,
+      failed: 0,
+      current_title: items[0].title,
+      cancelled: false,
+    };
+    try {
+      const bookTitle = exploreDetail?.name || exploreTarget.name || 'vBook';
+      const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
+      const res = await vbookExportChapters(exploreTarget.id, bookTitle, hint, items, format);
+      if (res) {
+        batchResult = res;
+        batchNotice = `Đã xuất ${res.succeeded}/${res.total} chương ra ${res.output_path}.`;
+      }
+    } catch (cause) {
+      exploreError = String(cause);
+    } finally {
+      batchBusy = false;
+    }
+  }
+
+  async function cancelBatchDownload() {
+    try {
+      await vbookCancelDownload();
+    } catch (cause) {
+      exploreError = String(cause);
+    }
   }
 
   async function openExploreChap(entry: VBookTocItem) {
@@ -1279,8 +1414,21 @@
       placeholder="Nhập từ khóa tìm kiếm trên nguồn…"
       aria-label="Từ khóa tìm kiếm trên nguồn"
     />
-    <button class="button primary" type="button" onclick={() => runExploreSearch(null)} disabled={exploreBusy}>
+    <button class="button primary" type="button" onclick={() => runExploreSearch(null)} disabled={exploreBusy || batchBusy}>
       {exploreBusy ? 'Đang chạy…' : 'Tìm kiếm'}
+    </button>
+  </div>
+
+  <div class="repo-form-row direct-url-row">
+    <input
+      id="vbook-direct-url-input"
+      type="url"
+      bind:value={exploreDirectUrl}
+      placeholder="Hoặc dán trực tiếp URL truyện/mục lục để mở ngay…"
+      aria-label="URL truyện trực tiếp"
+    />
+    <button id="vbook-direct-url-btn" class="button" type="button" onclick={openExploreByUrl} disabled={exploreBusy || batchBusy || !exploreDirectUrl.trim()}>
+      Mở URL
     </button>
   </div>
 
@@ -1330,9 +1478,9 @@
       {#if exploreToc.length === 0}
         <p class="muted-hint">Chọn truyện để xem mục lục.</p>
       {:else}
-        {#if onUseTitles && titleRows.length > 0}
-          <details class="toc-titles">
-            <summary>Dùng tiêu đề để đổi tên</summary>
+        {#if titleRows.length > 0}
+          <details class="toc-titles" open>
+            <summary>Thao tác hàng loạt &amp; Đổi tên theo phạm vi (<span class="num">{titleRows.length}</span> mục)</summary>
             <form class="toc-range" onsubmit={useChapterTitles}>
               <label>
                 Từ mục
@@ -1342,10 +1490,78 @@
                 Đến mục
                 <input type="number" min="1" max={titleRows.length} bind:value={lastTitle} required />
               </label>
-              <button class="mini-btn" type="submit" disabled={!canUseTitles || parentBusy || exploreBusy}>
-                Sang Đổi tên
+              {#if onUseTitles}
+                <button class="mini-btn" type="submit" disabled={!canUseTitles || parentBusy || exploreBusy || batchBusy}>
+                  Sang Đổi tên
+                </button>
+              {/if}
+              <button
+                id="vbook-copy-titles-btn"
+                class="mini-btn"
+                type="button"
+                onclick={copyChapterTitles}
+                disabled={!canUseTitles || exploreBusy || batchBusy}
+              >
+                Sao chép tiêu đề
               </button>
             </form>
+            <div class="batch-actions">
+              <button
+                id="vbook-batch-save-library-btn"
+                class="button primary mini-action"
+                type="button"
+                onclick={downloadRangeToLibrary}
+                disabled={!canUseTitles || exploreBusy || batchBusy}
+              >
+                Tải vào Thư viện (ZIP)
+              </button>
+              <button
+                id="vbook-batch-export-txt-btn"
+                class="mini-btn"
+                type="button"
+                onclick={() => exportRange('txt')}
+                disabled={!canUseTitles || exploreBusy || batchBusy}
+              >
+                Xuất TXT…
+              </button>
+              <button
+                id="vbook-batch-export-zip-btn"
+                class="mini-btn"
+                type="button"
+                onclick={() => exportRange('zip')}
+                disabled={!canUseTitles || exploreBusy || batchBusy}
+              >
+                Xuất ZIP…
+              </button>
+              {#if batchBusy}
+                <button
+                  id="vbook-batch-cancel-btn"
+                  class="mini-btn"
+                  type="button"
+                  onclick={cancelBatchDownload}
+                >
+                  Hủy tải
+                </button>
+              {/if}
+            </div>
+            {#if copyNotice}
+              <p class="muted-hint" role="status">{copyNotice}</p>
+            {/if}
+            {#if batchProgress}
+              <div class="batch-progress-box">
+                <progress class="batch-progress" value={batchProgress.completed} max={Math.max(1, batchProgress.total)}></progress>
+                <div class="batch-progress-meta num">
+                  <span>{batchProgress.completed}/{batchProgress.total} chương ({batchProgress.succeeded} đạt, {batchProgress.failed} lỗi)</span>
+                  <span>{batchProgress.cancelled ? 'Đã hủy' : batchProgress.current_title}</span>
+                </div>
+              </div>
+            {/if}
+            {#if batchNotice}
+              <div class="vbook-banner" role="status">{batchNotice}</div>
+            {/if}
+            {#if batchResult && batchResult.failed > 0}
+              <p class="muted-hint">Có {batchResult.failed} chương không tải được.</p>
+            {/if}
           </details>
         {/if}
         <ul class="explore-list">
@@ -2033,6 +2249,37 @@
   .toc-position {
     opacity: 0.72;
     font-variant-numeric: tabular-nums;
+  }
+
+  .direct-url-row {
+    margin-top: 8px;
+  }
+
+  .batch-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .batch-progress-box {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .batch-progress {
+    width: 100%;
+    height: 8px;
+  }
+
+  .batch-progress-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--muted);
+    overflow: hidden;
   }
 
   .explore-list {

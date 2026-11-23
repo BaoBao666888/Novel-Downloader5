@@ -1,7 +1,11 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use novel_studio_core::library;
+use novel_studio_core::vbook::download::{
+    VBookBatchDownloadResult, VBookDownloadItem, VBookExportFormat, download_chapters_to_file,
+};
 use novel_studio_core::vbook::model::{
     InstalledExtension, VBookBatchUpdateResult, VBookRefreshResult, VBookWorkspaceSnapshot,
 };
@@ -12,8 +16,22 @@ use novel_studio_core::vbook::runner::{
     load_runtime_config, save_runtime_config,
 };
 use novel_studio_core::vbook::store::VBookExtensionStore;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
+
+#[derive(Default)]
+pub struct VBookDownloadState {
+    active: AtomicBool,
+    cancel: AtomicBool,
+}
+
+struct DownloadGuard<'a>(&'a AtomicBool);
+
+impl Drop for DownloadGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
 
 use crate::translate_commands::library_workspace_dir;
 use crate::vbook_browser::VBookBrowserBridgeState;
@@ -471,6 +489,131 @@ pub async fn vbook_save_chapter_to_library(
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_download_chapters_to_library(
+    app: AppHandle,
+    installed_id: String,
+    book_title: String,
+    content_type_hint: Option<String>,
+    items: Vec<VBookDownloadItem>,
+) -> Result<VBookBatchDownloadResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dl_state = app.state::<VBookDownloadState>();
+        if dl_state.active.swap(true, Ordering::SeqCst) {
+            return Err("Đang có một lượt tải vBook khác đang chạy.".to_owned());
+        }
+        dl_state.cancel.store(false, Ordering::SeqCst);
+        let _guard = DownloadGuard(&dl_state.active);
+
+        let lib_dir = library_workspace_dir(&app)?;
+        let saved_dir = lib_dir.join("vbook-saved");
+        let safe_book = sanitize_filename_part(&book_title, "vBook");
+        let zip_path = saved_dir.join(format!("{safe_book}.zip"));
+
+        let store = open_store(&app)?;
+        let mut exec = open_executor(&app);
+        let svc = VBookRunnerService::new(&store);
+        let res = download_chapters_to_file(
+            &svc,
+            &installed_id,
+            &book_title,
+            content_type_hint.as_deref(),
+            &items,
+            &zip_path,
+            VBookExportFormat::Zip,
+            &mut exec,
+            &dl_state.cancel,
+            |progress| {
+                let _ = app.emit("vbook-download-progress", progress);
+            },
+        )
+        .map_err(|err| err.to_string())?;
+
+        if res.succeeded > 0 {
+            library::Library::new(lib_dir)
+                .import(vec![zip_path])
+                .map_err(|err| err.to_string())?;
+        }
+        Ok(res)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_export_chapters(
+    window: WebviewWindow,
+    app: AppHandle,
+    installed_id: String,
+    book_title: String,
+    content_type_hint: Option<String>,
+    items: Vec<VBookDownloadItem>,
+    format: VBookExportFormat,
+) -> Result<Option<VBookBatchDownloadResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if items.is_empty() {
+            return Err("Chưa chọn chương nào để xuất.".to_owned());
+        }
+        let safe_book = sanitize_filename_part(&book_title, "vBook");
+        let (ext, filter_label, default_name) = match format {
+            VBookExportFormat::Zip => ("zip", "ZIP archive", format!("{safe_book}.zip")),
+            VBookExportFormat::Txt => ("txt", "Text file", format!("{safe_book}.txt")),
+        };
+        let Some(selected) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Chọn nơi lưu truyện tải từ vBook")
+            .set_file_name(&default_name)
+            .add_filter(filter_label, &[ext])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let mut out_path = selected.into_path().map_err(|err| err.to_string())?;
+        if out_path.extension().is_none() {
+            out_path.set_extension(ext);
+        }
+
+        let dl_state = app.state::<VBookDownloadState>();
+        if dl_state.active.swap(true, Ordering::SeqCst) {
+            return Err("Đang có một lượt tải vBook khác đang chạy.".to_owned());
+        }
+        dl_state.cancel.store(false, Ordering::SeqCst);
+        let _guard = DownloadGuard(&dl_state.active);
+
+        let store = open_store(&app)?;
+        let mut exec = open_executor(&app);
+        let svc = VBookRunnerService::new(&store);
+        let res = download_chapters_to_file(
+            &svc,
+            &installed_id,
+            &book_title,
+            content_type_hint.as_deref(),
+            &items,
+            &out_path,
+            format,
+            &mut exec,
+            &dl_state.cancel,
+            |progress| {
+                let _ = app.emit("vbook-download-progress", progress);
+            },
+        )
+        .map_err(|err| err.to_string())?;
+
+        Ok(Some(res))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_cancel_download(app: AppHandle) -> Result<(), String> {
+    let dl_state = app.state::<VBookDownloadState>();
+    dl_state.cancel.store(true, Ordering::SeqCst);
+    Ok(())
 }
 
 #[tauri::command]

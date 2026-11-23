@@ -1254,6 +1254,40 @@ export const vbookAiChat = (
   messages: VBookChatMessage[],
   selectedModel: string,
 ) => invoke<VBookAiReply>('vbook_ai_chat', { installedId, messages, selectedModel });
+export type VBookDownloadItem = {
+  index: number;
+  title: string;
+  url: string;
+};
+
+export type VBookExportFormat = 'zip' | 'txt';
+
+export type VBookDownloadProgress = {
+  completed: number;
+  total: number;
+  succeeded: number;
+  failed: number;
+  current_title: string;
+  cancelled: boolean;
+};
+
+export type VBookChapterFailure = {
+  index: number;
+  title: string;
+  url: string;
+  error: string;
+};
+
+export type VBookBatchDownloadResult = {
+  output_path: string;
+  format: VBookExportFormat;
+  total: number;
+  succeeded: number;
+  failed: number;
+  cancelled: boolean;
+  failures: VBookChapterFailure[];
+};
+
 export const vbookSaveChapterToLibrary = (
   bookTitle: string,
   chapterTitle: string,
@@ -1264,6 +1298,36 @@ export const vbookSaveChapterToLibrary = (
     chapterTitle,
     content,
   });
+
+export const vbookDownloadChaptersToLibrary = (
+  installedId: string,
+  bookTitle: string,
+  contentTypeHint: string | null,
+  items: VBookDownloadItem[],
+) =>
+  invoke<VBookBatchDownloadResult>('vbook_download_chapters_to_library', {
+    installedId,
+    bookTitle,
+    contentTypeHint,
+    items,
+  });
+
+export const vbookExportChapters = (
+  installedId: string,
+  bookTitle: string,
+  contentTypeHint: string | null,
+  items: VBookDownloadItem[],
+  format: VBookExportFormat,
+) =>
+  invoke<VBookBatchDownloadResult | null>('vbook_export_chapters', {
+    installedId,
+    bookTitle,
+    contentTypeHint,
+    items,
+    format,
+  });
+
+export const vbookCancelDownload = () => invoke<void>('vbook_cancel_download');
 
 const issueLabels: Record<Row['issues'][number], string> = {
   invalid_target: 'Tên đích không hợp lệ',
