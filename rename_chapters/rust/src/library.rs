@@ -81,12 +81,36 @@ pub struct BookMetrics {
     pub stamp: String,
 }
 
+fn default_next_bookmark_id() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct Bookmark {
+    pub id: u32,
+    pub chapter_index: usize,
+    pub chapter_title: String,
+    pub ratio: f32,
+    #[serde(default)]
+    pub note: String,
+}
+
 #[derive(Deserialize, Serialize)]
 struct Entry {
     id: u32,
     path: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     last_chapter: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_read_ratio: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    notes: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bookmarks: Vec<Bookmark>,
+    #[serde(default = "default_next_bookmark_id")]
+    next_bookmark_id: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     metrics: Option<BookMetrics>,
 }
@@ -107,12 +131,16 @@ pub struct LibraryStats {
     pub elapsed_ms: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct LegacyReaderBookEntry {
     pub title: String,
     pub source_path: String,
     #[serde(default)]
     pub last_chapter: Option<usize>,
+    #[serde(default)]
+    pub last_read_ratio: Option<f32>,
+    #[serde(default)]
+    pub notes: Option<String>,
     #[serde(default)]
     pub chapter_count: Option<usize>,
     #[serde(default)]
@@ -128,13 +156,18 @@ pub struct LegacyImportResult {
 
 #[derive(Serialize)]
 pub struct Item {
-    id: u32,
-    title: String,
-    path: String,
-    kind: SourceKind,
-    size: u64,
+    pub(crate) id: u32,
+    pub(crate) title: String,
+    pub(crate) path: String,
+    pub(crate) kind: SourceKind,
+    pub(crate) size: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    last_chapter: Option<usize>,
+    pub(crate) last_chapter: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) last_read_ratio: Option<f32>,
+    pub(crate) bookmark_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) notes: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -207,18 +240,30 @@ impl Catalog {
                 let size = fs::symlink_metadata(&entry.path)
                     .map(|m| m.len())
                     .unwrap_or(0);
+                let title = entry
+                    .title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned)
+                    .unwrap_or_else(|| {
+                        entry
+                            .path
+                            .file_stem()
+                            .unwrap_or(entry.path.as_os_str())
+                            .to_string_lossy()
+                            .into_owned()
+                    });
                 Item {
                     id: entry.id,
-                    title: entry
-                        .path
-                        .file_stem()
-                        .unwrap_or(entry.path.as_os_str())
-                        .to_string_lossy()
-                        .into_owned(),
+                    title,
                     path,
                     kind,
                     size,
                     last_chapter: entry.last_chapter,
+                    last_read_ratio: entry.last_read_ratio,
+                    bookmark_count: entry.bookmarks.len(),
+                    notes: entry.notes.clone(),
                 }
             })
             .collect()
@@ -323,7 +368,12 @@ impl Library {
                 catalog.entries.push(Entry {
                     id,
                     path,
+                    title: None,
                     last_chapter: None,
+                    last_read_ratio: None,
+                    notes: None,
+                    bookmarks: Vec::new(),
+                    next_bookmark_id: 1,
                     metrics: None,
                 });
                 added += 1;
@@ -383,8 +433,136 @@ impl Library {
             && entry.last_chapter != Some(chapter_index)
         {
             entry.last_chapter = Some(chapter_index);
+            entry.last_read_ratio = Some(0.0);
             let _ = self.save(&catalog);
         }
+    }
+
+    pub fn save_reading_progress(
+        &self,
+        id: u32,
+        chapter_index: usize,
+        ratio: f32,
+    ) -> Result<(), CoreError> {
+        let bounded = if ratio.is_finite() {
+            ratio.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let _lock = self.lock()?;
+        let mut catalog = self.load()?;
+        let entry = catalog
+            .entries
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or("Tệp này không còn trong thư viện.")?;
+        let changed = entry.last_chapter != Some(chapter_index)
+            || entry
+                .last_read_ratio
+                .is_none_or(|prev| (prev - bounded).abs() >= 0.005);
+        if changed {
+            entry.last_chapter = Some(chapter_index);
+            entry.last_read_ratio = Some(bounded);
+            self.save(&catalog)?;
+        }
+        Ok(())
+    }
+
+    pub fn list_bookmarks(&self, id: u32) -> Result<Vec<Bookmark>, CoreError> {
+        let _lock = self.lock()?;
+        let catalog = self.load()?;
+        let entry = catalog
+            .entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .ok_or("Tệp này không còn trong thư viện.")?;
+        Ok(entry.bookmarks.clone())
+    }
+
+    pub fn add_bookmark(
+        &self,
+        id: u32,
+        chapter_index: usize,
+        chapter_title: String,
+        ratio: f32,
+        note: String,
+    ) -> Result<Vec<Bookmark>, CoreError> {
+        let bounded = if ratio.is_finite() {
+            ratio.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let _lock = self.lock()?;
+        let mut catalog = self.load()?;
+        let entry = catalog
+            .entries
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or("Tệp này không còn trong thư viện.")?;
+        let next_id = entry.next_bookmark_id.max(1);
+        entry.next_bookmark_id = next_id
+            .checked_add(1)
+            .ok_or("Đã đạt giới hạn số dấu trang cho truyện này.")?;
+        let clean_title = chapter_title.trim();
+        let bookmark = Bookmark {
+            id: next_id,
+            chapter_index,
+            chapter_title: if clean_title.is_empty() {
+                format!("Chương {}", chapter_index + 1)
+            } else {
+                clean_title.chars().take(160).collect()
+            },
+            ratio: bounded,
+            note: note.trim().chars().take(300).collect(),
+        };
+        entry.bookmarks.push(bookmark);
+        let result = entry.bookmarks.clone();
+        self.save(&catalog)?;
+        Ok(result)
+    }
+
+    pub fn remove_bookmark(&self, id: u32, bookmark_id: u32) -> Result<Vec<Bookmark>, CoreError> {
+        let _lock = self.lock()?;
+        let mut catalog = self.load()?;
+        let entry = catalog
+            .entries
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or("Tệp này không còn trong thư viện.")?;
+        let before = entry.bookmarks.len();
+        entry.bookmarks.retain(|bm| bm.id != bookmark_id);
+        let result = entry.bookmarks.clone();
+        if entry.bookmarks.len() != before {
+            self.save(&catalog)?;
+        }
+        Ok(result)
+    }
+
+    pub fn update_notes(&self, id: u32, notes: String) -> Result<Option<String>, CoreError> {
+        let trimmed = notes.trim();
+        let normalized = (!trimmed.is_empty()).then(|| trimmed.chars().take(4000).collect());
+        let _lock = self.lock()?;
+        let mut catalog = self.load()?;
+        let entry = catalog
+            .entries
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or("Tệp này không còn trong thư viện.")?;
+        if entry.notes != normalized {
+            entry.notes = normalized.clone();
+            self.save(&catalog)?;
+        }
+        Ok(normalized)
+    }
+
+    pub(crate) fn known_canonical_paths(&self) -> Result<HashSet<PathBuf>, CoreError> {
+        let _lock = self.lock()?;
+        Ok(self
+            .load()?
+            .entries
+            .into_iter()
+            .map(|entry| entry.path)
+            .collect())
     }
 
     fn ensure_cached_toc<'a>(
@@ -743,7 +921,6 @@ impl Library {
         let mut skipped_missing = 0usize;
 
         for item in entries {
-            let _ = &item.title;
             let trimmed = item.source_path.trim();
             if trimmed.is_empty() {
                 skipped_missing += 1;
@@ -780,6 +957,18 @@ impl Library {
             } else {
                 None
             };
+            let title_clean = item.title.trim();
+            let title = (!title_clean.is_empty()).then(|| title_clean.to_owned());
+            let last_read_ratio = item
+                .last_read_ratio
+                .filter(|r| r.is_finite())
+                .map(|r| r.clamp(0.0, 1.0));
+            let notes = item
+                .notes
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| s.chars().take(4000).collect());
             let id = catalog.next_id;
             catalog.next_id = id
                 .checked_add(1)
@@ -787,7 +976,12 @@ impl Library {
             catalog.entries.push(Entry {
                 id,
                 path: canonical,
+                title,
                 last_chapter: item.last_chapter,
+                last_read_ratio,
+                notes,
+                bookmarks: Vec::new(),
+                next_bookmark_id: 1,
                 metrics,
             });
             imported += 1;
@@ -1460,6 +1654,8 @@ with open(sys.argv[1], "wb") as f:
                     title: "Đã có".to_owned(),
                     source_path: b1.to_string_lossy().into_owned(),
                     last_chapter: Some(2),
+                    last_read_ratio: None,
+                    notes: None,
                     chapter_count: Some(99),
                     word_count: Some(999),
                 },
@@ -1467,6 +1663,8 @@ with open(sys.argv[1], "wb") as f:
                     title: "Truyện 2".to_owned(),
                     source_path: b2.to_string_lossy().into_owned(),
                     last_chapter: Some(0),
+                    last_read_ratio: Some(0.35),
+                    notes: Some("Ghi chú cũ".to_owned()),
                     chapter_count: Some(1),
                     word_count: Some(8),
                 },
@@ -1474,6 +1672,8 @@ with open(sys.argv[1], "wb") as f:
                     title: "Mất file".to_owned(),
                     source_path: missing.to_string_lossy().into_owned(),
                     last_chapter: None,
+                    last_read_ratio: None,
+                    notes: None,
                     chapter_count: None,
                     word_count: None,
                 },
@@ -1487,6 +1687,61 @@ with open(sys.argv[1], "wb") as f:
         assert_eq!(after_merge.book_count, 2);
         assert_eq!(after_merge.measured_books, 2);
         assert_eq!(after_merge.total_chapters, 41);
+
+        let items = library.list().unwrap();
+        let imported_b2 = items.iter().find(|item| item.title == "Truyện 2").unwrap();
+        assert_eq!(imported_b2.last_chapter, Some(0));
+        assert_eq!(imported_b2.last_read_ratio, Some(0.35));
+        assert_eq!(imported_b2.notes.as_deref(), Some("Ghi chú cũ"));
+    }
+
+    #[test]
+    fn saves_progress_bookmarks_notes_and_reads_v1_catalog() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        fs::create_dir_all(&data).unwrap();
+        let book_file = root.path().join("v1_book.txt");
+        fs::write(&book_file, "Chương 1\nNội dung\n").unwrap();
+        let canonical = book_file.canonicalize().unwrap();
+
+        // Simulate an older v1 library.json without bookmark/notes/ratio/title fields
+        let legacy_json = serde_json::json!({
+            "version": 1,
+            "next_id": 2,
+            "entries": [{
+                "id": 1,
+                "path": canonical,
+                "last_chapter": 0
+            }]
+        });
+        fs::write(data.join("library.json"), legacy_json.to_string()).unwrap();
+
+        let library = Library::new(data);
+        let listed = library.list().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].title, "v1_book");
+        assert_eq!(listed[0].bookmark_count, 0);
+
+        library.save_reading_progress(1, 0, 0.48).unwrap();
+        let bms = library
+            .add_bookmark(1, 0, "Chương 1".to_owned(), 0.48, "Đoạn hay".to_owned())
+            .unwrap();
+        assert_eq!(bms.len(), 1);
+        assert_eq!(bms[0].id, 1);
+        assert_eq!(bms[0].note, "Đoạn hay");
+
+        let saved_note = library
+            .update_notes(1, "  Nhớ đọc tiếp  ".to_owned())
+            .unwrap();
+        assert_eq!(saved_note.as_deref(), Some("Nhớ đọc tiếp"));
+
+        let after = library.list().unwrap();
+        assert_eq!(after[0].last_read_ratio, Some(0.48));
+        assert_eq!(after[0].bookmark_count, 1);
+        assert_eq!(after[0].notes.as_deref(), Some("Nhớ đọc tiếp"));
+
+        let remaining = library.remove_bookmark(1, bms[0].id).unwrap();
+        assert!(remaining.is_empty());
     }
 
     #[test]
