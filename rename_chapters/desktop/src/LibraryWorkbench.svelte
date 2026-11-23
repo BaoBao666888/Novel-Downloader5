@@ -1,6 +1,7 @@
 <script lang="ts">
   import { observeToast } from './toast-effect.svelte';
   import BookCover from './BookCover.svelte';
+  import LibraryBookActions, { type ShelfAction, type ShelfBook } from './LibraryBookActions.svelte';
   import Skeleton from './Skeleton.svelte';
   import { historyKey, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
@@ -9,7 +10,6 @@
   import { onMount } from 'svelte';
   import {
     addLibraryBookmark,
-    chooseLibraryCover,
     clearReaderTranslationCache,
     exportReaderNameSetText,
     getReaderBookVpSet,
@@ -20,7 +20,7 @@
     importLibrary,
     importReaderNameSetText,
     inspectLegacyReaderDb,
-    listLibrary,
+    libraryOverview,
     listLibraryBookmarks,
     listLibraryChapters,
     listReaderNameHistory,
@@ -29,7 +29,6 @@
     readLibrary,
     readLibraryChapter,
     reloadReaderChapterTranslation,
-    removeLibrary,
     removeLibraryBookmark,
     saveLibraryProgress,
     saveReaderGlobalDicts,
@@ -64,7 +63,7 @@
     locale?: AppLocale; active: boolean; onFullscreenChange: (enabled: boolean) => void;
     onTranslationSettings: () => void;
     onStorage: () => void;
-    onOpenOnline: (visit: OnlineVisit) => void;
+    onOpenOnline: (visit: OnlineVisit, action?: ShelfAction) => void;
   } = $props();
   const t = (key: I18nKey, params?: Record<string, string | number>) => translate(locale, key, params);
 
@@ -132,7 +131,7 @@
     chapter_cache_count: 0,
   });
 
-  let pending = $state<'load' | 'import' | 'read' | 'translate' | 'remove' | 'save' | null>('load');
+  let pending = $state<'load' | 'import' | 'read' | 'translate' | 'save' | null>('load');
   let catalogError = $state('');
   let readError = $state('');
   let message = $state('');
@@ -161,7 +160,10 @@
     }
   }
   let chapterTextNode = $state<HTMLDivElement | null>(null);
-  let removeDialog: HTMLDialogElement;
+  let bookActions: ReturnType<typeof LibraryBookActions>;
+  let shelfPage = $state(0);
+  let category = $state('');
+  const shelfPageSize = 60;
   let selectionNameDialog: HTMLDialogElement;
   let nameManagerDialog: HTMLDialogElement;
   let nameSuggestDialog: HTMLDialogElement;
@@ -184,11 +186,41 @@
   let legacyError = $state('');
 
   const current = $derived(books.find((book) => book.id === selected));
-  const visible = $derived(
-    books.filter((book) => book.title.toLowerCase().includes(query.trim().toLowerCase())),
-  );
-  const visibleOnline = $derived(($vbookReading?.saved ?? []).filter(book =>
-    book.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+  const shelfBooks = $derived<ShelfBook[]>([
+    ...books.map(entry => ({ type: 'file' as const, entry })),
+    ...($vbookReading?.saved ?? []).map(entry => ({ type: 'online' as const, entry })),
+  ]);
+  const categoryNames = $derived([...new Set(shelfBooks.flatMap(book => book.entry.profile?.categories ?? []))].sort((a, b) => a.localeCompare(b)));
+  const matchedBooks = $derived.by(() => {
+    const text = query.trim().toLocaleLowerCase();
+    return shelfBooks.filter(({ entry }) => (!category || entry.profile?.categories.includes(category)) &&
+      (!text || entry.title.toLocaleLowerCase().includes(text) || entry.profile?.author.toLocaleLowerCase().includes(text)))
+      .sort((a, b) => Number(Boolean(b.entry.profile?.shortcut)) - Number(Boolean(a.entry.profile?.shortcut)));
+  });
+  $effect(() => {
+    if (category && !categoryNames.includes(category)) category = '';
+  });
+  const shelfPages = $derived(Math.max(1, Math.ceil(matchedBooks.length / shelfPageSize)));
+  const clampedShelfPage = $derived(Math.min(shelfPage, shelfPages - 1));
+  const shelfWindow = $derived(matchedBooks.slice(clampedShelfPage * shelfPageSize, (clampedShelfPage + 1) * shelfPageSize));
+
+  function updateShelf(next: LibraryItem[]) {
+    books = next;
+    if (selected !== null && !next.some(book => book.id === selected)) {
+      selected = null;
+      chapter = null;
+      toc = null;
+    }
+  }
+
+  function cardKey(book: ShelfBook) {
+    return book.type === 'file' ? String(book.entry.id) : historyKey(book.entry);
+  }
+
+  function openShelfBook(book: ShelfBook) {
+    if (book.type === 'file') void openBook(book.entry.id);
+    else onOpenOnline(book.entry);
+  }
   const filteredChapters = $derived.by(() => {
     const list = toc?.chapters ?? [];
     const q = tocQuery.trim().toLowerCase();
@@ -382,7 +414,7 @@
     pending = 'load';
     catalogError = '';
     try {
-      books = await listLibrary();
+      updateShelf(await libraryOverview());
     } catch (cause) {
       catalogError = String(cause);
     } finally {
@@ -432,21 +464,6 @@
       }
     } catch {
       // ignore dictionary preload failure
-    }
-  }
-
-  async function pickBookCover(id: number) {
-    if (pending) return;
-    pending = 'save';
-    try {
-      if (await chooseLibraryCover(id)) {
-        coverRevision += 1;
-        toast('success', 'Đã đổi ảnh bìa.');
-      }
-    } catch (cause) {
-      toast('error', String(cause));
-    } finally {
-      pending = null;
     }
   }
 
@@ -1117,29 +1134,6 @@
     }
   }
 
-  async function removeBook() {
-    removeDialog.close();
-    if (selected === null || pending) return;
-    pending = 'remove';
-    catalogError = '';
-    message = '';
-    try {
-      books = await removeLibrary(selected);
-      selected = null;
-      toc = null;
-      chapter = null;
-      translatedView = null;
-      page = null;
-      tocOpen = false;
-      readError = '';
-      message = 'Đã bỏ tệp khỏi thư viện.';
-    } catch (cause) {
-      catalogError = String(cause);
-    } finally {
-      pending = null;
-    }
-  }
-
   observeToast("error", () => catalogError);
   observeToast("success", () => !catalogError ? message : null);
   observeToast("error", () => readError);
@@ -1183,65 +1177,65 @@
   <aside class="shelf" aria-label="Truyện đã lưu" hidden={fullscreen} inert={fullscreen}>
     <div class="shelf-head">
       <h2>Truyện đã lưu</h2>
-      {#if books.length || $vbookReading?.saved.length}
-        <input
-          type="search"
-          aria-label="Tìm theo tên truyện"
-          placeholder="Tìm theo tên truyện…"
-          bind:value={query}
-        />
+      {#if shelfBooks.length}
+        <div class="shelf-filters">
+          <input type="search" aria-label="Tìm truyện hoặc tác giả" placeholder="Tìm theo tên truyện…" bind:value={query} oninput={() => shelfPage = 0} />
+          {#if categoryNames.length}
+            <select aria-label="Lọc danh mục" bind:value={category} onchange={() => shelfPage = 0}>
+              <option value="">Mọi danh mục</option>
+              {#each categoryNames as name (name)}<option value={name}>{name}</option>{/each}
+            </select>
+          {/if}
+        </div>
       {/if}
     </div>
     {#if catalogError}
-      <div class="notice error">
-
-        <button class="button" type="button" disabled={pending !== null} onclick={reload}>
-          Tải lại danh mục
-        </button>
-      </div>
+      <button class="button" type="button" disabled={pending !== null} onclick={reload}>Tải lại danh mục</button>
     {/if}
     {#if pending === 'load'}
       <div class="shelf-loading"><Skeleton variant={current ? 'lines' : 'covers'} /></div>
-    {:else if visible.length || visibleOnline.length}
+    {:else if shelfWindow.length}
       <ul class="shelf-items">
-        {#each visible as book (book.id)}
-          <li>
-            <button class="shelf-book" type="button" aria-pressed={selected === book.id} title={book.path}
-              disabled={pending !== null} onclick={() => openBook(book.id)}>
-              <BookCover title={book.title} url={book.cover_url} id={book.id} revision={coverRevision} />
+        {#each shelfWindow as book (cardKey(book))}
+          {@const item = book.entry}
+          <li class="shelf-card">
+            <button class="shelf-book" type="button" aria-pressed={book.type === 'file' && selected === book.entry.id}
+              disabled={pending !== null} onclick={() => openShelfBook(book)} oncontextmenu={event => bookActions.open(event, book)}>
+              {#if book.type === 'file'}
+                <BookCover title={item.title} url={book.entry.cover_url} id={book.entry.id} revision={coverRevision} />
+              {:else}
+                <BookCover title={item.title} url={book.entry.cover} />
+              {/if}
               <div class="book-info">
                 <div class="book-row-top">
-                  <span class="book-title">{book.title}</span>
-                  <span class="kind-tag" class:is-zip={book.kind === 'zip'} class:is-epub={book.kind === 'epub'}>{book.kind.toUpperCase()}</span>
+                  <span class="book-title">{item.title}</span>
+                  <span class="kind-tag" class:is-zip={book.type === 'online' || book.entry.kind === 'zip'}
+                    class:is-epub={book.type === 'file' && book.entry.kind === 'epub'}>{book.type === 'online' ? 'vBook' : book.entry.kind.toUpperCase()}</span>
                 </div>
                 <div class="book-row-meta">
-                  <small>{selected === book.id ? 'Đang mở' : book.last_chapter !== undefined ? `Chương ${book.last_chapter + 1}` : 'Chưa đọc'}</small>
-                  <small class="num-stat">{formatSize(book.size)}</small>
+                  {#if book.type === 'file'}
+                    <small>{book.entry.profile?.author || (selected === book.entry.id ? 'Đang mở' : book.entry.last_chapter !== undefined ? `Chương ${book.entry.last_chapter + 1}` : 'Chưa đọc')}</small>
+                    {#if book.entry.size}<small class="num-stat">{formatSize(book.entry.size)}</small>{/if}
+                  {:else}
+                    <small>{book.entry.profile?.author || book.entry.chapter || book.entry.source}</small>
+                  {/if}
                 </div>
               </div>
             </button>
-          </li>
-        {/each}
-        {#each visibleOnline as book (historyKey(book))}
-          <li>
-            <button class="shelf-book" type="button" disabled={pending !== null}
-              onclick={() => onOpenOnline(book)}>
-              <BookCover title={book.title} url={book.cover} />
-              <div class="book-info">
-                <div class="book-row-top">
-                  <span class="book-title">{book.title}</span>
-                  <span class="kind-tag is-zip">vBook</span>
-                </div>
-                <div class="book-row-meta">
-                  <small>{book.chapter || book.source}</small>
-                </div>
-              </div>
-            </button>
+            <button type="button" class="shelf-more" aria-haspopup="true" aria-label={`Thao tác với ${item.title}`}
+              disabled={pending !== null} onclick={event => bookActions.open(event, book)}>⋯</button>
           </li>
         {/each}
       </ul>
+      {#if shelfPages > 1}
+        <nav class="shelf-pager" aria-label="Trang thư viện">
+          <button class="button" type="button" disabled={clampedShelfPage === 0} onclick={() => shelfPage = clampedShelfPage - 1}>Trước</button>
+          <span>{clampedShelfPage + 1}/{shelfPages} · {matchedBooks.length.toLocaleString('vi')} truyện</span>
+          <button class="button" type="button" disabled={clampedShelfPage + 1 === shelfPages} onclick={() => shelfPage = clampedShelfPage + 1}>Sau</button>
+        </nav>
+      {/if}
     {:else if !catalogError}
-      <p class="shelf-empty">{books.length || $vbookReading?.saved.length ? 'Không tìm thấy truyện.' : 'Thư viện đang trống.'}</p>
+      <p class="shelf-empty">{shelfBooks.length ? 'Không tìm thấy truyện.' : 'Thư viện đang trống.'}</p>
     {/if}
   </aside>
 
@@ -1286,7 +1280,6 @@
               Dấu trang{(current.bookmark_count ?? 0) > 0 ? ` (${current.bookmark_count})` : ''}
             </button>
           {/if}
-          <button class="button subtle" type="button" disabled={pending !== null} onclick={() => current && pickBookCover(current.id)}>Đổi bìa…</button>
           <button class="button subtle" type="button" onclick={() => readingOptions.showModal()}>Tùy chọn</button>
           <button class="button" type="button" aria-pressed={fullscreen} title="F11"
             disabled={fullscreenBusy} onclick={toggleFullscreen}>
@@ -1932,12 +1925,6 @@
         {readMode === 'chapter' ? 'Đọc theo trang' : 'Đọc theo chương'}
       </button>
     {/if}
-    <button class="button subtle" type="button" disabled={pending !== null}
-      onclick={async () => {
-        readingOptions.close();
-        if (fullscreen) await toggleFullscreen();
-        if (!fullscreen) removeDialog.showModal();
-      }}>Bỏ khỏi thư viện</button>
   </div>
   <div class="dialog-actions">
     <button class="button" type="button" onclick={() => { readerPrefs = { ...defaultReaderPrefs }; }}>Mặc định</button>
@@ -1945,14 +1932,8 @@
   </div>
 </dialog>
 
-<dialog bind:this={removeDialog} aria-labelledby="remove-book-title">
-  <h2 id="remove-book-title">Bỏ khỏi thư viện?</h2>
-  <p>{current?.title}. Tệp gốc vẫn ở vị trí hiện tại trên máy.</p>
-  <div class="dialog-actions">
-    <button type="button" class="button" onclick={() => removeDialog.close()}>Hủy</button>
-    <button type="button" class="button primary" onclick={removeBook}>Bỏ khỏi thư viện</button>
-  </div>
-</dialog>
+<LibraryBookActions bind:this={bookActions} {active} onUpdate={updateShelf}
+  onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />
 
 <dialog id="library-bookmarks-dialog" class="modal-box modal-wide" bind:this={bookmarksDialog} aria-labelledby="library-bookmarks-title">
   <div class="modal-head">
@@ -2151,6 +2132,17 @@
   .shelf { min-width: 0; padding: 0; overflow: hidden; }
   .shelf-head { display: grid; gap: 12px; padding: 16px; }
   .shelf-items { margin: 0; padding: 0; list-style: none; max-height: 46vh; overflow: auto; }
+  .shelf-card { position: relative; min-width: 0; }
+  .shelf-card .shelf-book { padding-inline-end: 43px; }
+  .shelf-card .shelf-more {
+    position: absolute; z-index: 1; inset-inline-end: 6px; inset-block-start: 6px;
+    width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1;
+    border-radius: var(--radius-sm); background: var(--sheet-elevated);
+  }
+  .shelf-view .shelf-card .shelf-more { inset-inline-end: 10px; inset-block-start: 10px; }
+  .shelf-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+  .shelf-filters input { min-width: 0; flex: 1; }
+  .shelf-pager { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 16px; border-block-start: 1px solid var(--line); }
   .shelf-items .shelf-book {
     width: 100%; min-height: 58px; display: flex; align-items: center; gap: 10px; padding: 9px 14px;
     text-align: start; border: 0; border-top: 1px solid var(--line);
@@ -2209,7 +2201,7 @@
 
   .reader-title-group { min-width: 0; }
   .reader h2 { overflow-wrap: anywhere; }
-  .reader .notice .button, .shelf .notice .button { margin-top: 8px; }
+  .reader .notice .button { margin-top: 8px; }
 
   .lang-segmented {
     display: inline-flex; align-items: center; padding: 2px;

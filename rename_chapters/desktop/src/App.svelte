@@ -8,6 +8,7 @@
   import { onMount, tick } from 'svelte';
   import ArchiveWorkbench from './ArchiveWorkbench.svelte';
   import LibraryWorkbench from './LibraryWorkbench.svelte';
+  import type { ShelfAction } from './LibraryBookActions.svelte';
   import MergeWorkbench from './MergeWorkbench.svelte';
   import ReaderStorageWorkbench from './ReaderStorageWorkbench.svelte';
   import StorageLocationSettings from './StorageLocationSettings.svelte';
@@ -16,9 +17,8 @@
   import SplitWorkbench from './SplitWorkbench.svelte';
   import TextToolsWorkbench from './TextToolsWorkbench.svelte';
   import TranslateWorkbench from './TranslateWorkbench.svelte';
-  import UploadWorkbench from './UploadWorkbench.svelte';
   import VBookExtensionsWorkbench from './VBookExtensionsWorkbench.svelte';
-  import WikiWorkbench from './WikiWorkbench.svelte';
+  import WikiWorkspace from './WikiWorkspace.svelte';
   import {
     applyFirstLine, applyRename, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
     undoFirstLine, vbookGetRuntimeConfig, vbookInstallJava, vbookPickCustomJavaPath, vbookRunnerStatus, vbookSetCustomJavaPath,
@@ -35,7 +35,7 @@
     { id: 'library', labelKey: 'nav.library' as I18nKey },
     { id: 'edit', labelKey: 'nav.edit' as I18nKey },
     { id: 'files', labelKey: 'nav.files' as I18nKey },
-    { id: 'upload', labelKey: 'nav.upload' as I18nKey },
+    { id: 'wikidich', labelKey: 'nav.wikidich' as I18nKey },
     { id: 'settings', labelKey: 'topbar.settings' as I18nKey },
   ] as const;
   const editTools = [
@@ -52,8 +52,8 @@
   type Area = typeof areas[number]['id'];
   type EditTool = typeof editTools[number]['id'];
   type FileTool = typeof fileTools[number]['id'];
-  type LibraryTool = 'library' | 'vbook' | 'wiki' | 'storage';
-  type Mode = EditTool | FileTool | LibraryTool | 'upload' | 'settings';
+  type LibraryTool = 'library' | 'vbook' | 'storage';
+  type Mode = EditTool | FileTool | LibraryTool | 'wikidich' | 'settings';
   let folder = $state('');
   let area = $state<Area>('edit');
   let editTool = $state<EditTool>('rename');
@@ -67,10 +67,10 @@
     return () => clearInterval(expiry);
   });
 
-  async function resumeReading(visit: OnlineVisit) {
+  async function resumeReading(visit: OnlineVisit, action?: ShelfAction) {
     changeLibraryTool('vbook');
     await tick();
-    await online?.resumeOnline(visit);
+    await online?.resumeOnline(visit, action);
   }
 
   let mode: Mode = $derived(
@@ -103,7 +103,7 @@
   let formatInput = $state<HTMLInputElement | undefined>(undefined);
   let confirmation = $state<HTMLDialogElement | undefined>(undefined);
   let lineConfirmation = $state<HTMLDialogElement | undefined>(undefined);
-  const settingsGroups = ['general', 'appearance', 'account', 'translation', 'storage', 'web', 'runtime'] as const;
+  const settingsGroups = ['general', 'appearance', 'translation', 'storage', 'web', 'runtime'] as const;
   type SettingsGroup = typeof settingsGroups[number];
   let settingsGroup = $state<SettingsGroup>('general');
   let runtimeStatus = $state<VBookRunnerStatus | null>(null);
@@ -462,6 +462,8 @@
   </div>
 </header>
 
+<svelte:window oncontextmenu={event => event.preventDefault()} />
+
 <main class:reader-main={area === 'library'}>
   {#if area === 'library' && !readerFullscreen}
     <nav class="mode-switch" aria-label={t('subnav.library_aria')}>
@@ -469,8 +471,6 @@
         onclick={() => changeLibraryTool('library')}>{t('subnav.library')}</button>
       <button type="button" aria-pressed={libraryTool === 'vbook'} disabled={busy !== null}
         onclick={() => changeLibraryTool('vbook')}>{t('subnav.vbook')}</button>
-      <button type="button" aria-pressed={libraryTool === 'wiki'} disabled={busy !== null}
-        onclick={() => changeLibraryTool('wiki')}>{t('subnav.wiki')}</button>
     </nav>
   {:else if area === 'edit'}
     <nav class="mode-switch" aria-label={t('subnav.edit_aria')}>
@@ -499,9 +499,6 @@
   {#if mode === 'storage'}
     <ReaderStorageWorkbench onBack={() => changeLibraryTool('library')} />
   {/if}
-  {#if visited.has('wiki')}
-    <div hidden={mode !== 'wiki'}><WikiWorkbench onAccountSettings={() => showSettings('account')} /></div>
-  {/if}
   {#if visited.has('split')}
     <div hidden={mode !== 'split'}><SplitWorkbench {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
   {/if}
@@ -523,8 +520,8 @@
   {#if visited.has('merge')}
     <div hidden={mode !== 'merge'}><MergeWorkbench parentBusy={busy !== null} /></div>
   {/if}
-  {#if visited.has('upload')}
-    <div hidden={mode !== 'upload'}><UploadWorkbench parentBusy={busy !== null} active={mode === 'upload'} onAccountSettings={() => showSettings('account')} /></div>
+  {#if visited.has('wikidich')}
+    <div hidden={mode !== 'wikidich'}><WikiWorkspace active={mode === 'wikidich'} parentBusy={busy !== null} /></div>
   {/if}
   {#if mode === 'settings'}
 <section class="settings-page" aria-labelledby="studio-settings-title">
@@ -718,7 +715,7 @@
   {:else if settingsGroup === 'web'}
     <ReaderWebSettings />
   {:else}
-    <SettingsServices group={settingsGroup} />
+    <SettingsServices group="translation" />
   {/if}
       </div>
       {/key}

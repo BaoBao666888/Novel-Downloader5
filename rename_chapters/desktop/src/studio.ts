@@ -1,3 +1,4 @@
+import type { OnlineVisit } from './reader-history';
 import { invoke } from '@tauri-apps/api/core';
 
 export type ReaderWebStatus = { url: string | null; lan: boolean };
@@ -30,12 +31,16 @@ export const saveCredit = (revision: number, selection: string[]) => invoke<Cred
 export const undoCredit = () => invoke<CreditResult>('undo_credit');
 
 export type SourceKind = 'txt' | 'zip' | 'epub';
+export type BookProfile = { author: string; description: string; categories: string[]; shortcut: boolean };
+export const EMPTY_BOOK_PROFILE: BookProfile = { author: '', description: '', categories: [], shortcut: false };
+
 export type LibraryItem = {
   id: number;
   title: string;
   path: string;
   kind: SourceKind;
   cover_url?: string;
+  profile?: BookProfile;
   size: number;
   last_chapter?: number;
   last_read_ratio?: number;
@@ -1059,6 +1064,7 @@ export type VBookWorkspaceSnapshot = {
   repos: ExtensionRepo[];
   updates: ExtensionUpdate[];
   installed: InstalledExtension[];
+  bundled_available?: InstalledExtension | null;
   catalog: CatalogExtensionView[];
   types: string[];
   languages: string[];
@@ -1087,6 +1093,7 @@ export type StorageLocation = { root: string; pending: string | null; notice: st
 export type StorageItem = { kind: string; id?: string | number };
 export type StorageInventory = {
   total_bytes: number;
+  folders: { name: string; bytes: number }[];
   rows: { selection: StorageItem | null; category: string; name: string; detail: string; bytes: number }[];
 };
 export const storageLocation = () => invoke<StorageLocation>('storage_location');
@@ -1112,6 +1119,8 @@ export const vbookUpdateExtension = (installedId: string) =>
 export const vbookUpdateAll = () => invoke<VBookBatchUpdateResult>('vbook_update_all');
 export const vbookPickAndInstallLocalZip = () =>
   invoke<InstalledExtension | null>('vbook_pick_and_install_local_zip');
+export const vbookRestoreBundledFanqie = () => invoke<VBookWorkspaceSnapshot>('vbook_restore_bundled_fanqie');
+
 export const vbookUninstallExtension = (installedId: string) =>
   invoke<VBookWorkspaceSnapshot>('vbook_uninstall_extension', { installedId });
 export const vbookTogglePinExtension = (installedId: string, pinned: boolean) =>
@@ -1335,7 +1344,8 @@ export const vbookChap = (
   chapterTitle?: string,
   refresh = false,
   bookTitle?: string,
-) => invoke<VBookChapterContent>('vbook_chap', { installedId, chapterUrl, contentTypeHint, chapterTitle, refresh, bookTitle });
+  bookUrl?: string,
+) => invoke<VBookChapterContent>('vbook_chap', { installedId, chapterUrl, contentTypeHint, chapterTitle, refresh, bookTitle, bookUrl });
 export const vbookResolveTrack = (installedId: string, trackData: string) =>
   invoke<VBookResolvedTrack>('vbook_resolve_track', { installedId, trackData });
 export const vbookTtsVoices = (installedId: string) =>
@@ -1420,12 +1430,20 @@ export const vbookDownloadChaptersToLibrary = (
     coverUrl,
   });
 
+export type VBookOfflineResult = Pick<VBookBatchDownloadResult, 'total' | 'succeeded' | 'failed' | 'cancelled' | 'failures'>;
+export type VBookOfflineBook = { book: OnlineVisit; chapters: VBookDownloadItem[] };
+export const vbookOfflineBook = (extension: string, url: string) =>
+  invoke<VBookOfflineBook | null>('vbook_offline_book', { extension, url });
+export const vbookDownloadOffline = (book: OnlineVisit, items: VBookDownloadItem[]) =>
+  invoke<VBookOfflineResult>('vbook_download_offline', { book, items });
+
 export const vbookExportChapters = (
   installedId: string,
   bookTitle: string,
   contentTypeHint: string | null,
   items: VBookDownloadItem[],
   format: VBookExportFormat,
+  bookUrl?: string,
 ) =>
   invoke<VBookBatchDownloadResult | null>('vbook_export_chapters', {
     installedId,
@@ -1433,6 +1451,7 @@ export const vbookExportChapters = (
     contentTypeHint,
     items,
     format,
+    bookUrl,
   });
 
 export const vbookCancelDownload = () => invoke<void>('vbook_cancel_download');
@@ -1454,3 +1473,10 @@ export function rowStatus(row: Row, eligible: boolean): string {
 
 export const libraryCover = (id: number) => invoke<string | null>('library_cover', { id });
 export const chooseLibraryCover = (id: number) => invoke<boolean>('choose_library_cover', { id });
+
+export const libraryOverview = () => invoke<LibraryItem[]>('library_overview');
+export const librarySaveProfile = (id: number, title: string, profile: BookProfile) =>
+  invoke<LibraryItem[]>('library_save_profile', { id, title, profile });
+export const libraryExportFile = (id: number, zipExport: boolean) =>
+  invoke<boolean>('library_export_file', { id, zipExport });
+export const libraryDeleteBook = (id: number) => invoke<LibraryItem[]>('library_delete_book', { id });

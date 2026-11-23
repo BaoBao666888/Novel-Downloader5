@@ -17,9 +17,9 @@
   const date = new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short' });
 </script>
 
-<section class="history" aria-label="Lịch sử vBook">
+<section class="history" aria-label="Lịch sử">
   <header class="heading">
-    <h1>Lịch sử vBook</h1>
+    <h1>Lịch sử</h1>
     {#if $vbookReading?.history.length}<input type="search" bind:value={query} placeholder="Tìm truyện đã xem…" aria-label="Tìm truyện đã xem" />{/if}
   </header>
   {#if !$vbookReading}

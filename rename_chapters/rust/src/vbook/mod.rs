@@ -3,6 +3,7 @@ pub mod catalog;
 pub mod discovery;
 pub mod download;
 pub mod model;
+pub mod offline;
 pub mod package;
 pub mod reading;
 pub mod runner;

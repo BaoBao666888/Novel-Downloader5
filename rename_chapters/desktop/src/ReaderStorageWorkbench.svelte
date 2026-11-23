@@ -26,7 +26,12 @@
     (filter === 'all' || filter === row.category) &&
     `${row.name} ${row.detail}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   ));
-  const selectable = $derived(visible.flatMap(row => row.selection ? [row.selection] : []));
+  let page = $state(0);
+  const pageSize = 100;
+  const pages = $derived(Math.max(1, Math.ceil(visible.length / pageSize)));
+  const currentPage = $derived(Math.min(page, pages - 1));
+  const rows = $derived(visible.slice(currentPage * pageSize, (currentPage + 1) * pageSize));
+  const selectable = $derived(rows.flatMap(row => row.selection ? [row.selection] : []));
   const allSelected = $derived(selectable.length > 0 && selectable.every(item => selected.has(key(item))));
 
   onMount(() => { void load(); });
@@ -99,7 +104,17 @@
     <button class="button" type="button" onclick={onBack}>Về thư viện</button>
     <h1 id="reader-storage-title">Dung lượng Reader</h1>
     {#if inventory}<p class="total">Dữ liệu trên đĩa <strong>{bytes(inventory.total_bytes)}</strong></p>{/if}
-    {#if totals}
+      {#if inventory?.folders.length}
+      <details class="library-metrics">
+        <summary>Dung lượng theo thư mục</summary>
+        <dl>
+          {#each inventory.folders as folder (folder.name)}
+            <div><dt>{folder.name}</dt><dd>{bytes(folder.bytes)}</dd></div>
+          {/each}
+        </dl>
+      </details>
+    {/if}
+  {#if totals}
       <p class="summary">{totals.book_count.toLocaleString('vi')} truyện · {totals.total_chapters.toLocaleString('vi')} chương · {totals.total_words.toLocaleString('vi')} từ đã đo</p>
       <details class="library-metrics">
         <summary>Chỉ số thư viện</summary>
@@ -116,11 +131,11 @@
   <div class="storage-controls">
     <nav aria-label="Nhóm dữ liệu">
       {#each categories as category (category.id)}
-        <button class="button" type="button" aria-pressed={filter === category.id} onclick={() => filter = category.id}>{category.label}</button>
+        <button class="button" type="button" aria-pressed={filter === category.id} onclick={() => { filter = category.id; page = 0; }}>{category.label}</button>
       {/each}
     </nav>
     <div class="storage-actions">
-      <input type="search" aria-label="Tìm dữ liệu" placeholder="Tìm theo tên…" bind:value={search} />
+      <input type="search" aria-label="Tìm dữ liệu" placeholder="Tìm theo tên…" bind:value={search} oninput={() => page = 0} />
       <button class="button" type="button" onclick={() => load()} disabled={busy}>Làm mới</button>
       <button class="button" type="button" onclick={() => load(true)} disabled={busy}>Đo lại thư viện</button>
       <button class="button" type="button" onclick={() => confirmation?.showModal()} disabled={busy || !selected.size}>Xóa mục đã chọn ({selected.size})</button>
@@ -139,7 +154,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each visible as row}
+        {#each rows as row}
           <tr>
             <td>
               {#if row.selection}
@@ -159,6 +174,13 @@
       </tbody>
     </table>
   </div>
+  {#if pages > 1}
+    <nav class="storage-actions" aria-label="Trang dung lượng">
+      <button class="button" type="button" disabled={currentPage === 0} onclick={() => page = currentPage - 1}>Trước</button>
+      <span>{currentPage + 1}/{pages} · {visible.length.toLocaleString('vi')} mục</span>
+      <button class="button" type="button" disabled={currentPage + 1 === pages} onclick={() => page = currentPage + 1}>Sau</button>
+    </nav>
+  {/if}
 </section>
 
 <dialog bind:this={confirmation} aria-labelledby="storage-delete-title">

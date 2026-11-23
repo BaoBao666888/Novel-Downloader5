@@ -4,11 +4,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use novel_studio_core::library;
 use novel_studio_core::vbook::download::{
-    VBookBatchDownloadResult, VBookDownloadItem, VBookExportFormat, download_chapters_to_file,
+    VBookBatchDownloadResult, VBookChapterFailure, VBookDownloadItem, VBookExportFormat,
+    collect_chapters, download_chapters_to_file, download_chapters_to_file_cached,
 };
 use novel_studio_core::vbook::model::{
     InstalledExtension, VBookBatchUpdateResult, VBookRefreshResult, VBookWorkspaceSnapshot,
 };
+use novel_studio_core::vbook::offline::{self, OfflineBook};
 use novel_studio_core::vbook::runner::{
     CoreVBookExecutor, RunnerRuntimeConfig, RunnerStatus, VBookAiReply, VBookChapterContent,
     VBookChatMessage, VBookDetail, VBookResolvedTrack, VBookRunnerService, VBookSearchPage,
@@ -337,6 +339,19 @@ pub async fn vbook_pick_and_install_local_zip(
 }
 
 #[tauri::command]
+pub async fn vbook_restore_bundled_fanqie(
+    app: AppHandle,
+) -> Result<VBookWorkspaceSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        open_store(&app)?
+            .restore_bundled_fanqie()
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
 pub async fn vbook_uninstall_extension(
     app: AppHandle,
     installed_id: String,
@@ -495,13 +510,18 @@ pub async fn vbook_save_chapter_to_library(
         fs::create_dir_all(&saved_dir).map_err(|err| err.to_string())?;
         let safe_book = sanitize_filename_part(&book_title, "vBook");
         let safe_chap = sanitize_filename_part(&chapter_title, "Chuong");
-        let file_path = saved_dir.join(format!("{safe_book} - {safe_chap}.txt"));
+        let file_path = saved_dir.join(format!("{safe_book} - {safe_chap}.zip"));
         let full_text = if chapter_title.trim().is_empty() {
             format!("{body}\n")
         } else {
             format!("{}\n\n{body}\n", chapter_title.trim())
         };
-        fs::write(&file_path, full_text.as_bytes()).map_err(|err| err.to_string())?;
+        novel_studio_core::vbook::download::write_single_chapter_zip(
+            &file_path,
+            &safe_chap,
+            full_text.as_bytes(),
+        )
+        .map_err(|err| err.to_string())?;
         library::Library::new(lib_dir)
             .import_with_cover(vec![file_path], cover_url)
             .map_err(|err| err.to_string())
@@ -561,6 +581,91 @@ pub async fn vbook_download_chapters_to_library(
     .map_err(|err| err.to_string())?
 }
 
+fn offline_folder(app: &AppHandle, extension: &str, url: &str) -> Result<PathBuf, String> {
+    let root = crate::app_storage::root(app)?;
+    let dir = offline::book_folder(&root, extension, url);
+    if !crate::reader_cache::safe_subdir(&root, &dir.join("chapters")) {
+        return Err("Thư mục tải truyện không hợp lệ.".into());
+    }
+    Ok(dir)
+}
+
+#[derive(serde::Serialize)]
+pub struct OfflineDownloadResult {
+    total: usize,
+    succeeded: usize,
+    failed: usize,
+    failures: Vec<VBookChapterFailure>,
+    cancelled: bool,
+}
+
+#[tauri::command]
+pub async fn vbook_offline_book(
+    app: AppHandle,
+    extension: String,
+    url: String,
+) -> Result<Option<OfflineBook>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = offline_folder(&app, &extension, &url)?;
+        Ok(offline::load(&folder))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_download_offline(
+    app: AppHandle,
+    book: OnlineVisit,
+    items: Vec<VBookDownloadItem>,
+) -> Result<OfflineDownloadResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !book.valid() || matches!(book.content_type.as_str(), "audio" | "video" | "comic") {
+            return Err("Tải ngoại tuyến hiện hỗ trợ truyện chữ.".into());
+        }
+        let state = app.state::<VBookDownloadState>();
+        if state.active.swap(true, Ordering::SeqCst) {
+            return Err("Đang có một lượt tải vBook khác đang chạy.".into());
+        }
+        state.cancel.store(false, Ordering::SeqCst);
+        let _guard = DownloadGuard(&state.active);
+        let folder = offline_folder(&app, &book.extension, &book.url)?;
+        let store = open_store(&app)?;
+        let service = VBookRunnerService::new(&store);
+        let result = collect_chapters(
+            &service,
+            &book.extension,
+            Some(&book.content_type),
+            &items,
+            || open_executor(&app),
+            &state.cancel,
+            |progress| {
+                let _ = app.emit("vbook-download-progress", progress);
+            },
+            |item| offline::read(&folder, &item.url),
+            |item, title, text| {
+                offline::save_chapter(&folder, &item.url, title, text)?;
+                Ok(VBookDownloadItem {
+                    title: title.into(),
+                    ..item.clone()
+                })
+            },
+        )
+        .map_err(|err| err.to_string())?;
+        let succeeded = result.downloaded.len();
+        offline::merge_index(&folder, book, result.downloaded).map_err(|err| err.to_string())?;
+        Ok(OfflineDownloadResult {
+            total: items.len(),
+            succeeded,
+            failed: result.failures.len(),
+            failures: result.failures,
+            cancelled: result.cancelled,
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 #[tauri::command]
 pub async fn vbook_export_chapters(
     window: WebviewWindow,
@@ -570,6 +675,7 @@ pub async fn vbook_export_chapters(
     content_type_hint: Option<String>,
     items: Vec<VBookDownloadItem>,
     format: VBookExportFormat,
+    book_url: Option<String>,
 ) -> Result<Option<VBookBatchDownloadResult>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if items.is_empty() {
@@ -605,7 +711,10 @@ pub async fn vbook_export_chapters(
 
         let store = open_store(&app)?;
         let svc = VBookRunnerService::new(&store);
-        let res = download_chapters_to_file(
+        let folder = book_url
+            .as_deref()
+            .and_then(|url| offline_folder(&app, &installed_id, url).ok());
+        let res = download_chapters_to_file_cached(
             &svc,
             &installed_id,
             &book_title,
@@ -617,6 +726,11 @@ pub async fn vbook_export_chapters(
             &dl_state.cancel,
             |progress| {
                 let _ = app.emit("vbook-download-progress", progress);
+            },
+            |item| {
+                folder
+                    .as_ref()
+                    .and_then(|folder| offline::read(folder, &item.url))
             },
         )
         .map_err(|err| err.to_string())?;
@@ -794,11 +908,23 @@ pub async fn vbook_chap(
     chapter_title: Option<String>,
     book_title: Option<String>,
     refresh: Option<bool>,
+    book_url: Option<String>,
 ) -> Result<VBookChapterContent, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use crate::reader_cache::{self, CHAPTERS, CacheLabel};
         use novel_studio_core::vbook::store::is_bundled_fanqie;
 
+        if refresh != Some(true)
+            && let Some(url) = book_url.as_deref()
+            && let Ok(folder) = offline_folder(&app, &installed_id, url)
+            && let Some((title, text)) = offline::read(&folder, &chapter_url)
+        {
+            return Ok(VBookChapterContent::Novel {
+                title,
+                text,
+                html: String::new(),
+            });
+        }
         let store = open_store(&app)?;
         let ext = store
             .get_installed(&installed_id)
@@ -1260,6 +1386,25 @@ pub async fn vbook_save_reading(
         return Err("Thông tin truyện chưa đầy đủ.".into());
     }
     update_reading(app, move |state| state.save(entry)).await
+}
+
+#[tauri::command]
+pub async fn vbook_edit_saved(
+    app: AppHandle,
+    extension: String,
+    url: String,
+    title: String,
+    profile: library::BookProfile,
+) -> Result<ReadingState, String> {
+    let title: String = title.trim().chars().take(500).collect();
+    if title.is_empty() {
+        return Err("Tên truyện không được để trống.".into());
+    }
+    let state = update_reading(app, move |state| {
+        state.edit_saved(&extension, &url, title, profile)
+    })
+    .await?;
+    Ok(state)
 }
 
 #[tauri::command]

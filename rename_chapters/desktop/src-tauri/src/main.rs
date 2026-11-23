@@ -24,8 +24,7 @@ mod upload_commands;
 mod upload_runtime;
 mod vbook_browser;
 mod vbook_commands;
-mod wiki_browser;
-mod wiki_commands;
+mod wikidich;
 mod windows_runtime;
 mod winhttp_transport;
 mod workspace;
@@ -705,7 +704,7 @@ fn main() {
             app.manage(Mutex::new(novel_studio_core::library::ReadCache::default()));
             app.manage(upload_runtime::UploadRuntime::default());
             app.manage(reader_web::ReaderWeb::default());
-            app.manage(wiki_commands::WikiWorksRuntime::default());
+            app.manage(wikidich::works::WikiWorksRuntime::default());
             app.manage(vbook_commands::VBookDownloadState::default());
             let bridge_state = vbook_browser::VBookBrowserBridgeState::default();
             if let Ok(vbook_dir) = vbook_commands::resolve_vbook_dir(app.handle()) {
@@ -777,11 +776,15 @@ fn main() {
             reader_web::start_reader_web,
             reader_web::stop_reader_web,
             library_commands::list_library,
+            library_commands::library_overview,
+            library_commands::library_save_profile,
+            library_commands::library_export_file,
             library_commands::library_cover,
             library_commands::choose_library_cover,
             library_commands::import_library,
             library_commands::import_library_paths,
             library_commands::remove_library,
+            library_commands::library_delete_book,
             library_commands::read_library,
             library_commands::list_library_chapters,
             library_commands::read_library_chapter,
@@ -794,13 +797,13 @@ fn main() {
             library_commands::pick_legacy_reader_db,
             library_commands::inspect_legacy_reader_db,
             library_commands::import_legacy_reader_db,
-            wiki_browser::list_wiki_profiles,
-            wiki_browser::open_wiki,
-            wiki_commands::load_wiki_works,
-            wiki_commands::import_wiki_works,
-            wiki_commands::sync_wiki_works,
-            wiki_commands::cancel_wiki_sync,
-            wiki_commands::remove_local_wiki_works,
+            wikidich::browser::list_wiki_profiles,
+            wikidich::browser::open_wiki,
+            wikidich::works::load_wiki_works,
+            wikidich::works::import_wiki_works,
+            wikidich::works::sync_wiki_works,
+            wikidich::works::cancel_wiki_sync,
+            wikidich::works::remove_local_wiki_works,
             translate_commands::get_translate_server_config,
             translate_commands::save_translate_server_config,
             translate_commands::get_reader_name_sets,
@@ -849,6 +852,7 @@ fn main() {
             vbook_commands::vbook_get_reading,
             vbook_commands::vbook_record_reading,
             vbook_commands::vbook_save_reading,
+            vbook_commands::vbook_edit_saved,
             vbook_commands::vbook_remove_reading,
             vbook_commands::vbook_import_reading,
             vbook_commands::vbook_get_snapshot,
@@ -861,6 +865,7 @@ fn main() {
             vbook_commands::vbook_update_all,
             vbook_commands::vbook_pick_and_install_local_zip,
             vbook_commands::vbook_uninstall_extension,
+            vbook_commands::vbook_restore_bundled_fanqie,
             vbook_commands::vbook_toggle_pin_extension,
             vbook_commands::vbook_save_extension_config,
             vbook_commands::vbook_runner_status,
@@ -871,6 +876,8 @@ fn main() {
             vbook_commands::vbook_save_chapter_to_library,
             vbook_commands::vbook_download_chapters_to_library,
             vbook_commands::vbook_export_chapters,
+            vbook_commands::vbook_download_offline,
+            vbook_commands::vbook_offline_book,
             vbook_commands::vbook_cancel_download,
             vbook_commands::vbook_source_screen,
             vbook_commands::vbook_read_image,

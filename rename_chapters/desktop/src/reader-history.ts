@@ -1,9 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { writable } from 'svelte/store';
+import type { BookProfile } from './studio';
 
 export type OnlineVisit = {
   extension: string; source: string; url: string; chapterUrl: string;
-  title: string; chapter: string; cover: string; contentType: string; time?: number;
+  title: string; chapter: string; cover: string; contentType: string; time?: number; profile?: BookProfile;
 };
 type VBookReading = { saved: OnlineVisit[]; history: OnlineVisit[] };
 
@@ -50,3 +51,7 @@ export const rememberReading = (entry: OnlineVisit, keepHistory: boolean) =>
 export const saveVBookReading = (entry: OnlineVisit) => request('vbook_save_reading', { entry });
 export const removeVBookReading = (entry: OnlineVisit, saved: boolean) =>
   request('vbook_remove_reading', { extension: entry.extension, url: entry.url, saved });
+
+
+export const editSavedVBook = (entry: OnlineVisit, title: string, profile: BookProfile) =>
+  request('vbook_edit_saved', { extension: entry.extension, url: entry.url, title, profile });

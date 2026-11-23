@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::CoreError;
+use crate::{CoreError, library::BookProfile};
 
 const RETENTION_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 
@@ -23,6 +23,8 @@ pub struct OnlineVisit {
     pub chapter: String,
     #[serde(default)]
     pub time: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<BookProfile>,
 }
 
 impl OnlineVisit {
@@ -127,11 +129,37 @@ impl ReadingState {
             .find(|previous| previous.matches(&entry))
         {
             entry.keep_chapter(previous);
+            if entry.profile.is_none() {
+                entry.profile.clone_from(&previous.profile);
+                if previous.profile.is_some() {
+                    entry.title.clone_from(&previous.title);
+                }
+            }
         }
         self.history.retain(|previous| !previous.matches(&entry));
         self.saved.retain(|previous| !previous.matches(&entry));
         entry.time = current_time();
         self.saved.insert(0, entry);
+        true
+    }
+
+    pub fn edit_saved(
+        &mut self,
+        extension: &str,
+        url: &str,
+        title: String,
+        mut profile: BookProfile,
+    ) -> bool {
+        let Some(entry) = self
+            .saved
+            .iter_mut()
+            .find(|entry| entry.extension == extension && entry.url == url)
+        else {
+            return false;
+        };
+        profile.normalize();
+        entry.title = title;
+        entry.profile = Some(profile);
         true
     }
 
@@ -187,6 +215,7 @@ mod tests {
             chapter_url: String::new(),
             chapter: String::new(),
             time: 0,
+            profile: None,
         }
     }
 

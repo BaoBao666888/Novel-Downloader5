@@ -95,10 +95,36 @@ pub struct Bookmark {
     pub note: String,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct BookProfile {
+    pub author: String,
+    pub description: String,
+    pub categories: Vec<String>,
+    pub shortcut: bool,
+}
+
+impl BookProfile {
+    pub fn normalize(&mut self) {
+        self.author = self.author.trim().chars().take(300).collect();
+        self.description = self.description.trim().chars().take(40_000).collect();
+        let mut distinct = HashSet::new();
+        self.categories.retain_mut(|name| {
+            *name = name.trim().chars().take(80).collect();
+            !name.is_empty() && distinct.insert(name.to_lowercase())
+        });
+        self.categories.truncate(48);
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 struct Entry {
     id: u32,
     path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    profile: Option<BookProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_size: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -160,6 +186,8 @@ pub struct LegacyImportResult {
 pub struct Item {
     pub(crate) id: u32,
     pub(crate) title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) profile: Option<BookProfile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) cover_url: Option<String>,
     pub(crate) path: String,
@@ -238,6 +266,10 @@ pub struct Page {
 
 impl Catalog {
     fn items(&self) -> Vec<Item> {
+        self.items_with_sizes(true)
+    }
+
+    fn items_with_sizes(&self, read_sizes: bool) -> Vec<Item> {
         self.entries
             .iter()
             .rev()
@@ -250,9 +282,13 @@ impl Catalog {
                     path.strip_prefix(r"\\?\").unwrap_or(&path).to_owned()
                 };
                 let kind = source_kind(&entry.path).unwrap_or(SourceKind::Txt);
-                let size = fs::symlink_metadata(&entry.path)
-                    .map(|m| m.len())
-                    .unwrap_or(0);
+                let size = if read_sizes {
+                    fs::symlink_metadata(&entry.path)
+                        .map(|m| m.len())
+                        .unwrap_or(0)
+                } else {
+                    entry.source_size.unwrap_or(0)
+                };
                 let title = entry
                     .title
                     .as_deref()
@@ -270,6 +306,7 @@ impl Catalog {
                 Item {
                     id: entry.id,
                     title,
+                    profile: entry.profile.clone(),
                     cover_url: entry.cover_url.clone(),
                     path,
                     kind,
@@ -339,9 +376,73 @@ impl Library {
         Ok(self.load()?.items())
     }
 
+    pub fn list_overview(&self) -> Result<Vec<Item>, CoreError> {
+        let _lock = self.lock()?;
+        Ok(self.load()?.items_with_sizes(false))
+    }
+
+    pub fn save_profile(
+        &self,
+        id: u32,
+        title: String,
+        mut profile: BookProfile,
+    ) -> Result<Vec<Item>, CoreError> {
+        let title: String = title.trim().chars().take(500).collect();
+        if title.is_empty() {
+            return Err("Tên truyện không được để trống.".into());
+        }
+        profile.normalize();
+        let _lock = self.lock()?;
+        let mut catalog = self.load()?;
+        let entry = catalog
+            .entries
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or("Truyện này đã được gỡ khỏi thư viện.")?;
+        entry.title = Some(title);
+        entry.profile = Some(profile);
+        self.save(&catalog)?;
+        Ok(catalog.items_with_sizes(false))
+    }
+
+    pub fn export_file(
+        &self,
+        id: u32,
+        destination: &Path,
+        zip_export: bool,
+    ) -> Result<(), CoreError> {
+        let source = self.lookup_path(id)?;
+        if destination.canonicalize().is_ok_and(|path| path == source) {
+            return Err("Hãy chọn vị trí khác với tệp gốc.".into());
+        }
+        let parent = destination.parent().ok_or("Thiếu thư mục đích.")?;
+        let mut input = File::open(&source)?;
+        let mut output = tempfile::NamedTempFile::new_in(parent)?;
+        if zip_export && source_kind(&source) != Some(SourceKind::Zip) {
+            let name = source
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("truyen.txt");
+            let mut zip = zip::ZipWriter::new(output.as_file_mut());
+            zip.start_file(
+                name,
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated),
+            )?;
+            io::copy(&mut input, &mut zip)?;
+            zip.finish()?;
+        } else {
+            io::copy(&mut input, &mut output)?;
+        }
+        output.flush()?;
+        output.as_file().sync_all()?;
+        output.persist(destination)?;
+        Ok(())
+    }
+
     pub fn reading_shelf(&self) -> Result<Vec<ShelfBook>, CoreError> {
         Ok(self
-            .list()?
+            .list_overview()?
             .into_iter()
             .map(|entry| ShelfBook {
                 id: entry.id,
@@ -391,7 +492,9 @@ impl Library {
                     .ok_or("Thư viện đã đạt giới hạn số tệp.")?;
                 catalog.entries.push(Entry {
                     id,
+                    source_size: fs::metadata(&path).ok().map(|meta| meta.len()),
                     path,
+                    profile: None,
                     title: None,
                     cover_url: cover_url.clone(),
                     last_chapter: None,
@@ -1080,7 +1183,9 @@ impl Library {
                 .ok_or("Thư viện đã đạt giới hạn số tệp.")?;
             catalog.entries.push(Entry {
                 id,
+                source_size: fs::metadata(&canonical).ok().map(|meta| meta.len()),
                 path: canonical,
+                profile: None,
                 title,
                 cover_url: None,
                 last_chapter: item.last_chapter,

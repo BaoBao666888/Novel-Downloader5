@@ -100,6 +100,8 @@ if (!/^[a-f0-9]{64}$/.test(key)) {
   void run(async () => {
     shelf = await read('/api/books');
     books.replaceChildren(...shelf.map(book => new Option(book.title, book.id)));
+    const requested = new URLSearchParams(location.search).get('book');
+    if (requested && shelf.some(book => String(book.id) === requested)) books.value = requested;
     if (shelf.length) await openBook();
   });
 }

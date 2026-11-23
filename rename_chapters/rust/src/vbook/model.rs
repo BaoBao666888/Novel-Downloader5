@@ -219,6 +219,8 @@ pub struct VBookWorkspaceSnapshot {
     pub repos: Vec<ExtensionRepo>,
     pub updates: Vec<ExtensionUpdate>,
     pub installed: Vec<InstalledExtension>,
+    #[serde(default)]
+    pub bundled_available: Option<InstalledExtension>,
     pub catalog: Vec<CatalogExtensionView>,
     pub types: Vec<String>,
     pub languages: Vec<String>,

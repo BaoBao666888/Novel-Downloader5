@@ -31,6 +31,56 @@ pub async fn list_library(app: AppHandle) -> Result<Vec<library::Item>, String> 
 }
 
 #[tauri::command]
+pub async fn library_overview(app: AppHandle) -> Result<Vec<library::Item>, String> {
+    run(app, |library, _| library.list_overview()).await
+}
+
+#[tauri::command]
+pub async fn library_save_profile(
+    app: AppHandle,
+    id: u32,
+    title: String,
+    profile: library::BookProfile,
+) -> Result<Vec<library::Item>, String> {
+    run(app, move |library, _| {
+        library.save_profile(id, title, profile)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn library_export_file(
+    window: WebviewWindow,
+    id: u32,
+    zip_export: bool,
+) -> Result<bool, String> {
+    run(window.app_handle().clone(), move |library, _| {
+        let source = library.lookup_path(id)?;
+        let mut name = PathBuf::from(source.file_name().unwrap_or_default());
+        if zip_export {
+            name.set_extension("zip");
+        }
+        let Some(destination) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title(if zip_export {
+                "Xuất truyện thành ZIP"
+            } else {
+                "Tải tệp truyện"
+            })
+            .set_file_name(name.to_string_lossy())
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        library.export_file(id, &destination.into_path()?, zip_export)?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn import_library(
     window: WebviewWindow,
 ) -> Result<Option<library::ImportResult>, String> {
@@ -62,6 +112,18 @@ pub async fn import_library_paths(
     run(app, move |library, _| {
         let buf_paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
         library.import(buf_paths)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn library_delete_book(app: AppHandle, id: u32) -> Result<Vec<library::Item>, String> {
+    if let Ok(mut cache) = app.state::<Mutex<library::ReadCache>>().lock() {
+        cache.invalidate(id);
+    }
+    run(app, move |library, _| {
+        library.remove_storage_book(id)?;
+        library.list_overview()
     })
     .await
 }

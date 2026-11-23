@@ -4,6 +4,7 @@ export const vi = {
   'nav.library': 'Thư viện',
   'nav.edit': 'Biên tập',
   'nav.files': 'Tệp',
+  'nav.wikidich': 'Wikidich',
   'nav.upload': 'Đăng tải',
 
   'subnav.library_aria': 'Nguồn truyện',
@@ -15,7 +16,7 @@ export const vi = {
   'subnav.rename': 'Đổi tên chương',
   'subnav.line': 'Sửa dòng đầu',
   'subnav.split': 'Chia chương',
-  'subnav.text': 'Công cụ văn bản',
+  'subnav.text': 'Xử lý văn bản',
   'subnav.translate': 'Dịch văn bản',
 
   'subnav.files_aria': 'Công cụ tệp',

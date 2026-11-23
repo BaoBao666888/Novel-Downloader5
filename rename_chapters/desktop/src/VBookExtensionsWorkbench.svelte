@@ -3,6 +3,7 @@
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
   import ReaderHistory from './ReaderHistory.svelte';
+  import type { ShelfAction } from './LibraryBookActions.svelte';
   import { refreshVBookReading, rememberReading, removeVBookReading, saveVBookReading, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
   import { listen } from '@tauri-apps/api/event';
@@ -17,7 +18,8 @@
     vbookCancelDownload,
     vbookChap,
     vbookDetail,
-    vbookDownloadChaptersToLibrary,
+    vbookDownloadOffline,
+    vbookOfflineBook,
     vbookExportChapters,
     vbookGetSnapshot,
     vbookInstallFromUrl,
@@ -36,6 +38,7 @@
     vbookTtsSynthesize,
     vbookTtsVoices,
     vbookUninstallExtension,
+    vbookRestoreBundledFanqie,
     vbookUpdateAll,
     vbookUpdateExtension,
     type CatalogExtensionView,
@@ -43,7 +46,8 @@
     type ExtensionUpdate,
     type InstalledExtension,
     type VBookAiReply,
-    type VBookBatchDownloadResult,
+    type VBookOfflineBook,
+    type VBookOfflineResult,
     type VBookChapterContent,
     type VBookDetail,
     type VBookDownloadItem,
@@ -112,7 +116,10 @@
   let shelfBusy = $state(false);
   let downloadDialog: HTMLDialogElement;
   let unsaveDialog: HTMLDialogElement;
-  let downloadMode = $state<'zip' | 'txt' | 'library'>('zip');
+  let downloadMode = $state<ShelfAction>('download');
+  let exportMode = $state<VBookExportFormat>('zip');
+  let offlineBook = $state<VBookOfflineBook | null>(null);
+  let offlineView = $state(false);
 
 
   let initialSnapshot: Promise<void> | undefined;
@@ -151,7 +158,7 @@
   let copyNotice = $state('');
   let batchNotice = $state('');
   let batchProgress = $state<VBookDownloadProgress | null>(null);
-  let batchResult = $state<VBookBatchDownloadResult | null>(null);
+  let batchResult = $state<VBookOfflineResult | null>(null);
   let batchBusy = $state(false);
   let resolvedTrack = $state<VBookResolvedTrack | null>(null);
   let exploreError = $state('');
@@ -464,7 +471,24 @@
     notice = '';
     try {
       snapshot = await vbookUninstallExtension(ext.id);
+      if (snapshot.bundled_available?.id === ext.id) activeTab = 'catalog';
       notice = `Đã gỡ nguồn ${ext.name}.`;
+    } catch (cause) {
+      error = String(cause);
+    } finally {
+      busy = null;
+    }
+  }
+
+  async function restoreBundled() {
+    if (isBusy) return;
+    busy = 'restore-fanqie';
+    error = '';
+    notice = '';
+    try {
+      snapshot = await vbookRestoreBundledFanqie();
+      activeTab = 'installed';
+      notice = 'Đã thêm lại nguồn Fanqie.';
     } catch (cause) {
       error = String(cause);
     } finally {
@@ -620,6 +644,8 @@
 
   function selectSource(ext: InstalledExtension) {
     bookAddress = '';
+    offlineBook = null;
+    offlineView = false;
     exploreTarget = ext;
     exploreDetail = null;
     exploreToc = [];
@@ -663,6 +689,7 @@
   async function loadExploreBookByUrl(bookUrl: string) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
     bookAddress = bookUrl;
+    offlineView = false;
     bookBack = readerPage === 'extension' || readerPage === 'history' ? readerPage : 'sources';
     descriptionExpanded = false;
     detailPending = !!exploreTarget.scripts.detail;
@@ -700,8 +727,11 @@
       }
       firstTitle = 1;
       lastTitle = titleRows.length;
+      offlineBook = await vbookOfflineBook(exploreTarget.id, exploreDetail?.url || bookUrl).catch(() => null);
     } catch (cause) {
-      exploreError = String(cause);
+      const local = await vbookOfflineBook(exploreTarget.id, exploreDetail?.url || bookUrl).catch(() => null);
+      if (local) loadOffline(local);
+      else exploreError = String(cause);
     } finally {
       detailPending = false;
       tocPending = false;
@@ -816,7 +846,28 @@
     void refreshVBookReading().catch(cause => toast('error', String(cause)));
   }
 
-  function openDownload() {
+  function loadOffline(local: VBookOfflineBook) {
+    offlineBook = local;
+    offlineView = true;
+    bookAddress = local.book.url;
+    const profile = local.book.profile;
+    exploreDetail = {
+      name: local.book.title, cover: local.book.cover, author: profile?.author || '',
+      description: profile?.description || '', url: local.book.url, detail_type: 'novel',
+      host: '', detail_html: '', detail_text: '', format: '', ongoing: null,
+      genres: [], genre_sources: [], suggestions: [], reviews: [], comments: [],
+    };
+    exploreToc = local.chapters.map(chapter => ({
+      name: chapter.title, index: chapter.index, url: chapter.url,
+      host: '', pay: false, item_type: 'chapter',
+    }));
+    firstTitle = 1;
+    lastTitle = titleRows.length;
+    showReaderPage('book');
+  }
+
+  function openDownload(action: ShelfAction = 'download') {
+    downloadMode = action;
     if (!selectedRangeItems().length) {
       firstTitle = 1;
       lastTitle = titleRows.length;
@@ -827,11 +878,11 @@
   async function submitDownload(event: SubmitEvent) {
     event.preventDefault();
     downloadDialog.close();
-    if (downloadMode === 'library') await downloadRangeToLibrary();
-    else await exportRange(downloadMode);
+    if (downloadMode === 'export') await exportRange(exportMode);
+    else await downloadRange();
   }
 
-  export async function resumeOnline(visit: OnlineVisit) {
+  export async function resumeOnline(visit: OnlineVisit, action?: ShelfAction) {
     await initialSnapshot;
     const ext = snapshot?.installed.find(item => item.id === visit.extension);
     if (!ext) {
@@ -839,7 +890,24 @@
       return;
     }
     if (exploreBusy || batchBusy) return;
-    await openMatchedUrl(ext, visit.url);
+    const local = await vbookOfflineBook(ext.id, visit.url).catch(() => null);
+    if (local && action !== 'download' && (!visit.chapterUrl || local.chapters.some(chapter => chapter.url === visit.chapterUrl) || action === 'export')) {
+      selectSource(ext);
+      relatedSource = null;
+      fromBook = false;
+      loadOffline(local);
+    } else {
+      await openMatchedUrl(ext, visit.url);
+    }
+    if (exploreDetail && visit.profile) {
+      exploreDetail = { ...exploreDetail, name: visit.title, author: visit.profile.author,
+        description: visit.profile.description, detail_text: '' };
+    }
+    if (action) {
+      if (canExportText && titleRows.length) openDownload(action);
+      else toast('info', 'Tải và xuất hiện hỗ trợ truyện chữ có mục lục.');
+      return;
+    }
     if (!visit.chapterUrl || chapterUrl === visit.chapterUrl && readerPage === 'chapter') return;
     const entry = exploreToc.find(item => item.url === visit.chapterUrl);
     await openExploreChap(entry ?? {
@@ -876,7 +944,7 @@
     }
   }
 
-  async function downloadRangeToLibrary() {
+  async function downloadRange() {
     if (!exploreTarget || batchBusy || exploreBusy) return;
     const items = selectedRangeItems();
     if (!items.length) return;
@@ -893,16 +961,15 @@
       cancelled: false,
     };
     try {
-      const bookTitle = exploreDetail?.name || exploreTarget.name || 'vBook';
-      const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
-      const res = await vbookDownloadChaptersToLibrary(exploreTarget.id, bookTitle, hint, items, exploreDetail?.cover);
+      const entry = onlineEntry();
+      if (!entry) return;
+      const res = await vbookDownloadOffline({ ...entry, profile: {
+        author: exploreDetail?.author || '', description: exploreDetail?.description || '',
+        categories: [], shortcut: false,
+      } }, items);
       batchResult = res;
-      if (res.succeeded > 0) {
-        const entry = onlineEntry();
-        if (entry) await saveVBookReading(entry);
-        batchNotice = `Đã tải ${res.succeeded}/${res.total} chương vào Thư viện (ZIP).`;
-        window.dispatchEvent(new CustomEvent('novel-studio-library-changed'));
-      }
+      offlineBook = await vbookOfflineBook(entry.extension, entry.url);
+      batchNotice = `Đã tải ${res.succeeded}/${res.total} chương để đọc ngoại tuyến.`;
     } catch (cause) {
       exploreError = String(cause);
     } finally {
@@ -929,7 +996,7 @@
     try {
       const bookTitle = exploreDetail?.name || exploreTarget.name || 'vBook';
       const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
-      const res = await vbookExportChapters(exploreTarget.id, bookTitle, hint, items, format);
+      const res = await vbookExportChapters(exploreTarget.id, bookTitle, hint, items, format, exploreDetail?.url || bookAddress);
       if (res) {
         batchResult = res;
         batchNotice = `Đã xuất ${res.succeeded}/${res.total} chương ra ${res.output_path}.`;
@@ -965,7 +1032,7 @@
     showReaderPage('chapter');
     try {
       const hint = contentType || exploreDetail?.detail_type || exploreTarget.ext_type;
-      exploreChap = await vbookChap(exploreTarget.id, entry.url, hint, entry.name, refresh, exploreDetail?.name);
+      exploreChap = await vbookChap(exploreTarget.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, exploreDetail?.url || bookAddress);
       recordOnline(entry.url, entry.name || (exploreChap.kind === 'novel' ? exploreChap.title : ''), hint);
       await revealChapter();
     } catch (cause) {
@@ -1142,6 +1209,17 @@
   observeToast("error", () => engineError);
 </script>
 
+{#snippet extensionIcon(name: string, url: string)}
+  <div class="ext-avatar" aria-hidden="true">
+    {initials(name)}
+    {#if /^https:\/\//i.test(url) || /^data:image\/(?:png|jpeg|gif|webp|ico|x-icon|vnd\.microsoft\.icon);base64,/i.test(url)}
+      {#key url}
+        <img src={url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={event => (event.currentTarget as HTMLImageElement).hidden = true} />
+      {/key}
+    {/if}
+  </div>
+{/snippet}
+
 {#if readerPage === 'sources'}
 <section class="heading">
   <div>
@@ -1197,7 +1275,7 @@
       class:active={activeTab === 'catalog'}
       onclick={() => (activeTab = 'catalog')}
     >
-      Kho nguồn <span class="tab-count num">{catalog.length}</span>
+      Kho nguồn <span class="tab-count num">{catalog.length + (snapshot?.bundled_available ? 1 : 0)}</span>
     </button>
   </div>
   <div class="tabbar-end">
@@ -1235,7 +1313,7 @@
         {#each updates as item (item.installed_id)}
           <article class="ext-card">
             <div class="ext-head">
-              <div class="ext-avatar" aria-hidden="true">{initials(item.remote.name)}</div>
+              {@render extensionIcon(item.remote.name, item.remote.icon)}
               <div class="ext-title-wrap">
                 <div class="ext-name-row">
                   <strong class="ext-name">{item.remote.name}</strong>
@@ -1300,7 +1378,7 @@
           {@const pendingUpdate = updateByInstalledId.get(ext.id)}
           <article class="ext-card" class:pinned={ext.pinned}>
             <div class="ext-head">
-              <div class="ext-avatar" aria-hidden="true">{initials(ext.name)}</div>
+              {@render extensionIcon(ext.name, ext.icon_data_url)}
               <div class="ext-title-wrap">
                 <div class="ext-name-row">
                   <strong class="ext-name">{ext.name}</strong>
@@ -1392,7 +1470,24 @@
       <span class="filter-count num">{filteredCatalog.length} nguồn</span>
     </div>
 
-    {#if pagedCatalog.length === 0}
+    {#if snapshot?.bundled_available}
+      {@const bundled = snapshot.bundled_available}
+      <div class="ext-grid bundled-source">
+        <article class="ext-card">
+          <div class="ext-head">
+            {@render extensionIcon(bundled.name, bundled.icon_data_url)}
+            <div class="ext-title-wrap">
+              <strong class="ext-name">{bundled.name}</strong>
+              <p class="ext-desc">Nguồn đi kèm bộ cài</p>
+            </div>
+          </div>
+          <div class="ext-foot">
+            <button class="button primary mini-action" type="button" disabled={isBusy} onclick={restoreBundled}>Thêm lại</button>
+          </div>
+        </article>
+      </div>
+    {/if}
+    {#if pagedCatalog.length === 0 && !snapshot?.bundled_available}
       <div class="empty">
         <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
         <h3>{catalog.length === 0 ? 'Chưa có dữ liệu từ kho nguồn' : 'Không tìm thấy nguồn phù hợp'}</h3>
@@ -1413,7 +1508,7 @@
           {@const r = entry.remote}
           <article class="ext-card">
             <div class="ext-head">
-              <div class="ext-avatar" aria-hidden="true">{initials(r.name)}</div>
+              {@render extensionIcon(r.name, r.icon)}
               <div class="ext-title-wrap">
                 <div class="ext-name-row">
                   <strong class="ext-name">{r.name}</strong>
@@ -1660,23 +1755,24 @@
 {/if}
 
 <dialog bind:this={downloadDialog} aria-labelledby="download-book-title">
-  <h2 id="download-book-title">Tải chương truyện</h2>
+  <h2 id="download-book-title">{downloadMode === 'export' ? 'Xuất chương truyện' : 'Tải để đọc ngoại tuyến'}</h2>
   <form class="download-book-form" onsubmit={submitDownload}>
     <fieldset class="toc-range">
       <legend>Phạm vi chương</legend>
       <label>Từ chương <input type="number" min="1" max={titleRows.length} bind:value={firstTitle} required /></label>
       <label>Đến chương <input type="number" min="1" max={titleRows.length} bind:value={lastTitle} required /></label>
     </fieldset>
-    <label class="download-format">Lưu dưới dạng
-      <select bind:value={downloadMode}>
-        <option value="zip">Tệp ZIP</option>
-        <option value="txt">Tệp TXT</option>
-        <option value="library">Thêm vào Thư viện và lưu ZIP</option>
-      </select>
-    </label>
+    {#if downloadMode === 'export'}
+      <label class="download-format">Định dạng tệp
+        <select bind:value={exportMode}>
+          <option value="zip">Tệp ZIP</option>
+          <option value="txt">Tệp TXT</option>
+        </select>
+      </label>
+    {/if}
     <div class="dialog-actions">
       <button type="button" class="button" onclick={() => downloadDialog.close()}>Hủy</button>
-      <button type="submit" class="button primary" disabled={!selectedRangeItems().length || batchBusy}>Tải xuống</button>
+      <button type="submit" class="button primary" disabled={!selectedRangeItems().length || batchBusy}>{downloadMode === 'export' ? 'Xuất tệp' : 'Tải xuống'}</button>
     </div>
   </form>
 </dialog>
@@ -1771,6 +1867,13 @@
       {/if}
 
       <div class="book-sections">
+        {#if offlineBook?.chapters.length}
+          <div class="offline-status">
+            <span>Đã tải {offlineBook.chapters.length} chương</span>
+            {#if offlineView}<button type="button" class="button subtle" disabled={exploreBusy || batchBusy}
+              onclick={() => loadExploreBookByUrl(bookAddress)}>Mở mục lục online</button>{/if}
+          </div>
+        {/if}
       {#if commentSource && exploreTarget}
         {#key commentSource}
           <VBookComments extensionId={exploreTarget.id} source={commentSource} onClose={() => commentSource = null} />
@@ -1867,7 +1970,7 @@
           {#if batchBusy}
             <button class="button" type="button" onclick={cancelBatchDownload}>Hủy tải</button>
           {:else}
-            <button class="button" type="button" disabled={exploreBusy || !readable.length} onclick={openDownload}>↓ Tải xuống</button>
+            <button class="button" type="button" disabled={exploreBusy || !readable.length} onclick={() => openDownload()}>↓ Tải xuống</button>
           {/if}
         {/if}
       </div>
@@ -2246,6 +2349,7 @@
   }
 
   .ext-avatar {
+    position: relative; overflow: hidden;
     width: 38px;
     height: 38px;
     border-radius: var(--radius-sm);
@@ -2258,6 +2362,9 @@
     background: var(--accent-soft);
     border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
   }
+
+  .ext-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .bundled-source { margin-block-end: 12px; }
 
   .ext-title-wrap {
     min-width: 0;
@@ -2473,6 +2580,7 @@
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
   .book-layout { display: grid; gap: clamp(14px, 2vw, 24px); align-items: start; }
   .book-sections { display: grid; min-width: 0; gap: 8px; }
+  .offline-status { display: flex; gap: 10px; align-items: center; color: var(--muted); }
   .book-sections:empty { display: none; }
   .book-sections h2 { display: flex; gap: 9px; align-items: center; font-size: 1.2rem; margin: 0 0 5px; }
   .book-sections h2 span { color: var(--muted); font-size: .85em; font-weight: 500; }

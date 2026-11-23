@@ -57,6 +57,21 @@ pub struct VBookBatchDownloadResult {
     pub failures: Vec<VBookChapterFailure>,
 }
 
+pub fn write_single_chapter_zip(path: &Path, title: &str, body: &[u8]) -> Result<(), CoreError> {
+    let parent = path.parent().ok_or("Thiếu thư mục lưu chương.")?;
+    let mut temp = NamedTempFile::new_in(parent)?;
+    let mut writer = zip::ZipWriter::new(temp.as_file_mut());
+    writer.start_file(
+        format!("0001-{}.txt", sanitize_entry_title(title, 1)),
+        SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+    )?;
+    writer.write_all(body)?;
+    writer.finish()?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
+}
+
 pub fn sanitize_entry_title(raw: &str, fallback_index: usize) -> String {
     let cleaned: String = raw
         .trim()
@@ -174,19 +189,24 @@ fn download_chapter(
     }
 }
 
+pub struct ChapterDownload<T> {
+    pub downloaded: Vec<T>,
+    pub failures: Vec<VBookChapterFailure>,
+    pub cancelled: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
-pub fn download_chapters_to_file<E: VBookScriptExecutor>(
+pub fn collect_chapters<E: VBookScriptExecutor, T>(
     service: &VBookRunnerService<'_>,
     installed_id: &str,
-    book_title: &str,
     content_type_hint: Option<&str>,
     items: &[VBookDownloadItem],
-    output_path: &Path,
-    format: VBookExportFormat,
     make_executor: impl Fn() -> E + Sync,
     cancel: &AtomicBool,
     mut on_progress: impl FnMut(&VBookDownloadProgress),
-) -> Result<VBookBatchDownloadResult, CoreError> {
+    cached: impl Fn(&VBookDownloadItem) -> Option<(String, String)> + Sync,
+    mut save: impl FnMut(&VBookDownloadItem, &str, String) -> Result<T, CoreError>,
+) -> Result<ChapterDownload<T>, CoreError> {
     if items.is_empty() {
         return Err("Chưa chọn chương nào để tải.".into());
     }
@@ -199,11 +219,22 @@ pub fn download_chapters_to_file<E: VBookScriptExecutor>(
     let mut completed = 0;
     let mut successes = Vec::with_capacity(total);
     let mut failures = Vec::new();
+    let failure = |pos: usize, title: String, error: CoreError| VBookChapterFailure {
+        index: items[pos].index,
+        url: items[pos].url.clone(),
+        title,
+        error: error.to_string(),
+    };
     let mut record = |pos: usize, result: ChapterResult| {
+        let result = result.and_then(|(title, text)| {
+            let value = save(&items[pos], &title, text)
+                .map_err(|error| failure(pos, title.clone(), error))?;
+            Ok((title, value))
+        });
         completed += 1;
         let current_title = match result {
-            Ok((title, text)) => {
-                successes.push((pos, (title.clone(), text)));
+            Ok((title, data)) => {
+                successes.push((pos, data));
                 title
             }
             Err(failure) => {
@@ -222,6 +253,14 @@ pub fn download_chapters_to_file<E: VBookScriptExecutor>(
         });
     };
 
+    let fetch = |item: &VBookDownloadItem, executor: &mut dyn VBookScriptExecutor| {
+        if let Some(value) = cached(item) {
+            Ok(value)
+        } else {
+            download_chapter(service, installed_id, content_type_hint, item, executor)
+        }
+    };
+
     if policy.workers == 1 || total == 1 {
         let mut executor = make_executor();
         let mut next_start = Instant::now();
@@ -232,16 +271,7 @@ pub fn download_chapters_to_file<E: VBookScriptExecutor>(
             next_start = Instant::now()
                 .checked_add(policy.delay())
                 .unwrap_or_else(Instant::now);
-            record(
-                pos,
-                download_chapter(
-                    service,
-                    installed_id,
-                    content_type_hint,
-                    item,
-                    &mut executor,
-                ),
-            );
+            record(pos, fetch(item, &mut executor));
         }
     } else {
         let next_start = Mutex::new(Instant::now());
@@ -254,6 +284,7 @@ pub fn download_chapters_to_file<E: VBookScriptExecutor>(
                 let next_start = &next_start;
                 let policy = &policy;
                 let make_executor = &make_executor;
+                let fetch = &fetch;
                 scope.spawn(move || {
                     let mut executor = make_executor();
                     loop {
@@ -268,13 +299,7 @@ pub fn download_chapters_to_file<E: VBookScriptExecutor>(
                                 .checked_add(policy.delay())
                                 .unwrap_or_else(Instant::now);
                         }
-                        let result = download_chapter(
-                            service,
-                            installed_id,
-                            content_type_hint,
-                            item,
-                            &mut executor,
-                        );
+                        let result = fetch(item, &mut executor);
                         if sender.send((pos, result)).is_err() {
                             break;
                         };
@@ -302,20 +327,83 @@ pub fn download_chapters_to_file<E: VBookScriptExecutor>(
     failures.sort_unstable_by_key(|(pos, _)| *pos);
     let downloaded: Vec<_> = successes.into_iter().map(|(_, value)| value).collect();
     let failures: Vec<_> = failures.into_iter().map(|(_, value)| value).collect();
-
-    let succeeded = downloaded.len();
-    let failed = failures.len();
-    if succeeded == 0 {
+    if downloaded.is_empty() {
         if cancelled {
             return Err("Đã hủy tải trước khi lưu được chương nào.".into());
         }
-        let first_err = failures
+        let first = failures
             .first()
-            .map(|f| f.error.as_str())
-            .unwrap_or("Không tải được chương nào.");
-        return Err(format!("Không tải được chương nào để lưu: {first_err}").into());
+            .map(|item| item.error.as_str())
+            .unwrap_or("Nguồn không trả chương.");
+        return Err(format!("Không tải được chương nào: {first}").into());
     }
+    Ok(ChapterDownload {
+        downloaded,
+        failures,
+        cancelled,
+    })
+}
 
+#[allow(clippy::too_many_arguments)]
+pub fn download_chapters_to_file<E: VBookScriptExecutor>(
+    service: &VBookRunnerService<'_>,
+    installed_id: &str,
+    book_title: &str,
+    content_type_hint: Option<&str>,
+    items: &[VBookDownloadItem],
+    output_path: &Path,
+    format: VBookExportFormat,
+    make_executor: impl Fn() -> E + Sync,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(&VBookDownloadProgress),
+) -> Result<VBookBatchDownloadResult, CoreError> {
+    download_chapters_to_file_cached(
+        service,
+        installed_id,
+        book_title,
+        content_type_hint,
+        items,
+        output_path,
+        format,
+        make_executor,
+        cancel,
+        on_progress,
+        |_| None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn download_chapters_to_file_cached<E: VBookScriptExecutor>(
+    service: &VBookRunnerService<'_>,
+    installed_id: &str,
+    book_title: &str,
+    content_type_hint: Option<&str>,
+    items: &[VBookDownloadItem],
+    output_path: &Path,
+    format: VBookExportFormat,
+    make_executor: impl Fn() -> E + Sync,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(&VBookDownloadProgress),
+    cached: impl Fn(&VBookDownloadItem) -> Option<(String, String)> + Sync,
+) -> Result<VBookBatchDownloadResult, CoreError> {
+    let total = items.len();
+    let ChapterDownload {
+        downloaded,
+        failures,
+        cancelled,
+    } = collect_chapters(
+        service,
+        installed_id,
+        content_type_hint,
+        items,
+        make_executor,
+        cancel,
+        on_progress,
+        cached,
+        |_, title, text| Ok((title.to_owned(), text)),
+    )?;
+    let succeeded = downloaded.len();
+    let failed = failures.len();
     let parent = output_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

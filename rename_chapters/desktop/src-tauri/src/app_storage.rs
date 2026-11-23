@@ -21,6 +21,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "vbook-reading.lock",
     "vbook-images",
     "vbook-chapters",
+    "vbook-offline",
     "vbook-extensions",
     "translate-workspace",
     "upload-workspace",

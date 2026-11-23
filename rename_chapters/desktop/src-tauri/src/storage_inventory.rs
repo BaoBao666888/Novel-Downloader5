@@ -27,6 +27,7 @@ pub enum StorageItem {
     TranslationMemory,
     CatalogCache,
     Download(String),
+    OfflineBook(String),
 }
 
 #[derive(Serialize)]
@@ -42,6 +43,13 @@ pub struct StorageRow {
 pub struct StorageInventory {
     rows: Vec<StorageRow>,
     total_bytes: u64,
+    folders: Vec<StorageFolder>,
+}
+
+#[derive(Serialize)]
+struct StorageFolder {
+    name: String,
+    bytes: u64,
 }
 
 #[derive(Serialize)]
@@ -83,9 +91,13 @@ fn safe_file_name(name: &str) -> bool {
         && !name.contains(['/', '\\', ':'])
 }
 
+fn is_hash(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn cache_path(root: &Path, folder: &str, id: &str) -> Option<PathBuf> {
     let (source, key) = id.split_once('/')?;
-    if !safe_id(source) || key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
+    if !safe_id(source) || !is_hash(key) {
         return None;
     }
     let path = root.join(folder).join(source).join(key);
@@ -166,20 +178,61 @@ fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
     }
 
     let store = VBookExtensionStore::new(&vbook_dir)?;
-    let extensions = store.snapshot()?.installed;
+    let snapshot = store.snapshot()?;
+    let bundled_id = snapshot
+        .bundled_available
+        .as_ref()
+        .map(|item| item.id.clone());
+    let extensions = snapshot
+        .installed
+        .into_iter()
+        .chain(snapshot.bundled_available);
     let source_names: HashMap<_, _> = extensions
         .into_iter()
         .map(|ext| (ext.id, ext.name))
         .collect();
     for (id, title) in source_names.iter().filter(|(id, _)| safe_id(id)) {
         rows.push(StorageRow {
-            selection: Some(StorageItem::Extension(id.clone())),
+            selection: (bundled_id.as_ref() != Some(id))
+                .then(|| StorageItem::Extension(id.clone())),
             category: "extensions",
             name: title.clone(),
-            detail: "Gói nguồn đã cài".into(),
+            detail: if bundled_id.as_ref() == Some(id) {
+                "Gói nguồn đã gỡ, có thể thêm lại"
+            } else {
+                "Gói nguồn đã cài và biểu tượng"
+            }
+            .into(),
             bytes: bytes(&store.package_dir(id)),
         });
     }
+    for entry in directory_entries(&active.join("vbook-offline")) {
+        let path = entry.path();
+        let Some(key) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|key| is_hash(key))
+        else {
+            continue;
+        };
+        if !safe_subdir(&active, &path) {
+            continue;
+        }
+        let book = novel_studio_core::vbook::offline::load(&path);
+        rows.push(StorageRow {
+            selection: Some(StorageItem::OfflineBook(key.to_owned())),
+            category: "books",
+            name: book
+                .as_ref()
+                .map_or_else(|| "Bản tải đang dở".into(), |info| info.book.title.clone()),
+            detail: book.as_ref().map_or_else(
+                || "Dữ liệu tải ngoại tuyến".into(),
+                |info| format!("{} chương nén · {}", info.chapters.len(), info.book.source),
+            ),
+            bytes: bytes(&path),
+        });
+    }
+
     for entry in directory_entries(&vbook_dir.join("storage")) {
         let path = entry.path();
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
@@ -296,9 +349,15 @@ fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
             }
         }
     }
-    let mut total_bytes = 0u64;
+    let mut folders = Vec::new();
     for &folder in MANAGED {
-        total_bytes = total_bytes.saturating_add(bytes(&active.join(folder)));
+        let size = bytes(&active.join(folder));
+        if size > 0 {
+            folders.push(StorageFolder {
+                name: folder.into(),
+                bytes: size,
+            });
+        }
     }
     for (label, folder) in [
         ("Hồ sơ trình duyệt", "EBWebView"),
@@ -324,12 +383,72 @@ fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
             });
         }
     }
+    for entry in directory_entries(&vbook_dir) {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if matches!(name.as_ref(), "packages" | "storage" | "catalog-cache.json") {
+            continue;
+        }
+        add_usage(&mut rows, "Dữ liệu nguồn vBook", &name, bytes(&path));
+    }
+    for entry in directory_entries(&vbook_dir.join("packages")) {
+        if !source_names.contains_key(&entry.file_name().to_string_lossy().into_owned()) {
+            add_usage(
+                &mut rows,
+                "Gói nguồn còn trên máy",
+                &entry.file_name().to_string_lossy(),
+                bytes(&entry.path()),
+            );
+        }
+    }
+    for (name, folder) in [
+        ("Dữ liệu riêng của ứng dụng", "private"),
+        ("Hồ sơ trình duyệt Linux", "webkitgtk"),
+        ("Khóa thư viện", "library.lock"),
+        ("Khóa lịch sử vBook", "vbook-reading.lock"),
+    ] {
+        add_usage(&mut rows, name, "", bytes(&active.join(folder)));
+    }
+    if let Ok(resources) = app.path().resource_dir() {
+        for (name, file) in [
+            ("vBook runner", "vbook_runner.jar"),
+            ("Gói Fanqie đi kèm bộ cài", "extensions/fanqie-bridge.zip"),
+            ("Môi trường chạy đi kèm", "runtime"),
+        ] {
+            let size = bytes(&resources.join(file));
+            if size > 0 {
+                folders.push(StorageFolder {
+                    name: name.into(),
+                    bytes: size,
+                });
+            }
+            add_usage(&mut rows, name, "Tài nguyên bộ cài", size);
+        }
+    }
     rows.sort_by(|left, right| {
         left.category
             .cmp(right.category)
             .then_with(|| left.name.cmp(&right.name))
     });
-    Ok(StorageInventory { rows, total_bytes })
+    let total_bytes = folders.iter().map(|folder| folder.bytes).sum();
+    Ok(StorageInventory {
+        rows,
+        total_bytes,
+        folders,
+    })
+}
+
+fn add_usage(rows: &mut Vec<StorageRow>, name: &str, detail: &str, size: u64) {
+    if size > 0 {
+        rows.push(StorageRow {
+            selection: None,
+            category: "other",
+            name: name.into(),
+            detail: detail.into(),
+            bytes: size,
+        });
+    }
 }
 
 fn remove_file(path: &Path) -> Result<(), CoreError> {
@@ -368,6 +487,13 @@ fn remove_item(app: &AppHandle, item: &StorageItem) -> Result<(), CoreError> {
                 return Err("Tệp đã được thêm vào thư viện. Hãy chọn mục truyện để gỡ.".into());
             }
             remove_file(&file)?;
+        }
+        StorageItem::OfflineBook(id) if is_hash(id) => {
+            let path = active.join("vbook-offline").join(id);
+            if !safe_subdir(&active, &path) || !path.is_dir() {
+                return Err("Thư mục tải truyện không hợp lệ.".into());
+            }
+            fs::remove_dir_all(path)?;
         }
         StorageItem::Extension(id) if safe_id(id) => {
             VBookExtensionStore::new(vbook_dir)?.uninstall_extension(id)?;

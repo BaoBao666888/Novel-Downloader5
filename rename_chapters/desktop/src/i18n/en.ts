@@ -6,6 +6,7 @@ export const en: Record<I18nKey, string> = {
   'nav.library': 'Library',
   'nav.edit': 'Editor',
   'nav.files': 'Files',
+  'nav.wikidich': 'Wikidich',
   'nav.upload': 'Upload',
 
   'subnav.library_aria': 'Library sources',
@@ -17,7 +18,7 @@ export const en: Record<I18nKey, string> = {
   'subnav.rename': 'Rename Chapters',
   'subnav.line': 'First Line',
   'subnav.split': 'Split File',
-  'subnav.text': 'Text Tools',
+  'subnav.text': 'Text Processing',
   'subnav.translate': 'Translate Text',
 
   'subnav.files_aria': 'File tools',

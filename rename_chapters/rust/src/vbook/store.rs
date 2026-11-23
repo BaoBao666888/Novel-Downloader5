@@ -240,6 +240,18 @@ impl VBookExtensionStore {
         self.root.join("installed.json")
     }
 
+    fn bundled_disabled_path(&self) -> PathBuf {
+        self.root.join("bundled-fanqie-disabled.json")
+    }
+
+    fn disabled_bundled(&self) -> Result<Option<InstalledExtension>, CoreError> {
+        let path = self.bundled_disabled_path();
+        if !path.is_file() {
+            return Ok(None);
+        }
+        read_json_file(&path)
+    }
+
     fn packages_dir(&self) -> PathBuf {
         self.root.join("packages")
     }
@@ -337,7 +349,13 @@ impl VBookExtensionStore {
             }
         }
 
+        let bundled_available = if installed.iter().any(|item| is_bundled_fanqie(&item.id)) {
+            None
+        } else {
+            self.disabled_bundled()?
+        };
         Ok(VBookWorkspaceSnapshot {
+            bundled_available,
             repos,
             updates,
             installed,
@@ -555,25 +573,22 @@ impl VBookExtensionStore {
         let _lock = self.acquire_lock()?;
         let mut installed = self.load_installed()?;
         let existing = installed.iter().position(|ext| is_bundled_fanqie(&ext.id));
+        let disabled = self.disabled_bundled()?;
+        let previous = existing
+            .map(|index| &installed[index])
+            .or(disabled.as_ref());
         let package_present = self
             .package_dir(BUNDLED_FANQIE_ID)
             .join("plugin.json")
             .is_file();
-        if let Some(index) = existing
-            && installed[index].version >= parsed.version
-            && package_present
-        {
+        if previous.is_some_and(|entry| entry.version >= parsed.version) && package_present {
             return Ok(());
         }
-        // A marker lets an explicit uninstall persist across new app launches.
-        let marker = self.root.join("bundled-fanqie-seeded.json");
-        if existing.is_none() && marker.is_file() {
-            return Ok(());
-        }
+        let seeded = self.root.join("bundled-fanqie-seeded.json");
         let entry = self.write_package_and_merge(
             BUNDLED_FANQIE_ID,
             &parsed,
-            existing.map(|index| &installed[index]),
+            previous,
             InstallOrigin {
                 is_local: true,
                 source_url: String::new(),
@@ -583,12 +598,34 @@ impl VBookExtensionStore {
         )?;
         if let Some(index) = existing {
             installed[index] = entry;
+        } else if disabled.is_some() || seeded.is_file() {
+            return write_json_atomic(&self.bundled_disabled_path(), &Some(entry));
         } else {
             installed.push(entry);
         }
         write_json_atomic(&self.installed_path(), &installed)?;
-        write_json_atomic(&marker, &true)?;
-        Ok(())
+        write_json_atomic(&seeded, &true)
+    }
+
+    pub fn restore_bundled_fanqie(&self) -> Result<VBookWorkspaceSnapshot, CoreError> {
+        let _lock = self.acquire_lock()?;
+        let mut installed = self.load_installed()?;
+        if installed.iter().any(|item| is_bundled_fanqie(&item.id)) {
+            return self.snapshot();
+        }
+        let entry = self
+            .disabled_bundled()?
+            .ok_or("Chưa có nguồn Fanqie trong bộ cài.")?;
+        if !self
+            .package_dir(BUNDLED_FANQIE_ID)
+            .join("plugin.json")
+            .is_file()
+        {
+            return Err("Thiếu gói Fanqie đi kèm. Hãy mở lại ứng dụng.".into());
+        }
+        installed.push(entry);
+        write_json_atomic(&self.installed_path(), &installed)?;
+        self.snapshot()
     }
 
     pub fn install_from_local_zip(
@@ -644,14 +681,18 @@ impl VBookExtensionStore {
     ) -> Result<VBookWorkspaceSnapshot, CoreError> {
         let _lock = self.acquire_lock()?;
         let mut installed = self.load_installed()?;
-        let before = installed.len();
-        installed.retain(|e| e.id != installed_id);
-        if installed.len() == before {
-            return Err("Không tìm thấy nguồn mở rộng cần gỡ.".into());
+        let index = installed
+            .iter()
+            .position(|item| item.id == installed_id)
+            .ok_or("Không tìm thấy nguồn mở rộng cần gỡ.")?;
+        let removed = installed.remove(index);
+        let bundled = is_bundled_fanqie(installed_id);
+        if bundled {
+            write_json_atomic(&self.bundled_disabled_path(), &Some(removed))?;
         }
         write_json_atomic(&self.installed_path(), &installed)?;
         let pkg_dir = self.packages_dir().join(installed_id);
-        if pkg_dir.exists() {
+        if !bundled && pkg_dir.exists() {
             fs::remove_dir_all(&pkg_dir)?;
         }
         self.snapshot()
