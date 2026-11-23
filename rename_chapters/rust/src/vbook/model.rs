@@ -167,6 +167,8 @@ pub struct InstalledExtension {
     pub actions: BTreeMap<String, Value>,
     #[serde(default)]
     pub user_config: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dynamic_config: BTreeMap<String, Value>,
     #[serde(default)]
     pub local_storage: BTreeMap<String, String>,
     pub created_at: i64,

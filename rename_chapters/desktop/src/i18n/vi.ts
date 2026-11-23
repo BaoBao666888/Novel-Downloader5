@@ -59,6 +59,7 @@ export const vi = {
 
   'settings.section_runtime': 'Runtime & Phụ thuộc mở rộng',
   'settings.runtime_note': 'Cần Java 21 để mở nguồn vBook.',
+  'settings.runtime_default': 'Mặc định',
   'settings.runtime_ready': 'Sẵn sàng',
   'settings.runtime_mock': 'Chế độ Mock',
   'settings.runtime_missing': 'Chưa cấu hình',

@@ -450,6 +450,7 @@ mod tests {
             config_schema: Default::default(),
             actions: Default::default(),
             user_config: Default::default(),
+            dynamic_config: Default::default(),
             local_storage: Default::default(),
             created_at: 100,
             updated_at: 100,

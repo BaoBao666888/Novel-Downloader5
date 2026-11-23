@@ -720,6 +720,15 @@ impl VBookExtensionStore {
         installed_id: &str,
         user_config: BTreeMap<String, Value>,
     ) -> Result<InstalledExtension, CoreError> {
+        self.save_extension_settings(installed_id, user_config, BTreeMap::new())
+    }
+
+    pub fn save_extension_settings(
+        &self,
+        installed_id: &str,
+        user_config: BTreeMap<String, Value>,
+        dynamic_changes: BTreeMap<String, Value>,
+    ) -> Result<InstalledExtension, CoreError> {
         let _lock = self.acquire_lock()?;
         let mut installed = self.load_installed()?;
         let ext = installed
@@ -727,6 +736,7 @@ impl VBookExtensionStore {
             .find(|e| e.id == installed_id)
             .ok_or("Không tìm thấy nguồn mở rộng.")?;
         ext.user_config = user_config;
+        ext.dynamic_config.extend(dynamic_changes);
         ext.updated_at = now_epoch_ms();
         let cloned = ext.clone();
         write_json_atomic(&self.installed_path(), &installed)?;
@@ -843,6 +853,9 @@ impl VBookExtensionStore {
             config_schema: parsed.config_schema.clone(),
             actions: parsed.actions.clone(),
             user_config,
+            dynamic_config: previous
+                .map(|ext| ext.dynamic_config.clone())
+                .unwrap_or_default(),
             local_storage,
             created_at,
             updated_at: now,

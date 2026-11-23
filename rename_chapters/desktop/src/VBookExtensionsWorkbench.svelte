@@ -24,6 +24,11 @@
     vbookCancelDownload,
     vbookChap,
     vbookDetail,
+    vbookDynamicSettings,
+    vbookExtensionActions,
+    vbookRunExtensionAction,
+    vbookOpenWebsite,
+    vbookReadDelay,
     vbookDownloadOffline,
     vbookOfflineBook,
     vbookExportChapters,
@@ -57,6 +62,7 @@
     type VBookChapterContent,
     type VBookDetail,
     type VBookDownloadItem,
+    type VBookExtensionAction,
     type VBookDownloadProgress,
     type VBookExportFormat,
     type VBookResolvedTrack,
@@ -104,7 +110,20 @@
 
   let configDialog = $state<HTMLDialogElement | undefined>(undefined);
   let configTarget = $state<InstalledExtension | null>(null);
-  let configDraft = $state<Record<string, string | number | boolean>>({});
+  type ConfigDraft = Record<string, string | number | boolean>;
+  let configDraft = $state<ConfigDraft>({});
+  let dynamicSchema = $state<Record<string, unknown>>({});
+  let dynamicChanges: Record<string, string> = {};
+  let configPending = $state(false);
+  let configError = $state('');
+  let configEpoch = 0;
+  let configTimer: ReturnType<typeof setTimeout> | undefined;
+  let extensionActions = $state<VBookExtensionAction[]>([]);
+  let actionsWarning = $state(false);
+  let actionsPending = $state(false);
+  let actionDialog: HTMLDialogElement;
+  let selectedAction = $state<VBookExtensionAction | null>(null);
+  let actionPending = $state(false);
 
   // Browse installed sources and their book pages.
   type ReaderPage = 'sources' | 'extension' | 'book' | 'chapter' | 'engine' | 'history';
@@ -127,6 +146,7 @@
   let quickVisible = $state(false);
   let quickPending = $state(false);
   let prefetchEpoch = 0;
+  let prefetchDelay = new AbortController();
   let prefetchRunning = false;
   let prefetchQueue: Array<() => Promise<void>> = [];
   let prefetched = new Map<string, Promise<VBookChapterContent>>();
@@ -254,7 +274,7 @@
 
   let configFields = $derived.by(() => {
     if (!configTarget) return [];
-    const schema = configTarget.config_schema ?? {};
+    const schema = { ...configTarget.config_schema, ...dynamicSchema };
     const keys = Array.from(
       new Set([...Object.keys(schema), ...Object.keys(configTarget.user_config ?? {})]),
     );
@@ -343,7 +363,8 @@
   function hasConfig(ext: InstalledExtension): boolean {
     return (
       Object.keys(ext.config_schema ?? {}).length > 0 ||
-      Object.keys(ext.user_config ?? {}).length > 0
+      Object.keys(ext.user_config ?? {}).length > 0 ||
+      Object.keys(ext.actions ?? {}).length > 0 || Boolean(ext.scripts.config || ext.scripts.action)
     );
   }
 
@@ -596,59 +617,103 @@
     return '';
   }
 
-  function openConfigDialog(ext: InstalledExtension) {
-    configTarget = ext;
-    const nextDraft: Record<string, string | number | boolean> = {};
-    const schema = ext.config_schema ?? {};
-    const keys = Array.from(new Set([...Object.keys(schema), ...Object.keys(ext.user_config ?? {})]));
-    for (const key of keys) {
-      const userVal = ext.user_config?.[key];
-      const raw = schema[key];
-      const schemaObj =
-        raw && typeof raw === 'object' && !Array.isArray(raw)
-          ? (raw as Record<string, unknown>)
-          : null;
-      const modeRaw = schemaObj ? String(schemaObj.mode ?? '').toLowerCase() : '';
-      const val = userVal !== undefined ? userVal : schemaObj ? (schemaObj.default ?? '') : (raw ?? '');
-      if (modeRaw === 'list') {
-        nextDraft[key] = parseListDraft(val);
-      } else if (modeRaw === 'toggle') {
-        nextDraft[key] = val === true || String(val).toLowerCase() === 'true';
-      } else if (typeof val === 'boolean' || typeof val === 'number' || typeof val === 'string') {
-        nextDraft[key] = val;
-      } else {
-        nextDraft[key] = JSON.stringify(val ?? '');
+  function configFieldDraft(raw: unknown, value: unknown): string | number | boolean {
+    const field = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null;
+    const selected = value ?? field?.default ?? (field ? '' : raw) ?? '';
+    if (field?.mode === 'list') return parseListDraft(selected);
+    if (field?.mode === 'toggle') return selected === true || selected === 'true';
+    if (typeof selected === 'string' || typeof selected === 'number' || typeof selected === 'boolean') return selected;
+    return JSON.stringify(selected);
+  }
+
+  function serializedConfig(value: string | number | boolean | undefined, format: string): string {
+    if (format === 'list') return JSON.stringify(String(value ?? '').split('\n').map(line => line.trim()).filter(Boolean));
+    if (format === 'boolean') return value === true || value === 'true' ? 'true' : 'false';
+    return String(value ?? '');
+  }
+
+  async function loadDynamicConfig(ext: InstalledExtension) {
+    if (!ext.scripts.config) return;
+    const epoch = ++configEpoch;
+    configPending = true;
+    configError = '';
+    try {
+      const schema = await vbookDynamicSettings(ext.id, dynamicChanges);
+      if (configEpoch !== epoch) return;
+      const draft = { ...configDraft };
+      for (const [key, field] of Object.entries(schema)) {
+        if (!Object.hasOwn(dynamicChanges, key)) {
+          draft[key] = configFieldDraft(field, ext.dynamic_config?.[key]);
+        }
       }
+      dynamicSchema = schema;
+      configDraft = draft;
+    } catch (cause) {
+      if (configEpoch === epoch) configError = String(cause);
+    } finally {
+      if (configEpoch === epoch) configPending = false;
     }
-    configDraft = nextDraft;
+  }
+
+  async function loadActions(ext: InstalledExtension) {
+    actionsPending = true;
+    try {
+      const result = await vbookExtensionActions(ext.id);
+      if (configTarget?.id === ext.id) {
+        extensionActions = result.actions;
+        actionsWarning = Boolean(result.warning);
+      }
+    } catch {
+      if (configTarget?.id === ext.id) actionsWarning = true;
+    } finally {
+      if (configTarget?.id === ext.id) actionsPending = false;
+    }
+  }
+
+  function updateConfigDraft(key: string, value: string | number | boolean, format: string) {
+    configDraft = { ...configDraft, [key]: value };
+    if (!Object.hasOwn(dynamicSchema, key) || !configTarget) return;
+    dynamicChanges = { ...dynamicChanges, [key]: serializedConfig(value, format) };
+    clearTimeout(configTimer);
+    configEpoch += 1;
+    configPending = true;
+    const ext = configTarget;
+    configTimer = setTimeout(() => void loadDynamicConfig(ext), 300);
+  }
+
+  function openConfigDialog(ext: InstalledExtension) {
+    clearTimeout(configTimer);
+    configEpoch += 1;
+    configTarget = snapshot?.installed.find(candidate => candidate.id === ext.id) ?? ext;
+    const current = configTarget;
+    dynamicChanges = {};
+    dynamicSchema = {};
+    configError = '';
+    configPending = false;
+    actionsWarning = false;
+    extensionActions = [];
+    const settings = { ...current.config_schema, ...current.user_config };
+    configDraft = Object.fromEntries(Object.keys(settings)
+      .map(key => [key, configFieldDraft(current.config_schema[key], current.user_config[key])]));
     configDialog?.showModal();
+    void loadDynamicConfig(current);
+    void loadActions(current);
   }
 
   async function saveConfigSubmit() {
-    if (!configTarget || isBusy) return;
+    if (!configTarget || isBusy || configPending) return;
     busy = 'save-config';
     error = '';
     try {
-      const payload: Record<string, unknown> = {};
+      const payload = { ...configTarget.user_config };
       for (const field of configFields) {
-        const val = configDraft[field.key];
-        if (field.format === 'boolean') {
-          payload[field.key] = val ? 'true' : 'false';
-        } else if (field.format === 'list') {
-          const rows = String(val ?? '')
-            .split('\n')
-            .map((line) => line.trim())
-            .filter(Boolean);
-          payload[field.key] = JSON.stringify(rows);
-        } else if (field.format === 'number') {
-          const num = Number(val);
-          payload[field.key] = Number.isFinite(num) ? String(num) : String(val ?? '0');
-        } else {
-          payload[field.key] = String(val ?? '');
+        if (!Object.hasOwn(dynamicSchema, field.key)) {
+          payload[field.key] = serializedConfig(configDraft[field.key], field.format);
         }
       }
-      const updated = await vbookSaveExtensionConfig(configTarget.id, JSON.stringify(payload));
+      const updated = await vbookSaveExtensionConfig(configTarget.id, JSON.stringify(payload), dynamicChanges);
       snapshot = await vbookGetSnapshot();
+      if (exploreTarget?.id === updated.id) exploreTarget = updated;
       configDialog?.close();
       notice = `Đã lưu cấu hình cho ${updated.name}.`;
     } catch (cause) {
@@ -656,6 +721,28 @@
     } finally {
       busy = null;
     }
+  }
+
+  async function runSourceAction() {
+    const ext = configTarget;
+    const action = selectedAction;
+    if (!ext || !action || actionPending) return;
+    actionPending = true;
+    try {
+      const result = await vbookRunExtensionAction(ext.id, action.key);
+      actionDialog.close();
+      toast('success', result || 'Đã hoàn tất thao tác.');
+      await Promise.all([loadActions(ext), loadDynamicConfig(ext)]);
+    } catch (cause) {
+      toast('error', String(cause));
+    } finally {
+      actionPending = false;
+    }
+  }
+
+  function openSourceWebsite() {
+    if (!exploreTarget) return;
+    void vbookOpenWebsite(exploreTarget.id).catch(cause => toast('error', String(cause)));
   }
 
   function selectSource(ext: InstalledExtension) {
@@ -684,6 +771,7 @@
     if (readerPage === 'chapter' && page !== 'chapter') {
       commentSource = null;
       prefetchEpoch += 1;
+      prefetchDelay.abort();
       prefetchQueue = [];
       prefetched.clear();
     }
@@ -1109,6 +1197,9 @@
     const title = exploreDetail?.name;
     const url = exploreDetail?.url || bookAddress;
     const epoch = ++prefetchEpoch;
+    prefetchDelay.abort();
+    prefetchDelay = new AbortController();
+    const signal = prefetchDelay.signal;
     prefetchQueue = [];
     prefetched.delete(chapterCacheKey(entry.url, hint));
     const keys = new Set(neighbors.filter(Boolean).map(item => chapterCacheKey(item.url, hint)));
@@ -1119,8 +1210,18 @@
       if (!neighbor || neighbor.pay || !neighbor.url) continue;
       const key = chapterCacheKey(neighbor.url, hint);
       prefetchQueue.push(async () => {
-        // Give navigation the opportunity to take priority over background requests.
-        await new Promise(resolve => setTimeout(resolve, 300));
+        if (signal.aborted || prefetched.has(key)) return;
+        const wait = await vbookReadDelay(ext.id, $readerBehavior).catch(() => null);
+        if (wait === null || signal.aborted) return;
+        await new Promise<void>(resolve => {
+          const finish = () => {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', finish);
+            resolve();
+          };
+          const timer = setTimeout(finish, wait);
+          signal.addEventListener('abort', finish, { once: true });
+        });
         if (epoch !== prefetchEpoch || prefetched.has(key) || batchBusy || exploreBusy) return;
         const request = vbookChap(ext.id, neighbor.url, hint, neighbor.name, false, title, url);
         prefetched.set(key, request);
@@ -1141,6 +1242,7 @@
     quickPending = false;
     quickVisible = false;
     prefetchQueue = [];
+    prefetchDelay.abort();
     prefetchEpoch += 1;
     exploreChapTitle = entry.name;
     chapterUrl = entry.url;
@@ -1159,6 +1261,7 @@
       recordOnline(entry.url, entry.name || (exploreChap.kind === 'novel' ? exploreChap.title : ''), hint);
       if ($readerBehavior.quickTranslation) void showQuickTranslation(exploreChap);
       await revealChapter();
+      exploreBusy = false;
       queueNeighborChapters(entry, hint);
     } catch (cause) {
       exploreError = String(cause);
@@ -1197,13 +1300,17 @@
     try {
       if (exploreTarget.scripts.track) {
         resolvedTrack = await vbookResolveTrack(exploreTarget.id, track.data);
-        if (!Object.keys(resolvedTrack.headers).length && resolvedTrack.track_type !== 'webview') {
+        if (!Object.keys(resolvedTrack.headers).length && resolvedTrack.track_type.toLowerCase() !== 'webview') {
           playerUrl = mediaUrl(resolvedTrack.data, chapterUrl);
         }
       } else {
         playerUrl = mediaUrl(track.data, chapterUrl);
       }
-      if (!playerUrl) exploreError = 'Nguồn này cần trình phát hoặc thông tin truy cập riêng.';
+      if (resolvedTrack?.track_type.toLowerCase() === 'webview') {
+        await vbookOpenWebsite(exploreTarget.id, resolvedTrack.data);
+      } else if (!playerUrl) {
+        exploreError = 'Nguồn này cần trình phát hoặc thông tin truy cập riêng.';
+      }
     } catch (cause) {
       exploreError = String(cause);
     } finally {
@@ -1798,10 +1905,11 @@
   </div>
 </dialog>
 
-<dialog id="vbook-config-dialog" class="vbook-dialog" bind:this={configDialog}>
-  <h3>Cấu hình nguồn: {configTarget?.name ?? ''}</h3>
-  <p>Các thiết lập này được giữ nguyên mỗi khi extension được cập nhật phiên bản mới.</p>
+<dialog id="vbook-config-dialog" class="vbook-dialog" bind:this={configDialog} onclose={() => { clearTimeout(configTimer); configEpoch += 1; }}>
+  <h3>{configTarget?.name ?? 'Cài đặt nguồn'}</h3>
 
+  {#if configPending && !configFields.length}<Skeleton count={2} />{/if}
+  {#if configError}<p role="status" class="muted-hint">Không tải được cài đặt bổ sung. <button class="mini-btn" type="button" onclick={() => configTarget && loadDynamicConfig(configTarget)}>Thử lại</button></p>{/if}
   <div class="config-fields">
     {#each configFields as field (field.key)}
       <div class="config-row">
@@ -1815,7 +1923,7 @@
             type="checkbox"
             checked={Boolean(configDraft[field.key])}
             onchange={(e) => {
-              configDraft = { ...configDraft, [field.key]: (e.currentTarget as HTMLInputElement).checked };
+              updateConfigDraft(field.key, (e.currentTarget as HTMLInputElement).checked, field.format);
             }}
           />
         {:else if field.format === 'select' && field.options}
@@ -1823,7 +1931,7 @@
             id={`cfg-${field.key}`}
             value={String(configDraft[field.key] ?? '')}
             onchange={(e) => {
-              configDraft = { ...configDraft, [field.key]: (e.currentTarget as HTMLSelectElement).value };
+              updateConfigDraft(field.key, (e.currentTarget as HTMLSelectElement).value, field.format);
             }}
           >
             {#each field.options as opt (opt)}
@@ -1837,7 +1945,7 @@
             rows="3"
             value={String(configDraft[field.key] ?? '')}
             oninput={(e) => {
-              configDraft = { ...configDraft, [field.key]: (e.currentTarget as HTMLTextAreaElement).value };
+              updateConfigDraft(field.key, (e.currentTarget as HTMLTextAreaElement).value, field.format);
             }}
           ></textarea>
         {:else if field.format === 'number'}
@@ -1847,7 +1955,7 @@
             type="number"
             value={String(configDraft[field.key] ?? '')}
             oninput={(e) => {
-              configDraft = { ...configDraft, [field.key]: (e.currentTarget as HTMLInputElement).value };
+              updateConfigDraft(field.key, (e.currentTarget as HTMLInputElement).value, field.format);
             }}
           />
         {:else}
@@ -1857,7 +1965,7 @@
             type="text"
             value={String(configDraft[field.key] ?? '')}
             oninput={(e) => {
-              configDraft = { ...configDraft, [field.key]: (e.currentTarget as HTMLInputElement).value };
+              updateConfigDraft(field.key, (e.currentTarget as HTMLInputElement).value, field.format);
             }}
           />
         {/if}
@@ -1865,11 +1973,34 @@
     {/each}
   </div>
 
+  {#if actionsPending || extensionActions.length || actionsWarning}
+    <section class="source-actions" aria-label="Thao tác của nguồn">
+      <h4>Thao tác</h4>
+      {#if actionsPending}<Skeleton count={1} />{/if}
+      {#each extensionActions as action (action.key)}
+        <button type="button" class="button" disabled={actionPending}
+          onclick={() => { selectedAction = action; actionDialog.showModal(); }}>{action.name}</button>
+      {/each}
+      {#if actionsWarning}<p class="muted-hint">Một số thao tác của nguồn chưa mở được.</p>{/if}
+    </section>
+  {/if}
   <div class="dialog-actions">
-    <button class="button" type="button" onclick={() => configDialog?.close()} disabled={isBusy}>Hủy</button>
-    <button class="button primary" type="button" onclick={saveConfigSubmit} disabled={isBusy}>
-      {busy === 'save-config' ? 'Đang lưu…' : 'Lưu cấu hình'}
-    </button>
+    <button class="button" type="button" onclick={() => configDialog?.close()} disabled={isBusy}>{configFields.length ? 'Hủy' : 'Đóng'}</button>
+    {#if configFields.length}
+      <button class="button primary" type="button" onclick={saveConfigSubmit} disabled={isBusy || configPending}>
+        {busy === 'save-config' ? 'Đang lưu…' : 'Lưu cấu hình'}
+      </button>
+    {/if}
+  </div>
+</dialog>
+
+<dialog bind:this={actionDialog} aria-labelledby="source-action-title" oncancel={event => { if (actionPending) event.preventDefault(); }}>
+  <h3 id="source-action-title">{selectedAction?.name ?? 'Thao tác của nguồn'}</h3>
+  {#if selectedAction?.description}<p>{selectedAction.description}</p>{/if}
+  {#if actionPending}<Skeleton count={2} />{/if}
+  <div class="dialog-actions">
+    <button class="button" type="button" disabled={actionPending} onclick={() => actionDialog.close()}>Quay lại</button>
+    <button class="button primary" type="button" disabled={actionPending} onclick={runSourceAction}>Bắt đầu</button>
   </div>
 </dialog>
 
@@ -1934,16 +2065,27 @@
       <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'chapter' ? exploreChapTitle || exploreChap?.kind === 'novel' && exploreChap.title || 'Đọc chương' : readerPage === 'book' ? exploreDetail?.name || exploreTarget.name : relatedSource?.title || exploreTarget.name}</h1>
       {#if readerPage === 'extension' && !relatedSource && exploreTarget.description}<p>{exploreTarget.description}</p>{/if}
     </div>
-    {#if readerPage === 'extension' && hasConfig(exploreTarget)}
-      <button type="button" class="button" onclick={() => exploreTarget && openConfigDialog(exploreTarget)}>Cài đặt nguồn</button>
+    {#if readerPage === 'extension'}
+      <div class="detail-links">
+        {#if hasConfig(exploreTarget)}<button type="button" class="button" onclick={() => exploreTarget && openConfigDialog(exploreTarget)}>Cài đặt nguồn</button>{/if}
+        {#if exploreTarget.source}<button type="button" class="button" onclick={() => openSourceWebsite()}>Trang nguồn</button>{/if}
+      </div>
     {/if}
   </header>
 
     {#if readerPage === 'chapter' && exploreBusy && !exploreChap}<Skeleton count={10} />{/if}
+    {#if readerPage !== 'extension' && !exploreBusy && exploreTarget.source &&
+        (exploreError || (readerPage === 'chapter' && (playerFailed || exploreChap?.kind === 'raw' ||
+          exploreChap?.kind === 'media_tracks' && !exploreChap.tracks.length)))}
+      <div class="detail-links">
+        <span class="muted-hint">Bạn có thể mở trang nguồn trong app.</span>
+        <button type="button" class="button" onclick={openSourceWebsite}>Trang nguồn</button>
+      </div>
+    {/if}
 
   {#if readerPage === 'extension'}
     {#key relatedSource || exploreTarget.id}
-      <VBookSourceBrowser extension={exploreTarget} blocked={exploreBusy || batchBusy} onOpen={openExploreItem} initialList={relatedSource} />
+      <VBookSourceBrowser extension={exploreTarget} blocked={exploreBusy || batchBusy} onOpen={openExploreItem} onOpenWebsite={() => openSourceWebsite()} initialList={relatedSource} />
     {/key}
     {#if !['home','explore','genre','search'].some(key => exploreTarget?.scripts[key]) && !relatedSource}
       <button type="button" class="button" onclick={() => showReaderPage('sources')}>Mở truyện từ URL</button>
@@ -2019,7 +2161,10 @@
           {/each}
         </div>
       {:else if !exploreToc.length}
-        <p class="muted-hint">Nguồn chưa trả chương nào.</p>
+        <div class="detail-links">
+          <span class="muted-hint">Nguồn chưa trả chương nào.</span>
+          {#if exploreTarget.source}<button type="button" class="button" onclick={() => openSourceWebsite()}>Trang nguồn</button>{/if}
+        </div>
       {:else}
         {#if titleRows.length > 0}
           <details class="toc-titles">
@@ -2733,6 +2878,8 @@
     min-height: 42px; display: flex; align-items: center; padding: 8px 10px;
     border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sheet-elevated);
   }
+  .source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 12px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+  .source-actions h4 { flex-basis: 100%; margin: 0; }
   .book-actions-spacer { min-height: 5rem; }
   .book-actions {
     position: fixed; z-index: 8; inset-block-end: 18px; inset-inline-start: 50%; translate: -50% 0;

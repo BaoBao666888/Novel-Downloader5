@@ -107,8 +107,8 @@ impl Default for DownloadPreferences {
     fn default() -> Self {
         Self {
             workers: 1,
-            delay_min_ms: 0,
-            delay_max_ms: 0,
+            delay_min_ms: 2000,
+            delay_max_ms: 3000,
             use_read_cache: false,
         }
     }
@@ -214,6 +214,19 @@ impl DownloadPolicy {
         let width = u128::from(self.delay_max - self.delay_min) + 1;
         Duration::from_millis(self.delay_min + (nanos % width) as u64)
     }
+}
+
+pub fn next_request_delay(
+    extension: &super::model::InstalledExtension,
+    preferences: DownloadPreferences,
+) -> u64 {
+    DownloadPolicy::new(
+        &extension.config_schema,
+        &extension.user_config,
+        preferences,
+    )
+    .delay()
+    .as_millis() as u64
 }
 
 fn wait_until(when: Instant, cancel: &AtomicBool) -> bool {
@@ -740,7 +753,7 @@ mod tests {
         let store = VBookExtensionStore::new(dir.path()).unwrap();
         let plugin = br#"{"metadata":{"name":"Batch Mock","author":"Tester","version":1,
             "source":"https://mock.novel","type":"novel"},"script":{"chap":"chap.js"},
-            "config":{"thread_num":30,"chapter_batch_size":30}}"#;
+            "config":{"thread_num":30,"chapter_batch_size":30,"delay":0}}"#;
         let zip = build_test_zip(
             &[
                 ("plugin.json", plugin),
@@ -790,7 +803,8 @@ mod tests {
             },
             "script": {
                 "chap": "chap.js"
-            }
+            },
+            "config": {"delay": 0}
         }"#;
         let zip = build_test_zip(
             &[

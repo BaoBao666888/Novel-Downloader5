@@ -709,6 +709,7 @@ mod tests {
                 .to_string_lossy()
                 .into_owned(),
             plugin_config: BTreeMap::new(),
+            dynamic_config: BTreeMap::new(),
             browser_bridge_url: String::new(),
             browser_bridge_token: String::new(),
         };

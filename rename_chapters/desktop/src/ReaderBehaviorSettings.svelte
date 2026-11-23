@@ -44,13 +44,14 @@
 {:else}
   <section class="behavior-panel">
     <h2>Đọc truyện</h2>
-    <label>Số chương chuẩn bị sẵn ở mỗi phía
+    <label>Tải trước chương
       <select value={$readerBehavior.neighbors}
         onchange={event => changeReaderBehavior({ neighbors: Number(event.currentTarget.value) })}>
         <option value="0">Tắt</option>
-        {#each [1, 2, 3, 4, 5] as count (count)}<option value={count}>{count} chương trước và sau</option>{/each}
+        {#each [1, 2, 3, 4, 5] as count (count)}<option value={count}>{count} chương</option>{/each}
       </select>
     </label>
+    <p>Tải chương kế tiếp trước, rồi đến chương trước đó theo thời gian chờ của nguồn hoặc của app.</p>
     <h3>Dịch QT</h3>
     <p>Dùng bộ từ điển QT trên máy để dịch truyện tiếng Trung.</p>
     <div class="dictionary-row">

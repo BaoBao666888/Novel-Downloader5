@@ -14,9 +14,10 @@
     blocked: boolean;
     initialList?: VBookListSource | null;
     onOpen: (url: string, itemType?: string) => void;
+    onOpenWebsite: () => void;
   };
 
-  let { extension, blocked, initialList = null, onOpen }: Props = $props();
+  let { extension, blocked, initialList = null, onOpen, onOpenWebsite }: Props = $props();
   type View = 'home' | 'explore' | 'genre' | 'search';
   let view = $state<View | null>(null);
   const homeView = $derived<View | null>(extension.scripts.home ? 'home' : extension.scripts.explore ? 'explore' : null);
@@ -160,17 +161,32 @@
     else if (fallback) onOpen(fallback, itemType);
   }
 
+  const noResults = $derived(!loading && (
+    list || view === 'search' ? searched && items.length === 0 :
+    view === 'explore' ? sections.every(section => !section.items.length && !section.lazy) :
+    view === 'home' || view === 'genre' ? groups.length === 0 : false
+  ));
+
   observeToast("error", () => error);
 </script>
 
-{#snippet card(item: VBookSearchItem, shape = "book", rank = 0, chip = false)}
+{#snippet card(item: VBookSearchItem, shape = extension.ext_type === "video" ? "movie" : "book", rank = 0, chip = false)}
   <button type="button" class="source-card" class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openAction(item.action, item.link, item.item_type)} disabled={blocked}>
-    {#if rank}<small class="rank">{rank}</small>{/if}
-    {#if !chip}<BookCover title={item.name} url={item.cover} />{/if}
+    {#if !chip}
+      <div class="source-cover">
+        <BookCover title={item.name} url={item.cover} />
+        {#if rank || item.description}
+          <div class="cover-labels">
+            {#if rank}<small class="rank">{rank}</small>{/if}
+            {#if item.description}<small class="cover-description" title={item.description}>{item.description}</small>{/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
     <span>
       <strong>{item.name}</strong>
       {#if item.tag}<small>{item.tag}</small>{/if}
-      {#if item.description}<span class="source-description">{item.description}</span>{/if}
+      {#if chip && item.description}<span class="source-description">{item.description}</span>{/if}
     </span>
   </button>
 {/snippet}
@@ -220,8 +236,6 @@
       {#each items as item}{@render card(item)}{/each}
     </div>
     {#if loading}<Skeleton variant="covers" count={items.length ? 3 : 6} />{/if}
-    {#if !items.length && !loading && !error && searched}<p class="source-note">Chưa có kết quả.</p>{/if}
-    {#if stopped !== null}<button type="button" class="button" onclick={() => stopped !== null && loadPage(stopped)} disabled={blocked}>Thử tải lại</button>{/if}
     {#if next && !loading && !error}<div class="page-sentinel" bind:this={sentinel} aria-hidden="true"></div>{/if}
   {:else if view === 'genre'}
     {#if loading}<Skeleton />{:else}
@@ -255,11 +269,21 @@
           </div>
           {#if section.lazy && !failed.includes(index)}<Skeleton variant="covers" count={3} />{/if}
           {#if failed.includes(index)}
-            <button type="button" class="mini-btn" onclick={() => loadSection(index)} disabled={blocked}>Thử tải lại</button>
+            <div class="source-heading">
+              <button type="button" class="mini-btn" onclick={() => loadSection(index)} disabled={blocked}>Thử tải lại</button>
+              {#if extension.source}<button type="button" class="mini-btn" onclick={onOpenWebsite}>Trang nguồn</button>{/if}
+            </div>
           {/if}
         </section>
       {/if}
     {/each}
+  {/if}
+  {#if !loading && (error || noResults)}
+    <div class="source-empty">
+      <p class="source-note">{error ? 'Không tải được dữ liệu.' : 'Chưa có kết quả.'}</p>
+      {#if stopped !== null}<button type="button" class="button" onclick={() => stopped !== null && loadPage(stopped)} disabled={blocked}>Thử lại</button>{/if}
+      {#if extension.source}<button type="button" class="button" onclick={onOpenWebsite}>Trang nguồn</button>{/if}
+    </div>
   {/if}
 </div>
 
@@ -290,7 +314,12 @@
   .source-card.short { --book-ratio: 9 / 16; }
   .source-card.movie { --book-ratio: 16 / 9; }
   .source-card.circle :global(.reader-cover) { border-radius: 50%; }
-  .source-card .rank { position: absolute; inset-block-start: 14px; inset-inline-start: 14px; z-index: 1; min-width: 1.6em; padding: 2px; border-radius: 6px; background: var(--sheet); text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .source-cover { position: relative; min-width: 0; }
+  .cover-labels { position: absolute; inset: 7px 7px auto; display: flex; align-items: flex-start; gap: 4px; pointer-events: none; }
+  .cover-labels small { min-width: 0; border-radius: 5px; padding: 3px 6px; background: #142033ed; color: #fff; font-size: .75rem; }
+  .cover-labels .rank { flex: none; font-variant-numeric: tabular-nums; }
+  .cover-description { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .source-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-block-start: 1px solid var(--line); padding-block-start: 14px; }
   .source-card span { display: block; min-width: 0; overflow-wrap: anywhere; }
   .source-card > span { padding: 3px; }
   .source-card span small { margin-inline-start: 6px; color: var(--muted); }

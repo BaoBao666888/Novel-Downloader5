@@ -14,7 +14,7 @@ type ReaderBehavior = DownloadPreferences & {
 
 const key = 'novel-studio-reader-behavior';
 const defaults: ReaderBehavior = {
-  workers: 1, delayMinMs: 0, delayMaxMs: 0, reuseReadCache: false,
+  workers: 1, delayMinMs: 2000, delayMaxMs: 3000, reuseReadCache: false,
   neighbors: 1, quickTranslation: false,
 };
 
@@ -24,11 +24,11 @@ function bounded(value: unknown, fallback: number, min: number, max: number) {
 }
 
 function normalize(value: Partial<ReaderBehavior>): ReaderBehavior {
-  const minDelay = bounded(value.delayMinMs, 0, 0, 60000);
+  const minDelay = bounded(value.delayMinMs, defaults.delayMinMs, 0, 60000);
   return {
     workers: bounded(value.workers, 1, 1, 30),
     delayMinMs: minDelay,
-    delayMaxMs: bounded(value.delayMaxMs, minDelay, minDelay, 60000),
+    delayMaxMs: bounded(value.delayMaxMs, Math.max(minDelay, defaults.delayMaxMs), minDelay, 60000),
     reuseReadCache: value.reuseReadCache === true,
     neighbors: bounded(value.neighbors, 1, 0, 5),
     quickTranslation: value.quickTranslation === true,

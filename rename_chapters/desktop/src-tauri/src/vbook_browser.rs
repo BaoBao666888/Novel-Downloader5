@@ -666,3 +666,46 @@ mod serde_json {
         novel_studio_core::vbook::runner::encode_json_string(value)
     }
 }
+
+fn visible_web_url(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|host| {
+            !matches!(
+                host.trim_end_matches('.'),
+                "ipc.localhost" | "tauri.localhost" | "asset.localhost"
+            )
+        })
+}
+
+pub fn open_visible_page(
+    app: &AppHandle,
+    title: &str,
+    location: &str,
+    player: bool,
+) -> Result<(), String> {
+    let url = Url::parse(location).map_err(|_| "Trang nguồn không có địa chỉ hợp lệ.")?;
+    if !visible_web_url(&url) {
+        return Err("Địa chỉ này không mở được trong cửa sổ nguồn.".into());
+    }
+    let label = if player {
+        "vbook-web-player"
+    } else {
+        "vbook-source-site"
+    };
+    if let Some(window) = app.get_webview_window(label) {
+        window.navigate(url).map_err(|err| err.to_string())?;
+        window.set_title(title).map_err(|err| err.to_string())?;
+        return window.set_focus().map_err(|err| err.to_string());
+    }
+    WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+        .title(title)
+        .inner_size(1080., 760.)
+        .incognito(true)
+        .on_navigation(visible_web_url)
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .build()
+        .map(|_| ())
+        .map_err(|err| err.to_string())
+}

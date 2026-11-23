@@ -1041,6 +1041,7 @@ export type InstalledExtension = {
   config_schema: Record<string, unknown>;
   actions: Record<string, unknown>;
   user_config: Record<string, unknown>;
+  dynamic_config?: Record<string, unknown>;
   local_storage: Record<string, string>;
   created_at: number;
   updated_at: number;
@@ -1126,8 +1127,20 @@ export const vbookUninstallExtension = (installedId: string) =>
   invoke<VBookWorkspaceSnapshot>('vbook_uninstall_extension', { installedId });
 export const vbookTogglePinExtension = (installedId: string, pinned: boolean) =>
   invoke<VBookWorkspaceSnapshot>('vbook_toggle_pin_extension', { installedId, pinned });
-export const vbookSaveExtensionConfig = (installedId: string, configJson: string) =>
-  invoke<InstalledExtension>('vbook_save_extension_config', { installedId, configJson });
+export const vbookSaveExtensionConfig = (installedId: string, configJson: string, dynamicChanges: Record<string, unknown>) =>
+  invoke<InstalledExtension>('vbook_save_extension_config', { installedId, configJson, dynamicChanges });
+export const vbookDynamicSettings = (installedId: string, changes: Record<string, unknown>) =>
+  invoke<Record<string, unknown>>('vbook_dynamic_settings', { installedId, changes });
+export type VBookExtensionAction = { key: string; name: string; description: string };
+export const vbookExtensionActions = (installedId: string) =>
+  invoke<{ actions: VBookExtensionAction[]; warning: string | null }>('vbook_extension_actions', { installedId });
+export const vbookRunExtensionAction = (installedId: string, key: string) =>
+  invoke<string>('vbook_run_extension_action', { installedId, key });
+export const vbookOpenWebsite = (installedId: string, playback?: string) =>
+  invoke<void>('vbook_open_website', { installedId, playback });
+export const vbookReadDelay = (installedId: string, preferences: DownloadPreferences) =>
+  invoke<number>('vbook_read_delay', { installedId, preferences });
+export const studioWebviewVersion = () => invoke<string | null>('studio_webview_version');
 
 export type VBookRunnerStatus = {
   ready: boolean;

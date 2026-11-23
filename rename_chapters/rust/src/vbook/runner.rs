@@ -1,8 +1,9 @@
 use super::discovery::{ItemAction, ListSource, list_source, list_sources, parse_items};
 use std::collections::BTreeMap;
 use std::env;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -236,6 +237,8 @@ pub fn save_runtime_config(
 pub struct RunnerExecConfig {
     pub storage_path: String,
     pub plugin_config: BTreeMap<String, Value>,
+    #[serde(default)]
+    pub dynamic_config: BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub browser_bridge_url: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -349,17 +352,8 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
             merged_config.browser_bridge_token = token.clone();
         }
 
-        let args_json = serde_json::to_string(args)?;
-        let config_json = serde_json::to_string(&merged_config)?;
-        let args_b64 = encode_base64(args_json.as_bytes());
-        let config_b64 = encode_base64(config_json.as_bytes());
         let plugin_dir = std::path::absolute(plugin_dir)?;
-        let plugin_b64 = encode_base64(
-            plugin_dir
-                .to_str()
-                .ok_or("Đường dẫn extension không hợp lệ.")?
-                .as_bytes(),
-        );
+        let plugin_path = plugin_dir.to_str().ok_or("Đường dẫn nguồn không hợp lệ.")?;
         let jar = std::path::absolute(jar)?;
 
         let mut cmd = Command::new(std::path::absolute(java)?);
@@ -373,17 +367,40 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
         } else {
             cmd.arg(&jar);
         }
-        cmd.arg("run")
-            .arg("--plugin")
-            .arg(plugin_dir)
-            .arg("--plugin-base64")
-            .arg(plugin_b64)
-            .arg("--script")
-            .arg(script_key)
-            .arg("--args-base64")
-            .arg(args_b64)
-            .arg("--config-base64")
-            .arg(config_b64);
+        let request = if supports_stdin_request(&jar) {
+            let data = serde_json::to_vec(&json!({
+                "plugin": plugin_path,
+                "script": script_key,
+                "args": args,
+                "config": merged_config,
+            }))?;
+            cmd.arg("run-stdin").stdin(Stdio::piped());
+            Some(data)
+        } else {
+            let args_b64 = encode_base64(&serde_json::to_vec(args)?);
+            let config_b64 = encode_base64(&serde_json::to_vec(&merged_config)?);
+            let plugin_b64 = encode_base64(plugin_path.as_bytes());
+            if cfg!(windows) && args_b64.len() + config_b64.len() + plugin_b64.len() > 30_000 {
+                return Err(
+                    "Dữ liệu của nguồn quá dài cho bộ chạy vBook cũ. Hãy cập nhật bộ chạy đi kèm."
+                        .into(),
+                );
+            }
+            cmd.arg("run")
+                .stdin(Stdio::null())
+                .arg("--plugin")
+                .arg(plugin_path)
+                .arg("--plugin-base64")
+                .arg(plugin_b64)
+                .arg("--script")
+                .arg(script_key)
+                .arg("--args-base64")
+                .arg(args_b64)
+                .arg("--config-base64")
+                .arg(config_b64);
+            None
+        };
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
         #[cfg(windows)]
         {
@@ -392,9 +409,22 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let output = cmd
-            .output()
+        let mut child = cmd
+            .spawn()
             .map_err(|err| format!("Không khởi chạy được vbook_runner: {err}"))?;
+        let send = request.map(|input| {
+            child
+                .stdin
+                .take()
+                .expect("piped vBook stdin")
+                .write_all(&input)
+        });
+        let output = child.wait_with_output()?;
+        if output.stdout.is_empty()
+            && let Some(Err(error)) = send
+        {
+            return Err(format!("Không gửi được dữ liệu cho vBook: {error}").into());
+        }
         let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         if stdout.is_empty() {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
@@ -413,6 +443,23 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
         }
         Ok(parsed.get("result").cloned().unwrap_or(Value::Null))
     }
+}
+
+fn supports_stdin_request(jar: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(jar) else {
+        return false;
+    };
+    let Ok(mut archive) = zip::ZipArchive::new(file) else {
+        return false;
+    };
+    let Ok(manifest) = archive.by_name("META-INF/MANIFEST.MF") else {
+        return false;
+    };
+    let mut text = String::new();
+    manifest.take(16_384).read_to_string(&mut text).is_ok()
+        && text
+            .lines()
+            .any(|line| line == "Novel-Studio-Request-Protocol: stdin-json-v1")
 }
 
 pub fn find_runner_jar() -> Option<PathBuf> {
@@ -591,11 +638,21 @@ impl<'a> VBookRunnerService<'a> {
         executor: &mut dyn VBookScriptExecutor,
     ) -> Result<(InstalledExtension, Value), CoreError> {
         let ext = self.store.get_installed(installed_id)?;
-        let pkg_dir = self.store.package_dir(installed_id);
-        let storage = self.store.storage_file(installed_id)?;
-        let exec_cfg = build_exec_config(&ext, &storage);
-        let raw = executor.run_script(&pkg_dir, script_key, args, &exec_cfg)?;
+        let raw = self.run_for_extension(&ext, script_key, args, executor)?;
         Ok((ext, raw))
+    }
+
+    pub(super) fn run_for_extension(
+        &self,
+        extension: &InstalledExtension,
+        script_key: &str,
+        args: &[Value],
+        executor: &mut dyn VBookScriptExecutor,
+    ) -> Result<Value, CoreError> {
+        let pkg_dir = self.store.package_dir(&extension.id);
+        let storage = self.store.storage_file(&extension.id)?;
+        let exec_cfg = build_exec_config(extension, &storage);
+        executor.run_script(&pkg_dir, script_key, args, &exec_cfg)
     }
 
     pub fn search(
@@ -1479,6 +1536,7 @@ pub fn build_exec_config(ext: &InstalledExtension, storage_path: &Path) -> Runne
             .display()
             .to_string(),
         plugin_config,
+        dynamic_config: ext.dynamic_config.clone(),
         browser_bridge_url: String::new(),
         browser_bridge_token: String::new(),
     }

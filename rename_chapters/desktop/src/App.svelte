@@ -22,7 +22,7 @@
   import WikiWorkspace from './WikiWorkspace.svelte';
   import {
     applyFirstLine, applyRename, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
-    undoFirstLine, vbookGetRuntimeConfig, vbookInstallJava, vbookPickCustomJavaPath, vbookRunnerStatus, vbookSetCustomJavaPath,
+    studioWebviewVersion, undoFirstLine, vbookGetRuntimeConfig, vbookInstallJava, vbookPickCustomJavaPath, vbookRunnerStatus, vbookSetCustomJavaPath,
     type LinePreview, type LineResult, type Outcome, type Preview, type Row, type VBookRunnerStatus,
   } from './studio';
   import {
@@ -137,12 +137,15 @@
     uiPrefs = { ...uiPrefs, theme: dark ? 'light' : 'dark' };
   }
 
+  let webviewVersion = $state<string | null>(null);
+
   async function loadRuntimeSettings() {
     settingsNotice = '';
     settingsError = '';
     settingsBusy = true;
     try {
-      const [status, cfg] = await Promise.all([vbookRunnerStatus(), vbookGetRuntimeConfig()]);
+      const [status, cfg, webview] = await Promise.all([vbookRunnerStatus(), vbookGetRuntimeConfig(), studioWebviewVersion()]);
+      webviewVersion = webview;
       runtimeStatus = status;
       customJavaDraft = cfg.custom_java_path ?? '';
     } catch (cause) {
@@ -706,7 +709,11 @@
         </div>
         <div>
           <span>{t('settings.jar_label')}</span>
-          <strong>{runtimeStatus.jar_path ?? '—'}</strong>
+          <strong>{runtimeStatus.jar_path ? t('settings.runtime_default') : t('settings.runtime_missing')}</strong>
+        </div>
+        <div>
+          <span>WebView</span>
+          <strong>{webviewVersion ?? '—'}</strong>
         </div>
       </div>
     {/if}

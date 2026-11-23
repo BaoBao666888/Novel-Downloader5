@@ -1,12 +1,14 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use novel_studio_core::library;
+use novel_studio_core::vbook::customize::ExtensionActions;
 use novel_studio_core::vbook::download::{
     DownloadPreferences, VBookBatchDownloadResult, VBookChapterFailure, VBookDownloadItem,
     VBookExportFormat, collect_chapters_configured, download_chapters_to_file,
-    download_chapters_to_file_configured, reuse_read_cache,
+    download_chapters_to_file_configured, next_request_delay, reuse_read_cache,
 };
 use novel_studio_core::vbook::model::{
     InstalledExtension, VBookBatchUpdateResult, VBookRefreshResult, VBookWorkspaceSnapshot,
@@ -381,19 +383,109 @@ pub async fn vbook_toggle_pin_extension(
     .map_err(|err| err.to_string())?
 }
 
+type ExtensionValues = BTreeMap<String, serde_json::Value>;
+
 #[tauri::command]
 pub async fn vbook_save_extension_config(
     app: AppHandle,
     installed_id: String,
     config_json: String,
+    dynamic_changes: Option<ExtensionValues>,
 ) -> Result<InstalledExtension, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let static_settings = serde_json::from_str(&config_json).map_err(|err| err.to_string())?;
         open_store(&app)?
-            .save_extension_config_json(&installed_id, &config_json)
+            .save_extension_settings(
+                &installed_id,
+                static_settings,
+                dynamic_changes.unwrap_or_default(),
+            )
             .map_err(|err| err.to_string())
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_dynamic_settings(
+    app: AppHandle,
+    installed_id: String,
+    changes: ExtensionValues,
+) -> Result<ExtensionValues, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store(&app)?;
+        VBookRunnerService::new(&store)
+            .dynamic_settings(&installed_id, changes, &mut open_executor(&app))
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_extension_actions(
+    app: AppHandle,
+    installed_id: String,
+) -> Result<ExtensionActions, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store(&app)?;
+        VBookRunnerService::new(&store)
+            .extension_actions(&installed_id, &mut open_executor(&app))
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_run_extension_action(
+    app: AppHandle,
+    installed_id: String,
+    key: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store(&app)?;
+        VBookRunnerService::new(&store)
+            .run_extension_action(&installed_id, &key, &mut open_executor(&app))
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_read_delay(
+    app: AppHandle,
+    installed_id: String,
+    preferences: DownloadPreferences,
+) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let extension = open_store(&app)?
+            .get_installed(&installed_id)
+            .map_err(|err| err.to_string())?;
+        Ok(next_request_delay(&extension, preferences))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_open_website(
+    app: AppHandle,
+    installed_id: String,
+    playback: Option<String>,
+) -> Result<(), String> {
+    let ext = open_store(&app)?
+        .get_installed(&installed_id)
+        .map_err(|err| err.to_string())?;
+    let player = playback.is_some();
+    let location = playback.as_deref().unwrap_or(&ext.source);
+    crate::vbook_browser::open_visible_page(&app, &ext.name, location, player)
+}
+
+#[tauri::command]
+pub fn studio_webview_version() -> Option<String> {
+    tauri::webview_version().ok()
 }
 
 #[tauri::command]
