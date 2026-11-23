@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import CreditWorkbench from './CreditWorkbench.svelte';
   import RegexHistory from './RegexHistory.svelte';
   import { listSavedRegexes, recordRegexUsage, type SavedRegex } from './regex-presets';
@@ -264,6 +264,8 @@
       busy = null;
     }
   }
+  observeToast("error", () => error);
+  observeToast(() => 'success', () => outcome ? `${outcome.undone ? 'Đã hoàn tác' : 'Đã lưu'} ${outcome.result.outcome.changed_count} thay đổi. Bản sao: ${outcome.result.outcome.backup}` : null);
 </script>
 
 {#if tool !== 'credit'}
@@ -492,13 +494,7 @@
       {/if}
     </div>
 
-    {#if error}
-      <ToastNotice kind="error" text={error} />
-    {/if}
 
-    {#if outcome}
-      <ToastNotice kind={'success'} text={`${outcome.undone ? 'Đã hoàn tác' : 'Đã lưu'} ${outcome.result.outcome.changed_count} thay đổi. Bản sao: ${outcome.result.outcome.backup}`} />
-    {/if}
 
     <div class="proof-body">
       {#if preview && pagedChanges.length}

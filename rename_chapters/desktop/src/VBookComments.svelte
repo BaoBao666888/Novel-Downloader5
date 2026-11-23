@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
   import { vbookSourceScreen, type VBookComment, type VBookListSource } from './studio';
 
@@ -58,6 +58,7 @@
       history = history.slice(0, -1);
     } else onClose();
   }
+  observeToast("error", () => error);
 </script>
 
 <section class="comments-pane" aria-label="Bình luận">
@@ -66,7 +67,7 @@
     <button class="mini-btn" type="button" onclick={back}>{history.length ? 'Quay lại' : 'Đóng'}</button>
   </div>
   {#if error}
-    <ToastNotice kind="error" text={error} />
+
     <button class="mini-btn" type="button" onclick={() => load(current.next || '')} disabled={busy}>Thử lại</button>
   {:else if !current.rows.length && !busy}
     <p>Chưa có bình luận.</p>

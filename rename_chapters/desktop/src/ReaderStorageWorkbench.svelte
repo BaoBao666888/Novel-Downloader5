@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
   import { getLibraryStats, readerStorageInventory, deleteReaderStorage, type LibraryStats, type StorageInventory, type StorageItem } from './studio';
 
@@ -90,6 +90,8 @@
       error = String(cause);
     } finally { busy = false; }
   }
+  observeToast("success", () => notice);
+  observeToast("error", () => error);
 </script>
 
 <section class="storage-workbench" aria-labelledby="reader-storage-title">
@@ -126,8 +128,6 @@
   </div>
 
   {#if busy}<Skeleton />{/if}
-  {#if notice}<ToastNotice kind="success" text={notice} />{/if}
-  {#if error}<ToastNotice kind="error" text={error} />{/if}
 
   <div class="storage-table">
     <table>

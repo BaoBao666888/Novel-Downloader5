@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import {
     chooseCreditFolder, previewCredit, sampleCredit, saveCredit, undoCredit,
     type CreditPreview, type CreditSample, type CreditResult,
@@ -108,6 +108,8 @@
     const current = preview;
     if (current && selected.size) finish('save', () => saveCredit(current.revision, Array.from(selected)));
   }
+  observeToast("error", () => error);
+  observeToast("success", () => result ? `${result.action === 'save' ? 'Đã lưu' : 'Đã hoàn tác'} ${result.files.length} tệp.` : null);
 </script>
 
 <section class="heading">
@@ -135,9 +137,7 @@
 
   <section class="proof" aria-label="Đối chiếu credit" aria-busy={busy}>
     <header class="proof-head"><h2>Đối chiếu credit</h2></header>
-    {#if error}<ToastNotice kind="error" text={error} />{/if}
-    {#if result}<ToastNotice kind="success" text={`${result.action === 'save' ? 'Đã lưu' : 'Đã hoàn tác'} ${result.files.length} tệp.`} />{/if}
-    <div class="proof-body credit-body">
+            <div class="proof-body credit-body">
       {#if preview?.rows.length}
         {#if eligible.length}
           <div class="credit-excerpt">

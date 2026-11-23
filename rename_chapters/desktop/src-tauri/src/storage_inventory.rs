@@ -307,6 +307,7 @@ fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
         ("Dữ liệu Wikidich", "wiki-works"),
         ("Dữ liệu và cấu hình nguồn", "vbook-extensions/storage"),
         ("Dữ liệu thư viện", "library.json"),
+        ("Lịch sử vBook và truyện online", "vbook-reading.json"),
         (
             "Từ điển và cấu hình dịch",
             "translate-workspace/translation-workspace.json",

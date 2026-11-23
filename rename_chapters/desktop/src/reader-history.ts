@@ -1,51 +1,52 @@
+import { invoke } from '@tauri-apps/api/core';
 import { writable } from 'svelte/store';
 
-export type LibraryVisit = { kind: 'library'; id: number; title: string; chapter: string };
 export type OnlineVisit = {
-  kind: 'vbook'; extension: string; source: string; url: string; chapterUrl: string;
-  title: string; chapter: string; cover: string; contentType: string;
+  extension: string; source: string; url: string; chapterUrl: string;
+  title: string; chapter: string; cover: string; contentType: string; time?: number;
 };
-export type ReaderVisit = (LibraryVisit | OnlineVisit) & { time: number };
+type VBookReading = { saved: OnlineVisit[]; history: OnlineVisit[] };
 
-const STORAGE_KEY = 'novel-studio-reading-history';
-const CAPACITY = 200;
+const reading = writable<VBookReading | null>(null);
+export const vbookReading = { subscribe: reading.subscribe };
+let pending: Promise<unknown> = Promise.resolve();
 
-function readHistory(): ReaderVisit[] {
+function request(command: string, args?: Record<string, unknown>) {
+  const task = pending.then(async () => {
+    const next = await invoke<VBookReading>(command, args);
+    reading.set(next);
+    return next;
+  });
+  pending = task.catch(() => {});
+  return task;
+}
+
+const LEGACY_KEY = 'novel-studio-reading-history';
+
+function legacyVisits(): OnlineVisit[] {
   try {
-    const entries: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+    const entries: unknown = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? '[]');
     if (!Array.isArray(entries)) return [];
-    return entries.filter((entry): entry is ReaderVisit => entry &&
-      typeof entry.title === 'string' && typeof entry.chapter === 'string' && Number.isFinite(entry.time) &&
-      (entry.kind === 'library' && Number.isSafeInteger(entry.id) ||
-        entry.kind === 'vbook' && ['extension', 'source', 'url', 'chapterUrl', 'cover', 'contentType'].every(key => typeof entry[key] === 'string'))
-    ).slice(0, CAPACITY);
+    return entries.filter(entry => entry?.kind === 'vbook' && Number.isSafeInteger(entry.time) && entry.time > 0 &&
+      ['title', 'chapter', 'extension', 'source', 'url', 'chapterUrl', 'cover', 'contentType'].every(key => typeof entry[key] === 'string'));
   } catch {
     return [];
   }
 }
 
-export function historyKey(entry: LibraryVisit | OnlineVisit) {
-  return entry.kind === 'library' ? 'library:' + entry.id : JSON.stringify([entry.extension, entry.url]);
+export async function migrateVBookHistory() {
+  await request('vbook_import_reading', { entries: legacyVisits() });
+  try { localStorage.removeItem(LEGACY_KEY); }
+  catch { /* The native store records completion. */ }
 }
 
-const entries = writable<ReaderVisit[]>(readHistory());
-export const readingHistory = { subscribe: entries.subscribe };
-
-function update(change: (rows: ReaderVisit[]) => ReaderVisit[]) {
-  entries.update(rows => {
-    const saved = change(rows);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); }
-    catch { /* The current session can still use history. */ }
-    return saved;
-  });
+export function historyKey(entry: OnlineVisit) {
+  return JSON.stringify([entry.extension, entry.url]);
 }
 
-export function rememberReading(entry: LibraryVisit | OnlineVisit) {
-  const key = historyKey(entry);
-  update(rows => [{ ...entry, time: Date.now() }, ...rows.filter(row => historyKey(row) !== key)].slice(0, CAPACITY));
-}
-
-export function forgetReading(entry: ReaderVisit) {
-  const key = historyKey(entry);
-  update(rows => rows.filter(row => historyKey(row) !== key));
-}
+export const refreshVBookReading = () => request('vbook_get_reading');
+export const rememberReading = (entry: OnlineVisit, keepHistory: boolean) =>
+  request('vbook_record_reading', { entry, keepHistory });
+export const saveVBookReading = (entry: OnlineVisit) => request('vbook_save_reading', { entry });
+export const removeVBookReading = (entry: OnlineVisit, saved: boolean) =>
+  request('vbook_remove_reading', { extension: entry.extension, url: entry.url, saved });

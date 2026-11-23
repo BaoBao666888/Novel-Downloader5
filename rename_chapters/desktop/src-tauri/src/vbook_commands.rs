@@ -1220,3 +1220,62 @@ mod tests {
         );
     }
 }
+
+use novel_studio_core::vbook::reading::{self, OnlineVisit, ReadingState};
+
+async fn update_reading(
+    app: AppHandle,
+    action: impl FnOnce(&mut ReadingState) -> bool + Send + 'static,
+) -> Result<ReadingState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        reading::update(&crate::app_storage::root(&app)?, action).map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_get_reading(app: AppHandle) -> Result<ReadingState, String> {
+    update_reading(app, |_| false).await
+}
+
+#[tauri::command]
+pub async fn vbook_record_reading(
+    app: AppHandle,
+    entry: OnlineVisit,
+    keep_history: bool,
+) -> Result<ReadingState, String> {
+    if !entry.valid() {
+        return Err("Thông tin truyện chưa đầy đủ.".into());
+    }
+    update_reading(app, move |state| state.record(entry, keep_history)).await
+}
+
+#[tauri::command]
+pub async fn vbook_save_reading(
+    app: AppHandle,
+    entry: OnlineVisit,
+) -> Result<ReadingState, String> {
+    if !entry.valid() {
+        return Err("Thông tin truyện chưa đầy đủ.".into());
+    }
+    update_reading(app, move |state| state.save(entry)).await
+}
+
+#[tauri::command]
+pub async fn vbook_remove_reading(
+    app: AppHandle,
+    extension: String,
+    url: String,
+    saved: bool,
+) -> Result<ReadingState, String> {
+    update_reading(app, move |state| state.remove(&extension, &url, saved)).await
+}
+
+#[tauri::command]
+pub async fn vbook_import_reading(
+    app: AppHandle,
+    entries: Vec<OnlineVisit>,
+) -> Result<ReadingState, String> {
+    update_reading(app, move |state| state.import_history(entries)).await
+}

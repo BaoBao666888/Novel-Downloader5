@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { toast } from './toasts';
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
   import { cancelStorageMove, chooseStorageLocation, restartForStorage, storageLocation, type StorageLocation } from './studio';
 
@@ -12,7 +13,17 @@
   onMount(() => { void refresh(); });
 
   async function refresh() {
-    try { location = await storageLocation(); }
+    try {
+      location = await storageLocation();
+      if (location.notice) {
+        const key = 'novel-studio-storage-notice';
+        const previous = sessionStorage.getItem(key);
+        if (previous !== location.notice) {
+          sessionStorage.setItem(key, location.notice);
+          toast(location.notice.startsWith('Chưa') ? 'warning' : 'success', location.notice);
+        }
+      }
+    }
     catch (cause) { error = String(cause); }
   }
 
@@ -38,6 +49,7 @@
     return path.startsWith('\\\\?\\UNC\\') ? '\\\\' + path.slice(8)
       : path.startsWith('\\\\?\\') ? path.slice(4) : path;
   }
+  observeToast("error", () => error);
 </script>
 
 <section class="settings-section">
@@ -69,10 +81,8 @@
       {/if}
       <button class="button" type="button" onclick={onInventory} disabled={busy}>Quản lý dung lượng</button>
     </div>
-    {#if location.notice}<ToastNotice kind="success" text={location.notice} />{/if}
-  {/if}
-  {#if error}<ToastNotice kind="error" text={error} />{/if}
-</section>
+      {/if}
+  </section>
 
 <style>
   .locations { display: grid; gap: 12px; margin: 0; }

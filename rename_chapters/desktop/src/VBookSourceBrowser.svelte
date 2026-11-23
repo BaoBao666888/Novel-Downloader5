@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import {
     vbookSearch, vbookSourceScreen,
     type InstalledExtension, type VBookExploreSection, type VBookItemAction,
@@ -160,6 +160,7 @@
     else if (fallback) onOpen(fallback, itemType);
   }
 
+  observeToast("error", () => error);
 </script>
 
 {#snippet card(item: VBookSearchItem, shape = "book", rank = 0, chip = false)}
@@ -212,7 +213,7 @@
     </form>
   {/if}
 
-  <ToastNotice kind="error" text={error} />
+
 
   {#if list || view === 'search'}
     <div class="source-list">

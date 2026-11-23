@@ -17,6 +17,8 @@ pub(crate) const MANAGED: &[&str] = &[
     "library.lock",
     "library-covers",
     "vbook-saved",
+    "vbook-reading.json",
+    "vbook-reading.lock",
     "vbook-images",
     "vbook-chapters",
     "vbook-extensions",
@@ -211,7 +213,7 @@ fn move_at_startup(current: &Path, next: &Path) -> Result<(), CoreError> {
     for name in MANAGED
         .iter()
         .copied()
-        .filter(|name| *name != "library.lock")
+        .filter(|name| !matches!(*name, "library.lock" | "vbook-reading.lock"))
     {
         let from = current.join(name);
         if from.exists() {

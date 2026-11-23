@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { tick } from 'svelte';
   import RegexHistory from './RegexHistory.svelte';
   import { listSavedRegexes, recordRegexUsage, type SavedRegex } from './regex-presets';
@@ -280,6 +280,8 @@
       busy = null;
     }
   }
+  observeToast("error", () => error);
+  observeToast(() => outcome?.failure ? 'error' : 'success', () => outcome ? `Đã xuất ${outcome.written.length} tệp vào ${outcome.output_dir}.${outcome.skipped_empty ? '\nBỏ qua ' + outcome.skipped_empty + ' phần rỗng.' : ''}${outcome.failure ? '\nDừng tại ' + outcome.failure.filename + ': ' + outcome.failure.error : ''}` : null);
 </script>
 
 <section class="heading">
@@ -441,13 +443,7 @@
       {/if}
     </div>
 
-    {#if error}
-      <ToastNotice kind="error" text={error} />
-    {/if}
 
-    {#if outcome}
-      <ToastNotice kind={outcome.failure ? 'error' : 'success'} text={`Đã xuất ${outcome.written.length} tệp vào ${outcome.output_dir}.${outcome.skipped_empty ? '\nBỏ qua ' + outcome.skipped_empty + ' phần rỗng.' : ''}${outcome.failure ? '\nDừng tại ' + outcome.failure.filename + ': ' + outcome.failure.error : ''}`} />
-    {/if}
 
     <div class="proof-body">
       {#if preview && pagedParts.length}

@@ -878,7 +878,7 @@ fn read_json_file<T: DeserializeOwned>(path: &Path) -> Result<T, CoreError> {
     Ok(serde_json::from_reader(reader)?)
 }
 
-fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), CoreError> {
+pub(super) fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), CoreError> {
     let parent = path.parent().ok_or("Đường dẫn tệp không hợp lệ.")?;
     fs::create_dir_all(parent)?;
     let mut tmp = NamedTempFile::new_in(parent)?;

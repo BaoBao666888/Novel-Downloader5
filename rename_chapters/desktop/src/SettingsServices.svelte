@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
   import {
     checkUploadSession, clearUploadSessionCookie, getTranslateServerConfig, getUploadRuntimeStatus,
@@ -70,13 +70,13 @@
       notice = 'Đã lưu cấu hình dịch thuật.';
     });
   }
+  observeToast("error", () => error);
+  observeToast("success", () => notice);
 </script>
 
 <section class="settings-section" aria-busy={busy}>
   <h2>{group === 'account' ? 'Tài khoản Wikidich' : 'Dịch thuật'}</h2>
-  {#if error}<ToastNotice kind="error" text={error} />{/if}
-  {#if notice}<ToastNotice kind="success" text={notice} />{/if}
-  {#if busy && !session && !config}
+      {#if busy && !session && !config}
     <Skeleton />
   {:else if group === 'account'}
     <p class="field-help">Dùng chung cho Wikidich và Đăng tải.</p>

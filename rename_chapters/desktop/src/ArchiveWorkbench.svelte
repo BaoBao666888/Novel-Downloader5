@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { tick } from 'svelte';
   import {
     chooseArchiveFile,
@@ -164,6 +164,8 @@
       busy = null;
     }
   }
+  observeToast("error", () => error);
+  observeToast(() => outcome?.failure ? 'error' : 'success', () => outcome ? `Đã giải nén ${outcome.extracted.length} tệp vào ${outcome.output_dir}.${outcome.failure ? '\nDừng tại ' + outcome.failure.entry + ': ' + outcome.failure.error : ''}` : null);
 </script>
 
 <section class="heading">
@@ -266,13 +268,7 @@
       {/if}
     </div>
 
-    {#if error}
-      <ToastNotice kind="error" text={error} />
-    {/if}
 
-    {#if outcome}
-      <ToastNotice kind={outcome.failure ? 'error' : 'success'} text={`Đã giải nén ${outcome.extracted.length} tệp vào ${outcome.output_dir}.${outcome.failure ? '\nDừng tại ' + outcome.failure.entry + ': ' + outcome.failure.error : ''}`} />
-    {/if}
 
     <div class="proof-body">
       {#if preview && pagedEntries.length}

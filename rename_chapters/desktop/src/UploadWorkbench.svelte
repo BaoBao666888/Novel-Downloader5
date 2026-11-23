@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
   import {
@@ -347,6 +347,8 @@
         getUploadRuntimeStatus(),
         getUploadSessionStatus(),
       ]);
+      const nextError = nextRt.lastError !== runtime?.lastError ? nextRt.lastError : '';
+      const nextMessage = nextRt.lastMessage !== runtime?.lastMessage ? nextRt.lastMessage : '';
       applySnapshot(nextSnap);
       runtime = nextRt;
       sessionStatus = nextSess;
@@ -354,8 +356,8 @@
         liveProgress = nextRt.activeRun;
       } else {
         liveProgress = null;
-        if (nextRt.lastError) error = nextRt.lastError;
-        else if (nextRt.lastMessage) notice = nextRt.lastMessage;
+        if (nextError) error = nextError;
+        else if (nextMessage) notice = nextMessage;
       }
     } catch (cause) {
       error = String(cause);
@@ -744,8 +746,16 @@
       busy = null;
     }
   }
+  observeToast("progress", () => anyRunActive ? 'Đang đăng tải truyện…' : '');
+  observeToast("error", () => error);
+  observeToast("success", () => notice);
+  observeToast("error", () => createError);
+  observeToast("error", () => scheduleError);
+  observeToast("error", () => linkError);
+  observeToast("success", () => exportResultPath ? `Đã lưu: ${exportResultPath}` : null);
+  observeToast("error", () => importError);
 </script>
-<ToastNotice kind="progress" text={anyRunActive ? 'Đang đăng tải truyện…' : ''} />
+
 
 
 <section class="heading">
@@ -794,12 +804,6 @@
   </div>
 {/if}
 
-{#if error}
-  <ToastNotice kind="error" text={error} />
-{/if}
-{#if notice}
-  <ToastNotice kind="success" text={notice} />
-{/if}
 
 <div class="workspace">
   <aside class="shelf" aria-label="Danh sách công việc đăng tải">
@@ -1207,9 +1211,6 @@
   <h2 id="create-job-title">Tạo công việc đăng tải mới</h2>
   <p>App dùng bản sao của các chương để đăng.</p>
 
-  {#if createError}
-    <ToastNotice kind="error" text={createError} />
-  {/if}
 
   <div class="modal-form">
     <label for="create-folder">Thư mục chứa các chương (.txt)</label>
@@ -1351,9 +1352,6 @@
   <h2 id="schedule-dialog-title">Hẹn giờ công việc</h2>
   <p>{selectedJob?.title}. Chỉ nhận lịch hợp lệ từ 1 phút đến 1 năm tới.</p>
 
-  {#if scheduleError}
-    <ToastNotice kind="error" text={scheduleError} />
-  {/if}
 
   <div class="modal-form">
     <label for="schedule-dt">Thời điểm dự kiến</label>
@@ -1384,9 +1382,6 @@
   <h2 id="link-dialog-title">Liên kết chạy nối tiếp</h2>
   <p>Công việc này sẽ chỉ chuyển sang sẵn sàng sau khi công việc trước hoàn tất xác nhận.</p>
 
-  {#if linkError}
-    <ToastNotice kind="error" text={linkError} />
-  {/if}
 
   <div class="modal-form">
     <label for="link-parent">Công việc đứng trước (cùng tài khoản)</label>
@@ -1422,10 +1417,7 @@
       {/if}
     </p>
     <pre class="archive-preview-body">{recoveryReport.text}</pre>
-    {#if exportResultPath}
-      <ToastNotice kind="success" text={`Đã lưu: ${exportResultPath}`} />
-    {/if}
-  {/if}
+      {/if}
   <div class="dialog-actions">
     <button type="button" class="button" onclick={() => exportDialog?.close()}>Đóng</button>
     <button type="button" class="button primary" onclick={exportRecoveryZip} disabled={isBusy || !recoveryReport}>
@@ -1445,10 +1437,7 @@
       {/if}.
     </p>
     <pre class="archive-preview-body">{backupInspection.report.text}</pre>
-    {#if importError}
-      <ToastNotice kind="error" text={importError} />
-    {/if}
-    <div class="modal-form">
+        <div class="modal-form">
       <label for="import-account">Tài khoản nhận công việc khôi phục</label>
       <input id="import-account" type="text" bind:value={importAccount} />
     </div>

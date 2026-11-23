@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import {
     exportTranslatedTextFile,
     getReaderNameSets,
@@ -140,8 +140,11 @@
     error = '';
     notice = '';
   }
+  observeToast("progress", () => busy === 'vi' || busy === 'hv' ? 'Đang dịch văn bản…' : '');
+  observeToast("error", () => error);
+  observeToast("success", () => notice);
 </script>
-<ToastNotice kind="progress" text={busy === 'vi' || busy === 'hv' ? 'Đang dịch văn bản…' : ''} />
+
 
 
 <section class="translate-workbench" aria-labelledby="free-translate-title">
@@ -226,12 +229,6 @@
     </div>
   </div>
 
-  {#if error}
-    <ToastNotice kind="error" text={error} />
-  {/if}
-  {#if notice}
-    <ToastNotice kind="success" text={notice} />
-  {/if}
 
   <div class="translate-panes">
     <section class="translate-pane" aria-labelledby="translate-source-label">

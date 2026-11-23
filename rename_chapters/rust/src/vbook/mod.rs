@@ -4,5 +4,6 @@ pub mod discovery;
 pub mod download;
 pub mod model;
 pub mod package;
+pub mod reading;
 pub mod runner;
 pub mod store;

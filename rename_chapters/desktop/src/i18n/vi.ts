@@ -7,7 +7,6 @@ export const vi = {
   'nav.upload': 'Đăng tải',
 
   'subnav.library_aria': 'Nguồn truyện',
-  'subnav.history': 'Lịch sử',
   'subnav.library': 'Truyện đã lưu',
   'subnav.vbook': 'Nguồn vBook',
   'subnav.wiki': 'Wikidich',

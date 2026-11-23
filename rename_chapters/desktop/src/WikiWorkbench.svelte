@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
   import {
     cancelWikiSync, getUploadRuntimeStatus, importWikiWorks, listWikiProfiles, loadWikiWorks,
@@ -122,6 +122,8 @@
       notice = `Đã mở Wikidich cho hồ sơ ${profile.trim()}.`;
     });
   }
+  observeToast("error", () => error);
+  observeToast(() => busy === 'sync' ? 'progress' : 'success', () => busy === 'sync' ? 'Đang tải danh sách Works…' : notice);
 </script>
 
 <section class="heading">
@@ -170,9 +172,7 @@
         <span class="field-help">{active.rows.length} trên máy{active.server_count === null ? '' : ` · ${active.server_count} trong Works`}</span>
       {/if}
     </header>
-    {#if error}<ToastNotice kind="error" text={error} />{/if}
-    {#if notice || busy === 'sync'}<ToastNotice kind={busy === 'sync' ? 'progress' : 'success'} text={busy === 'sync' ? 'Đang tải danh sách Works…' : notice} />{/if}
-    {#if active}
+            {#if active}
       <div class="wiki-filters">
         <label>
           <span class="visually-hidden">Tìm truyện</span>

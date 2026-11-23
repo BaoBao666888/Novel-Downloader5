@@ -1,8 +1,8 @@
 <script lang="ts">
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
-  import { rememberReading } from './reader-history';
+  import { historyKey, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { defaultReaderPrefs, loadReaderPrefs, saveReaderPrefs } from './reader-preferences';
@@ -60,15 +60,15 @@
   import { translate, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
 
-  let { locale = 'vi', active, onFullscreenChange, onTranslationSettings, onStorage }: {
+  let { locale = 'vi', active, onFullscreenChange, onTranslationSettings, onStorage, onOpenOnline }: {
     locale?: AppLocale; active: boolean; onFullscreenChange: (enabled: boolean) => void;
     onTranslationSettings: () => void;
     onStorage: () => void;
+    onOpenOnline: (visit: OnlineVisit) => void;
   } = $props();
   const t = (key: I18nKey, params?: Record<string, string | number>) => translate(locale, key, params);
 
   let books = $state<LibraryItem[]>([]);
-  let initialLoad: Promise<void> | undefined;
   let coverRevision = $state(0);
   let selected = $state<number | null>(null);
   let query = $state('');
@@ -187,6 +187,8 @@
   const visible = $derived(
     books.filter((book) => book.title.toLowerCase().includes(query.trim().toLowerCase())),
   );
+  const visibleOnline = $derived(($vbookReading?.saved ?? []).filter(book =>
+    book.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
   const filteredChapters = $derived.by(() => {
     const list = toc?.chapters ?? [];
     const q = tocQuery.trim().toLowerCase();
@@ -246,7 +248,7 @@
   });
 
   onMount(() => {
-    initialLoad = reload();
+    void reload();
     const onLibraryChanged = () => {
       coverRevision += 1;
       void reload();
@@ -433,20 +435,6 @@
     }
   }
 
-  export async function resumeBook(id: number) {
-    await initialLoad;
-    if (!books.some(book => book.id === id)) {
-      toast('warning', 'Truyện này không còn trong thư viện.');
-      return;
-    }
-    await openBook(id);
-  }
-
-  function recordBook(id: number, chapterTitle = '') {
-    const book = books.find(item => item.id === id);
-    if (book) rememberReading({ kind: 'library', id, title: book.title, chapter: chapterTitle });
-  }
-
   async function pickBookCover(id: number) {
     if (pending) return;
     pending = 'save';
@@ -486,7 +474,7 @@
         const savedRatio =
           savedBook && savedBook.last_chapter === target ? (savedBook.last_read_ratio ?? 0) : 0;
         chapter = await readLibraryChapter(id, target);
-        recordBook(id, chapter.title);
+
         persistChapterIndex(id, target);
         if (viewLang === 'trans') {
           translatedView = await translateLibraryChapter(id, target, translateMode, false);
@@ -502,7 +490,7 @@
       } else {
         readMode = 'page';
         page = await readLibrary(id, null);
-        if (page.text.trim()) recordBook(id);
+
         cursors = [null];
         if (reader) reader.scrollTop = 0;
       }
@@ -520,7 +508,7 @@
     selectionSnapshot = null;
     try {
       chapter = await readLibraryChapter(selected, index);
-      recordBook(selected, chapter.title);
+
       readMode = 'chapter';
       persistChapterIndex(selected, index);
       tocOpen = false;
@@ -1152,6 +1140,11 @@
     }
   }
 
+  observeToast("error", () => catalogError);
+  observeToast("success", () => !catalogError ? message : null);
+  observeToast("error", () => readError);
+  observeToast("error", () => bookmarkError);
+  observeToast("error", () => legacyError);
 </script>
 
 <svelte:window onkeydown={onReaderKeydown} />
@@ -1190,7 +1183,7 @@
   <aside class="shelf" aria-label="Truyện đã lưu" hidden={fullscreen} inert={fullscreen}>
     <div class="shelf-head">
       <h2>Truyện đã lưu</h2>
-      {#if books.length}
+      {#if books.length || $vbookReading?.saved.length}
         <input
           type="search"
           aria-label="Tìm theo tên truyện"
@@ -1201,17 +1194,15 @@
     </div>
     {#if catalogError}
       <div class="notice error">
-        <ToastNotice kind="error" text={catalogError} />
+
         <button class="button" type="button" disabled={pending !== null} onclick={reload}>
           Tải lại danh mục
         </button>
       </div>
-    {:else if message}
-      <ToastNotice kind="success" text={message} />
     {/if}
     {#if pending === 'load'}
       <div class="shelf-loading"><Skeleton variant={current ? 'lines' : 'covers'} /></div>
-    {:else if visible.length}
+    {:else if visible.length || visibleOnline.length}
       <ul class="shelf-items">
         {#each visible as book (book.id)}
           <li>
@@ -1231,9 +1222,26 @@
             </button>
           </li>
         {/each}
+        {#each visibleOnline as book (historyKey(book))}
+          <li>
+            <button class="shelf-book" type="button" disabled={pending !== null}
+              onclick={() => onOpenOnline(book)}>
+              <BookCover title={book.title} url={book.cover} />
+              <div class="book-info">
+                <div class="book-row-top">
+                  <span class="book-title">{book.title}</span>
+                  <span class="kind-tag is-zip">vBook</span>
+                </div>
+                <div class="book-row-meta">
+                  <small>{book.chapter || book.source}</small>
+                </div>
+              </div>
+            </button>
+          </li>
+        {/each}
       </ul>
     {:else if !catalogError}
-      <p class="shelf-empty">{books.length ? 'Không tìm thấy truyện.' : 'Thư viện đang trống.'}</p>
+      <p class="shelf-empty">{books.length || $vbookReading?.saved.length ? 'Không tìm thấy truyện.' : 'Thư viện đang trống.'}</p>
     {/if}
   </aside>
 
@@ -1315,7 +1323,7 @@
 
     {#if readError}
       <div class="notice error">
-        <ToastNotice kind="error" text={readError} />
+
         {#if current}
           <button class="button" type="button" disabled={pending !== null} onclick={() => openBook(current.id)}>
             Mở lại từ đầu
@@ -1957,9 +1965,6 @@
     <button type="button" class="button subtle" onclick={() => bookmarksDialog.close()}>Đóng</button>
   </div>
 
-  {#if bookmarkError}
-    <ToastNotice kind="error" text={bookmarkError} />
-  {/if}
 
   {#if chapter}
     <div class="bookmark-add-box">
@@ -2073,9 +2078,6 @@
     </button>
   </div>
 
-  {#if legacyError}
-    <ToastNotice kind="error" text={legacyError} />
-  {/if}
 
   {#if legacyImportResult}
     <p class="notice" role="status">

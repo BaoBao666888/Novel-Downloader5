@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
   import { getReaderWebStatus, startReaderWeb, stopReaderWeb, type ReaderWebStatus } from './studio';
 
@@ -39,13 +39,14 @@
     event.preventDefault();
     if (!busy && port !== undefined) void run(() => startReaderWeb(lan, port ?? 0));
   }
+  observeToast("error", () => error);
+  observeToast(() => copied.startsWith('Đã') ? 'success' : 'info', () => copied);
 </script>
 
 <section class="settings-section" aria-busy={busy}>
   <h2>Dịch vụ web</h2>
   <p class="field-help">Mở thư viện ở chế độ chỉ đọc cho thiết bị khác.</p>
-  {#if error}<ToastNotice kind="error" text={error} />{/if}
-  {#if busy && !status.url}
+    {#if busy && !status.url}
     <Skeleton count={3} />
   {:else if status.url}
     <p role="status">{status.lan ? 'Đang mở cho thiết bị cùng mạng.' : 'Đang mở trên máy này.'}</p>
@@ -54,7 +55,7 @@
       <input id="reader-web-url" type="text" readonly value={status.url} bind:this={shareUrl} />
       <button class="button" type="button" onclick={copy}>Chép liên kết</button>
     </div>
-    <ToastNotice kind={copied.startsWith('Đã') ? 'success' : 'info'} text={copied} />
+
     <p class="field-help">Thiết bị có liên kết này có thể đọc truyện cho tới khi dịch vụ dừng.</p>
     <div><button class="button" type="button" disabled={busy} onclick={() => run(stopReaderWeb)}>Dừng chia sẻ</button></div>
   {:else}

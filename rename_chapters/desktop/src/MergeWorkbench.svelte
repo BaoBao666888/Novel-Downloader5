@@ -1,6 +1,6 @@
 <script lang="ts">
   import Skeleton from './Skeleton.svelte';
-  import ToastNotice from './ToastNotice.svelte';
+  import { observeToast } from './toast-effect.svelte';
   import {
     applyMerge,
     chooseMergeFolder,
@@ -161,6 +161,8 @@
       busy = null;
     }
   }
+  observeToast("error", () => error);
+  observeToast(() => 'success', () => outcome ? `Đã ghép ${outcome.merged_count} tệp vào ${outcome.output_file}.` : null);
 </script>
 
 <section class="heading">
@@ -266,13 +268,7 @@
       {/if}
     </div>
 
-    {#if error}
-      <ToastNotice kind="error" text={error} />
-    {/if}
 
-    {#if outcome}
-      <ToastNotice kind={'success'} text={`Đã ghép ${outcome.merged_count} tệp vào ${outcome.output_file}.`} />
-    {/if}
 
     <div class="proof-body">
       {#if preview && paged.length}
