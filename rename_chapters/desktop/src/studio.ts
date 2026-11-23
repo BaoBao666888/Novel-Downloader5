@@ -37,6 +37,44 @@ export type LibraryItem = {
   kind: SourceKind;
   size: number;
   last_chapter?: number;
+  last_read_ratio?: number;
+  bookmark_count?: number;
+  notes?: string;
+};
+export type LibraryBookmark = {
+  id: number;
+  chapter_index: number;
+  chapter_title: string;
+  ratio: number;
+  note: string;
+};
+export type LegacyBookStatus = 'ready' | 'already_in_library' | 'missing_source' | 'unsupported_format';
+export type LegacyBookPreview = {
+  book_id: string;
+  title: string;
+  author: string;
+  source_type: string;
+  source_path: string;
+  last_chapter?: number | null;
+  last_read_ratio?: number | null;
+  notes?: string | null;
+  chapter_count?: number | null;
+  word_count?: number | null;
+  status: LegacyBookStatus;
+};
+export type LegacyReaderInspect = {
+  db_path: string;
+  total_books: number;
+  ready_count: number;
+  existing_count: number;
+  missing_count: number;
+  unsupported_count: number;
+  books: LegacyBookPreview[];
+};
+export type LegacyImportResult = {
+  imported: number;
+  skipped_existing: number;
+  skipped_missing: number;
 };
 export type ReadingCursor = { offset: number; stamp: string };
 export type LibraryPage = { text: string; next: ReadingCursor | null };
@@ -66,6 +104,26 @@ export const readLibrary = (id: number, cursor: ReadingCursor | null) =>
 export const listLibraryChapters = (id: number) => invoke<LibraryChapterList>('list_library_chapters', { id });
 export const readLibraryChapter = (id: number, chapterIndex: number) =>
   invoke<LibraryChapterContent>('read_library_chapter', { id, chapterIndex });
+export const saveLibraryProgress = (id: number, chapterIndex: number, ratio: number) =>
+  invoke<void>('save_library_progress', { id, chapterIndex, ratio });
+export const listLibraryBookmarks = (id: number) =>
+  invoke<LibraryBookmark[]>('list_library_bookmarks', { id });
+export const addLibraryBookmark = (
+  id: number,
+  chapterIndex: number,
+  chapterTitle: string,
+  ratio: number,
+  note: string,
+) => invoke<LibraryBookmark[]>('add_library_bookmark', { id, chapterIndex, chapterTitle, ratio, note });
+export const removeLibraryBookmark = (id: number, bookmarkId: number) =>
+  invoke<LibraryBookmark[]>('remove_library_bookmark', { id, bookmarkId });
+export const updateLibraryNotes = (id: number, notes: string) =>
+  invoke<string | null>('update_library_notes', { id, notes });
+export const pickLegacyReaderDb = () => invoke<string | null>('pick_legacy_reader_db');
+export const inspectLegacyReaderDb = (dbPath: string) =>
+  invoke<LegacyReaderInspect>('inspect_legacy_reader_db', { dbPath });
+export const importLegacyReaderDb = (dbPath: string) =>
+  invoke<LegacyImportResult>('import_legacy_reader_db', { dbPath });
 
 export type TranslationMode = 'server' | 'tm_translate_beta';
 

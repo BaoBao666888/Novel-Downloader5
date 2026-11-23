@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use novel_studio_core::{CoreError, library};
+use novel_studio_core::{CoreError, legacy_reader, library};
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
@@ -123,6 +123,113 @@ pub async fn library_stats(
 ) -> Result<library::LibraryStats, String> {
     run(app, move |library, interpreter| {
         library.stats_with_interpreter(refresh_stale.unwrap_or(false), interpreter.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_library_progress(
+    app: AppHandle,
+    id: u32,
+    chapter_index: usize,
+    ratio: f32,
+) -> Result<(), String> {
+    run(app, move |library, _| {
+        library.save_reading_progress(id, chapter_index, ratio)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_library_bookmarks(
+    app: AppHandle,
+    id: u32,
+) -> Result<Vec<library::Bookmark>, String> {
+    run(app, move |library, _| library.list_bookmarks(id)).await
+}
+
+#[tauri::command]
+pub async fn add_library_bookmark(
+    app: AppHandle,
+    id: u32,
+    chapter_index: usize,
+    chapter_title: String,
+    ratio: f32,
+    note: String,
+) -> Result<Vec<library::Bookmark>, String> {
+    run(app, move |library, _| {
+        library.add_bookmark(id, chapter_index, chapter_title, ratio, note)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_library_bookmark(
+    app: AppHandle,
+    id: u32,
+    bookmark_id: u32,
+) -> Result<Vec<library::Bookmark>, String> {
+    run(app, move |library, _| {
+        library.remove_bookmark(id, bookmark_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn update_library_notes(
+    app: AppHandle,
+    id: u32,
+    notes: String,
+) -> Result<Option<String>, String> {
+    run(app, move |library, _| library.update_notes(id, notes)).await
+}
+
+#[tauri::command]
+pub async fn pick_legacy_reader_db(window: WebviewWindow) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Chọn cơ sở dữ liệu Reader cũ (reader.db)")
+            .add_filter("SQLite database", &["db", "sqlite", "sqlite3"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|err| err.to_string())?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn inspect_legacy_reader_db(
+    app: AppHandle,
+    db_path: String,
+) -> Result<legacy_reader::LegacyReaderInspect, String> {
+    run(app, move |library, interpreter| {
+        legacy_reader::inspect_sqlite(
+            &library,
+            PathBuf::from(&db_path).as_path(),
+            interpreter.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn import_legacy_reader_db(
+    app: AppHandle,
+    db_path: String,
+) -> Result<library::LegacyImportResult, String> {
+    run(app, move |library, interpreter| {
+        legacy_reader::import_sqlite(
+            &library,
+            PathBuf::from(&db_path).as_path(),
+            interpreter.as_deref(),
+        )
     })
     .await
 }

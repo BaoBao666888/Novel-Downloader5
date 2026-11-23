@@ -3,6 +3,7 @@
   import { defaultReaderPrefs, loadReaderPrefs, saveReaderPrefs } from './reader-preferences';
   import { onMount } from 'svelte';
   import {
+    addLibraryBookmark,
     clearReaderTranslationCache,
     exportReaderNameSetText,
     getLibraryStats,
@@ -10,24 +11,34 @@
     getReaderGlobalDicts,
     getReaderNameSets,
     getReaderTranslationCacheStats,
+    importLegacyReaderDb,
     importLibrary,
     importReaderNameSetText,
+    inspectLegacyReaderDb,
     listLibrary,
+    listLibraryBookmarks,
     listLibraryChapters,
     listReaderNameHistory,
     mapReaderSelectionToName,
+    pickLegacyReaderDb,
     readLibrary,
     readLibraryChapter,
     reloadReaderChapterTranslation,
     removeLibrary,
+    removeLibraryBookmark,
+    saveLibraryProgress,
     saveReaderGlobalDicts,
     saveReaderNameSets,
     suggestReaderName,
     translateLibraryChapter,
+    updateLibraryNotes,
     updateReaderBookVpEntry,
     updateReaderNameEntry,
     type BookNameHistoryRow,
     type GlobalDictsState,
+    type LegacyImportResult,
+    type LegacyReaderInspect,
+    type LibraryBookmark,
     type LibraryChapterContent,
     type LibraryChapterList,
     type LibraryItem,
@@ -148,10 +159,27 @@
   let nameManagerDialog: HTMLDialogElement;
   let nameSuggestDialog: HTMLDialogElement;
   let statsDialog: HTMLDialogElement;
+  let bookmarksDialog: HTMLDialogElement;
+  let legacyDialog: HTMLDialogElement;
 
   let libraryStats = $state<LibraryStats | null>(null);
   let statsBusy = $state(false);
   let statsError = $state('');
+
+  // Bookmarks, reading ratio & notes state
+  let bookmarks = $state<LibraryBookmark[]>([]);
+  let bookmarkNoteDraft = $state('');
+  let bookNotesDraft = $state('');
+  let bookmarkBusy = $state(false);
+  let bookmarkError = $state('');
+  let progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Legacy SQLite import state
+  let legacyDbPath = $state('');
+  let legacyInspect = $state<LegacyReaderInspect | null>(null);
+  let legacyImportResult = $state<LegacyImportResult | null>(null);
+  let legacyBusy = $state(false);
+  let legacyError = $state('');
 
   const current = $derived(books.find((book) => book.id === selected));
   const visible = $derived(
@@ -223,6 +251,7 @@
     window.addEventListener('novel-studio-library-changed', onLibraryChanged);
     return () => {
       window.removeEventListener('novel-studio-library-changed', onLibraryChanged);
+      if (progressSaveTimer) clearTimeout(progressSaveTimer);
     };
   });
 
@@ -420,14 +449,17 @@
       toc = list;
       if (list.chapters.length > 0) {
         readMode = 'chapter';
+        const savedBook = books.find((b) => b.id === id);
         const target = Math.min(savedChapterIndex(id), list.chapters.length - 1);
+        const savedRatio =
+          savedBook && savedBook.last_chapter === target ? (savedBook.last_read_ratio ?? 0) : 0;
         chapter = await readLibraryChapter(id, target);
         persistChapterIndex(id, target);
         if (viewLang === 'trans') {
           translatedView = await translateLibraryChapter(id, target, translateMode, false);
           cacheStats = await getReaderTranslationCacheStats();
         }
-        if (reader) reader.scrollTop = 0;
+        restoreScrollRatio(savedRatio);
       } else if (list.kind === 'zip') {
         readMode = 'chapter';
         readError = 'Tệp ZIP không có tệp .txt hợp lệ nào để đọc.';
@@ -462,10 +494,172 @@
         cacheStats = await getReaderTranslationCacheStats();
       }
       restoreScrollRatio(preserveRatio);
+      const bookId = selected;
+      books = books.map((b) => (b.id === bookId ? { ...b, last_read_ratio: preserveRatio } : b));
+      void saveLibraryProgress(bookId, index, preserveRatio).catch(() => {});
     } catch (cause) {
       readError = String(cause);
     } finally {
       pending = null;
+    }
+  }
+
+  function handleReaderScroll() {
+    if (selected === null || readMode !== 'chapter' || !chapter) return;
+    const bookId = selected;
+    const chapIdx = chapter.index;
+    const ratio = currentScrollRatio();
+    books = books.map((b) => (b.id === bookId ? { ...b, last_read_ratio: ratio } : b));
+    if (progressSaveTimer) clearTimeout(progressSaveTimer);
+    progressSaveTimer = setTimeout(() => {
+      void saveLibraryProgress(bookId, chapIdx, ratio).catch(() => {});
+    }, 650);
+  }
+
+  async function openBookmarksModal() {
+    if (!current || selected === null) return;
+    bookmarkError = '';
+    bookmarkNoteDraft = '';
+    bookNotesDraft = current.notes ?? '';
+    bookmarksDialog.showModal();
+    bookmarkBusy = true;
+    try {
+      bookmarks = await listLibraryBookmarks(selected);
+    } catch (cause) {
+      bookmarkError = String(cause);
+    } finally {
+      bookmarkBusy = false;
+    }
+  }
+
+  async function createBookmarkHere() {
+    if (selected === null || !chapter || bookmarkBusy) return;
+    bookmarkBusy = true;
+    bookmarkError = '';
+    const ratio = currentScrollRatio();
+    try {
+      const updated = await addLibraryBookmark(
+        selected,
+        chapter.index,
+        displayedChapterTitle,
+        ratio,
+        bookmarkNoteDraft,
+      );
+      bookmarks = updated;
+      bookmarkNoteDraft = '';
+      books = books.map((b) =>
+        b.id === selected ? { ...b, bookmark_count: updated.length } : b,
+      );
+    } catch (cause) {
+      bookmarkError = String(cause);
+    } finally {
+      bookmarkBusy = false;
+    }
+  }
+
+  async function deleteBookmark(bookmarkId: number) {
+    if (selected === null || bookmarkBusy) return;
+    bookmarkBusy = true;
+    bookmarkError = '';
+    try {
+      const updated = await removeLibraryBookmark(selected, bookmarkId);
+      bookmarks = updated;
+      books = books.map((b) =>
+        b.id === selected ? { ...b, bookmark_count: updated.length } : b,
+      );
+    } catch (cause) {
+      bookmarkError = String(cause);
+    } finally {
+      bookmarkBusy = false;
+    }
+  }
+
+  async function jumpToBookmark(bm: LibraryBookmark) {
+    bookmarksDialog.close();
+    await openChapter(bm.chapter_index, bm.ratio);
+  }
+
+  async function saveBookNotes() {
+    if (selected === null || bookmarkBusy) return;
+    bookmarkBusy = true;
+    bookmarkError = '';
+    try {
+      const saved = await updateLibraryNotes(selected, bookNotesDraft);
+      bookNotesDraft = saved ?? '';
+      books = books.map((b) =>
+        b.id === selected ? { ...b, notes: saved ?? undefined } : b,
+      );
+    } catch (cause) {
+      bookmarkError = String(cause);
+    } finally {
+      bookmarkBusy = false;
+    }
+  }
+
+  function openLegacyImportModal() {
+    legacyError = '';
+    legacyImportResult = null;
+    legacyDialog.showModal();
+  }
+
+  async function chooseAndInspectLegacyDb() {
+    if (legacyBusy) return;
+    legacyBusy = true;
+    legacyError = '';
+    legacyImportResult = null;
+    try {
+      const picked = await pickLegacyReaderDb();
+      if (!picked) return;
+      legacyDbPath = picked;
+      legacyInspect = await inspectLegacyReaderDb(picked);
+    } catch (cause) {
+      legacyError = String(cause);
+    } finally {
+      legacyBusy = false;
+    }
+  }
+
+  async function inspectLegacyDbByPath() {
+    const trimmed = legacyDbPath.trim();
+    if (!trimmed || legacyBusy) return;
+    legacyBusy = true;
+    legacyError = '';
+    legacyImportResult = null;
+    try {
+      legacyInspect = await inspectLegacyReaderDb(trimmed);
+    } catch (cause) {
+      legacyError = String(cause);
+    } finally {
+      legacyBusy = false;
+    }
+  }
+
+  async function confirmImportLegacyDb() {
+    const targetPath = legacyInspect?.db_path || legacyDbPath.trim();
+    if (!targetPath || legacyBusy) return;
+    legacyBusy = true;
+    legacyError = '';
+    try {
+      legacyImportResult = await importLegacyReaderDb(targetPath);
+      await reload();
+      legacyInspect = await inspectLegacyReaderDb(targetPath);
+    } catch (cause) {
+      legacyError = String(cause);
+    } finally {
+      legacyBusy = false;
+    }
+  }
+
+  function legacyStatusLabel(status: string): string {
+    switch (status) {
+      case 'ready':
+        return 'Sẵn sàng nhập';
+      case 'already_in_library':
+        return 'Đã có';
+      case 'missing_source':
+        return 'Thiếu tệp nguồn';
+      default:
+        return 'Chưa hỗ trợ';
     }
   }
 
@@ -955,6 +1149,15 @@
     >
       {t('stats.btn')}
     </button>
+    <button
+      id="library-legacy-import-btn"
+      class="button"
+      type="button"
+      disabled={pending !== null}
+      onclick={openLegacyImportModal}
+    >
+      Nhập Reader cũ…
+    </button>
     {#if !current}
       <button class="button subtle" type="button" disabled={pending !== null} onclick={openNameManager}>Từ điển</button>
     {/if}
@@ -1057,6 +1260,17 @@
             <button class="button subtle" type="button" aria-expanded={tocOpen}
               disabled={pending !== null} onclick={() => (tocOpen = !tocOpen)}>Mục lục</button>
           {/if}
+          {#if readMode === 'chapter' && chapter}
+            <button
+              id="library-bookmarks-btn"
+              class="button subtle"
+              type="button"
+              disabled={pending !== null}
+              onclick={openBookmarksModal}
+            >
+              Dấu trang{(current.bookmark_count ?? 0) > 0 ? ` (${current.bookmark_count})` : ''}
+            </button>
+          {/if}
           <button class="button subtle" type="button" onclick={() => readingOptions.showModal()}>Tùy chọn</button>
           <button class="button" type="button" aria-pressed={fullscreen} title="F11"
             disabled={fullscreenBusy} onclick={toggleFullscreen}>
@@ -1145,6 +1359,7 @@
       aria-label="Nội dung trang"
       onmouseup={captureChapterSelection}
       onkeyup={captureChapterSelection}
+      onscroll={handleReaderScroll}
     >
       {#if readMode === 'chapter' && chapter}
         {#key `${selected}-${chapter.index}`}
@@ -1783,6 +1998,203 @@
   </div>
 </dialog>
 
+<dialog id="library-bookmarks-dialog" class="modal-box modal-wide" bind:this={bookmarksDialog} aria-labelledby="library-bookmarks-title">
+  <div class="modal-head">
+    <div>
+      <h2 id="library-bookmarks-title">Dấu trang &amp; Ghi chú</h2>
+      {#if current}
+        <p class="modal-hint">{current.title}</p>
+      {/if}
+    </div>
+    <button type="button" class="button subtle" onclick={() => bookmarksDialog.close()}>Đóng</button>
+  </div>
+
+  {#if bookmarkError}
+    <p class="notice error" role="alert">{bookmarkError}</p>
+  {/if}
+
+  {#if chapter}
+    <div class="bookmark-add-box">
+      <div class="bookmark-add-meta">
+        <strong>{displayedChapterTitle}</strong>
+        <span class="num-stat">{Math.round(currentScrollRatio() * 100)}%</span>
+      </div>
+      <div class="input-with-btn">
+        <input
+          id="bookmark-note-input"
+          type="text"
+          placeholder="Ghi chú ngắn cho dấu trang (tùy chọn)…"
+          bind:value={bookmarkNoteDraft}
+          disabled={bookmarkBusy}
+        />
+        <button
+          id="bookmark-add-btn"
+          type="button"
+          class="button primary"
+          disabled={bookmarkBusy}
+          onclick={createBookmarkHere}
+        >
+          Lưu dấu trang
+        </button>
+      </div>
+    </div>
+  {/if}
+
+  <div class="bookmark-section">
+    <h3>Danh sách dấu trang (<span class="num-stat">{bookmarks.length}</span>)</h3>
+    {#if bookmarks.length}
+      <ul class="bookmark-list">
+        {#each bookmarks as bm (bm.id)}
+          <li class="bookmark-row">
+            <button
+              type="button"
+              class="bookmark-jump"
+              disabled={bookmarkBusy}
+              onclick={() => jumpToBookmark(bm)}
+            >
+              <span class="bookmark-title">
+                Chương {bm.chapter_index + 1}: {bm.chapter_title}
+              </span>
+              <span class="bookmark-sub">
+                {Math.round(bm.ratio * 100)}%{bm.note ? ` · ${bm.note}` : ''}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="button subtle"
+              disabled={bookmarkBusy}
+              onclick={() => deleteBookmark(bm.id)}
+            >
+              Xóa
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="modal-hint">Chưa có dấu trang nào cho truyện này.</p>
+    {/if}
+  </div>
+
+  <div class="bookmark-section">
+    <label class="field-label" for="book-notes-textarea">
+      Ghi chú truyện
+      <textarea
+        id="book-notes-textarea"
+        rows="4"
+        placeholder="Lưu tóm tắt, cảm nhận hoặc thông tin cần nhớ về truyện…"
+        bind:value={bookNotesDraft}
+        disabled={bookmarkBusy}
+      ></textarea>
+    </label>
+    <div class="dialog-actions">
+      <button
+        id="book-notes-save-btn"
+        type="button"
+        class="button primary"
+        disabled={bookmarkBusy}
+        onclick={saveBookNotes}
+      >
+        Lưu ghi chú
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="library-legacy-dialog" class="modal-box modal-wide" bind:this={legacyDialog} aria-labelledby="library-legacy-title">
+  <div class="modal-head">
+    <div>
+      <h2 id="library-legacy-title">Nhập dữ liệu Reader cũ (SQLite)</h2>
+      <p class="modal-hint">Đọc chỉ-đọc tệp <code>reader.db</code> để chuyển kệ sách, vị trí đọc dở và ghi chú vào Novel Studio.</p>
+    </div>
+    <button type="button" class="button subtle" onclick={() => legacyDialog.close()}>Đóng</button>
+  </div>
+
+  <div class="input-with-btn legacy-path-bar">
+    <input
+      id="legacy-db-path-input"
+      type="text"
+      placeholder="Đường dẫn tới reader.db…"
+      bind:value={legacyDbPath}
+      disabled={legacyBusy}
+    />
+    <button type="button" class="button" disabled={legacyBusy || !legacyDbPath.trim()} onclick={inspectLegacyDbByPath}>
+      Kiểm tra
+    </button>
+    <button type="button" class="button primary" disabled={legacyBusy} onclick={chooseAndInspectLegacyDb}>
+      Chọn tệp…
+    </button>
+  </div>
+
+  {#if legacyError}
+    <p class="notice error" role="alert">{legacyError}</p>
+  {/if}
+
+  {#if legacyImportResult}
+    <p class="notice" role="status">
+      Đã nhập {legacyImportResult.imported} truyện · Bỏ qua {legacyImportResult.skipped_existing} đã có và {legacyImportResult.skipped_missing} thiếu tệp/chưa hỗ trợ.
+    </p>
+  {/if}
+
+  {#if legacyInspect}
+    <div class="legacy-summary">
+      <span>Tổng: <strong class="num-stat">{legacyInspect.total_books}</strong></span>
+      <span>Sẵn sàng: <strong class="num-stat">{legacyInspect.ready_count}</strong></span>
+      <span>Đã có: <strong class="num-stat">{legacyInspect.existing_count}</strong></span>
+      <span>Thiếu tệp: <strong class="num-stat">{legacyInspect.missing_count}</strong></span>
+      <span>Chưa hỗ trợ: <strong class="num-stat">{legacyInspect.unsupported_count}</strong></span>
+    </div>
+
+    <div class="dict-table-wrap">
+      <table class="dict-table">
+        <thead>
+          <tr>
+            <th>Tên truyện</th>
+            <th>Tiến độ</th>
+            <th>Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#if legacyInspect.books.length}
+            {#each legacyInspect.books as book (book.book_id)}
+              <tr>
+                <td>
+                  <strong>{book.title}</strong>
+                  {#if book.source_path}
+                    <div class="legacy-subpath">{book.source_path}</div>
+                  {/if}
+                </td>
+                <td class="num-stat">
+                  {#if book.last_chapter !== undefined && book.last_chapter !== null}
+                    Ch.{book.last_chapter + 1}{book.last_read_ratio !== undefined && book.last_read_ratio !== null ? ` (${Math.round(book.last_read_ratio * 100)}%)` : ''}
+                  {:else}
+                    Chưa đọc
+                  {/if}
+                </td>
+                <td><span class="kind-tag">{legacyStatusLabel(book.status)}</span></td>
+              </tr>
+            {/each}
+          {:else}
+            <tr><td colspan="3" class="empty-cell">Cơ sở dữ liệu chưa có truyện nào.</td></tr>
+          {/if}
+        </tbody>
+      </table>
+    </div>
+  {/if}
+
+  <div class="dialog-actions">
+    <button type="button" class="button" onclick={() => legacyDialog.close()}>Đóng</button>
+    <button
+      id="legacy-import-confirm-btn"
+      type="button"
+      class="button primary"
+      disabled={legacyBusy || !legacyInspect || legacyInspect.ready_count === 0}
+      onclick={confirmImportLegacyDb}
+    >
+      {legacyBusy ? 'Đang nhập…' : `Nhập ${legacyInspect?.ready_count ?? 0} truyện vào Thư viện`}
+    </button>
+  </div>
+</dialog>
+
 <style>
   .heading[hidden], .shelf[hidden] { display: none; }
   .heading-actions { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; flex-shrink: 0; }
@@ -2023,4 +2435,37 @@
   .suggest-col h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); }
   .clickable-row { cursor: pointer; }
   .clickable-row:hover { background: var(--selection); }
+
+  .bookmark-add-box {
+    display: grid; gap: 8px; padding: 10px 12px; margin-bottom: 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset);
+  }
+  .bookmark-add-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+  .bookmark-section { display: grid; gap: 8px; margin-top: 12px; }
+  .bookmark-section h3 { margin: 0; font-size: 13.5px; color: var(--muted); }
+  .bookmark-list {
+    list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+  }
+  .bookmark-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .bookmark-row:last-child { border-bottom: 0; }
+  .bookmark-jump {
+    flex: 1; min-width: 0; display: grid; gap: 2px; text-align: start;
+    border: 0; background: transparent; color: var(--ink); padding: 4px 6px; border-radius: var(--radius-sm); cursor: pointer;
+  }
+  .bookmark-jump:hover:not(:disabled) { background: var(--inset); }
+  .bookmark-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bookmark-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #book-notes-textarea { width: 100%; font-family: inherit; font-size: 13px; padding: 8px; resize: vertical; }
+
+  .legacy-path-bar { grid-template-columns: 1fr auto auto; margin-bottom: 12px; }
+  .legacy-summary {
+    display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px;
+    padding: 8px 12px; border-radius: var(--radius-sm); background: var(--inset); border: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .legacy-subpath { font-size: 11.5px; color: var(--muted); word-break: break-all; }
 </style>
