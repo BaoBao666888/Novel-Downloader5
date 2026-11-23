@@ -39,8 +39,8 @@ pub async fn import_library(
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Thêm truyện TXT hoặc ZIP vào thư viện")
-            .add_filter("Truyện TXT & ZIP", &["txt", "zip"])
+            .set_title("Thêm truyện TXT, ZIP hoặc EPUB vào thư viện")
+            .add_filter("Truyện TXT, ZIP & EPUB", &["txt", "zip", "epub"])
             .blocking_pick_files()
         else {
             return Ok(None);

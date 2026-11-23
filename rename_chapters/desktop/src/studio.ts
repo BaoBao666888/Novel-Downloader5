@@ -29,7 +29,7 @@ export const sampleCredit = (revision: number, name: string) => invoke<CreditSam
 export const saveCredit = (revision: number, selection: string[]) => invoke<CreditResult>('save_credit', { revision, selection });
 export const undoCredit = () => invoke<CreditResult>('undo_credit');
 
-export type SourceKind = 'txt' | 'zip';
+export type SourceKind = 'txt' | 'zip' | 'epub';
 export type LibraryItem = {
   id: number;
   title: string;
@@ -1142,6 +1142,7 @@ export type LibraryStats = {
   book_count: number;
   txt_count: number;
   zip_count: number;
+  epub_count: number;
   measured_books: number;
   total_chapters: number;
   total_words: number;

@@ -431,6 +431,9 @@
       } else if (list.kind === 'zip') {
         readMode = 'chapter';
         readError = 'Tệp ZIP không có tệp .txt hợp lệ nào để đọc.';
+      } else if (list.kind === 'epub') {
+        readMode = 'chapter';
+        readError = 'Tệp EPUB không có chương văn bản hợp lệ nào để đọc.';
       } else {
         readMode = 'page';
         page = await readLibrary(id, null);
@@ -888,7 +891,7 @@
   }
 
   async function toggleReadMode() {
-    if (!current || current.kind === 'zip' || pending) return;
+    if (!current || current.kind !== 'txt' || pending) return;
     if (readMode === 'chapter') {
       await loadPage([null]);
     } else if (hasChapters) {
@@ -997,8 +1000,12 @@
             >
               <div class="book-row-top">
                 <span class="book-title">{book.title}</span>
-                <span class="kind-tag" class:is-zip={book.kind === 'zip'}>
-                  {book.kind === 'zip' ? 'ZIP' : 'TXT'}
+                <span
+                  class="kind-tag"
+                  class:is-zip={book.kind === 'zip'}
+                  class:is-epub={book.kind === 'epub'}
+                >
+                  {book.kind === 'epub' ? 'EPUB' : book.kind === 'zip' ? 'ZIP' : 'TXT'}
                 </span>
               </div>
               <div class="book-row-meta">
@@ -1745,6 +1752,7 @@
           {t('stats.books_sub', {
             txt: libraryStats.txt_count,
             zip: libraryStats.zip_count,
+            epub: libraryStats.epub_count,
             measured: libraryStats.measured_books,
             total: libraryStats.book_count,
           })}
@@ -1805,6 +1813,14 @@
   }
   .kind-tag.is-zip {
     background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  }
+  .kind-tag.is-epub {
+    background: color-mix(in srgb, #0f766e 12%, var(--inset));
+    color: #0f766e;
+    border-color: color-mix(in srgb, #0f766e 32%, var(--line));
+  }
+  :global([data-theme='dark']) .kind-tag.is-epub {
+    color: #5eead4;
   }
   .num-stat { font-variant-numeric: tabular-nums; }
   .shelf-empty { padding: 0 16px 16px; color: var(--muted); font-size: 13px; }

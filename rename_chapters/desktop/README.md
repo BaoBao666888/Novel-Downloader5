@@ -28,7 +28,7 @@ Bản development nằm trong `src-tauri/target/debug/novel-studio-desktop.exe`.
 
 Thanh điều hướng gồm **Thư viện**, **Biên tập** và **Tệp**. Trong Biên tập, `Đổi tên chương` và `Sửa dòng đầu` làm việc với các TXT trong thư mục đã chọn. `Chia chương` hỗ trợ chỉnh mốc và xuất chương. Nhóm Tệp có `Giải nén ZIP` để chọn mục cần xuất và đọc thử TXT.
 
-Trong **Thư viện**, dùng **Thêm truyện** để mở TXT hoặc ZIP. Bấm **Tùy chọn** để chỉnh cỡ chữ, giãn dòng, khổ và màu trang. Dùng F11 để chuyển toàn màn hình và Esc để thoát. Có thể chia sẻ thư viện ở chế độ chỉ đọc trong **Cài đặt → Dịch vụ web**.
+Trong **Thư viện**, dùng **Thêm truyện** để mở TXT, ZIP hoặc EPUB. Bấm **Tùy chọn** để chỉnh cỡ chữ, giãn dòng, khổ và màu trang. Dùng F11 để chuyển toàn màn hình và Esc để thoát. Có thể chia sẻ thư viện ở chế độ chỉ đọc trong **Cài đặt → Dịch vụ web**.
 
 Trong vBook, mở mục lục truyện và chọn **Dùng tiêu đề để đổi tên**. Chọn phạm vi theo số thứ tự ở mục lục rồi chuyển sang màn Đổi tên để kiểm tra danh sách và xem trước.
 

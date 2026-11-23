@@ -83,6 +83,7 @@ async function openBook() {
   const catalogue = await read(`/api/books/${books.value}/toc`);
   chapters = catalogue.chapters;
   if (!chapters.length && catalogue.kind === 'zip') throw new Error('Tệp ZIP không có chương TXT để đọc.');
+  if (!chapters.length && catalogue.kind === 'epub') throw new Error('Tệp EPUB không có chương văn bản để đọc.');
   toc.replaceChildren(...chapters.map(item => new Option(item.title, item.index)));
   tocPicker.hidden = !chapters.length;
   await open(0);

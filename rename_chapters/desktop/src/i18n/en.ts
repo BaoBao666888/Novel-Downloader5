@@ -77,7 +77,7 @@ export const en: Record<I18nKey, string> = {
   'stats.refresh': 'Refresh',
   'stats.refreshing': 'Refreshing…',
   'stats.books': 'Total Books',
-  'stats.books_sub': '{txt} TXT · {zip} ZIP · Counted {measured}/{total} books',
+  'stats.books_sub': '{txt} TXT · {zip} ZIP · {epub} EPUB · Counted {measured}/{total} books',
   'stats.chapters': 'Total Chapters',
   'stats.words': 'Total Words',
   'stats.chars': 'Total Characters',

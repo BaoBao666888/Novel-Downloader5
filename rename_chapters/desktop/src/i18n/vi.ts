@@ -75,7 +75,7 @@ export const vi = {
   'stats.refresh': 'Cập nhật',
   'stats.refreshing': 'Đang cập nhật…',
   'stats.books': 'Tổng số truyện',
-  'stats.books_sub': '{txt} TXT · {zip} ZIP · Có số liệu cho {measured}/{total} truyện',
+  'stats.books_sub': '{txt} TXT · {zip} ZIP · {epub} EPUB · Có số liệu cho {measured}/{total} truyện',
   'stats.chapters': 'Tổng số chương',
   'stats.words': 'Tổng số từ',
   'stats.chars': 'Tổng ký tự',

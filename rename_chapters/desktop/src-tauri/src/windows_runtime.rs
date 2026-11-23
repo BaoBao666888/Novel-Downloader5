@@ -36,7 +36,7 @@ fn runtime_root() -> std::io::Result<PathBuf> {
 pub fn local_java() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        return local_runtime(Runtime::Java);
+        local_runtime(Runtime::Java)
     }
     #[cfg(not(windows))]
     None
