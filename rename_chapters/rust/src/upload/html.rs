@@ -606,6 +606,175 @@ pub fn parse_chapter_count_text(raw: &str) -> Option<usize> {
     usize::try_from(count).ok()
 }
 
+pub fn parse_abbr_u64(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.starts_with('-') {
+        return None;
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    let last = upper.as_bytes().last().copied()?;
+    let mult = match last {
+        b'K' => Some(1_000.0_f64),
+        b'M' => Some(1_000_000.0_f64),
+        b'B' => Some(1_000_000_000.0_f64),
+        _ => None,
+    };
+    if let Some(scale) = mult {
+        let prefix = upper[..upper.len() - 1].trim().replace(',', ".");
+        let val: f64 = prefix.parse().ok()?;
+        if val.is_finite() && val >= 0.0 {
+            return Some((val * scale) as u64);
+        }
+        return None;
+    }
+    let digits: String = upper.chars().filter(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    digits.parse::<u64>().ok()
+}
+
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = year - i64::from(month <= 2);
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let d = i64::from(day);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+pub fn parse_vn_date_ts(raw: &str) -> (String, i64) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (String::new(), 0);
+    }
+    let no_bullet = trimmed.trim_start_matches(['-', '–', '—', ' ']);
+    let after_label = match no_bullet.split_once(':') {
+        Some((prefix, rest)) if !prefix.chars().any(|c| c.is_ascii_digit()) => rest.trim(),
+        _ => no_bullet,
+    };
+    let normalized = after_label.replace(['.', '-'], "/");
+    let date_token = normalized.split_whitespace().next().unwrap_or("");
+    let parts: Vec<&str> = date_token.split('/').collect();
+    if parts.len() < 3 {
+        return (String::new(), 0);
+    }
+    let parsed = if parts[0].len() == 4 {
+        (
+            parts[0].parse::<i64>().ok(),
+            parts[1].parse::<u32>().ok(),
+            parts[2].parse::<u32>().ok(),
+        )
+    } else {
+        (
+            parts[2].parse::<i64>().ok(),
+            parts[1].parse::<u32>().ok(),
+            parts[0].parse::<u32>().ok(),
+        )
+    };
+    let (Some(year), Some(month), Some(day)) = parsed else {
+        return (String::new(), 0);
+    };
+    if !(1970..=2100).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return (String::new(), 0);
+    }
+    let iso = format!("{year:04}-{month:02}-{day:02}");
+    let ts_ms = days_from_civil(year, month, day) * 86_400_000;
+    (iso, ts_ms)
+}
+
+#[derive(Debug, Default)]
+struct ParsedWikiMeta {
+    author: String,
+    status: String,
+    tags: Vec<String>,
+    views: Option<u64>,
+    rating: Option<u64>,
+    updated_text: String,
+    updated_ts: i64,
+    cover_url: Option<String>,
+}
+
+fn extract_wiki_meta(container: &ElementNode, root: &ElementNode, host: &str) -> ParsedWikiMeta {
+    let mut meta = ParsedWikiMeta::default();
+    let mut author_nodes = Vec::new();
+    container.find_all(&|el| el.has_class("book-author"), &mut author_nodes);
+    for (idx, p) in author_nodes.into_iter().enumerate() {
+        let text = p.text();
+        if idx == 0 {
+            meta.author = text;
+            continue;
+        }
+        let has_status_link = p
+            .find_first(&|el| {
+                el.tag == "a"
+                    && el
+                        .attr("href")
+                        .is_some_and(|href| href.to_ascii_lowercase().contains("status="))
+            })
+            .is_some();
+        if has_status_link {
+            meta.status = text;
+        } else if !text.is_empty() {
+            meta.tags.push(text);
+        }
+    }
+
+    let mut stat_nodes = Vec::new();
+    container.find_all(&|el| el.has_class("book-stats"), &mut stat_nodes);
+    for span in stat_nodes {
+        let icon = span.find_first(&|el| el.tag == "i");
+        let ready = span.find_first(&|el| el.attr("data-ready").is_some());
+        let raw_val = match ready {
+            Some(node) => node.text(),
+            None => span.text_excluding(icon),
+        };
+        let icon_name = match icon {
+            Some(ic) if ic.has_class("material-icons") => ic.text(),
+            Some(ic) => ic
+                .attr("class")
+                .and_then(|c| c.split_whitespace().next())
+                .unwrap_or("")
+                .to_owned(),
+            None => String::new(),
+        };
+        if icon_name == "visibility" {
+            meta.views = parse_abbr_u64(&raw_val);
+        } else if icon_name == "star" {
+            meta.rating = parse_abbr_u64(&raw_val);
+        }
+    }
+
+    if let Some(upd) = container.find_first(&|el| el.has_class("book-last-update")) {
+        let raw = upd.text();
+        let cleaned = match raw.split_once(':') {
+            Some((label, rest)) if !label.chars().any(|c| c.is_ascii_digit()) => rest.trim(),
+            _ => raw.trim(),
+        };
+        meta.updated_text = cleaned.to_owned();
+        let (iso, ts) = parse_vn_date_ts(cleaned);
+        if meta.updated_text.is_empty() {
+            meta.updated_text = iso;
+        }
+        meta.updated_ts = ts;
+    }
+
+    let cover = container
+        .find_first(&|el| el.has_class("book-cover"))
+        .or_else(|| root.find_first(&|el| el.has_class("book-cover")))
+        .and_then(|box_el| box_el.find_first(&|el| el.tag == "img"))
+        .and_then(|img| img.attr("src").or_else(|| img.attr("data-src")))
+        .map(str::trim)
+        .filter(|src| !src.is_empty());
+    if let Some(src) = cover {
+        meta.cover_url = resolve_wiki_url(src, host).ok();
+    }
+
+    meta
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorksBookMatch {
     pub url: Option<String>,
@@ -681,12 +850,24 @@ pub(crate) fn parse_works_catalog_page(
             let chapter_count = info
                 .find_first(&|el| el.has_class("book-chapter-count"))
                 .and_then(|el| parse_chapter_count_text(&el.text()));
+            let meta = extract_wiki_meta(info, &root, host);
             Ok(crate::wiki_works::WorkRow {
                 id: id.to_owned(),
                 title: title.text(),
                 url: Some(url),
                 chapter_count,
                 local_only: false,
+                author: meta.author,
+                status: meta.status,
+                updated_text: meta.updated_text,
+                updated_ts: meta.updated_ts,
+                views: meta.views,
+                rating: meta.rating,
+                tags: meta.tags,
+                notes: String::new(),
+                extra_links: Vec::new(),
+                cover_url: meta.cover_url,
+                new_chapters: None,
             })
         })
         .collect::<Result<_, CoreError>>()?;
@@ -871,6 +1052,54 @@ pub fn parse_detail_page(html: &str) -> Result<CountDetail, CoreError> {
         count,
         key,
         rotate,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WikiBookDetail {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub status: String,
+    pub chapter_count: Option<usize>,
+    pub views: Option<u64>,
+    pub rating: Option<u64>,
+    pub updated_text: String,
+    pub updated_ts: i64,
+    pub tags: Vec<String>,
+    pub cover_url: Option<String>,
+    pub volumes: Vec<String>,
+}
+
+pub fn parse_wiki_book_detail(html: &str, host: &str) -> Result<WikiBookDetail, CoreError> {
+    let base = parse_detail_page(html)?;
+    let root = parse_html(html);
+    let info = root
+        .find_first(&|el| el.has_class("cover-info"))
+        .unwrap_or(&root);
+    let meta = extract_wiki_meta(info, &root, host);
+    let mut volumes = Vec::new();
+    let mut vol_nodes = Vec::new();
+    root.find_all(&|el| el.has_class("volume-title"), &mut vol_nodes);
+    for v in vol_nodes {
+        let txt = v.text();
+        if !txt.is_empty() && !volumes.contains(&txt) {
+            volumes.push(txt);
+        }
+    }
+    Ok(WikiBookDetail {
+        id: base.id,
+        title: base.title,
+        author: meta.author,
+        status: meta.status,
+        chapter_count: base.count,
+        views: meta.views,
+        rating: meta.rating,
+        updated_text: meta.updated_text,
+        updated_ts: meta.updated_ts,
+        tags: meta.tags,
+        cover_url: meta.cover_url,
+        volumes,
     })
 }
 
