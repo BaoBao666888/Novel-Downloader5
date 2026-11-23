@@ -7,6 +7,7 @@
   import SettingsServices from './SettingsServices.svelte';
   import SplitWorkbench from './SplitWorkbench.svelte';
   import TextToolsWorkbench from './TextToolsWorkbench.svelte';
+  import TranslateWorkbench from './TranslateWorkbench.svelte';
   import UploadWorkbench from './UploadWorkbench.svelte';
   import VBookExtensionsWorkbench from './VBookExtensionsWorkbench.svelte';
   import WikiWorkbench from './WikiWorkbench.svelte';
@@ -34,6 +35,7 @@
     { id: 'line', labelKey: 'subnav.line' as I18nKey },
     { id: 'split', labelKey: 'subnav.split' as I18nKey },
     { id: 'text', labelKey: 'subnav.text' as I18nKey },
+    { id: 'translate', labelKey: 'subnav.translate' as I18nKey },
   ] as const;
   const fileTools = [
     { id: 'archive', labelKey: 'subnav.archive' as I18nKey },
@@ -225,7 +227,7 @@
   function changeEditTool(next: EditTool) {
     if (editTool === next || busy) return;
     editTool = next;
-    if (next === 'text' || next === 'split') {
+    if (next === 'text' || next === 'split' || next === 'translate') {
       visited = new Set(visited).add(next);
     } else if (next !== lastRenameTool) {
       lastRenameTool = next;
@@ -469,6 +471,15 @@
   {/if}
   {#if visited.has('text')}
     <div hidden={mode !== 'text'}><TextToolsWorkbench {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
+  {/if}
+  {#if visited.has('translate')}
+    <div hidden={mode !== 'translate'}>
+      <TranslateWorkbench
+        active={mode === 'translate'}
+        parentBusy={busy !== null}
+        onTranslationSettings={() => showSettings('translation')}
+      />
+    </div>
   {/if}
   {#if visited.has('archive')}
     <div hidden={mode !== 'archive'}><ArchiveWorkbench parentBusy={busy !== null} /></div>

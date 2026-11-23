@@ -18,6 +18,7 @@ export const en: Record<I18nKey, string> = {
   'subnav.line': 'First Line',
   'subnav.split': 'Split File',
   'subnav.text': 'Text Tools',
+  'subnav.translate': 'Translate Text',
 
   'subnav.files_aria': 'File tools',
   'subnav.archive': 'Extract ZIP',

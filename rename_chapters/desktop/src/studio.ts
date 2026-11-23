@@ -253,6 +253,22 @@ export type ClearTranslationCacheOutcome = {
   chapter_cache_deleted: number;
 };
 
+export type FreeTextTranslateResult = {
+  translated_text: string;
+  translation_mode: string;
+  target_lang: string;
+  active_set: string;
+  name_hit_count: number;
+  cache_hit_count: number;
+  missing_count: number;
+};
+
+export type LoadedTextFile = {
+  path: string;
+  text: string;
+  encoding: string;
+};
+
 export const getTranslateServerConfig = () =>
   invoke<TranslateBatchConfig>('get_translate_server_config');
 export const saveTranslateServerConfig = (config: TranslateBatchConfig) =>
@@ -288,6 +304,22 @@ export const listReaderNameHistory = (bookId: number, limit?: number) =>
   invoke<BookNameHistoryRow[]>('list_reader_name_history', { bookId, limit: limit ?? 100 });
 export const getReaderBookVpSet = (bookId: number) =>
   invoke<VpSetState>('get_reader_book_vp_set', { bookId });
+
+export const translateFreeText = (request: {
+  text: string;
+  translation_mode: TranslationMode;
+  target_lang: 'vi' | 'hv';
+  set_name?: string | null;
+}) => invoke<FreeTextTranslateResult>('translate_free_text', { request });
+
+export const pickAndReadTranslateTextFile = () =>
+  invoke<LoadedTextFile | null>('pick_and_read_translate_text_file');
+
+export const exportTranslatedTextFile = (text: string, defaultName?: string | null) =>
+  invoke<string | null>('export_translated_text_file', {
+    text,
+    defaultName: defaultName ?? null,
+  });
 export const updateReaderBookVpEntry = (
   bookId: number,
   source: string,

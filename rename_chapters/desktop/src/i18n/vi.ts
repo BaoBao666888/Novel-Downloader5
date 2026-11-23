@@ -16,6 +16,7 @@ export const vi = {
   'subnav.line': 'Sửa dòng đầu',
   'subnav.split': 'Chia chương',
   'subnav.text': 'Công cụ văn bản',
+  'subnav.translate': 'Dịch văn bản',
 
   'subnav.files_aria': 'Công cụ tệp',
   'subnav.archive': 'Giải nén ZIP',

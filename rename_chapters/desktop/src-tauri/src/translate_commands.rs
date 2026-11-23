@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -8,13 +9,15 @@ use novel_studio_core::translate::selection::{
     SelectionNameMapResult, SelectionSourceSegmentResult,
 };
 use novel_studio_core::translate::storage::{
-    BookNameHistoryRow, ClearTranslationCacheOutcome, GlobalDictsState, NameSetState,
-    NameSuggestResponse, TranslationCacheStats, TranslationStore, VpSetState,
+    BookNameHistoryRow, ClearTranslationCacheOutcome, FreeTextTranslateResult, GlobalDictsState,
+    NameSetState, NameSuggestResponse, TranslationCacheStats, TranslationStore, VpSetState,
 };
 use novel_studio_core::translate::text::normalize_vi_display_text;
-use novel_studio_core::{CoreError, library};
+use novel_studio_core::{CoreError, library, text_encoding};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
+use tempfile::NamedTempFile;
 
 use crate::winhttp_transport::open_desktop_translate_transport;
 use crate::workspace::Workspace;
@@ -552,6 +555,114 @@ pub async fn clear_reader_translation_cache(
     app: AppHandle,
 ) -> Result<ClearTranslationCacheOutcome, String> {
     run_translate(app, |store, _, _| store.clear_all_translated_cache()).await
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct FreeTextTranslateRequest {
+    pub text: String,
+    #[serde(default)]
+    pub translation_mode: String,
+    #[serde(default)]
+    pub target_lang: String,
+    pub set_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LoadedTextFile {
+    pub path: String,
+    pub text: String,
+    pub encoding: String,
+}
+
+#[tauri::command]
+pub async fn translate_free_text(
+    app: AppHandle,
+    request: FreeTextTranslateRequest,
+) -> Result<FreeTextTranslateResult, String> {
+    run_translate(app, move |store, _, _| {
+        let cfg = store.get_server_config()?;
+        let mut transport = open_desktop_translate_transport(&cfg.server_url).ok();
+        let transport_ref: Option<&mut dyn TranslationHttpTransport> = match transport {
+            Some(ref mut t) => Some(t as &mut dyn TranslationHttpTransport),
+            None => None,
+        };
+        store.translate_free_text(
+            &request.text,
+            &request.translation_mode,
+            &request.target_lang,
+            request.set_name.as_deref(),
+            transport_ref,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn pick_and_read_translate_text_file(
+    window: WebviewWindow,
+) -> Result<Option<LoadedTextFile>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Chọn tệp văn bản cần dịch")
+            .add_filter("Tệp văn bản", &["txt", "md", "log"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|err| err.to_string())?;
+        let (text, encoding) = text_encoding::read_text_file_auto(&path, 10 * 1024 * 1024)
+            .map_err(|err| err.to_string())?;
+        Ok(Some(LoadedTextFile {
+            path: path.display().to_string(),
+            text,
+            encoding,
+        }))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn export_translated_text_file(
+    window: WebviewWindow,
+    text: String,
+    default_name: Option<String>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let file_name = default_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("ket-qua-dich.txt")
+            .to_owned();
+        let Some(file) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Xuất kết quả dịch")
+            .set_file_name(&file_name)
+            .add_filter("Tệp văn bản TXT", &["txt"])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|err| err.to_string())?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let mut tmp = NamedTempFile::new_in(parent).map_err(|err| err.to_string())?;
+        tmp.write_all(text.as_bytes())
+            .map_err(|err| err.to_string())?;
+        tmp.as_file().sync_all().map_err(|err| err.to_string())?;
+        tmp.persist(&path).map_err(|err| err.error.to_string())?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[cfg(test)]
