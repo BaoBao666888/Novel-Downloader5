@@ -1,0 +1,364 @@
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use serde::{Deserialize, Serialize};
+use tempfile::NamedTempFile;
+use zip::CompressionMethod;
+use zip::write::SimpleFileOptions;
+
+use crate::CoreError;
+use crate::vbook::runner::{VBookChapterContent, VBookRunnerService, VBookScriptExecutor};
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct VBookDownloadItem {
+    pub index: usize,
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VBookExportFormat {
+    Zip,
+    Txt,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VBookDownloadProgress {
+    pub completed: usize,
+    pub total: usize,
+    pub succeeded: usize,
+    pub failed: usize,
+    pub current_title: String,
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VBookChapterFailure {
+    pub index: usize,
+    pub title: String,
+    pub url: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VBookBatchDownloadResult {
+    pub output_path: String,
+    pub format: VBookExportFormat,
+    pub total: usize,
+    pub succeeded: usize,
+    pub failed: usize,
+    pub cancelled: bool,
+    pub failures: Vec<VBookChapterFailure>,
+}
+
+pub fn sanitize_entry_title(raw: &str, fallback_index: usize) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = collapsed.trim_end_matches(['.', ' ']);
+    let truncated: String = trimmed.chars().take(72).collect();
+    let final_part = truncated.trim_end_matches(['.', ' ']);
+    if final_part.is_empty() {
+        format!("Chuong_{fallback_index}")
+    } else {
+        final_part.to_owned()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn download_chapters_to_file(
+    service: &VBookRunnerService<'_>,
+    installed_id: &str,
+    book_title: &str,
+    content_type_hint: Option<&str>,
+    items: &[VBookDownloadItem],
+    output_path: &Path,
+    format: VBookExportFormat,
+    executor: &mut dyn VBookScriptExecutor,
+    cancel: &AtomicBool,
+    mut on_progress: impl FnMut(&VBookDownloadProgress),
+) -> Result<VBookBatchDownloadResult, CoreError> {
+    if items.is_empty() {
+        return Err("Chưa chọn chương nào để tải.".into());
+    }
+
+    let total = items.len();
+    let mut downloaded: Vec<(String, String)> = Vec::with_capacity(total);
+    let mut failures: Vec<VBookChapterFailure> = Vec::new();
+    let mut cancelled = false;
+
+    for (pos, item) in items.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            cancelled = true;
+            on_progress(&VBookDownloadProgress {
+                completed: pos,
+                total,
+                succeeded: downloaded.len(),
+                failed: failures.len(),
+                current_title: item.title.clone(),
+                cancelled: true,
+            });
+            break;
+        }
+
+        let item_title = if item.title.trim().is_empty() {
+            format!("Chương {}", item.index + 1)
+        } else {
+            item.title.trim().to_owned()
+        };
+
+        match service.chap(installed_id, &item.url, content_type_hint, executor) {
+            Ok(VBookChapterContent::Novel { title, text, .. }) => {
+                let body = text.trim();
+                if body.is_empty() {
+                    failures.push(VBookChapterFailure {
+                        index: item.index,
+                        title: item_title.clone(),
+                        url: item.url.clone(),
+                        error: "Nội dung chương trống.".to_owned(),
+                    });
+                } else {
+                    let resolved_title = if item.title.trim().is_empty() && !title.trim().is_empty()
+                    {
+                        title.trim().to_owned()
+                    } else {
+                        item_title.clone()
+                    };
+                    downloaded.push((resolved_title, body.to_owned()));
+                }
+            }
+            Ok(_) => {
+                failures.push(VBookChapterFailure {
+                    index: item.index,
+                    title: item_title.clone(),
+                    url: item.url.clone(),
+                    error: "Nguồn không trả nội dung văn bản cho chương này.".to_owned(),
+                });
+            }
+            Err(err) => {
+                failures.push(VBookChapterFailure {
+                    index: item.index,
+                    title: item_title.clone(),
+                    url: item.url.clone(),
+                    error: err.to_string(),
+                });
+            }
+        }
+
+        on_progress(&VBookDownloadProgress {
+            completed: pos + 1,
+            total,
+            succeeded: downloaded.len(),
+            failed: failures.len(),
+            current_title: item_title,
+            cancelled: false,
+        });
+    }
+
+    let succeeded = downloaded.len();
+    let failed = failures.len();
+    if succeeded == 0 {
+        if cancelled {
+            return Err("Đã hủy tải trước khi lưu được chương nào.".into());
+        }
+        let first_err = failures
+            .first()
+            .map(|f| f.error.as_str())
+            .unwrap_or("Không tải được chương nào.");
+        return Err(format!("Không tải được chương nào để lưu: {first_err}").into());
+    }
+
+    let parent = output_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
+    let mut temp = NamedTempFile::new_in(parent)?;
+
+    match format {
+        VBookExportFormat::Zip => {
+            let file = temp.as_file_mut();
+            let mut writer = zip::ZipWriter::new(file);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            for (idx, (chap_title, body)) in downloaded.iter().enumerate() {
+                let seq = idx + 1;
+                let entry_name = format!("{seq:04}-{}.txt", sanitize_entry_title(chap_title, seq));
+                writer.start_file(entry_name, opts)?;
+                let content = format!("{chap_title}\n\n{body}\n");
+                writer.write_all(content.as_bytes())?;
+            }
+            writer.finish()?;
+        }
+        VBookExportFormat::Txt => {
+            let clean_book = book_title.trim();
+            if !clean_book.is_empty() {
+                writeln!(temp, "{clean_book}\n")?;
+            }
+            for (chap_title, body) in &downloaded {
+                writeln!(temp, "{chap_title}\n\n{body}\n")?;
+            }
+        }
+    }
+
+    temp.flush()?;
+    temp.as_file().sync_all()?;
+    temp.persist(output_path).map_err(|err| err.error)?;
+
+    Ok(VBookBatchDownloadResult {
+        output_path: output_path.display().to_string(),
+        format,
+        total,
+        succeeded,
+        failed,
+        cancelled,
+        failures,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::Library;
+    use crate::vbook::package::build_test_zip;
+    use crate::vbook::runner::MockVBookRunnerExecutor;
+    use crate::vbook::store::VBookExtensionStore;
+
+    fn seed_mock_novel_extension(store: &VBookExtensionStore) -> String {
+        let plugin = r#"{
+            "metadata": {
+                "name": "Novel Mock",
+                "author": "Tester",
+                "version": 1,
+                "source": "https://mock.novel",
+                "type": "novel",
+                "locale": "vi_VN"
+            },
+            "script": {
+                "chap": "chap.js"
+            }
+        }"#;
+        let zip = build_test_zip(
+            &[
+                ("plugin.json", plugin.as_bytes()),
+                ("src/chap.js", b"function execute() {}"),
+            ],
+            false,
+        );
+        let installed = store.install_from_local_zip("novel.zip", &zip).unwrap();
+        installed.id
+    }
+
+    #[test]
+    fn downloads_chapters_to_zip_and_opens_cleanly_in_library_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = VBookExtensionStore::new(dir.path().join("vbook")).unwrap();
+        let ext_id = seed_mock_novel_extension(&store);
+        let svc = VBookRunnerService::new(&store);
+        let mut exec = MockVBookRunnerExecutor;
+        let cancel = AtomicBool::new(false);
+
+        let items = vec![
+            VBookDownloadItem {
+                index: 0,
+                title: "Chương 1: Mở đầu".to_owned(),
+                url: "https://mock.novel/ch/1".to_owned(),
+            },
+            VBookDownloadItem {
+                index: 1,
+                title: "Chương 2: Tiếp nối".to_owned(),
+                url: "https://mock.novel/ch/2".to_owned(),
+            },
+        ];
+
+        let zip_path = dir.path().join("out/Novel Mock.zip");
+        let mut progress_events = Vec::new();
+        let res = download_chapters_to_file(
+            &svc,
+            &ext_id,
+            "Novel Mock",
+            Some("novel"),
+            &items,
+            &zip_path,
+            VBookExportFormat::Zip,
+            &mut exec,
+            &cancel,
+            |p| progress_events.push(p.clone()),
+        )
+        .unwrap();
+
+        assert_eq!(res.succeeded, 2);
+        assert_eq!(res.failed, 0);
+        assert!(!res.cancelled);
+        assert_eq!(progress_events.len(), 2);
+        assert_eq!(progress_events[1].completed, 2);
+
+        let lib = Library::new(dir.path().join("library"));
+        lib.import(vec![zip_path]).unwrap();
+        let shelf = lib.reading_shelf().unwrap();
+        let book_id = shelf[0].id;
+        let toc = lib.chapters(book_id, None).unwrap();
+        assert_eq!(toc.chapters.len(), 2);
+        let ch1 = lib.read_chapter(book_id, 0, None).unwrap();
+        assert!(ch1.text.contains("Novel Mock"));
+    }
+
+    #[test]
+    fn exports_txt_and_respects_cancellation_mid_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = VBookExtensionStore::new(dir.path().join("vbook")).unwrap();
+        let ext_id = seed_mock_novel_extension(&store);
+        let svc = VBookRunnerService::new(&store);
+        let mut exec = MockVBookRunnerExecutor;
+        let cancel = AtomicBool::new(false);
+
+        let items = vec![
+            VBookDownloadItem {
+                index: 0,
+                title: "Chương 1".to_owned(),
+                url: "https://mock.novel/ch/1".to_owned(),
+            },
+            VBookDownloadItem {
+                index: 1,
+                title: "Chương 2".to_owned(),
+                url: "https://mock.novel/ch/2".to_owned(),
+            },
+        ];
+
+        let txt_path = dir.path().join("export.txt");
+        let res = download_chapters_to_file(
+            &svc,
+            &ext_id,
+            "Truyện Xuất",
+            Some("novel"),
+            &items,
+            &txt_path,
+            VBookExportFormat::Txt,
+            &mut exec,
+            &cancel,
+            |p| {
+                if p.completed == 1 && !p.cancelled {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            },
+        )
+        .unwrap();
+
+        assert!(res.cancelled);
+        assert_eq!(res.succeeded, 1);
+        let content = fs::read_to_string(&txt_path).unwrap();
+        assert!(content.contains("Truyện Xuất"));
+        assert!(content.contains("Chương 1"));
+    }
+}
