@@ -1,5 +1,4 @@
 <script lang="ts">
-  import SharedBrowserPanel from './SharedBrowserPanel.svelte';
   import SettingsServices from './SettingsServices.svelte';
   import UploadWorkbench from './UploadWorkbench.svelte';
   import WikiWorkbench from './WikiWorkbench.svelte';
@@ -8,7 +7,6 @@
   const pages = [
     { id: 'works', title: 'Tác phẩm' },
     { id: 'upload', title: 'Đăng tải' },
-    { id: 'browser', title: 'Trình duyệt' },
     { id: 'account', title: 'Tài khoản' },
   ] as const;
   type Page = (typeof pages)[number]['id'];
@@ -56,14 +54,6 @@
       active={active && page === 'upload'}
       {parentBusy}
       prefillBook={uploadPrefill}
-      onAccountSettings={() => open('account')}
-    />
-  </div>
-{/if}
-{#if shown.has('browser')}
-  <div hidden={page !== 'browser'}>
-    <SharedBrowserPanel
-      active={active && page === 'browser'}
       onAccountSettings={() => open('account')}
     />
   </div>

@@ -4,7 +4,8 @@
   import { onMount } from 'svelte';
   import {
     checkUploadSession, clearUploadSessionCookie, getTranslateServerConfig, getUploadRuntimeStatus,
-    getUploadSessionStatus, saveTranslateServerConfig, saveUploadSessionCookie, setUploadAutoSchedule,
+    getUploadSessionStatus, importWikiCookieFromBrowser, saveTranslateServerConfig, saveUploadSessionCookie,
+    setUploadAutoSchedule, sharedBrowserOpen,
     type SessionSecretStatus, type TranslateBatchConfig, type UploadRuntimeStatus,
   } from './studio';
 
@@ -62,6 +63,23 @@
     });
   }
 
+  function openLoginBrowser() {
+    return run(async () => {
+      await sharedBrowserOpen('https://wikicv.org/', 'Wikidich', true);
+      notice = 'Đã mở Wikidich trong Trình duyệt để đăng nhập.';
+    });
+  }
+
+  function borrowCookieFromBrowser() {
+    return run(async () => {
+      session = await importWikiCookieFromBrowser();
+      const outcome = await checkUploadSession();
+      runtime = await getUploadRuntimeStatus();
+      if (outcome.authenticated) notice = outcome.message;
+      else error = outcome.message;
+    });
+  }
+
   function saveTranslation(event: SubmitEvent) {
     event.preventDefault();
     const draft = config;
@@ -90,6 +108,8 @@
     </label>
     <div class="settings-path-actions">
       <button class="button primary" type="button" disabled={busy || !cookie.trim()} onclick={save}>Lưu phiên</button>
+      <button id="wiki-open-login-browser-btn" class="button" type="button" disabled={busy} onclick={openLoginBrowser}>Mở Wikidich trong Trình duyệt</button>
+      <button id="wiki-borrow-cookie-btn" class="button" type="button" disabled={busy} onclick={borrowCookieFromBrowser}>Lấy cookie từ Trình duyệt</button>
       <button class="button" type="button" disabled={busy || !session?.readable} onclick={check}>Kiểm tra phiên</button>
       {#if session?.configured}
         <button class="button" type="button" disabled={busy} onclick={() => clearDialog.showModal()}>Xóa phiên</button>

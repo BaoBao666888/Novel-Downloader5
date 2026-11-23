@@ -4,21 +4,28 @@
     getSharedBrowserState,
     sharedBrowserAction,
     sharedBrowserAddBookmark,
+    sharedBrowserClearBrowsingData,
     sharedBrowserClearHistory,
+    sharedBrowserClearSearches,
     sharedBrowserCloseTab,
+    sharedBrowserDeleteHistoryEntry,
     sharedBrowserFocusTab,
     sharedBrowserNavigate,
     sharedBrowserOpen,
     sharedBrowserRemoveBookmark,
+    sharedBrowserRestoreSession,
+    sharedBrowserSetPrefs,
     sharedBrowserSetZoom,
+    sharedBrowserTranslateTab,
     type SharedBrowserSnapshot,
   } from './studio';
 
-  let { active = true, onAccountSettings }: { active?: boolean; onAccountSettings?: () => void } =
-    $props();
+  let { active = true }: { active?: boolean } = $props();
 
   let snapshot = $state<SharedBrowserSnapshot | null>(null);
-  let address = $state('https://wikicv.org/');
+  let address = $state('');
+  let searchEngine = $state('google');
+  let blockAds = $state(true);
   let historyQuery = $state('');
   let busy = $state(false);
   let error = $state('');
@@ -39,6 +46,17 @@
       .slice(0, 60);
   });
 
+  function applySnapshot(next: SharedBrowserSnapshot) {
+    snapshot = next;
+    searchEngine = next.search_engine || 'google';
+    blockAds = next.block_ads;
+    const focused =
+      next.tabs.find((tab) => tab.id === next.active_tab_id) ?? next.tabs[0] ?? null;
+    if (focused?.url) {
+      address = focused.url;
+    }
+  }
+
   async function run(action: () => Promise<SharedBrowserSnapshot>, message?: string) {
     if (busy) return;
     busy = true;
@@ -46,12 +64,7 @@
     notice = '';
     try {
       const next = await action();
-      snapshot = next;
-      const focused =
-        next.tabs.find((tab) => tab.id === next.active_tab_id) ?? next.tabs[0] ?? null;
-      if (focused?.url) {
-        address = focused.url;
-      }
+      applySnapshot(next);
       if (message) notice = message;
     } catch (cause) {
       error = String(cause);
@@ -63,9 +76,7 @@
   $effect(() => {
     if (active) {
       void getSharedBrowserState()
-        .then((next) => {
-          snapshot = next;
-        })
+        .then((next) => applySnapshot(next))
         .catch((cause) => {
           error = String(cause);
         });
@@ -73,11 +84,11 @@
   });
 
   function openAddress(newTab: boolean) {
-    const target = address.trim() || 'https://wikicv.org/';
+    const target = address.trim();
     if (!newTab && activeTab) {
-      return run(() => sharedBrowserNavigate(activeTab.id, target), `Đã mở ${target}.`);
+      return run(() => sharedBrowserNavigate(activeTab.id, target), target ? `Đã mở ${target}.` : undefined);
     }
-    return run(() => sharedBrowserOpen(target, null, newTab), `Đã mở ${target}.`);
+    return run(() => sharedBrowserOpen(target, null, newTab), target ? `Đã mở ${target}.` : 'Đã mở trang tìm kiếm.');
   }
 
   function changeZoom(delta: number | null) {
@@ -88,6 +99,7 @@
 
   function addCurrentBookmark() {
     const url = activeTab?.url || address.trim();
+    if (!url) return;
     const title = activeTab?.title || url;
     return run(() => sharedBrowserAddBookmark(title, url), 'Đã lưu dấu trang.');
   }
@@ -109,23 +121,39 @@
 
 <section class="heading">
   <div>
-    <h1>Trình duyệt chung</h1>
+    <h1>Trình duyệt</h1>
     <p>
-      Dùng một hồ sơ WebView mặc định cho cả vBook và Wikidich (không chạy userscript). Để đổi tài
-      khoản Wikidich khác, hãy nhập cookie phiên ở tab Tài khoản.
+      Trình duyệt WebView độc lập dùng một hồ sơ mặc định (không chạy userscript). Các nguồn hoặc
+      module như vBook và Wikidich đều dùng chung hồ sơ duyệt này.
     </p>
   </div>
-  {#if onAccountSettings}
+  <div class="sb-top-actions">
+    {#if snapshot?.saved_tabs.length && !(snapshot?.tabs.length)}
+      <button
+        id="shared-browser-restore-btn"
+        class="button"
+        type="button"
+        disabled={busy}
+        onclick={() =>
+          void run(() => sharedBrowserRestoreSession(), 'Đã khôi phục phiên tab trước đó.')}
+      >
+        Khôi phục {snapshot.saved_tabs.length} tab trước
+      </button>
+    {/if}
     <button
-      id="shared-browser-account-btn"
+      id="shared-browser-clear-data-btn"
       class="button"
       type="button"
       disabled={busy}
-      onclick={onAccountSettings}
+      onclick={() =>
+        void run(
+          () => sharedBrowserClearBrowsingData(),
+          'Đã xóa dữ liệu duyệt web (cookie, cache, lịch sử).',
+        )}
     >
-      Đổi phiên Wikidich
+      Xóa dữ liệu duyệt web
     </button>
-  {/if}
+  </div>
 </section>
 
 <div class="sb-bar">
@@ -136,12 +164,27 @@
       void openAddress(false);
     }}
   >
-    <label class="visually-hidden" for="shared-browser-url">Địa chỉ web</label>
+    <label class="visually-hidden" for="shared-browser-engine">Máy tìm kiếm</label>
+    <select
+      id="shared-browser-engine"
+      aria-label="Máy tìm kiếm"
+      value={searchEngine}
+      disabled={busy}
+      onchange={(event) => {
+        const nextEngine = event.currentTarget.value;
+        void run(() => sharedBrowserSetPrefs({ searchEngine: nextEngine }));
+      }}
+    >
+      <option value="google">Google</option>
+      <option value="bing">Bing</option>
+      <option value="baidu">Baidu</option>
+    </select>
+    <label class="visually-hidden" for="shared-browser-url">Địa chỉ web hoặc từ khóa</label>
     <input
       id="shared-browser-url"
       type="text"
       bind:value={address}
-      placeholder="https://wikicv.org/"
+      placeholder="Nhập URL hoặc từ khóa tìm kiếm…"
       disabled={busy}
       autocomplete="off"
     />
@@ -215,6 +258,15 @@
       Phóng to
     </button>
     <button
+      id="shared-browser-translate-btn"
+      class="button subtle"
+      type="button"
+      disabled={busy || !activeTab}
+      onclick={() => activeTab && void run(() => sharedBrowserTranslateTab(activeTab.id))}
+    >
+      Dịch trang
+    </button>
+    <button
       id="shared-browser-bookmark-btn"
       class="button"
       type="button"
@@ -223,6 +275,19 @@
     >
       Lưu dấu trang
     </button>
+    <label class="sb-toggle">
+      <input
+        id="shared-browser-adblock-toggle"
+        type="checkbox"
+        checked={blockAds}
+        disabled={busy}
+        onchange={(event) => {
+          const checked = event.currentTarget.checked;
+          void run(() => sharedBrowserSetPrefs({ blockAds: checked }));
+        }}
+      />
+      Chặn tracker/quảng cáo
+    </label>
   </div>
 </div>
 
@@ -230,7 +295,7 @@
   <section class="proof" aria-label="Tab đang mở">
     <header class="proof-head">
       <h2>Tab đang mở</h2>
-      <span class="field-help">{snapshot?.tabs.length ?? 0} tab</span>
+      <span class="field-help">{snapshot?.tabs.length ?? 0} / 8 tab</span>
     </header>
     <div id="shared-browser-tabs" class="proof-body sb-list">
       {#if snapshot?.tabs.length}
@@ -259,7 +324,7 @@
       {:else}
         <div class="empty">
           <h3>Chưa có tab nào đang mở</h3>
-          <p>Nhập URL ở thanh địa chỉ hoặc mở trang từ Nguồn vBook / Wikidich.</p>
+          <p>Nhập URL hoặc từ khóa tìm kiếm ở thanh phía trên để mở WebView.</p>
         </div>
       {/if}
     </div>
@@ -303,6 +368,38 @@
   </section>
 </div>
 
+{#if snapshot?.recent_searches.length}
+  <section class="proof sb-searches-panel" aria-label="Tìm kiếm gần đây">
+    <header class="proof-head">
+      <h2>Tìm kiếm gần đây</h2>
+      <button
+        id="shared-browser-clear-searches-btn"
+        class="button subtle"
+        type="button"
+        disabled={busy}
+        onclick={() => void run(() => sharedBrowserClearSearches(), 'Đã xóa tìm kiếm gần đây.')}
+      >
+        Xóa tìm kiếm
+      </button>
+    </header>
+    <div id="shared-browser-searches" class="sb-chips">
+      {#each snapshot.recent_searches as term (term)}
+        <button
+          type="button"
+          class="button subtle"
+          disabled={busy}
+          onclick={() => {
+            address = term;
+            void run(() => sharedBrowserOpen(term, null, false));
+          }}
+        >
+          {term}
+        </button>
+      {/each}
+    </div>
+  </section>
+{/if}
+
 <section class="proof sb-history-panel" aria-label="Lịch sử duyệt web">
   <header class="proof-head">
     <h2>Lịch sử duyệt web</h2>
@@ -341,6 +438,15 @@
             <small>{entry.url}</small>
           </button>
           <span class="field-help">{formatTime(entry.visited_at_ms)}</span>
+          <button
+            type="button"
+            class="button subtle"
+            disabled={busy}
+            aria-label={`Xóa ${entry.url} khỏi lịch sử`}
+            onclick={() => void run(() => sharedBrowserDeleteHistoryEntry(entry.url))}
+          >
+            Xóa
+          </button>
         </div>
       {/each}
     {:else}
@@ -350,6 +456,11 @@
 </section>
 
 <style>
+  .sb-top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
   .sb-bar {
     display: flex;
     flex-direction: column;
@@ -366,6 +477,14 @@
     gap: 8px;
     align-items: center;
   }
+  .sb-address-form select {
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+  }
   .sb-address-form input {
     flex: 1 1 280px;
   }
@@ -373,6 +492,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    align-items: center;
+  }
+  .sb-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    font-size: 0.9rem;
+    color: var(--muted);
   }
   .sb-grid {
     display: grid;
@@ -384,6 +512,15 @@
     .sb-grid {
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+  .sb-searches-panel {
+    margin-bottom: 14px;
+  }
+  .sb-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: var(--space-panel);
   }
   .sb-list {
     max-height: 260px;

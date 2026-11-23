@@ -25,11 +25,20 @@ export type BrowserTabInfo = {
   url: string;
   zoom: number;
 };
+export type SavedTabEntry = {
+  title: string;
+  url: string;
+  zoom: number;
+};
 export type SharedBrowserSnapshot = {
   tabs: BrowserTabInfo[];
   active_tab_id: number | null;
   bookmarks: BrowserBookmark[];
   history: BrowserHistoryEntry[];
+  recent_searches: string[];
+  saved_tabs: SavedTabEntry[];
+  search_engine: string;
+  block_ads: boolean;
 };
 
 export const getSharedBrowserState = () => invoke<SharedBrowserSnapshot>('shared_browser_state');
@@ -49,12 +58,32 @@ export const sharedBrowserAction = (tabId: number, action: 'back' | 'forward' | 
   invoke<SharedBrowserSnapshot>('shared_browser_action', { tabId, action });
 export const sharedBrowserSetZoom = (tabId: number, zoom: number) =>
   invoke<SharedBrowserSnapshot>('shared_browser_set_zoom', { tabId, zoom });
+export const sharedBrowserTranslateTab = (tabId: number) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_translate_tab', { tabId });
+export const sharedBrowserSetPrefs = (prefs: {
+  searchEngine?: string | null;
+  blockAds?: boolean | null;
+}) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_set_prefs', {
+    searchEngine: prefs.searchEngine ?? null,
+    blockAds: prefs.blockAds ?? null,
+  });
 export const sharedBrowserAddBookmark = (title: string, url: string) =>
   invoke<SharedBrowserSnapshot>('shared_browser_add_bookmark', { title, url });
 export const sharedBrowserRemoveBookmark = (id: string) =>
   invoke<SharedBrowserSnapshot>('shared_browser_remove_bookmark', { id });
+export const sharedBrowserDeleteHistoryEntry = (url: string) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_delete_history_entry', { url });
 export const sharedBrowserClearHistory = () =>
   invoke<SharedBrowserSnapshot>('shared_browser_clear_history');
+export const sharedBrowserClearSearches = () =>
+  invoke<SharedBrowserSnapshot>('shared_browser_clear_searches');
+export const sharedBrowserRestoreSession = () =>
+  invoke<SharedBrowserSnapshot>('shared_browser_restore_session');
+export const sharedBrowserClearBrowsingData = () =>
+  invoke<SharedBrowserSnapshot>('shared_browser_clear_browsing_data');
+export const importWikiCookieFromBrowser = () =>
+  invoke<SessionSecretStatus>('import_wiki_cookie_from_browser');
 
 export const listWikiProfiles = () => invoke<string[]>('list_wiki_profiles');
 export const openWiki = (profile: string, address: string) =>

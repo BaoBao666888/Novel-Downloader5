@@ -6,6 +6,7 @@ export const en: Record<I18nKey, string> = {
   'nav.library': 'Library',
   'nav.edit': 'Editor',
   'nav.files': 'Files',
+  'nav.browser': 'Browser',
   'nav.wikidich': 'Wikidich',
   'nav.upload': 'Upload',
 

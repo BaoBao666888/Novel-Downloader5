@@ -12,6 +12,7 @@
   import type { ShelfAction } from './LibraryBookActions.svelte';
   import MergeWorkbench from './MergeWorkbench.svelte';
   import ReaderStorageWorkbench from './ReaderStorageWorkbench.svelte';
+  import SharedBrowserPanel from './SharedBrowserPanel.svelte';
   import StorageLocationSettings from './StorageLocationSettings.svelte';
   import ReaderWebSettings from './ReaderWebSettings.svelte';
   import SettingsServices from './SettingsServices.svelte';
@@ -36,6 +37,7 @@
     { id: 'library', labelKey: 'nav.library' as I18nKey },
     { id: 'edit', labelKey: 'nav.edit' as I18nKey },
     { id: 'files', labelKey: 'nav.files' as I18nKey },
+    { id: 'browser', labelKey: 'nav.browser' as I18nKey },
     { id: 'wikidich', labelKey: 'nav.wikidich' as I18nKey },
     { id: 'settings', labelKey: 'topbar.settings' as I18nKey },
   ] as const;
@@ -54,7 +56,7 @@
   type EditTool = typeof editTools[number]['id'];
   type FileTool = typeof fileTools[number]['id'];
   type LibraryTool = 'library' | 'vbook' | 'storage';
-  type Mode = EditTool | FileTool | LibraryTool | 'wikidich' | 'settings';
+  type Mode = EditTool | FileTool | LibraryTool | 'browser' | 'wikidich' | 'settings';
   let folder = $state('');
   let area = $state<Area>('edit');
   let editTool = $state<EditTool>('rename');
@@ -523,6 +525,9 @@
   {/if}
   {#if visited.has('merge')}
     <div hidden={mode !== 'merge'}><MergeWorkbench parentBusy={busy !== null} /></div>
+  {/if}
+  {#if visited.has('browser')}
+    <div hidden={mode !== 'browser'}><SharedBrowserPanel active={mode === 'browser'} /></div>
   {/if}
   {#if visited.has('wikidich')}
     <div hidden={mode !== 'wikidich'}><WikiWorkspace active={mode === 'wikidich'} parentBusy={busy !== null} /></div>

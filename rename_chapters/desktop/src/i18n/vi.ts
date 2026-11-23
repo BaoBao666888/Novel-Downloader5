@@ -4,6 +4,7 @@ export const vi = {
   'nav.library': 'Thư viện',
   'nav.edit': 'Biên tập',
   'nav.files': 'Tệp',
+  'nav.browser': 'Trình duyệt',
   'nav.wikidich': 'Wikidich',
   'nav.upload': 'Đăng tải',
 
