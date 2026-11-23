@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import { tick } from 'svelte';
   import RegexHistory from './RegexHistory.svelte';
   import { listSavedRegexes, recordRegexUsage, type SavedRegex } from './regex-presets';
@@ -440,19 +442,11 @@
     </div>
 
     {#if error}
-      <p role="alert" class="notice error">{error}</p>
+      <ToastNotice kind="error" text={error} />
     {/if}
 
     {#if outcome}
-      <div role="status" class="notice" class:error={outcome.failure !== null}>
-        Đã xuất <strong>{outcome.written.length}</strong> tệp vào <code>{outcome.output_dir}</code>.
-        {#if outcome.skipped_empty > 0}
-          Bỏ qua {outcome.skipped_empty} phần rỗng.
-        {/if}
-        {#if outcome.failure}
-          Dừng tại <strong>{outcome.failure.filename}</strong>: {outcome.failure.error}
-        {/if}
-      </div>
+      <ToastNotice kind={outcome.failure ? 'error' : 'success'} text={`Đã xuất ${outcome.written.length} tệp vào ${outcome.output_dir}.${outcome.skipped_empty ? '\nBỏ qua ' + outcome.skipped_empty + ' phần rỗng.' : ''}${outcome.failure ? '\nDừng tại ' + outcome.failure.filename + ': ' + outcome.failure.error : ''}`} />
     {/if}
 
     <div class="proof-body">
@@ -604,9 +598,9 @@
         <div class="empty">
           <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
           {#if busy === 'preview'}
-            <h3>Đang phân tích điểm chia…</h3>
+            <Skeleton />
           {:else if busy === 'apply'}
-            <h3>Đang xuất các tệp chương…</h3>
+            <Skeleton />
           {:else if !sourceFile}
             <h3>Chọn tệp .txt cần chia</h3>
             <p>Hỗ trợ xem trước mốc chia, chỉnh sửa ranh giới và xuất an toàn không ghi đè.</p>

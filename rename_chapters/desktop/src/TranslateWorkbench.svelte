@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import {
     exportTranslatedTextFile,
     getReaderNameSets,
@@ -139,6 +141,8 @@
     notice = '';
   }
 </script>
+<ToastNotice kind="progress" text={busy === 'vi' || busy === 'hv' ? 'Đang dịch văn bản…' : ''} />
+
 
 <section class="translate-workbench" aria-labelledby="free-translate-title">
   <header class="heading translate-header">
@@ -223,10 +227,10 @@
   </div>
 
   {#if error}
-    <p class="translate-banner translate-error" role="alert">{error}</p>
+    <ToastNotice kind="error" text={error} />
   {/if}
   {#if notice}
-    <p class="translate-banner translate-notice" aria-live="polite">{notice}</p>
+    <ToastNotice kind="success" text={notice} />
   {/if}
 
   <div class="translate-panes">
@@ -280,17 +284,22 @@
           </button>
         </div>
       </div>
+      {#if busy === 'vi' || busy === 'hv'}
+        <div class="translate-skeleton"><Skeleton count={8} /></div>
+      {:else}
       <textarea
         id="translate-result-output"
         class="translate-textarea"
         bind:value={resultText}
         placeholder="Kết quả dịch sẽ hiển thị tại đây. Bạn có thể chỉnh sửa trực tiếp trước khi sao chép hoặc xuất tệp TXT."
       ></textarea>
+      {/if}
     </section>
   </div>
 </section>
 
 <style>
+  .translate-skeleton { min-height: 14rem; padding: 12px; }
   .translate-workbench {
     display: flex;
     flex-direction: column;
@@ -352,23 +361,8 @@
     margin-left: auto;
   }
 
-  .translate-banner {
-    margin: 0;
-    padding: 0.65rem 0.9rem;
-    border-radius: 0.6rem;
-    font-size: 0.9rem;
-  }
 
-  .translate-error {
-    border: 1px solid color-mix(in srgb, #e5484d 55%, var(--line));
-    background: color-mix(in srgb, #e5484d 12%, var(--surface));
-  }
 
-  .translate-notice {
-    border: 1px solid var(--line);
-    background: var(--surface);
-    color: var(--muted);
-  }
 
   .translate-panes {
     display: grid;

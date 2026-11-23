@@ -9,6 +9,7 @@ export const en: Record<I18nKey, string> = {
   'nav.upload': 'Upload',
 
   'subnav.library_aria': 'Library sources',
+  'subnav.history': 'History',
   'subnav.library': 'Saved Books',
   'subnav.vbook': 'vBook Extensions',
   'subnav.wiki': 'Wikidich',

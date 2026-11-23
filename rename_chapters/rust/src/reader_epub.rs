@@ -24,10 +24,16 @@ struct ManifestItem {
     href_norm: String,
     media_type: String,
     is_nav: bool,
+    is_cover: bool,
 }
 
-pub fn list(path: &Path) -> Result<Vec<EpubChapter>, CoreError> {
-    let mut archive = ZipArchive::new(File::open(path)?)?;
+type ArchivePaths = (
+    HashMap<String, (usize, u64)>,
+    HashMap<String, String>,
+    Vec<String>,
+);
+
+fn archive_entries(archive: &mut ZipArchive<File>) -> ArchivePaths {
     let mut files: HashMap<String, (usize, u64)> = HashMap::new();
     let mut files_lower: HashMap<String, String> = HashMap::new();
     let mut ordered_paths: Vec<String> = Vec::new();
@@ -46,6 +52,55 @@ pub fn list(path: &Path) -> Result<Vec<EpubChapter>, CoreError> {
         ordered_paths.push(norm.clone());
         files.insert(norm, (index, size));
     }
+
+    (files, files_lower, ordered_paths)
+}
+
+pub fn cover(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, CoreError> {
+    let mut archive = ZipArchive::new(File::open(path)?)?;
+    let (files, lower, ordered) = archive_entries(&mut archive);
+    let manifest_cover = if let Some(opf) = find_opf_path(&mut archive, &files, &lower, &ordered)
+        && let Some((index, _)) = resolve_archive_entry(&opf, &files, &lower)
+    {
+        let (bytes, truncated) = read_member(&mut archive, index, MAX_META_BYTES)?;
+        let (xml, _) = decode_zip_text(&bytes, truncated);
+        let parsed = parse_opf(&xml, parent_dir(&opf));
+        parsed
+            .manifest
+            .values()
+            .find(|item| item.is_cover)
+            .or_else(|| {
+                parsed
+                    .cover_id
+                    .as_ref()
+                    .and_then(|id| parsed.manifest.get(id))
+            })
+            .map(|item| item.href_norm.clone())
+    } else {
+        None
+    };
+    let cover = manifest_cover.or_else(|| {
+        ordered.into_iter().find(|name| {
+            let name = name.rsplit('/').next().unwrap_or(name).to_ascii_lowercase();
+            matches!(
+                name.as_str(),
+                "cover.jpg" | "cover.jpeg" | "cover.png" | "cover.webp"
+            )
+        })
+    });
+    if let Some(name) = cover
+        && let Some((index, size)) = resolve_archive_entry(&name, &files, &lower)
+        && size <= limit as u64
+    {
+        let (bytes, truncated) = read_member(&mut archive, index, limit)?;
+        return Ok((!truncated).then_some(bytes));
+    }
+    Ok(None)
+}
+
+pub fn list(path: &Path) -> Result<Vec<EpubChapter>, CoreError> {
+    let mut archive = ZipArchive::new(File::open(path)?)?;
+    let (files, files_lower, ordered_paths) = archive_entries(&mut archive);
 
     let opf_path = find_opf_path(&mut archive, &files, &files_lower, &ordered_paths);
     let mut toc_titles: HashMap<String, String> = HashMap::new();
@@ -215,12 +270,14 @@ fn find_opf_path(
 
 struct ParsedOpf {
     manifest: HashMap<String, ManifestItem>,
+    cover_id: Option<String>,
     spine_toc_id: Option<String>,
     spine_idrefs: Vec<String>,
 }
 
 fn parse_opf(xml: &str, opf_dir: &str) -> ParsedOpf {
     let mut manifest = HashMap::new();
+    let mut cover_id = None;
     let mut spine_toc_id = None;
     let mut spine_idrefs = Vec::new();
     let mut in_spine = false;
@@ -248,15 +305,26 @@ fn parse_opf(xml: &str, opf_dir: &str) -> ParsedOpf {
                                 .split_whitespace()
                                 .any(|tok| tok.eq_ignore_ascii_case("nav"))
                         });
+                        let is_cover = attr_value(&attrs, "properties").is_some_and(|props| {
+                            props
+                                .split_whitespace()
+                                .any(|tok| tok.eq_ignore_ascii_case("cover-image"))
+                        });
                         manifest.insert(
                             id.to_owned(),
                             ManifestItem {
                                 href_norm,
                                 media_type,
                                 is_nav,
+                                is_cover,
                             },
                         );
                     }
+                } else if local.eq_ignore_ascii_case("meta")
+                    && attr_value(&attrs, "name")
+                        .is_some_and(|name| name.eq_ignore_ascii_case("cover"))
+                {
+                    cover_id = attr_value(&attrs, "content").map(ToOwned::to_owned);
                 } else if local.eq_ignore_ascii_case("spine") {
                     if !self_closing {
                         in_spine = true;
@@ -286,6 +354,7 @@ fn parse_opf(xml: &str, opf_dir: &str) -> ParsedOpf {
 
     ParsedOpf {
         manifest,
+        cover_id,
         spine_toc_id,
         spine_idrefs,
     }

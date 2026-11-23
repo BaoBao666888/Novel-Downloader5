@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import { onMount } from 'svelte';
   import { vbookSourceScreen, type VBookComment, type VBookListSource } from './studio';
 
@@ -64,12 +66,12 @@
     <button class="mini-btn" type="button" onclick={back}>{history.length ? 'Quay lại' : 'Đóng'}</button>
   </div>
   {#if error}
-    <p role="alert">{error}</p>
+    <ToastNotice kind="error" text={error} />
     <button class="mini-btn" type="button" onclick={() => load(current.next || '')} disabled={busy}>Thử lại</button>
   {:else if !current.rows.length && !busy}
     <p>Chưa có bình luận.</p>
   {/if}
-  {#if busy}<p role="status">Đang tải…</p>{/if}
+  {#if busy}<Skeleton />{/if}
   {#each current.rows as row}
     <article class="comment">
       <strong>{row.name || 'Ẩn danh'}</strong>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import { onMount } from 'svelte';
   import { getLibraryStats, readerStorageInventory, deleteReaderStorage, type LibraryStats, type StorageInventory, type StorageItem } from './studio';
 
@@ -123,9 +125,9 @@
     </div>
   </div>
 
-  {#if busy}<p role="status">Đang xử lý dữ liệu…</p>{/if}
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if error}<p class="notice error" role="alert">{error}</p>{/if}
+  {#if busy}<Skeleton />{/if}
+  {#if notice}<ToastNotice kind="success" text={notice} />{/if}
+  {#if error}<ToastNotice kind="error" text={error} />{/if}
 
   <div class="storage-table">
     <table>
@@ -186,6 +188,5 @@
   td input, th input { width: 18px; height: 18px; }
   td small { display: block; overflow-wrap: anywhere; margin-block-start: 4px; }
   .size { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .notice.error { white-space: pre-wrap; }
   dialog { max-width: min(90vw, 32rem); }
 </style>

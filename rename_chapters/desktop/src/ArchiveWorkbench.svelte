@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import { tick } from 'svelte';
   import {
     chooseArchiveFile,
@@ -265,16 +267,11 @@
     </div>
 
     {#if error}
-      <p role="alert" class="notice error">{error}</p>
+      <ToastNotice kind="error" text={error} />
     {/if}
 
     {#if outcome}
-      <div role="status" class="notice" class:error={outcome.failure !== null}>
-        Đã giải nén <strong>{outcome.extracted.length}</strong> tệp vào <code>{outcome.output_dir}</code>.
-        {#if outcome.failure}
-          Dừng tại <strong>{outcome.failure.entry}</strong>: {outcome.failure.error}
-        {/if}
-      </div>
+      <ToastNotice kind={outcome.failure ? 'error' : 'success'} text={`Đã giải nén ${outcome.extracted.length} tệp vào ${outcome.output_dir}.${outcome.failure ? '\nDừng tại ' + outcome.failure.entry + ': ' + outcome.failure.error : ''}`} />
     {/if}
 
     <div class="proof-body">
@@ -365,9 +362,9 @@
         <div class="empty">
           <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
           {#if busy === 'inspect'}
-            <h3>Đang đọc danh sách tệp nén…</h3>
+            <Skeleton />
           {:else if busy === 'extract'}
-            <h3>Đang giải nén các tệp đã chọn…</h3>
+            <Skeleton />
           {:else if !archiveFile}
             <h3>Chọn tệp .zip chứa truyện</h3>
           {:else}

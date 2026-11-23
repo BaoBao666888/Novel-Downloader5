@@ -483,6 +483,7 @@ pub async fn vbook_save_chapter_to_library(
     book_title: String,
     chapter_title: String,
     content: String,
+    cover_url: Option<String>,
 ) -> Result<library::ImportResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let body = content.trim();
@@ -502,7 +503,7 @@ pub async fn vbook_save_chapter_to_library(
         };
         fs::write(&file_path, full_text.as_bytes()).map_err(|err| err.to_string())?;
         library::Library::new(lib_dir)
-            .import(vec![file_path])
+            .import_with_cover(vec![file_path], cover_url)
             .map_err(|err| err.to_string())
     })
     .await
@@ -516,6 +517,7 @@ pub async fn vbook_download_chapters_to_library(
     book_title: String,
     content_type_hint: Option<String>,
     items: Vec<VBookDownloadItem>,
+    cover_url: Option<String>,
 ) -> Result<VBookBatchDownloadResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dl_state = app.state::<VBookDownloadState>();
@@ -550,7 +552,7 @@ pub async fn vbook_download_chapters_to_library(
 
         if res.succeeded > 0 {
             library::Library::new(lib_dir)
-                .import(vec![zip_path])
+                .import_with_cover(vec![zip_path], cover_url)
                 .map_err(|err| err.to_string())?;
         }
         Ok(res)

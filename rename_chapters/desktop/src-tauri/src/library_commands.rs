@@ -233,3 +233,88 @@ pub async fn import_legacy_reader_db(
     })
     .await
 }
+
+const COVER_LIMIT: usize = 5 * 1024 * 1024;
+
+fn cover_data(image: &[u8]) -> Option<String> {
+    let mime = if image.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "png"
+    } else if image.starts_with(b"\xff\xd8\xff") {
+        "jpeg"
+    } else if image.starts_with(b"RIFF") && image.get(8..12) == Some(b"WEBP") {
+        "webp"
+    } else {
+        return None;
+    };
+    Some(format!(
+        "data:image/{mime};base64,{}",
+        novel_studio_core::vbook::package::encode_base64(image)
+    ))
+}
+
+pub(crate) fn custom_cover_path(directory: &std::path::Path, id: u32) -> PathBuf {
+    directory.join("library-covers").join(format!("{id}.img"))
+}
+
+#[tauri::command]
+pub async fn library_cover(app: AppHandle, id: u32) -> Result<Option<String>, String> {
+    let directory = library_workspace_dir(&app)?;
+    run(app, move |library, _| {
+        let local = custom_cover_path(&directory, id);
+        if local
+            .parent()
+            .is_some_and(|folder| crate::reader_cache::safe_subdir(&directory, folder))
+            && std::fs::symlink_metadata(&local).is_ok_and(|meta| {
+                crate::app_storage::regular(&meta)
+                    && meta.is_file()
+                    && meta.len() <= COVER_LIMIT as u64
+            })
+        {
+            library.lookup_path(id)?;
+            return Ok(cover_data(&std::fs::read(local)?));
+        }
+        Ok(library
+            .embedded_cover(id, COVER_LIMIT)?
+            .as_deref()
+            .and_then(cover_data))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn choose_library_cover(window: WebviewWindow, id: u32) -> Result<bool, String> {
+    let directory = library_workspace_dir(window.app_handle())?;
+    run(window.app_handle().clone(), move |library, _| {
+        let Some(image) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Chọn ảnh bìa")
+            .add_filter("Ảnh bìa", &["jpg", "jpeg", "png", "webp"])
+            .blocking_pick_file()
+        else {
+            return Ok(false);
+        };
+        let image = image.into_path()?;
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        std::fs::File::open(&image)?
+            .take(COVER_LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > COVER_LIMIT || cover_data(&bytes).is_none() {
+            return Err("Hãy chọn ảnh JPEG, PNG hoặc WebP tối đa 5 MB.".into());
+        }
+        library.lookup_path(id)?;
+        let destination = custom_cover_path(&directory, id);
+        let folder = destination.parent().ok_or("Thiếu thư mục ảnh bìa.")?;
+        if !crate::reader_cache::safe_subdir(&directory, folder) {
+            return Err("Thư mục ảnh bìa không hợp lệ.".into());
+        }
+        std::fs::create_dir_all(folder)?;
+        let mut temp = tempfile::NamedTempFile::new_in(folder)?;
+        std::io::Write::write_all(&mut temp, &bytes)?;
+        temp.persist(destination)?;
+        Ok(true)
+    })
+    .await
+}

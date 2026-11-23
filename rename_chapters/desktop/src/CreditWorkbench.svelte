@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import {
     chooseCreditFolder, previewCredit, sampleCredit, saveCredit, undoCredit,
     type CreditPreview, type CreditSample, type CreditResult,
@@ -133,8 +135,8 @@
 
   <section class="proof" aria-label="Đối chiếu credit" aria-busy={busy}>
     <header class="proof-head"><h2>Đối chiếu credit</h2></header>
-    {#if error}<p class="notice error" role="alert">{error}</p>{/if}
-    {#if result}<p class="notice" role="status">{result.action === 'save' ? 'Đã lưu' : 'Đã hoàn tác'} {result.files.length} tệp.</p>{/if}
+    {#if error}<ToastNotice kind="error" text={error} />{/if}
+    {#if result}<ToastNotice kind="success" text={`${result.action === 'save' ? 'Đã lưu' : 'Đã hoàn tác'} ${result.files.length} tệp.`} />{/if}
     <div class="proof-body credit-body">
       {#if preview?.rows.length}
         {#if eligible.length}
@@ -161,7 +163,7 @@
           <button class="button" disabled={page + 1 === pages} onclick={() => (page += 1)}>Trang sau</button>
         </div>{/if}
       {:else}
-        <div class="empty"><h3>{busy ? 'Đang xử lý…' : preview ? 'Thư mục chưa có tệp TXT' : 'Xem trước vị trí chèn và chọn tệp cần lưu'}</h3></div>
+        <div class="empty">{#if busy}<Skeleton />{:else}<h3>{preview ? 'Thư mục chưa có tệp TXT' : 'Xem trước vị trí chèn và chọn tệp cần lưu'}</h3>{/if}</div>
       {/if}
     </div>
     <footer class="proof-footer">

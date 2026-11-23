@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import { onMount } from 'svelte';
   import { cancelStorageMove, chooseStorageLocation, restartForStorage, storageLocation, type StorageLocation } from './studio';
 
@@ -40,7 +42,9 @@
 
 <section class="settings-section">
   <h2>Nơi lưu trữ</h2>
-  {#if location}
+  {#if !location && !error}
+    <Skeleton count={3} />
+  {:else if location}
     <dl class="locations">
       <div>
         <dt>Thư mục đang dùng</dt>
@@ -65,9 +69,9 @@
       {/if}
       <button class="button" type="button" onclick={onInventory} disabled={busy}>Quản lý dung lượng</button>
     </div>
-    {#if location.notice}<p class="notice" role="status">{location.notice}</p>{/if}
+    {#if location.notice}<ToastNotice kind="success" text={location.notice} />{/if}
   {/if}
-  {#if error}<p class="notice error" role="alert">{error}</p>{/if}
+  {#if error}<ToastNotice kind="error" text={error} />{/if}
 </section>
 
 <style>

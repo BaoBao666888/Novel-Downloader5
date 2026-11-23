@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import {
     applyMerge,
     chooseMergeFolder,
@@ -265,14 +267,11 @@
     </div>
 
     {#if error}
-      <p role="alert" class="notice error">{error}</p>
+      <ToastNotice kind="error" text={error} />
     {/if}
 
     {#if outcome}
-      <div role="status" class="notice">
-        Đã ghép <strong>{outcome.merged_count}</strong> tệp ({outcome.total_chars.toLocaleString('vi-VN')} ký tự) vào
-        <code>{outcome.output_file}</code>.
-      </div>
+      <ToastNotice kind={'success'} text={`Đã ghép ${outcome.merged_count} tệp vào ${outcome.output_file}.`} />
     {/if}
 
     <div class="proof-body">
@@ -366,7 +365,9 @@
       {:else}
         <div class="empty">
           <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
-          {#if !preview}
+          {#if busy === 'folder' || busy === 'refresh'}
+            <Skeleton />
+          {:else if !preview}
             <h3>Chọn thư mục chứa các chương .txt</h3>
           {:else if ordered.length === 0}
             <h3>Thư mục chưa có tệp .txt nào</h3>

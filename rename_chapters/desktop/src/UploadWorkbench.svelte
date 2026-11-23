@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
   import {
@@ -743,6 +745,8 @@
     }
   }
 </script>
+<ToastNotice kind="progress" text={anyRunActive ? 'Đang đăng tải truyện…' : ''} />
+
 
 <section class="heading">
   <h1>Đăng tải</h1>
@@ -791,10 +795,10 @@
 {/if}
 
 {#if error}
-  <p role="alert" class="notice error standalone-notice">{error}</p>
+  <ToastNotice kind="error" text={error} />
 {/if}
 {#if notice}
-  <p role="status" class="notice standalone-notice">{notice}</p>
+  <ToastNotice kind="success" text={notice} />
 {/if}
 
 <div class="workspace">
@@ -853,14 +857,10 @@
           </li>
         {/each}
       </ul>
+    {:else if busy === 'load'}
+      <div class="shelf-empty"><Skeleton /></div>
     {:else}
-      <p class="shelf-empty">
-        {busy === 'load'
-          ? 'Đang tải danh sách công việc…'
-          : jobs.length
-            ? 'Không có công việc khớp bộ lọc.'
-            : 'Chưa có công việc nào. Tạo công việc từ thư mục .txt hoặc nhập ZIP sao lưu.'}
-      </p>
+      <p class="shelf-empty">{jobs.length ? 'Không có công việc khớp bộ lọc.' : 'Chưa có công việc nào. Tạo công việc từ thư mục .txt hoặc nhập ZIP sao lưu.'}</p>
     {/if}
 
     {#if snapshot}
@@ -1208,7 +1208,7 @@
   <p>App dùng bản sao của các chương để đăng.</p>
 
   {#if createError}
-    <p role="alert" class="notice error modal-notice">{createError}</p>
+    <ToastNotice kind="error" text={createError} />
   {/if}
 
   <div class="modal-form">
@@ -1352,7 +1352,7 @@
   <p>{selectedJob?.title}. Chỉ nhận lịch hợp lệ từ 1 phút đến 1 năm tới.</p>
 
   {#if scheduleError}
-    <p role="alert" class="notice error modal-notice">{scheduleError}</p>
+    <ToastNotice kind="error" text={scheduleError} />
   {/if}
 
   <div class="modal-form">
@@ -1385,7 +1385,7 @@
   <p>Công việc này sẽ chỉ chuyển sang sẵn sàng sau khi công việc trước hoàn tất xác nhận.</p>
 
   {#if linkError}
-    <p role="alert" class="notice error modal-notice">{linkError}</p>
+    <ToastNotice kind="error" text={linkError} />
   {/if}
 
   <div class="modal-form">
@@ -1423,7 +1423,7 @@
     </p>
     <pre class="archive-preview-body">{recoveryReport.text}</pre>
     {#if exportResultPath}
-      <p class="notice modal-notice" role="status">Đã lưu: <code>{exportResultPath}</code></p>
+      <ToastNotice kind="success" text={`Đã lưu: ${exportResultPath}`} />
     {/if}
   {/if}
   <div class="dialog-actions">
@@ -1446,7 +1446,7 @@
     </p>
     <pre class="archive-preview-body">{backupInspection.report.text}</pre>
     {#if importError}
-      <p role="alert" class="notice error modal-notice">{importError}</p>
+      <ToastNotice kind="error" text={importError} />
     {/if}
     <div class="modal-form">
       <label for="import-account">Tài khoản nhận công việc khôi phục</label>

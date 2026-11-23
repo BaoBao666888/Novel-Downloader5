@@ -22,6 +22,7 @@ pub enum StorageItem {
     ExtensionCache(String),
     Chapter(String),
     Image(String),
+    Cover(u32),
     ChapterTranslation(String),
     TranslationMemory,
     CatalogCache,
@@ -117,6 +118,32 @@ fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
             bytes: book.bytes,
         })
         .collect();
+
+    let covers = library_dir.join("library-covers");
+    for entry in directory_entries(&covers) {
+        let path = entry.path();
+        let Some(id) = path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if path != crate::library_commands::custom_cover_path(&library_dir, id) || bytes(&path) == 0
+        {
+            continue;
+        }
+        rows.push(StorageRow {
+            selection: Some(StorageItem::Cover(id)),
+            category: "images",
+            name: names
+                .get(&format!("lib_{id}"))
+                .cloned()
+                .unwrap_or_else(|| format!("Truyện đã gỡ #{id}")),
+            detail: "Ảnh bìa đã chọn".into(),
+            bytes: bytes(&path),
+        });
+    }
 
     // List downloaded files which are no longer attached to the shelf.
     let linked: HashSet<PathBuf> = library.storage_paths()?.into_iter().collect();
@@ -350,6 +377,16 @@ fn remove_item(app: &AppHandle, item: &StorageItem) -> Result<(), CoreError> {
                 return Err("Thư mục nguồn không hợp lệ.".into());
             }
             remove_file(&folder.join(format!("{id}.json.cache")))?;
+        }
+        StorageItem::Cover(id) => {
+            let path = crate::library_commands::custom_cover_path(&library_dir, *id);
+            if !path
+                .parent()
+                .is_some_and(|folder| safe_subdir(&library_dir, folder))
+            {
+                return Err("Thư mục ảnh bìa không hợp lệ.".into());
+            }
+            remove_file(&path)?;
         }
         StorageItem::Chapter(id) | StorageItem::Image(id) => {
             let folder = if matches!(item, StorageItem::Image(_)) {

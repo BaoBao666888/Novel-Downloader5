@@ -35,6 +35,7 @@ export type LibraryItem = {
   title: string;
   path: string;
   kind: SourceKind;
+  cover_url?: string;
   size: number;
   last_chapter?: number;
   last_read_ratio?: number;
@@ -1395,11 +1396,13 @@ export const vbookSaveChapterToLibrary = (
   bookTitle: string,
   chapterTitle: string,
   content: string,
+  coverUrl?: string,
 ) =>
   invoke<{ entries: LibraryItem[]; added: number }>('vbook_save_chapter_to_library', {
     bookTitle,
     chapterTitle,
     content,
+    coverUrl,
   });
 
 export const vbookDownloadChaptersToLibrary = (
@@ -1407,12 +1410,14 @@ export const vbookDownloadChaptersToLibrary = (
   bookTitle: string,
   contentTypeHint: string | null,
   items: VBookDownloadItem[],
+  coverUrl?: string,
 ) =>
   invoke<VBookBatchDownloadResult>('vbook_download_chapters_to_library', {
     installedId,
     bookTitle,
     contentTypeHint,
     items,
+    coverUrl,
   });
 
 export const vbookExportChapters = (
@@ -1446,3 +1451,6 @@ export function rowStatus(row: Row, eligible: boolean): string {
   if (row.status === 'excluded') return 'Đã loại trừ';
   return eligible ? 'Có thể đổi' : 'File đã thay đổi';
 }
+
+export const libraryCover = (id: number) => invoke<string | null>('library_cover', { id });
+export const chooseLibraryCover = (id: number) => invoke<boolean>('choose_library_cover', { id });

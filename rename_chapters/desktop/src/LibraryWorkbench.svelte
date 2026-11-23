@@ -1,9 +1,15 @@
 <script lang="ts">
+  import ToastNotice from './ToastNotice.svelte';
+  import BookCover from './BookCover.svelte';
+  import Skeleton from './Skeleton.svelte';
+  import { rememberReading } from './reader-history';
+  import { toast } from './toasts';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { defaultReaderPrefs, loadReaderPrefs, saveReaderPrefs } from './reader-preferences';
   import { onMount } from 'svelte';
   import {
     addLibraryBookmark,
+    chooseLibraryCover,
     clearReaderTranslationCache,
     exportReaderNameSetText,
     getReaderBookVpSet,
@@ -62,6 +68,8 @@
   const t = (key: I18nKey, params?: Record<string, string | number>) => translate(locale, key, params);
 
   let books = $state<LibraryItem[]>([]);
+  let initialLoad: Promise<void> | undefined;
+  let coverRevision = $state(0);
   let selected = $state<number | null>(null);
   let query = $state('');
   let readMode = $state<'chapter' | 'page'>('chapter');
@@ -238,8 +246,9 @@
   });
 
   onMount(() => {
-    void reload();
+    initialLoad = reload();
     const onLibraryChanged = () => {
+      coverRevision += 1;
       void reload();
     };
     window.addEventListener('novel-studio-library-changed', onLibraryChanged);
@@ -424,6 +433,35 @@
     }
   }
 
+  export async function resumeBook(id: number) {
+    await initialLoad;
+    if (!books.some(book => book.id === id)) {
+      toast('warning', 'Truyện này không còn trong thư viện.');
+      return;
+    }
+    await openBook(id);
+  }
+
+  function recordBook(id: number, chapterTitle = '') {
+    const book = books.find(item => item.id === id);
+    if (book) rememberReading({ kind: 'library', id, title: book.title, chapter: chapterTitle });
+  }
+
+  async function pickBookCover(id: number) {
+    if (pending) return;
+    pending = 'save';
+    try {
+      if (await chooseLibraryCover(id)) {
+        coverRevision += 1;
+        toast('success', 'Đã đổi ảnh bìa.');
+      }
+    } catch (cause) {
+      toast('error', String(cause));
+    } finally {
+      pending = null;
+    }
+  }
+
   async function openBook(id: number) {
     if (pending) return;
     selected = id;
@@ -448,6 +486,7 @@
         const savedRatio =
           savedBook && savedBook.last_chapter === target ? (savedBook.last_read_ratio ?? 0) : 0;
         chapter = await readLibraryChapter(id, target);
+        recordBook(id, chapter.title);
         persistChapterIndex(id, target);
         if (viewLang === 'trans') {
           translatedView = await translateLibraryChapter(id, target, translateMode, false);
@@ -463,6 +502,7 @@
       } else {
         readMode = 'page';
         page = await readLibrary(id, null);
+        if (page.text.trim()) recordBook(id);
         cursors = [null];
         if (reader) reader.scrollTop = 0;
       }
@@ -480,6 +520,7 @@
     selectionSnapshot = null;
     try {
       chapter = await readLibraryChapter(selected, index);
+      recordBook(selected, chapter.title);
       readMode = 'chapter';
       persistChapterIndex(selected, index);
       tocOpen = false;
@@ -1145,7 +1186,7 @@
   </div>
 </section>
 
-<div class="workspace">
+<div class="workspace" class:shelf-view={!current}>
   <aside class="shelf" aria-label="Truyện đã lưu" hidden={fullscreen} inert={fullscreen}>
     <div class="shelf-head">
       <h2>Truyện đã lưu</h2>
@@ -1160,65 +1201,53 @@
     </div>
     {#if catalogError}
       <div class="notice error">
-        <p role="alert">{catalogError}</p>
+        <ToastNotice kind="error" text={catalogError} />
         <button class="button" type="button" disabled={pending !== null} onclick={reload}>
           Tải lại danh mục
         </button>
       </div>
     {:else if message}
-      <p class="notice" role="status">{message}</p>
+      <ToastNotice kind="success" text={message} />
     {/if}
-    {#if visible.length}
+    {#if pending === 'load'}
+      <div class="shelf-loading"><Skeleton variant={current ? 'lines' : 'covers'} /></div>
+    {:else if visible.length}
       <ul class="shelf-items">
         {#each visible as book (book.id)}
           <li>
-            <button
-              type="button"
-              aria-pressed={selected === book.id}
-              title={book.path}
-              disabled={pending !== null}
-              onclick={() => openBook(book.id)}
-            >
-              <div class="book-row-top">
-                <span class="book-title">{book.title}</span>
-                <span
-                  class="kind-tag"
-                  class:is-zip={book.kind === 'zip'}
-                  class:is-epub={book.kind === 'epub'}
-                >
-                  {book.kind === 'epub' ? 'EPUB' : book.kind === 'zip' ? 'ZIP' : 'TXT'}
-                </span>
-              </div>
-              <div class="book-row-meta">
-                <small>{selected === book.id ? 'Đang mở' : book.last_chapter !== undefined ? `Chương ${book.last_chapter + 1}` : 'Chưa đọc'}</small>
-                <small class="num-stat">
-                  {formatSize(book.size)}
-                </small>
+            <button class="shelf-book" type="button" aria-pressed={selected === book.id} title={book.path}
+              disabled={pending !== null} onclick={() => openBook(book.id)}>
+              <BookCover title={book.title} url={book.cover_url} id={book.id} revision={coverRevision} />
+              <div class="book-info">
+                <div class="book-row-top">
+                  <span class="book-title">{book.title}</span>
+                  <span class="kind-tag" class:is-zip={book.kind === 'zip'} class:is-epub={book.kind === 'epub'}>{book.kind.toUpperCase()}</span>
+                </div>
+                <div class="book-row-meta">
+                  <small>{selected === book.id ? 'Đang mở' : book.last_chapter !== undefined ? `Chương ${book.last_chapter + 1}` : 'Chưa đọc'}</small>
+                  <small class="num-stat">{formatSize(book.size)}</small>
+                </div>
               </div>
             </button>
           </li>
         {/each}
       </ul>
     {:else if !catalogError}
-      <p class="shelf-empty">
-        {pending === 'load'
-          ? 'Đang mở thư viện…'
-          : books.length
-            ? 'Không tìm thấy truyện.'
-            : 'Thư viện đang trống.'}
-      </p>
+      <p class="shelf-empty">{books.length ? 'Không tìm thấy truyện.' : 'Thư viện đang trống.'}</p>
     {/if}
   </aside>
 
   <section
     class="proof reader"
     class:reader-fullscreen={fullscreen}
+    hidden={!current}
     aria-label="Khung đọc"
     aria-busy={pending === 'read' || pending === 'translate'}
   >
     {#if current}
       <header class="proof-head reader-header">
         <div class="reader-title-group">
+          <button class="button subtle" type="button" disabled={pending !== null || fullscreen} onclick={() => { selected = null; readError = ''; }}>Về kệ sách</button>
           <h2>{current.title}</h2>
         </div>
         <div class="proof-actions">
@@ -1249,6 +1278,7 @@
               Dấu trang{(current.bookmark_count ?? 0) > 0 ? ` (${current.bookmark_count})` : ''}
             </button>
           {/if}
+          <button class="button subtle" type="button" disabled={pending !== null} onclick={() => current && pickBookCover(current.id)}>Đổi bìa…</button>
           <button class="button subtle" type="button" onclick={() => readingOptions.showModal()}>Tùy chọn</button>
           <button class="button" type="button" aria-pressed={fullscreen} title="F11"
             disabled={fullscreenBusy} onclick={toggleFullscreen}>
@@ -1285,7 +1315,7 @@
 
     {#if readError}
       <div class="notice error">
-        <p role="alert">{readError}</p>
+        <ToastNotice kind="error" text={readError} />
         {#if current}
           <button class="button" type="button" disabled={pending !== null} onclick={() => openBook(current.id)}>
             Mở lại từ đầu
@@ -1355,7 +1385,7 @@
         <div class="empty">
           <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
           {#if pending === 'read' || pending === 'translate'}
-            <h3>{pending === 'translate' ? 'Đang dịch chương truyện…' : 'Đang mở truyện…'}</h3>
+            <Skeleton count={10} />
           {:else if page}
             <h3>Tệp không có nội dung</h3>
           {:else}
@@ -1928,7 +1958,7 @@
   </div>
 
   {#if bookmarkError}
-    <p class="notice error" role="alert">{bookmarkError}</p>
+    <ToastNotice kind="error" text={bookmarkError} />
   {/if}
 
   {#if chapter}
@@ -2044,7 +2074,7 @@
   </div>
 
   {#if legacyError}
-    <p class="notice error" role="alert">{legacyError}</p>
+    <ToastNotice kind="error" text={legacyError} />
   {/if}
 
   {#if legacyImportResult}
@@ -2119,8 +2149,8 @@
   .shelf { min-width: 0; padding: 0; overflow: hidden; }
   .shelf-head { display: grid; gap: 12px; padding: 16px; }
   .shelf-items { margin: 0; padding: 0; list-style: none; max-height: 46vh; overflow: auto; }
-  .shelf-items button {
-    width: 100%; min-height: 58px; display: grid; gap: 5px; padding: 9px 14px;
+  .shelf-items .shelf-book {
+    width: 100%; min-height: 58px; display: flex; align-items: center; gap: 10px; padding: 9px 14px;
     text-align: start; border: 0; border-top: 1px solid var(--line);
     background: var(--sheet); color: var(--ink); font-weight: 600;
     transition: background-color var(--motion-fast) var(--ease-out);
@@ -2130,6 +2160,26 @@
   .shelf-items button[aria-pressed="true"] {
     background: var(--selection); color: var(--accent); box-shadow: inset 3px 0 var(--accent);
   }
+  .reader[hidden] { display: none; }
+  .workspace.shelf-view { grid-template-columns: minmax(0, 1fr); }
+  .shelf-loading { padding: 0 16px 16px; }
+  .book-info { display: grid; gap: 5px; flex: 1; min-width: 0; }
+  .shelf-book :global(.reader-cover) { width: 43px; flex-shrink: 0; }
+  .shelf-view .shelf-items {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--reader-card-width)), 1fr));
+    gap: clamp(12px, 2vw, 22px); padding: 0 16px 16px; overflow: visible; max-height: none;
+  }
+  .shelf-view .shelf-book {
+    height: 100%; display: grid; align-content: start; padding: 8px;
+    border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--sheet);
+  }
+  .shelf-view .shelf-book :global(.reader-cover) { width: 100%; }
+  .shelf-view .book-row-top { align-items: start; }
+  .shelf-view .book-title { white-space: normal; overflow-wrap: anywhere; }
+  .shelf-view .book-info { padding: 3px 2px; }
+  .shelf-view .shelf-head { grid-template-columns: 1fr minmax(160px, 380px); align-items: center; }
+  .shelf-view .shelf-head h2 { margin: 0; }
+  @media (max-width: 520px) { .shelf-view .shelf-head { grid-template-columns: 1fr; } }
   .book-row-top, .book-row-meta {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
   }

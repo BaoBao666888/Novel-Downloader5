@@ -1,4 +1,9 @@
 <script lang="ts">
+  import ToastNotice from './ToastNotice.svelte';
+  import BookCover from './BookCover.svelte';
+  import Skeleton from './Skeleton.svelte';
+  import { rememberReading, type OnlineVisit } from './reader-history';
+  import { toast } from './toasts';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
   import VBookSourceBrowser from './VBookSourceBrowser.svelte';
@@ -89,7 +94,7 @@
   let configTarget = $state<InstalledExtension | null>(null);
   let configDraft = $state<Record<string, string | number | boolean>>({});
 
-  // Modal Khám phá (novel / chinese_novel / comic / video / audio / forum / news)
+  // Browse installed sources and their book pages.
   type ReaderPage = 'sources' | 'extension' | 'book' | 'chapter' | 'engine';
   let readerPage = $state<ReaderPage>('sources');
   let relatedSource = $state<VBookListSource | null>(null);
@@ -99,6 +104,9 @@
   let readerPageHeading = $state<HTMLElement>();
   let urlMatches = $state<InstalledExtension[]>([]);
   let urlError = $state('');
+  let urlDialog: HTMLDialogElement;
+  let bookAddress = '';
+  let initialSnapshot: Promise<void> | undefined;
   let exploreTarget = $state<InstalledExtension | null>(null);
   let exploreDirectUrl = $state('');
   let commentSource = $state<VBookListSource | null>(null);
@@ -320,7 +328,7 @@
   }
 
   onMount(() => {
-    void loadSnapshot();
+    initialSnapshot = loadSnapshot();
     const onStorageChanged = () => { void loadSnapshot(); };
     window.addEventListener('novel-studio-vbook-changed', onStorageChanged);
     let unlisten: (() => void) | undefined;
@@ -600,6 +608,7 @@
   }
 
   function selectSource(ext: InstalledExtension) {
+    bookAddress = '';
     exploreTarget = ext;
     exploreDetail = null;
     exploreToc = [];
@@ -642,6 +651,7 @@
 
   async function loadExploreBookByUrl(bookUrl: string) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
+    bookAddress = bookUrl;
     bookBack = readerPage === 'extension' ? 'extension' : 'sources';
     showReaderPage('book');
     exploreBusy = true;
@@ -667,6 +677,7 @@
       } else if (exploreTarget.scripts.chap && !exploreTarget.scripts.detail) {
         chapterUrl = bookUrl;
         exploreChap = await vbookChap(exploreTarget.id, bookUrl, exploreTarget.ext_type);
+        recordOnline(bookUrl, '', exploreTarget.ext_type);
         showReaderPage('chapter');
         await revealChapter();
       }
@@ -682,6 +693,7 @@
   async function openExploreItem(url: string, itemType?: string) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
     if (itemType === 'stream' || itemType === 'short') {
+      bookAddress = url;
       exploreDetail = null;
       exploreToc = [];
       await openExploreChap({ name: '', url, host: '', pay: false, item_type: 'chapter', index: 0 }, 'video');
@@ -736,10 +748,37 @@
   }
 
   async function openMatchedUrl(ext: InstalledExtension, url: string) {
+    if (urlDialog?.open) urlDialog.close();
     selectSource(ext);
     relatedSource = null;
     fromBook = false;
     await loadExploreBookByUrl(url);
+  }
+
+  function recordOnline(url: string, chapter: string, contentType: string) {
+    if (!exploreTarget || !bookAddress || exploreTarget.config_schema.ignore === true ||
+      [true, 'true'].includes(exploreTarget.user_config.ignore as boolean | string)) return;
+    rememberReading({
+      kind: 'vbook', extension: exploreTarget.id, source: exploreTarget.name,
+      url: exploreDetail?.url || bookAddress, chapterUrl: url, contentType,
+      title: exploreDetail?.name || chapter || exploreTarget.name, chapter, cover: exploreDetail?.cover || '',
+    });
+  }
+
+  export async function resumeOnline(visit: OnlineVisit) {
+    await initialSnapshot;
+    const ext = snapshot?.installed.find(item => item.id === visit.extension);
+    if (!ext) {
+      toast('warning', 'Nguồn của truyện này chưa được cài.');
+      return;
+    }
+    if (exploreBusy || batchBusy) return;
+    await openMatchedUrl(ext, visit.url);
+    if (!visit.chapterUrl || chapterUrl === visit.chapterUrl && readerPage === 'chapter') return;
+    const entry = exploreToc.find(item => item.url === visit.chapterUrl);
+    await openExploreChap(entry ?? {
+      name: visit.chapter, url: visit.chapterUrl, host: '', pay: false, item_type: 'chapter', index: -1,
+    }, visit.contentType);
   }
 
   function selectedRangeItems(): VBookDownloadItem[] {
@@ -790,7 +829,7 @@
     try {
       const bookTitle = exploreDetail?.name || exploreTarget.name || 'vBook';
       const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
-      const res = await vbookDownloadChaptersToLibrary(exploreTarget.id, bookTitle, hint, items);
+      const res = await vbookDownloadChaptersToLibrary(exploreTarget.id, bookTitle, hint, items, exploreDetail?.cover);
       batchResult = res;
       if (res.succeeded > 0) {
         batchNotice = `Đã tải ${res.succeeded}/${res.total} chương vào Thư viện (ZIP).`;
@@ -855,10 +894,11 @@
     playerUrl = '';
     playerFailed = false;
     commentSource = null;
+    showReaderPage('chapter');
     try {
       const hint = contentType || exploreDetail?.detail_type || exploreTarget.ext_type;
       exploreChap = await vbookChap(exploreTarget.id, entry.url, hint, entry.name, refresh, exploreDetail?.name);
-      showReaderPage('chapter');
+      recordOnline(entry.url, entry.name || (exploreChap.kind === 'novel' ? exploreChap.title : ''), hint);
       await revealChapter();
     } catch (cause) {
       exploreError = String(cause);
@@ -875,7 +915,7 @@
     try {
       const bookTitle = exploreDetail?.name || exploreTarget?.name || 'vBook';
       const chapTitle = exploreChapTitle || exploreChap.title || 'Chương 1';
-      await vbookSaveChapterToLibrary(bookTitle, chapTitle, exploreChap.text);
+      await vbookSaveChapterToLibrary(bookTitle, chapTitle, exploreChap.text, exploreDetail?.cover);
       exploreSavedNotice = `Đã lưu "${bookTitle} - ${chapTitle}" vào Thư viện.`;
       window.dispatchEvent(new CustomEvent('novel-studio-library-changed'));
     } catch (cause) {
@@ -1030,23 +1070,11 @@
   <div>
     <h1>Nguồn vBook</h1>
   </div>
+  <button class="button primary" type="button" id="vbook-open-url-dialog" disabled={!snapshot || exploreBusy || batchBusy} onclick={() => {
+    urlError = ''; urlMatches = []; urlDialog.showModal();
+    document.getElementById('vbook-direct-url-input')?.focus();
+  }}>Mở link truyện…</button>
 </section>
-<form class="reader-url" onsubmit={openExploreByUrl} novalidate>
-  <label for="vbook-direct-url-input">Mở truyện từ URL</label>
-  <div class="repo-form-row">
-    <input id="vbook-direct-url-input" type="url" placeholder="Dán link truyện…" bind:value={exploreDirectUrl}
-      oninput={() => { urlMatches = []; urlError = ''; }} />
-    <button id="vbook-direct-url-btn" class="button primary" type="submit" disabled={!snapshot || !exploreDirectUrl.trim() || exploreBusy || batchBusy}>Mở truyện</button>
-  </div>
-  {#if urlError}<p class="vbook-banner warn" role="alert">{urlError}</p>{/if}
-  {#if urlMatches.length}
-    <div class="detail-links" aria-label="Nguồn hỗ trợ">
-      {#each urlMatches as ext (ext.id)}
-        <button type="button" class="button" onclick={() => openMatchedUrl(ext, exploreDirectUrl.trim())}>{ext.name}</button>
-      {/each}
-    </div>
-  {/if}
-</form>
 <div class="source-tools">
   <div class="proof-actions heading-actions">
     <button class="button" type="button" onclick={onStorage}>Dung lượng</button>
@@ -1063,11 +1091,12 @@
 </div>
 
 {#if error}
-  <div class="vbook-banner warn" role="alert">{error}</div>
+  <ToastNotice kind="error" text={error} />
 {:else if notice}
-  <div class="vbook-banner info" role="status">{notice}</div>
+  <ToastNotice kind="success" text={notice} />
 {/if}
 
+{#if busy === 'load' && !snapshot}<Skeleton variant="covers" />{/if}
 <div class="vbook-tabbar">
   <div class="vbook-tabs" role="tablist" aria-label="Danh mục nguồn vBook">
     <button
@@ -1227,7 +1256,7 @@
                 </button>
               {:else}
                 <button class="mini-btn accent-btn" type="button" onclick={() => openSourcePage(ext)} disabled={isBusy}>
-                  Khám phá
+                  Mở nguồn
                 </button>
               {/if}
               <button class="mini-btn" type="button" onclick={() => togglePin(ext)} disabled={isBusy}>
@@ -1384,6 +1413,30 @@
 </section>
 
 {/if}
+
+<ToastNotice kind="progress" text={batchBusy ? 'Đang tải các chương đã chọn…' : ''} />
+<dialog class="vbook-dialog url-dialog" bind:this={urlDialog} aria-labelledby="vbook-url-title">
+  <h2 id="vbook-url-title">Mở truyện từ link</h2>
+<form class="reader-url" onsubmit={openExploreByUrl} novalidate>
+  <label for="vbook-direct-url-input">Link truyện</label>
+  <div class="repo-form-row">
+    <input id="vbook-direct-url-input" type="url" placeholder="Dán link truyện…" bind:value={exploreDirectUrl}
+      oninput={() => { urlMatches = []; urlError = ''; }} />
+    <button id="vbook-direct-url-btn" class="button primary" type="submit" disabled={!snapshot || !exploreDirectUrl.trim() || exploreBusy || batchBusy}>Mở truyện</button>
+  </div>
+  {#if urlError}<ToastNotice kind="error" text={urlError} />{/if}
+  {#if urlMatches.length}
+    <div class="detail-links" aria-label="Nguồn hỗ trợ">
+      {#each urlMatches as ext (ext.id)}
+        <button type="button" class="button" onclick={() => openMatchedUrl(ext, exploreDirectUrl.trim())}>{ext.name}</button>
+      {/each}
+    </div>
+  {/if}
+  <div class="dialog-actions">
+    <button class="button" type="button" onclick={() => urlDialog.close()}>Đóng</button>
+  </div>
+</form>
+</dialog>
 
 <dialog id="vbook-repos-dialog" class="vbook-dialog" bind:this={reposDialog}>
   <h3>Quản lý kho nguồn vBook</h3>
@@ -1549,8 +1602,8 @@
     {/if}
   </header>
 
-  {#if exploreError}<p class="vbook-banner warn" role="alert">{exploreError}</p>{/if}
-  {#if exploreBusy}<p class="muted-hint" role="status">Đang tải…</p>{/if}
+  {#if exploreError}<ToastNotice kind="error" text={exploreError} />{/if}
+  {#if exploreBusy && !exploreChap}<Skeleton count={readerPage === 'chapter' ? 10 : 5} />{/if}
 
   {#if readerPage === 'extension'}
     {#key relatedSource || exploreTarget.id}
@@ -1560,12 +1613,11 @@
       <button type="button" class="button" onclick={() => showReaderPage('sources')}>Mở truyện từ URL</button>
     {/if}
   {:else if readerPage === 'book'}
+    <div class="book-layout" class:paired={Boolean(exploreDetail && (exploreTarget.scripts.toc || commentSource))}>
       {#if exploreDetail}
         <div class="detail-box">
-          {#if imageUrl(exploreDetail.cover)}
-            <img class="detail-cover" src={imageUrl(exploreDetail.cover)} alt="" referrerpolicy="no-referrer" />
-          {/if}
-
+          <div class="detail-cover"><BookCover title={exploreDetail.name} url={exploreDetail.cover} /></div>
+          <div class="detail-body">
           <div class="ext-meta">
             {#if exploreDetail.author}<span>{exploreDetail.author}</span>{/if}
             {#if exploreDetail.genres.length > 0}<span>· {exploreDetail.genres.join(', ')}</span>{/if}
@@ -1590,9 +1642,11 @@
               <button class="mini-btn" type="button" onclick={() => openComments(source)}>{source.title || 'Bình luận'}</button>
             {/each}
           </div>
+          </div>
         </div>
       {/if}
 
+      <div class="book-sections">
       {#if commentSource && exploreTarget}
         {#key commentSource}
           <VBookComments extensionId={exploreTarget.id} source={commentSource} onClose={() => commentSource = null} />
@@ -1600,9 +1654,9 @@
       {/if}
 
       {#if exploreTarget?.scripts.toc}
-      <h4>Mục lục (<span class="num">{exploreToc.length}</span>)</h4>
+      <h2>Mục lục <span class="num">{exploreToc.length}</span></h2>
       {#if exploreToc.length === 0}
-        <p class="muted-hint">Chọn truyện để xem mục lục.</p>
+        {#if !exploreBusy}<p class="muted-hint">Nguồn chưa trả chương nào.</p>{/if}
       {:else}
         {#if titleRows.length > 0}
           <details class="toc-titles">
@@ -1673,7 +1727,7 @@
             </div>
             {/if}
             {#if copyNotice}
-              <p class="muted-hint" role="status">{copyNotice}</p>
+              <ToastNotice kind="success" text={copyNotice} />
             {/if}
             {#if batchProgress}
               <div class="batch-progress-box">
@@ -1685,7 +1739,7 @@
               </div>
             {/if}
             {#if batchNotice}
-              <div class="vbook-banner" role="status">{batchNotice}</div>
+              <ToastNotice kind="success" text={batchNotice} />
             {/if}
             {#if batchResult && batchResult.failed > 0}
               <p class="muted-hint">Có {batchResult.failed} chương không tải được.</p>
@@ -1715,7 +1769,8 @@
       {/if}
 
       {/if}
-
+      </div>
+    </div>
   {:else if exploreChap}
         <div class="chap-preview" tabindex="-1" bind:this={chapterPreview}>
           <div class="chap-preview-head">
@@ -1739,7 +1794,7 @@
             {/if}
           </div>
           {#if exploreSavedNotice}
-            <div class="vbook-banner" role="status">{exploreSavedNotice}</div>
+            <ToastNotice kind="success" text={exploreSavedNotice} />
           {/if}
           {#if exploreChap.kind === 'novel'}
             <pre class="chap-text">{exploreChap.text}</pre>
@@ -1784,7 +1839,7 @@
                 <!-- svelte-ignore a11y_media_has_caption -->
                 <video controls playsinline preload="none" src={playerUrl} onerror={() => playerFailed = true}></video>
               {/if}
-              {#if playerFailed}<p role="alert">Không phát được nguồn này trên máy.</p>{/if}
+              {#if playerFailed}<ToastNotice kind="error" text="Không phát được nguồn này trên máy." />{/if}
             {/if}
           {:else}
             <p class="muted-hint">Định dạng này chưa mở được trong ứng dụng.</p>
@@ -1810,7 +1865,7 @@
   </h3>
 
   {#if engineError}
-    <div class="vbook-banner warn runner-err" role="alert">{engineError}</div>
+    <ToastNotice kind="error" text={engineError} />
   {/if}
 
   {#if engineTarget?.ext_type === 'tts'}
@@ -1942,32 +1997,9 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .vbook-banner {
-    margin: 0 0 14px;
-    padding: 10px 14px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--line);
-    font-size: 13px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-  }
 
-  .vbook-banner.info {
-    background: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
-    color: var(--ink);
-  }
 
-  .vbook-banner.warn {
-    background: var(--warning-bg);
-    border-color: var(--warning-border);
-    color: var(--warning);
-  }
 
-  .runner-err {
-    margin-top: 12px;
-    margin-bottom: 0;
-  }
 
   .vbook-tabbar {
     display: flex;
@@ -2346,7 +2378,25 @@
   .vbook-reader-page .chap-text { max-height: none; width: min(100%, 78ch); margin-inline: auto; font: inherit; line-height: 1.75; }
   .vbook-reader-page .explore-list { max-height: min(70vh, 800px); }
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
-  .detail-cover { max-width: 72px; float: right; margin-inline-start: 8px; border-radius: 4px; }
+  .book-layout { display: grid; gap: clamp(14px, 2.2vw, 32px); align-items: start; }
+  .book-sections { display: grid; min-width: 0; gap: 8px; }
+  .book-sections:empty { display: none; }
+  .book-sections h2 { display: flex; gap: 9px; align-items: center; font-size: 1.2rem; margin: 0; }
+  .book-sections h2 span { color: var(--muted); font-size: .85em; font-weight: 500; }
+  .detail-box {
+    display: flex; align-items: flex-start; gap: clamp(12px, 2vw, 22px); min-width: 0;
+    padding: clamp(12px, 2vw, 21px); border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--sheet);
+  }
+  .detail-cover { width: min(36%, var(--reader-cover-width)); flex-shrink: 0; }
+  @media (min-width: 880px) {
+    .book-layout.paired { grid-template-columns: minmax(250px, 0.46fr) minmax(0, 1fr); }
+    .paired .detail-box { display: grid; }
+    .paired .detail-cover { width: min(100%, var(--reader-cover-width)); }
+  }
+  .detail-body { min-width: 0; max-width: 86ch; padding-block: 5px; }
+  :global([data-reader-layout='text']) .detail-cover { display: none; }
+  .url-dialog { width: min(94vw, 520px); }
+  .url-dialog .reader-url { margin: 0; padding: 0; border: 0; background: transparent; }
   .comic-pages { display: grid; justify-items: center; gap: 4px; }
   .chap-preview video, .chap-preview audio { width: 100%; max-width: 100%; }
 
@@ -2446,7 +2496,6 @@
     overflow-wrap: anywhere;
   }
 
-  .detail-box,
   .chap-preview,
   .resolved-box {
     display: grid;

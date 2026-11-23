@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
   import { onMount } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
@@ -56,11 +57,12 @@
       <button class="button" type="button" onclick={load}>Thử lại</button>
     </div>
   {:else}
-    <p>Trang {page}</p>
+    <div class="page-placeholder"><Skeleton count={3} /></div>
   {/if}
 </div>
 
 <style>
   .comic-page { min-block-size: 18rem; display: grid; place-items: center; color: var(--muted); width: 100%; }
+  .page-placeholder { width: min(360px, 90%); }
   .comic-page img { display: block; width: 100%; height: auto; }
 </style>

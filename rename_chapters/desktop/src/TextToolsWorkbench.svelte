@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import CreditWorkbench from './CreditWorkbench.svelte';
   import RegexHistory from './RegexHistory.svelte';
   import { listSavedRegexes, recordRegexUsage, type SavedRegex } from './regex-presets';
@@ -491,14 +493,11 @@
     </div>
 
     {#if error}
-      <p role="alert" class="notice error">{error}</p>
+      <ToastNotice kind="error" text={error} />
     {/if}
 
     {#if outcome}
-      <div role="status" class="notice">
-        {outcome.undone ? 'Đã hoàn tác' : 'Đã lưu'} <strong>{outcome.result.outcome.changed_count}</strong> thay đổi.
-        Bản sao lưu: <code>{outcome.result.outcome.backup}</code>
-      </div>
+      <ToastNotice kind={'success'} text={`${outcome.undone ? 'Đã hoàn tác' : 'Đã lưu'} ${outcome.result.outcome.changed_count} thay đổi. Bản sao: ${outcome.result.outcome.backup}`} />
     {/if}
 
     <div class="proof-body">
@@ -581,9 +580,9 @@
         <div class="empty">
           <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
           {#if busy === 'preview'}
-            <h3>Đang phân tích tệp…</h3>
+            <Skeleton />
           {:else if busy === 'apply' || busy === 'undo'}
-            <h3>{busy === 'apply' ? 'Đang lưu thay đổi…' : 'Đang hoàn tác…'}</h3>
+            <Skeleton />
           {:else if !mainFile}
             <h3>Chọn tệp truyện .txt</h3>
           {:else if tool === 'toc' && !tocFile}

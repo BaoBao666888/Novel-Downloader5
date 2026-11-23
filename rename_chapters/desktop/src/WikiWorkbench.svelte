@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import { onMount } from 'svelte';
   import {
     cancelWikiSync, getUploadRuntimeStatus, importWikiWorks, listWikiProfiles, loadWikiWorks,
@@ -168,8 +170,8 @@
         <span class="field-help">{active.rows.length} trên máy{active.server_count === null ? '' : ` · ${active.server_count} trong Works`}</span>
       {/if}
     </header>
-    {#if error}<p class="notice error" role="alert">{error}</p>{/if}
-    {#if notice || busy === 'sync'}<p class="notice" role="status">{busy === 'sync' ? 'Đang tải từng trang Works…' : notice}</p>{/if}
+    {#if error}<ToastNotice kind="error" text={error} />{/if}
+    {#if notice || busy === 'sync'}<ToastNotice kind={busy === 'sync' ? 'progress' : 'success'} text={busy === 'sync' ? 'Đang tải danh sách Works…' : notice} />{/if}
     {#if active}
       <div class="wiki-filters">
         <label>
@@ -215,6 +217,8 @@
           </button>
         {/if}
       </footer>
+    {:else if busy === 'load' || busy === 'sync'}
+      <div class="proof-body empty"><Skeleton count={7} /></div>
     {:else}
       <div class="proof-body empty"><h3>Mở danh sách đã lưu hoặc tải Works</h3></div>
     {/if}

@@ -1,4 +1,10 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
+  import ToastHost from './ToastHost.svelte';
+  import ReaderAppearance from './ReaderAppearance.svelte';
+  import ReaderHistory from './ReaderHistory.svelte';
+  import type { ReaderVisit } from './reader-history';
   import { tick } from 'svelte';
   import ArchiveWorkbench from './ArchiveWorkbench.svelte';
   import LibraryWorkbench from './LibraryWorkbench.svelte';
@@ -46,13 +52,22 @@
   type Area = typeof areas[number]['id'];
   type EditTool = typeof editTools[number]['id'];
   type FileTool = typeof fileTools[number]['id'];
-  type LibraryTool = 'library' | 'vbook' | 'wiki' | 'storage';
+  type LibraryTool = 'library' | 'vbook' | 'wiki' | 'storage' | 'history';
   type Mode = EditTool | FileTool | LibraryTool | 'upload' | 'settings';
   let folder = $state('');
   let area = $state<Area>('edit');
   let editTool = $state<EditTool>('rename');
   let fileTool = $state<FileTool>('archive');
   let libraryTool = $state<LibraryTool>('library');
+  let shelf = $state<ReturnType<typeof LibraryWorkbench>>();
+  let online = $state<ReturnType<typeof VBookExtensionsWorkbench>>();
+
+  async function resumeReading(visit: ReaderVisit) {
+    changeLibraryTool(visit.kind === 'library' ? 'library' : 'vbook');
+    await tick();
+    if (visit.kind === 'library') await shelf?.resumeBook(visit.id);
+    else await online?.resumeOnline(visit);
+  }
   let mode: Mode = $derived(
     area === 'edit' ? editTool : area === 'files' ? fileTool : area === 'library' ? libraryTool : area,
   );
@@ -436,13 +451,15 @@
   </div>
 </header>
 
-<main>
+<main class:reader-main={area === 'library'}>
   {#if area === 'library' && !readerFullscreen}
     <nav class="mode-switch" aria-label={t('subnav.library_aria')}>
       <button type="button" aria-pressed={libraryTool === 'library'} disabled={busy !== null}
         onclick={() => changeLibraryTool('library')}>{t('subnav.library')}</button>
       <button type="button" aria-pressed={libraryTool === 'vbook'} disabled={busy !== null}
         onclick={() => changeLibraryTool('vbook')}>{t('subnav.vbook')}</button>
+      <button type="button" aria-pressed={libraryTool === 'history'} disabled={busy !== null}
+        onclick={() => changeLibraryTool('history')}>{t('subnav.history')}</button>
       <button type="button" aria-pressed={libraryTool === 'wiki'} disabled={busy !== null}
         onclick={() => changeLibraryTool('wiki')}>{t('subnav.wiki')}</button>
     </nav>
@@ -462,14 +479,15 @@
     </nav>
   {/if}
   {#if visited.has('library')}
-    <div hidden={mode !== 'library'}><LibraryWorkbench onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
+    <div hidden={mode !== 'library'}><LibraryWorkbench bind:this={shelf} onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
       onFullscreenChange={(enabled) => (readerFullscreen = enabled)} onTranslationSettings={() => showSettings('translation')} /></div>
   {/if}
   {#if visited.has('vbook')}
     <div hidden={mode !== 'vbook'}>
-      <VBookExtensionsWorkbench onStorage={showReaderStorage} parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
+      <VBookExtensionsWorkbench bind:this={online} onStorage={showReaderStorage} parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
     </div>
   {/if}
+  {#if mode === 'history'}<ReaderHistory onOpen={resumeReading} />{/if}
   {#if mode === 'storage'}
     <ReaderStorageWorkbench onBack={() => changeLibraryTool('library')} />
   {/if}
@@ -613,6 +631,8 @@
     }}>{t('settings.appearance_reset')}</button></div>
   </section>
 
+  <ReaderAppearance value={uiPrefs.readerLayout} change={(readerLayout) => (uiPrefs = { ...uiPrefs, readerLayout })} />
+
   {:else if settingsGroup === 'runtime'}
   <section class="settings-section">
     <h2>{t('settings.group_runtime')}</h2>
@@ -623,9 +643,11 @@
         <button class="button" type="button" onclick={pickPython} disabled={busy !== null}>{t('settings.python_pick')}</button>
       </div>
     </div>
-    {#if error && busy === null}<p role="alert" class="notice error">{error}</p>{/if}
-    {#if settingsError}<p role="alert" class="notice error">{settingsError}</p>
-    {:else if settingsNotice}<p role="status" class="notice">{settingsNotice}</p>{/if}
+    {#if error && busy === null}<ToastNotice kind="error" text={error} />{/if}
+    <ToastNotice kind="progress" text={settingsBusy && runtimeStatus ? 'Đang cập nhật môi trường chạy…' : ''} />
+    {#if settingsError}<ToastNotice kind="error" text={settingsError} />
+    {:else if settingsNotice}<ToastNotice kind="success" text={settingsNotice} />{/if}
+    {#if settingsBusy && !runtimeStatus}<Skeleton />{/if}
     <div class="settings-runtime-head">
       <h3>{t('settings.section_runtime')}</h3>
       {#if runtimeStatus}
@@ -775,23 +797,14 @@
         {/if}
       </div>
 
-      {#if error}<p role="alert" class="notice error">{error}</p>{/if}
+      {#if error}<ToastNotice kind="error" text={error} />{/if}
       {#if mode === 'rename' && outcome}
-        <div role="status" class="notice" class:error={outcome.failure !== null}>
-          Đã đổi tên {outcome.renamed.length} file.
-          {#if outcome.failure}
-            Dừng tại <strong>{outcome.failure.operation.source}</strong>. {outcome.failure.error}
-          {/if}
-        </div>
+        <ToastNotice kind={outcome.failure ? 'error' : 'success'} text={`Đã đổi tên ${outcome.renamed.length} tệp.${outcome.failure ? '\nDừng tại ' + outcome.failure.operation.source + ': ' + outcome.failure.error : ''}`} />
       {/if}
       {#if mode === 'line' && lineOutcome}
         {@const { result, undone } = lineOutcome}
-        <div role="status" class="notice" class:error={result.failure !== null}>
-          {undone ? 'Đã hoàn tác' : 'Đã lưu dòng đầu của'} {result.changed.length} file.
-          {#if result.failure}
-            Dừng tại <strong>{result.failure.file}</strong>. {result.failure.error}
-            {#if result.failure.recovery_dir}<p>Thư mục phục hồi · {result.failure.recovery_dir}</p>{/if}
-          {/if}
+        <ToastNotice kind={result.failure ? 'error' : 'success'} text={`${undone ? 'Đã hoàn tác' : 'Đã lưu dòng đầu của'} ${result.changed.length} tệp.${result.failure ? '\nDừng tại ' + result.failure.file + ': ' + result.failure.error : ''}${result.failure?.recovery_dir ? '\nThư mục phục hồi: ' + result.failure.recovery_dir : ''}`} />
+        <div>
           {#if result.changed.length}
             <details class="backups">
               <summary>Bản sao trước khi {undone ? 'hoàn tác' : 'lưu'}</summary>
@@ -850,11 +863,11 @@
           <div class="empty">
             <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
             {#if busy === 'preview'}
-              <h3>Đang đọc các chương</h3>
+              <Skeleton />
             {:else if busy === 'apply'}
-              <h3>Đang đổi tên file</h3>
+              <Skeleton />
             {:else if busy === 'save' || busy === 'undo'}
-              <h3>{busy === 'save' ? 'Đang lưu dòng đầu' : 'Đang hoàn tác'}</h3>
+              <Skeleton />
             {:else if !folder}
               <h3>Chọn thư mục chứa chương</h3>
               <p>Các file .txt sẽ xuất hiện tại đây sau khi xem trước.</p>
@@ -890,6 +903,8 @@
   </div>
   {/if}
 </main>
+
+<ToastHost />
 
 <dialog bind:this={confirmation} aria-labelledby="confirm-title">
   <h2 id="confirm-title">Đổi tên {selected.size} file?</h2>

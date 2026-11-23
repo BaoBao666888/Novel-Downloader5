@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import { onMount } from 'svelte';
   import {
     checkUploadSession, clearUploadSessionCookie, getTranslateServerConfig, getUploadRuntimeStatus,
@@ -72,9 +74,11 @@
 
 <section class="settings-section" aria-busy={busy}>
   <h2>{group === 'account' ? 'Tài khoản Wikidich' : 'Dịch thuật'}</h2>
-  {#if error}<p class="notice error" role="alert">{error}</p>{/if}
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if group === 'account'}
+  {#if error}<ToastNotice kind="error" text={error} />{/if}
+  {#if notice}<ToastNotice kind="success" text={notice} />{/if}
+  {#if busy && !session && !config}
+    <Skeleton />
+  {:else if group === 'account'}
     <p class="field-help">Dùng chung cho Wikidich và Đăng tải.</p>
     <div class="stat-box">
       <div><span>Phiên trên máy</span><strong>{session?.configured ? (session.readable ? 'Đã lưu' : 'Không đọc được') : 'Chưa lưu'}</strong></div>

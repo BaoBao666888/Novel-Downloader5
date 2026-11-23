@@ -12,6 +12,7 @@ export type AccentPreset = 'ocean' | 'forest' | 'indigo' | 'amber' | 'rose';
 export type SurfaceStyle = 'editorial' | 'glass' | 'crisp';
 export type DensityMode = 'comfortable' | 'compact';
 export type MotionMode = 'full' | 'reduced' | 'none';
+export type ReaderLayout = 'gallery' | 'compact' | 'text';
 export type AppLocale = 'vi' | 'en';
 
 export type UiPrefs = {
@@ -22,6 +23,7 @@ export type UiPrefs = {
   surface: SurfaceStyle;
   density: DensityMode;
   motion: MotionMode;
+  readerLayout: ReaderLayout;
 };
 
 const STORAGE_KEY = 'novel-studio-ui-prefs';
@@ -35,6 +37,7 @@ export const DEFAULT_UI_PREFS: UiPrefs = {
   surface: 'editorial',
   density: 'comfortable',
   motion: 'full',
+  readerLayout: 'gallery',
 };
 
 export function loadUiPrefs(): UiPrefs {
@@ -49,6 +52,7 @@ export function loadUiPrefs(): UiPrefs {
         accent: isOneOf(parsed.accent, ['ocean', 'forest', 'indigo', 'amber', 'rose']) ? parsed.accent : DEFAULT_UI_PREFS.accent,
         surface: isOneOf(parsed.surface, ['editorial', 'glass', 'crisp']) ? parsed.surface : DEFAULT_UI_PREFS.surface,
         density: isOneOf(parsed.density, ['comfortable', 'compact']) ? parsed.density : DEFAULT_UI_PREFS.density,
+        readerLayout: isOneOf(parsed.readerLayout, ['gallery', 'compact', 'text']) ? parsed.readerLayout : DEFAULT_UI_PREFS.readerLayout,
         motion: isOneOf(parsed.motion, ['full', 'reduced', 'none']) ? parsed.motion : DEFAULT_UI_PREFS.motion,
       };
     }
@@ -76,6 +80,7 @@ export function applyUiPrefs(prefs: UiPrefs): 'light' | 'dark' {
   root.dataset.surface = prefs.surface;
   root.dataset.density = prefs.density;
   root.dataset.motion = prefs.motion;
+  root.dataset.readerLayout = prefs.readerLayout;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
     localStorage.setItem(LEGACY_THEME_KEY, resolved);

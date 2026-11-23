@@ -15,6 +15,7 @@ const RECEIPT: &str = ".novel-studio-migration.json";
 pub(crate) const MANAGED: &[&str] = &[
     "library.json",
     "library.lock",
+    "library-covers",
     "vbook-saved",
     "vbook-images",
     "vbook-chapters",

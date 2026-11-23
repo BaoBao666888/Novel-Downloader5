@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import BookCover from './BookCover.svelte';
+  import Skeleton from './Skeleton.svelte';
+  import ToastNotice from './ToastNotice.svelte';
   import {
     vbookSearch, vbookSourceScreen,
     type InstalledExtension, type VBookExploreSection, type VBookItemAction,
@@ -15,13 +18,14 @@
 
   let { extension, blocked, initialList = null, onOpen }: Props = $props();
   type View = 'home' | 'explore' | 'genre' | 'search';
+  let view = $state<View | null>(null);
+  const homeView = $derived<View | null>(extension.scripts.home ? 'home' : extension.scripts.explore ? 'explore' : null);
   const tabs = $derived([
-    ...(extension.scripts.explore ? [{ view: 'explore' as const, name: 'Khám phá' }] : []),
-    ...(extension.scripts.home ? [{ view: 'home' as const, name: 'Trang nguồn' }] : []),
+    ...(homeView ? [{ view: homeView, name: 'Trang chủ' }] : []),
     ...(extension.scripts.genre ? [{ view: 'genre' as const, name: 'Thể loại' }] : []),
     ...(extension.scripts.search ? [{ view: 'search' as const, name: 'Tìm kiếm' }] : []),
   ]);
-  let view = $state<View | null>(null);
+  const atHome = $derived(view === 'home' || view === 'explore');
   let groups = $state<VBookListSource[]>([]);
   let sections = $state<VBookExploreSection[]>([]);
   let failed = $state<number[]>([]);
@@ -32,6 +36,23 @@
   let items = $state<VBookSearchItem[]>([]);
   let next = $state<string | null>(null);
   let searched = $state(false);
+  let sentinel = $state<HTMLDivElement>();
+  let submittedQuery = '';
+  let cursors = new Set<string>();
+  let stopped = $state<string | null>(null);
+
+  $effect(() => {
+    const target = sentinel;
+    const token = next;
+    if (!target || !token || blocked || loading || error) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      if (!loading && token === next) void loadPage(token);
+    }, { rootMargin: '340px' });
+    observer.observe(target);
+    return () => observer.disconnect();
+  });
   let epoch = 0;
 
   onMount(() => {
@@ -52,12 +73,16 @@
     next = null;
     error = '';
     searched = false;
+    stopped = null;
     loading = target !== 'search';
     if (target === 'search') return;
     try {
       const result = await vbookSourceScreen(extension.id, { kind: target });
       if (request !== epoch) return;
-      if (result.kind === 'groups') groups = result.groups;
+      if (result.kind === 'groups') {
+        groups = result.groups;
+        if (target === 'home' && groups.length) openList(groups[0]);
+      }
       if (result.kind === 'explore') {
         sections = result.sections;
         // Bound requests to two sections at a time and keep the source order.
@@ -97,20 +122,33 @@
     if (!token) {
       items = [];
       next = null;
+      cursors = new Set();
+      submittedQuery = query.trim();
     }
+    stopped = null;
     loading = true;
     error = '';
     searched = true;
     try {
       const result = source
         ? await vbookSourceScreen(extension.id, { kind: 'list', source, page: token })
-        : await vbookSearch(extension.id, query, token || null);
+        : await vbookSearch(extension.id, submittedQuery, token || null);
       if (request !== epoch || !('items' in result)) return;
       const seen = new Set(items.filter((item) => item.link).map((item) => item.link));
-      items = [...items, ...result.items.filter((item) => !item.link || !seen.has(item.link))];
-      next = result.next === token ? null : result.next;
+      const added = result.items.filter(item => {
+        if (!item.link) return true;
+        if (seen.has(item.link)) return false;
+        seen.add(item.link);
+        return true;
+      });
+      items = [...items, ...added];
+      cursors.add(token);
+      next = added.length && result.next && !cursors.has(result.next) ? result.next : null;
     } catch (cause) {
-      if (request === epoch) error = String(cause);
+      if (request === epoch) {
+        error = String(cause);
+        stopped = token;
+      }
     } finally {
       if (request === epoch) loading = false;
     }
@@ -122,17 +160,12 @@
     else if (fallback) onOpen(fallback, itemType);
   }
 
-  function sourceImage(url: string) {
-    return /^https:\/\//i.test(url) ? url : undefined;
-  }
 </script>
 
 {#snippet card(item: VBookSearchItem, shape = "book", rank = 0, chip = false)}
-  <button type="button" class="source-card" class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} onclick={() => openAction(item.action, item.link, item.item_type)} disabled={blocked}>
+  <button type="button" class="source-card" class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openAction(item.action, item.link, item.item_type)} disabled={blocked}>
     {#if rank}<small class="rank">{rank}</small>{/if}
-    {#if !chip && sourceImage(item.cover)}
-      <img src={sourceImage(item.cover)} alt="" loading="lazy" referrerpolicy="no-referrer" />
-    {/if}
+    {#if !chip}<BookCover title={item.name} url={item.cover} />{/if}
     <span>
       <strong>{item.name}</strong>
       {#if item.tag}<small>{item.tag}</small>{/if}
@@ -142,42 +175,67 @@
 {/snippet}
 
 <div class="source-browser">
-  {#if tabs.length > 0}
+  {#if tabs.length > 0 && !initialList}
     <nav class="source-tabs" aria-label="Duyệt nguồn">
       {#each tabs as tab}
-        <button type="button" class="mini-btn" aria-pressed={view === tab.view && !list} onclick={() => select(tab.view)} disabled={blocked}>{tab.name}</button>
+        <button type="button" aria-current={(tab.view === 'home' || tab.view === 'explore' ? atHome : view === tab.view) ? 'page' : undefined}
+          onclick={() => select(tab.view)} disabled={blocked}>{tab.name}</button>
       {/each}
     </nav>
   {/if}
 
-  {#if list}
+  {#if atHome && extension.scripts.home && extension.scripts.explore}
+    <nav class="home-tabs" aria-label="Nội dung Trang chủ">
+      <button type="button" class="button subtle" aria-pressed={view === 'home'} onclick={() => select('home')} disabled={blocked}>Danh mục</button>
+      <button type="button" class="button subtle" aria-pressed={view === 'explore'} onclick={() => select('explore')} disabled={blocked}>Khám phá</button>
+    </nav>
+  {/if}
+
+  {#if view === 'home' && groups.length}
+    <nav class="home-groups" aria-label="Danh sách Trang chủ">
+      {#each groups as group}
+        <button type="button" class="button subtle" aria-pressed={list?.script === group.script && list?.input === group.input}
+          onclick={() => openList(group)} disabled={blocked}>{group.title || 'Danh sách truyện'}</button>
+      {/each}
+    </nav>
+  {/if}
+
+  {#if list && view !== 'home'}
     <div class="source-heading">
-      {#if view}<button type="button" class="mini-btn" onclick={() => view && select(view)} disabled={blocked}>Quay lại</button>{/if}
-      <h4>{list.title || 'Danh sách truyện'}</h4>
+      {#if !initialList}<h2>{list.title || 'Danh sách truyện'}</h2>{/if}
+      {#if view}<button type="button" class="button subtle" onclick={() => view && select(view)} disabled={blocked}>Quay lại</button>{/if}
     </div>
   {:else if view === 'search'}
-    <form class="source-search" onsubmit={(event) => { event.preventDefault(); void loadPage(''); }}>
+    <form class="source-search" onsubmit={(event) => { event.preventDefault(); if (query.trim()) void loadPage(''); }}>
       <input id="vbook-explore-query" type="search" bind:value={query} aria-label="Từ khóa tìm kiếm" placeholder="Tên truyện…" />
-      <button class="mini-btn" type="submit" disabled={loading || blocked}>Tìm kiếm</button>
+      <button class="button primary" type="submit" disabled={loading || blocked || !query.trim()}>Tìm kiếm</button>
     </form>
   {/if}
 
-  {#if loading}<p class="source-note" role="status">Đang tải…</p>{/if}
-  {#if error}<p class="source-note" role="alert">{error}</p>{/if}
+  <ToastNotice kind="error" text={error} />
 
   {#if list || view === 'search'}
     <div class="source-list">
       {#each items as item}{@render card(item)}{/each}
     </div>
+    {#if loading}<Skeleton variant="covers" count={items.length ? 3 : 6} />{/if}
     {#if !items.length && !loading && !error && searched}<p class="source-note">Chưa có kết quả.</p>{/if}
-    {#if next}<button type="button" class="mini-btn" onclick={() => next && loadPage(next)} disabled={loading || blocked}>Tải thêm</button>{/if}
-  {:else if view === 'genre' || view === 'home'}
-    <div class="source-tabs">
-      {#each groups as group}
-        <button type="button" class="mini-btn" onclick={() => openList(group)} disabled={blocked}>{group.title || 'Mở danh sách'}</button>
-      {/each}
-    </div>
+    {#if stopped !== null}<button type="button" class="button" onclick={() => stopped !== null && loadPage(stopped)} disabled={blocked}>Thử tải lại</button>{/if}
+    {#if next && !loading && !error}<div class="page-sentinel" bind:this={sentinel} aria-hidden="true"></div>{/if}
+  {:else if view === 'genre'}
+    {#if loading}<Skeleton />{:else}
+      <div class="genre-grid">
+        {#each groups as group}
+          <button type="button" class="genre" onclick={() => openList(group)} disabled={blocked}>
+            <span>{group.title || 'Mở danh sách'}</span><span aria-hidden="true">↗</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  {:else if view === 'home' && loading}
+    <Skeleton variant="covers" />
   {:else if view === 'explore'}
+    {#if loading && !sections.length}<Skeleton variant="covers" />{/if}
     {#each sections as section, index}
       {#if section.items.length || section.lazy}
         <section class="source-section">
@@ -188,12 +246,13 @@
             </div>
           {/if}
           {#if section.subtitle}<p class="source-note">{section.subtitle}</p>{/if}
-          <div class="source-list" class:horizontal={['banner', 'horizontal_list'].includes(section.layout)} class:banner={section.layout === 'banner'} class:chips={section.layout === 'chip'} class:grid={section.layout === 'grid'}>
+          <div class="source-list" class:horizontal={['banner', 'horizontal_list'].includes(section.layout)} class:banner={section.layout === 'banner'} class:chips={section.layout === 'chip'}>
             {#each section.items as item, index}
               {@render card(item, section.shape || (section.layout === 'banner' ? 'movie' : 'book'),
                 section.layout === 'ranking' ? index + 1 : 0, section.layout === 'chip')}
             {/each}
           </div>
+          {#if section.lazy && !failed.includes(index)}<Skeleton variant="covers" count={3} />{/if}
           {#if failed.includes(index)}
             <button type="button" class="mini-btn" onclick={() => loadSection(index)} disabled={blocked}>Thử tải lại</button>
           {/if}
@@ -204,27 +263,43 @@
 </div>
 
 <style>
-  .source-browser, .source-list { display: grid; gap: 8px; min-width: 0; }
-  .source-tabs, .source-search, .source-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .source-browser { display: grid; gap: 18px; min-width: 0; }
+  .source-tabs, .home-tabs, .home-groups, .source-search, .source-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .source-tabs { border-block-end: 1px solid var(--line); gap: clamp(8px, 2vw, 26px); }
+  .source-tabs button { border: 0; border-radius: 0; background: transparent; color: var(--muted); min-height: 45px; padding: 0 9px; font-size: 1rem; }
+  .source-tabs button[aria-current="page"] { box-shadow: inset 0 -3px var(--accent); color: var(--ink); font-weight: 700; }
+  .home-tabs button[aria-pressed="true"], .home-groups button[aria-pressed="true"] { color: var(--accent); background: var(--selection); border-color: var(--accent); }
+  .home-groups { gap: 6px; }
+  .home-groups button { min-height: 40px; }
+  .genre-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr)); gap: 10px; }
+  .genre { display: flex; justify-content: space-between; gap: 10px; align-items: center; text-align: start; background: var(--sheet); min-height: 52px; }
+  .genre span + span { color: var(--accent); }
+  .source-search { max-width: 600px; }
   .source-search input { min-width: 10rem; flex: 1; }
   .source-heading { justify-content: space-between; }
-  .source-heading h4, .source-note { margin: 0; }
+  .source-heading h2, .source-heading h4, .source-note { margin: 0; }
+  .source-heading h2, .source-heading h4 { font-size: 1.15rem; }
   .source-note, .source-description { color: var(--muted); font-size: .875rem; }
-  .source-card { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px; }
-  .source-card img { width: 40px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; }
-  .source-card.square img, .source-card.circle img { aspect-ratio: 1; }
-  .source-card.circle img { border-radius: 50%; }
-  .source-card.short img { aspect-ratio: 9 / 16; }
-  .source-card.movie img { aspect-ratio: 16 / 9; width: 72px; }
-  .source-card .rank { min-width: 1.2rem; font-variant-numeric: tabular-nums; text-align: center; }
+  .source-list {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--reader-card-width)), 1fr));
+    gap: clamp(10px, 1.5vw, 20px); min-width: 0;
+  }
+  .source-card { position: relative; display: grid; align-content: start; gap: 8px; width: 100%; text-align: left; padding: 8px; background: var(--sheet); }
+  .source-card.square, .source-card.circle { --book-ratio: 1; }
+  .source-card.short { --book-ratio: 9 / 16; }
+  .source-card.movie { --book-ratio: 16 / 9; }
+  .source-card.circle :global(.reader-cover) { border-radius: 50%; }
+  .source-card .rank { position: absolute; inset-block-start: 14px; inset-inline-start: 14px; z-index: 1; min-width: 1.6em; padding: 2px; border-radius: 6px; background: var(--sheet); text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
   .source-card span { display: block; min-width: 0; overflow-wrap: anywhere; }
-  .source-card small { margin-inline-start: 8px; color: var(--muted); }
-  .source-section { display: grid; gap: 8px; padding-block: 8px; }
-  .horizontal { grid-auto-flow: column; grid-auto-columns: minmax(10rem, 42%); overflow-x: auto; }
-  .banner { grid-auto-columns: 95%; scroll-snap-type: x mandatory; }
+  .source-card > span { padding: 3px; }
+  .source-card span small { margin-inline-start: 6px; color: var(--muted); }
+  .source-description { display: -webkit-box !important; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .source-section { display: grid; gap: 12px; padding-block: 8px; }
+  .horizontal { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: clamp(140px, 24%, 250px); overflow-x: auto; padding-bottom: 6px; }
+  .banner { grid-auto-columns: clamp(min(100%, 150px), 48%, 460px); scroll-snap-type: x mandatory; }
   .banner button { scroll-snap-align: start; }
   .chips { display: flex; flex-wrap: wrap; }
   .chips .source-card { width: auto; }
-  .mini-btn { min-height: 32px; padding-inline: 8px; }
-  .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+  .source-list:empty { display: none; }
+  .page-sentinel { height: 1px; }
 </style>

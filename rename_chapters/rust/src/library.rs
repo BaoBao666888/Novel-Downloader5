@@ -102,6 +102,8 @@ struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    cover_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     last_chapter: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_read_ratio: Option<f32>,
@@ -158,6 +160,8 @@ pub struct LegacyImportResult {
 pub struct Item {
     pub(crate) id: u32,
     pub(crate) title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) cover_url: Option<String>,
     pub(crate) path: String,
     pub(crate) kind: SourceKind,
     pub(crate) size: u64,
@@ -266,6 +270,7 @@ impl Catalog {
                 Item {
                     id: entry.id,
                     title,
+                    cover_url: entry.cover_url.clone(),
                     path,
                     kind,
                     size,
@@ -347,6 +352,15 @@ impl Library {
     }
 
     pub fn import(&self, files: Vec<PathBuf>) -> Result<ImportResult, CoreError> {
+        self.import_with_cover(files, None)
+    }
+
+    pub fn import_with_cover(
+        &self,
+        files: Vec<PathBuf>,
+        cover_url: Option<String>,
+    ) -> Result<ImportResult, CoreError> {
+        let cover_url = cover_url.filter(|url| url.starts_with("https://") && url.len() <= 4096);
         let paths = files
             .into_iter()
             .map(|file| {
@@ -368,6 +382,7 @@ impl Library {
             .map(|entry| entry.path.clone())
             .collect();
         let mut added = 0;
+        let mut changed = false;
         for path in paths {
             if known.insert(path.clone()) {
                 let id = catalog.next_id;
@@ -378,6 +393,7 @@ impl Library {
                     id,
                     path,
                     title: None,
+                    cover_url: cover_url.clone(),
                     last_chapter: None,
                     last_read_ratio: None,
                     notes: None,
@@ -386,9 +402,15 @@ impl Library {
                     metrics: None,
                 });
                 added += 1;
+            } else if cover_url.is_some()
+                && let Some(entry) = catalog.entries.iter_mut().find(|entry| entry.path == path)
+                && entry.cover_url != cover_url
+            {
+                entry.cover_url.clone_from(&cover_url);
+                changed = true;
             }
         }
-        if added > 0 {
+        if added > 0 || changed {
             self.save(&catalog)?;
         }
         Ok(ImportResult {
@@ -473,7 +495,7 @@ impl Library {
         Ok(())
     }
 
-    fn lookup_path(&self, id: u32) -> Result<PathBuf, CoreError> {
+    pub fn lookup_path(&self, id: u32) -> Result<PathBuf, CoreError> {
         let _lock = self.lock()?;
         self.load()?
             .entries
@@ -481,6 +503,14 @@ impl Library {
             .find(|entry| entry.id == id)
             .map(|entry| entry.path)
             .ok_or_else(|| "Tệp này không còn trong thư viện.".into())
+    }
+
+    pub fn embedded_cover(&self, id: u32, limit: usize) -> Result<Option<Vec<u8>>, CoreError> {
+        let path = self.lookup_path(id)?;
+        match source_kind(&path) {
+            Some(SourceKind::Zip | SourceKind::Epub) => crate::reader_epub::cover(&path, limit),
+            _ => Ok(None),
+        }
     }
 
     pub fn read(&self, id: u32, cursor: Option<Cursor>) -> Result<Page, CoreError> {
@@ -1052,6 +1082,7 @@ impl Library {
                 id,
                 path: canonical,
                 title,
+                cover_url: None,
                 last_chapter: item.last_chapter,
                 last_read_ratio,
                 notes,

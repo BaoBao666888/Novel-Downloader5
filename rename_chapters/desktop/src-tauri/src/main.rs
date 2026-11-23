@@ -777,6 +777,8 @@ fn main() {
             reader_web::start_reader_web,
             reader_web::stop_reader_web,
             library_commands::list_library,
+            library_commands::library_cover,
+            library_commands::choose_library_cover,
             library_commands::import_library,
             library_commands::import_library_paths,
             library_commands::remove_library,
