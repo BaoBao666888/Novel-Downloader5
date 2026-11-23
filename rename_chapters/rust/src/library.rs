@@ -8,7 +8,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 
 use crate::text_encoding::{decode_txt_bytes, decode_zip_text};
-use crate::{CoreError, reader_zip};
+use crate::{CoreError, reader_epub, reader_zip};
 
 const FORMAT_VERSION: u32 = 1;
 const PAGE_BYTES: usize = 16 * 1024;
@@ -22,6 +22,7 @@ const MAX_COMPRESSION_SAMPLE_BYTES: usize = 256 * 1024;
 pub enum SourceKind {
     Txt,
     Zip,
+    Epub,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -95,6 +96,7 @@ pub struct LibraryStats {
     pub book_count: usize,
     pub txt_count: usize,
     pub zip_count: usize,
+    pub epub_count: usize,
     pub measured_books: usize,
     pub total_chapters: usize,
     pub total_words: u64,
@@ -152,6 +154,7 @@ struct CachedToc {
     kind: SourceKind,
     encoding: String,
     zip_entries: Vec<(usize, String, u64)>,
+    epub_entries: Vec<reader_epub::EpubChapter>,
     txt_text: Option<String>,
     txt_spans: Vec<TxtChapterSpan>,
 }
@@ -294,9 +297,11 @@ impl Library {
             .into_iter()
             .map(|file| {
                 if source_kind(&file).is_none() || !fs::symlink_metadata(&file)?.is_file() {
-                    return Err(
-                        format!("Hãy chọn tệp TXT hoặc ZIP thường: {}", file.display()).into(),
-                    );
+                    return Err(format!(
+                        "Hãy chọn tệp TXT, ZIP hoặc EPUB thường: {}",
+                        file.display()
+                    )
+                    .into());
                 }
                 Ok(file.canonicalize()?)
             })
@@ -361,6 +366,9 @@ impl Library {
         if source_kind(&path) == Some(SourceKind::Zip) {
             return Err("Tệp ZIP được đọc theo từng chương trong mục lục.".into());
         }
+        if source_kind(&path) == Some(SourceKind::Epub) {
+            return Err("Tệp EPUB được đọc theo từng chương trong mục lục.".into());
+        }
         read_page(File::open(path)?, cursor)
     }
 
@@ -415,6 +423,19 @@ impl Library {
                         kind: SourceKind::Zip,
                         encoding: "auto".to_owned(),
                         zip_entries,
+                        epub_entries: Vec::new(),
+                        txt_text: None,
+                        txt_spans: Vec::new(),
+                    }
+                }
+                Some(SourceKind::Epub) => {
+                    let epub_entries = reader_epub::list(&path)?;
+                    CachedToc {
+                        stamp,
+                        kind: SourceKind::Epub,
+                        encoding: "auto".to_owned(),
+                        zip_entries: Vec::new(),
+                        epub_entries,
                         txt_text: None,
                         txt_spans: Vec::new(),
                     }
@@ -426,6 +447,7 @@ impl Library {
                             kind: SourceKind::Txt,
                             encoding: "utf-8".to_owned(),
                             zip_entries: Vec::new(),
+                            epub_entries: Vec::new(),
                             txt_text: None,
                             txt_spans: Vec::new(),
                         }
@@ -452,6 +474,7 @@ impl Library {
                             kind: SourceKind::Txt,
                             encoding,
                             zip_entries: Vec::new(),
+                            epub_entries: Vec::new(),
                             txt_text: Some(text),
                             txt_spans,
                         }
@@ -485,6 +508,16 @@ impl Library {
                     index: idx,
                     title: title.clone(),
                     size: *size,
+                })
+                .collect(),
+            SourceKind::Epub => cached
+                .epub_entries
+                .iter()
+                .enumerate()
+                .map(|(idx, ch)| ChapterMeta {
+                    index: idx,
+                    title: ch.title.clone(),
+                    size: ch.size,
                 })
                 .collect(),
             SourceKind::Txt => cached
@@ -547,6 +580,23 @@ impl Library {
                 ChapterContent {
                     index: chapter_index,
                     title: title.clone(),
+                    text,
+                    encoding,
+                    total_chapters,
+                    truncated,
+                }
+            }
+            SourceKind::Epub => {
+                let total_chapters = cached.epub_entries.len();
+                let entry = cached
+                    .epub_entries
+                    .get(chapter_index)
+                    .ok_or("Chương yêu cầu không tồn tại trong tệp EPUB.")?;
+                let (text, encoding, truncated) =
+                    reader_epub::read_chapter(&path, entry.zip_index, MAX_CHAPTER_BYTES)?;
+                ChapterContent {
+                    index: chapter_index,
+                    title: entry.title.clone(),
                     text,
                     encoding,
                     total_chapters,
@@ -629,6 +679,7 @@ impl Library {
 
         let mut txt_count = 0usize;
         let mut zip_count = 0usize;
+        let mut epub_count = 0usize;
         let mut measured_books = 0usize;
         let mut total_chapters = 0usize;
         let mut total_words = 0u64;
@@ -640,6 +691,7 @@ impl Library {
             match source_kind(&entry.path).unwrap_or(SourceKind::Txt) {
                 SourceKind::Txt => txt_count += 1,
                 SourceKind::Zip => zip_count += 1,
+                SourceKind::Epub => epub_count += 1,
             }
             if let Some(m) = &entry.metrics {
                 measured_books += 1;
@@ -662,6 +714,7 @@ impl Library {
             book_count: catalog.entries.len(),
             txt_count,
             zip_count,
+            epub_count,
             measured_books,
             total_chapters,
             total_words,
@@ -876,6 +929,51 @@ fn measure_book_metrics(
                 stamp,
             })
         }
+        Some(SourceKind::Epub) => {
+            let epub_entries = reader_epub::list(path)?;
+            let chapter_count = epub_entries.len();
+            let raw_sum: u64 = epub_entries.iter().map(|e| e.size).sum();
+            let source_bytes = raw_sum.max(metadata.len());
+            let compressed_bytes = metadata.len();
+
+            let sample_limit = epub_entries.len().min(8);
+            let mut sampled_bytes = 0u64;
+            let mut sampled_words = 0u64;
+            let mut sampled_chars = 0u64;
+            let step = if epub_entries.len() > sample_limit && sample_limit > 0 {
+                epub_entries.len() / sample_limit
+            } else {
+                1
+            };
+            for idx in (0..epub_entries.len()).step_by(step).take(sample_limit) {
+                let entry = &epub_entries[idx];
+                if let Ok((text, _, _)) =
+                    reader_epub::read_chapter(path, entry.zip_index, MAX_CHAPTER_BYTES)
+                {
+                    sampled_bytes = sampled_bytes.saturating_add(entry.size.max(1));
+                    sampled_words =
+                        sampled_words.saturating_add(text.split_whitespace().count() as u64);
+                    sampled_chars = sampled_chars.saturating_add(text.chars().count() as u64);
+                }
+            }
+            let (word_count, char_count) = if sampled_bytes > 0 && raw_sum > 0 {
+                (
+                    (sampled_words.saturating_mul(raw_sum)) / sampled_bytes,
+                    (sampled_chars.saturating_mul(raw_sum)) / sampled_bytes,
+                )
+            } else {
+                (raw_sum / 6, raw_sum / 2)
+            };
+
+            Ok(BookMetrics {
+                chapter_count,
+                word_count,
+                char_count,
+                source_bytes,
+                compressed_bytes,
+                stamp,
+            })
+        }
         None => Err("Định dạng tệp không được hỗ trợ.".into()),
     }
 }
@@ -886,6 +984,8 @@ fn source_kind(file: &Path) -> Option<SourceKind> {
         Some(SourceKind::Txt)
     } else if ext.eq_ignore_ascii_case("zip") {
         Some(SourceKind::Zip)
+    } else if ext.eq_ignore_ascii_case("epub") {
+        Some(SourceKind::Epub)
     } else {
         None
     }
@@ -993,7 +1093,7 @@ fn detect_txt_chapters(text: &str) -> Vec<TxtChapterSpan> {
     spans
 }
 
-fn natural_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (mut ai, mut bi) = (a.as_bytes(), b.as_bytes());
     while !ai.is_empty() && !bi.is_empty() {
         if ai[0].is_ascii_digit() && bi[0].is_ascii_digit() {
@@ -1387,5 +1487,86 @@ with open(sys.argv[1], "wb") as f:
         assert_eq!(after_merge.book_count, 2);
         assert_eq!(after_merge.measured_books, 2);
         assert_eq!(after_merge.total_chapters, 41);
+    }
+
+    #[test]
+    fn imports_epub_with_chapters_cache_and_stats() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        let epub_path = root.path().join("tien_hiep.epub");
+        {
+            let file = File::create(&epub_path).unwrap();
+            let mut zw = zip::ZipWriter::new(file);
+            let opts = SimpleFileOptions::default();
+            for (name, body) in [
+                ("mimetype", &b"application/epub+zip"[..]),
+                (
+                    "META-INF/container.xml",
+                    &br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#[..],
+                ),
+                (
+                    "OEBPS/content.opf",
+                    &br#"<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <manifest>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine toc="ncx"><itemref idref="c1"/><itemref idref="c2"/></spine>
+</package>"#[..],
+                ),
+                (
+                    "OEBPS/toc.ncx",
+                    r#"<ncx><navMap>
+  <navPoint id="p1"><navLabel><text>Chương 1: Nhập môn</text></navLabel><content src="c1.xhtml"/></navPoint>
+  <navPoint id="p2"><navLabel><text>Chương 2: Đột phá</text></navLabel><content src="c2.xhtml"/></navPoint>
+</navMap></ncx>"#
+                        .as_bytes(),
+                ),
+                (
+                    "OEBPS/c1.xhtml",
+                    &b"<html><body><p>Linh khi hoi tu.</p></body></html>"[..],
+                ),
+                (
+                    "OEBPS/c2.xhtml",
+                    &b"<html><body><p>Truc co thanh cong!</p></body></html>"[..],
+                ),
+            ] {
+                zw.start_file(name, opts).unwrap();
+                zw.write_all(body).unwrap();
+            }
+            zw.finish().unwrap();
+        }
+
+        let library = Library::new(data);
+        let imported = library.import(vec![epub_path]).unwrap();
+        assert_eq!(imported.added, 1);
+        assert_eq!(imported.entries[0].kind, SourceKind::Epub);
+        let id = imported.entries[0].id;
+
+        assert!(library.read(id, None).is_err());
+
+        let mut cache = ReadCache::default();
+        let toc = library.chapters_cached(id, &mut cache, None).unwrap();
+        assert_eq!(toc.kind, SourceKind::Epub);
+        assert_eq!(toc.chapters.len(), 2);
+        assert_eq!(toc.chapters[0].title, "Chương 1: Nhập môn");
+        assert_eq!(toc.chapters[1].title, "Chương 2: Đột phá");
+
+        let ch2 = library
+            .read_chapter_cached(id, 1, &mut cache, None)
+            .unwrap();
+        assert_eq!(ch2.title, "Chương 2: Đột phá");
+        assert_eq!(ch2.text, "Truc co thanh cong!");
+        assert_eq!(ch2.total_chapters, 2);
+
+        let stats = library.stats(true).unwrap();
+        assert_eq!(stats.book_count, 1);
+        assert_eq!(stats.epub_count, 1);
+        assert_eq!(stats.total_chapters, 2);
+        assert!(stats.total_words >= 4);
     }
 }
