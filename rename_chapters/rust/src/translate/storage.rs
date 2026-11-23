@@ -120,6 +120,17 @@ pub struct ChapterTranslationCacheRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FreeTextTranslateResult {
+    pub translated_text: String,
+    pub translation_mode: String,
+    pub target_lang: String,
+    pub active_set: String,
+    pub name_hit_count: usize,
+    pub cache_hit_count: usize,
+    pub missing_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TranslationCacheStats {
     pub translation_memory_count: usize,
     pub translation_unit_map_count: usize,
@@ -874,6 +885,113 @@ impl TranslationStore {
         Ok(detail)
     }
 
+    /// Dịch văn bản tự do (Biên tập → Dịch văn bản) sang tiếng Việt (`vi`, có Name/VP toàn cục
+    /// + Name set đang chọn + `translation_memory`) hoặc Hán-Việt (`hv`, giữ nguyên từng dòng).
+    pub fn translate_free_text(
+        &self,
+        raw_text: &str,
+        mode: &str,
+        target_lang: &str,
+        set_name: Option<&str>,
+        transport: Option<&mut dyn TranslationHttpTransport>,
+    ) -> Result<FreeTextTranslateResult, CoreError> {
+        let normalized = normalize_newlines(raw_text);
+        let lang_norm = if target_lang.trim().eq_ignore_ascii_case("hv") {
+            "hv"
+        } else {
+            "vi"
+        };
+        let requested_set = set_name.map(str::trim).filter(|s| !s.is_empty());
+
+        if normalized.trim().is_empty() {
+            let state = self.get_name_set_state(None)?;
+            let active_set = requested_set
+                .filter(|name| state.sets.contains_key(*name))
+                .unwrap_or(&state.active_set)
+                .to_owned();
+            return Ok(FreeTextTranslateResult {
+                translated_text: String::new(),
+                translation_mode: if lang_norm == "hv" {
+                    "hanviet".to_owned()
+                } else {
+                    normalize_translation_mode(mode).to_owned()
+                },
+                target_lang: lang_norm.to_owned(),
+                active_set,
+                name_hit_count: 0,
+                cache_hit_count: 0,
+                missing_count: 0,
+            });
+        }
+
+        if lang_norm == "hv" {
+            let http = transport.ok_or("Không thể khởi tạo kết nối mạng để dịch Hán-Việt.")?;
+            let mut cfg = self.get_server_config()?;
+            cfg.target_lang = "hv".to_owned();
+
+            let raw_lines: Vec<&str> = normalized.split('\n').collect();
+            let mut line_sources = Vec::new();
+            let mut line_indices = Vec::new();
+            for (idx, line) in raw_lines.iter().enumerate() {
+                if !line.trim().is_empty() {
+                    line_indices.push(idx);
+                    line_sources.push((*line).to_owned());
+                }
+            }
+            let translated_lines = if line_sources.is_empty() {
+                Vec::new()
+            } else {
+                crate::translate::dichngay::translate_text_chunks(&line_sources, &cfg, http)
+            };
+            let mut out_lines: Vec<String> = raw_lines.iter().map(|s| (*s).to_owned()).collect();
+            for (pos, line_idx) in line_indices.into_iter().enumerate() {
+                if let Some(val) = translated_lines.get(pos) {
+                    out_lines[line_idx] = val.clone();
+                }
+            }
+            return Ok(FreeTextTranslateResult {
+                translated_text: out_lines.join("\n"),
+                translation_mode: "hanviet".to_owned(),
+                target_lang: "hv".to_owned(),
+                active_set: String::new(),
+                name_hit_count: 0,
+                cache_hit_count: 0,
+                missing_count: line_sources.len(),
+            });
+        }
+
+        let mode_norm = normalize_translation_mode(mode);
+        let state = self.get_name_set_state(None)?;
+        let (chosen_set, override_entries) = match requested_set {
+            Some(req_name) => {
+                let entries = state.sets.get(req_name).cloned().unwrap_or_default();
+                (req_name.to_owned(), Some(entries))
+            }
+            None => (state.active_set.clone(), None),
+        };
+        let mut sig_opts =
+            self.effective_signature_options_for_book(None, mode_norm, override_entries)?;
+        sig_opts.active_set_name = chosen_set;
+        let batch_cfg = self.get_server_config()?;
+        let mut tm_bridge = StoreTmBridge { store: self };
+        let detail = translate_detailed(
+            &normalized,
+            &sig_opts,
+            &batch_cfg,
+            Some(&mut tm_bridge),
+            transport,
+        );
+        Ok(FreeTextTranslateResult {
+            translated_text: detail.translated,
+            translation_mode: detail.mode,
+            target_lang: "vi".to_owned(),
+            active_set: detail.name_map.active_set,
+            name_hit_count: detail.name_map.hits.len(),
+            cache_hit_count: detail.cache_hit_count,
+            missing_count: detail.missing_count,
+        })
+    }
+
     /// Map đoạn bôi đen của người dùng trong chương sang cặp Name gốc ↔ Việt (`selection-map`).
     #[allow(clippy::too_many_arguments)]
     pub fn map_chapter_selection_to_name(
@@ -1317,5 +1435,46 @@ mod tests {
         let stats = store.get_translation_cache_stats().unwrap();
         assert!(stats.translation_memory_count >= 1);
         assert_eq!(stats.chapter_cache_count, 1);
+    }
+
+    #[test]
+    fn translate_free_text_supports_vi_with_names_and_hanviet_over_loopback() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TranslationStore::new(dir.path());
+        store
+            .update_name_set_entry("萧炎", "Tiêu Viêm", None, false, None, None, None)
+            .unwrap();
+
+        let mut http = FakeHttp { calls: 0 };
+        let vi = store
+            .translate_free_text(
+                "萧炎，你好世界！\n\n测试",
+                "server",
+                "vi",
+                Some("Mặc định"),
+                Some(&mut http),
+            )
+            .unwrap();
+        assert_eq!(vi.target_lang, "vi");
+        assert_eq!(vi.active_set, "Mặc định");
+        assert!(vi.translated_text.contains("Tiêu Viêm"));
+        assert!(vi.translated_text.contains("xin chào thế giới"));
+        assert!(vi.name_hit_count >= 1);
+        assert!(http.calls >= 1);
+
+        let hv = store
+            .translate_free_text(
+                "萧炎少爷\n\n你好世界",
+                "server",
+                "hv",
+                None,
+                Some(&mut http),
+            )
+            .unwrap();
+        assert_eq!(hv.target_lang, "hv");
+        assert_eq!(
+            hv.translated_text,
+            "tiêu viêm thiếu gia\n\ntiêu viêm thiếu gia"
+        );
     }
 }

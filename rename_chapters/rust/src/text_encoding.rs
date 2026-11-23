@@ -72,3 +72,21 @@ pub(crate) fn decode_zip_text(raw: &[u8], truncated: bool) -> (String, String) {
         "windows-1252".to_owned(),
     )
 }
+
+/// Đọc tệp văn bản bất kỳ với tự động nhận diện bảng mã (`UTF-8`, `UTF-16`, `GB18030`)
+/// và giới hạn dung lượng an toàn trước khi nạp vào bộ nhớ.
+pub fn read_text_file_auto(
+    path: &std::path::Path,
+    max_bytes: u64,
+) -> Result<(String, String), CoreError> {
+    if !path.is_file() {
+        return Err("Không tìm thấy tệp văn bản.".into());
+    }
+    let meta = std::fs::metadata(path)?;
+    if max_bytes > 0 && meta.len() > max_bytes {
+        let mb = max_bytes.div_ceil(1024 * 1024);
+        return Err(format!("Tệp vượt quá giới hạn {mb} MB.").into());
+    }
+    let raw = std::fs::read(path)?;
+    decode_txt_bytes(&raw)
+}
