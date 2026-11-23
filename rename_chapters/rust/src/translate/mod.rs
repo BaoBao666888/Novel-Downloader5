@@ -7,6 +7,7 @@
 pub mod dichngay;
 pub mod name_set;
 pub mod pipeline;
+pub mod quick;
 pub mod selection;
 pub mod storage;
 pub mod text;

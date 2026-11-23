@@ -308,7 +308,7 @@ fn relative_data_path(original: &Path, current: &Path) -> Option<PathBuf> {
                 return None;
             }
         }
-        return Some(source.collect());
+        Some(source.collect())
     }
     #[cfg(not(windows))]
     None

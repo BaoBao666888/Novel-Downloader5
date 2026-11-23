@@ -15,6 +15,7 @@ use workspace::{
 
 mod app_storage;
 mod library_commands;
+mod quick_translate;
 mod reader_cache;
 mod reader_web;
 mod secret_store;
@@ -706,6 +707,7 @@ fn main() {
             app.manage(reader_web::ReaderWeb::default());
             app.manage(wikidich::works::WikiWorksRuntime::default());
             app.manage(vbook_commands::VBookDownloadState::default());
+            app.manage(quick_translate::QuickTranslation::default());
             let bridge_state = vbook_browser::VBookBrowserBridgeState::default();
             if let Ok(vbook_dir) = vbook_commands::resolve_vbook_dir(app.handle()) {
                 let _ = bridge_state.init(app.handle().clone(), vbook_dir.join("browser-sessions"));
@@ -804,6 +806,9 @@ fn main() {
             wikidich::works::sync_wiki_works,
             wikidich::works::cancel_wiki_sync,
             wikidich::works::remove_local_wiki_works,
+            quick_translate::quick_translate_config,
+            quick_translate::choose_quick_translate_directory,
+            quick_translate::quick_translate_text,
             translate_commands::get_translate_server_config,
             translate_commands::save_translate_server_config,
             translate_commands::get_reader_name_sets,

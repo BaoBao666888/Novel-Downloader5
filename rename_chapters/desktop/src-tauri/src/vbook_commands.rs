@@ -4,8 +4,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use novel_studio_core::library;
 use novel_studio_core::vbook::download::{
-    VBookBatchDownloadResult, VBookChapterFailure, VBookDownloadItem, VBookExportFormat,
-    collect_chapters, download_chapters_to_file, download_chapters_to_file_cached,
+    DownloadPreferences, VBookBatchDownloadResult, VBookChapterFailure, VBookDownloadItem,
+    VBookExportFormat, collect_chapters_configured, download_chapters_to_file,
+    download_chapters_to_file_configured, reuse_read_cache,
 };
 use novel_studio_core::vbook::model::{
     InstalledExtension, VBookBatchUpdateResult, VBookRefreshResult, VBookWorkspaceSnapshot,
@@ -613,11 +614,37 @@ pub async fn vbook_offline_book(
     .map_err(|err| err.to_string())?
 }
 
+fn cached_text_chapter(
+    app: &AppHandle,
+    extension: &InstalledExtension,
+    item: &VBookDownloadItem,
+    hint: &Option<String>,
+) -> Option<(String, String)> {
+    let slot = crate::reader_cache::cache_slot(
+        app,
+        crate::reader_cache::CHAPTERS,
+        extension,
+        &(&item.url, hint),
+    );
+    match crate::reader_cache::load(slot.as_deref())? {
+        VBookChapterContent::Novel { title, text, .. } if !text.trim().is_empty() => Some((
+            if title.is_empty() {
+                item.title.clone()
+            } else {
+                title
+            },
+            text,
+        )),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub async fn vbook_download_offline(
     app: AppHandle,
     book: OnlineVisit,
     items: Vec<VBookDownloadItem>,
+    preferences: Option<DownloadPreferences>,
 ) -> Result<OfflineDownloadResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if !book.valid() || matches!(book.content_type.as_str(), "audio" | "video" | "comic") {
@@ -632,7 +659,13 @@ pub async fn vbook_download_offline(
         let folder = offline_folder(&app, &book.extension, &book.url)?;
         let store = open_store(&app)?;
         let service = VBookRunnerService::new(&store);
-        let result = collect_chapters(
+        let extension = store
+            .get_installed(&book.extension)
+            .map_err(|err| err.to_string())?;
+        let prefs = preferences.unwrap_or_default();
+        let use_cache = reuse_read_cache(&extension.config_schema, &extension.user_config, prefs);
+        let hint = Some(book.content_type.clone());
+        let result = collect_chapters_configured(
             &service,
             &book.extension,
             Some(&book.content_type),
@@ -642,7 +675,14 @@ pub async fn vbook_download_offline(
             |progress| {
                 let _ = app.emit("vbook-download-progress", progress);
             },
-            |item| offline::read(&folder, &item.url),
+            |item| {
+                offline::read(&folder, &item.url).or_else(|| {
+                    use_cache
+                        .then(|| cached_text_chapter(&app, &extension, item, &hint))
+                        .flatten()
+                })
+            },
+            prefs,
             |item, title, text| {
                 offline::save_chapter(&folder, &item.url, title, text)?;
                 Ok(VBookDownloadItem {
@@ -667,6 +707,7 @@ pub async fn vbook_download_offline(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn vbook_export_chapters(
     window: WebviewWindow,
     app: AppHandle,
@@ -676,6 +717,7 @@ pub async fn vbook_export_chapters(
     items: Vec<VBookDownloadItem>,
     format: VBookExportFormat,
     book_url: Option<String>,
+    preferences: Option<DownloadPreferences>,
 ) -> Result<Option<VBookBatchDownloadResult>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if items.is_empty() {
@@ -714,7 +756,12 @@ pub async fn vbook_export_chapters(
         let folder = book_url
             .as_deref()
             .and_then(|url| offline_folder(&app, &installed_id, url).ok());
-        let res = download_chapters_to_file_cached(
+        let extension = store
+            .get_installed(&installed_id)
+            .map_err(|err| err.to_string())?;
+        let prefs = preferences.unwrap_or_default();
+        let use_cache = reuse_read_cache(&extension.config_schema, &extension.user_config, prefs);
+        let res = download_chapters_to_file_configured(
             &svc,
             &installed_id,
             &book_title,
@@ -731,7 +778,15 @@ pub async fn vbook_export_chapters(
                 folder
                     .as_ref()
                     .and_then(|folder| offline::read(folder, &item.url))
+                    .or_else(|| {
+                        use_cache
+                            .then(|| {
+                                cached_text_chapter(&app, &extension, item, &content_type_hint)
+                            })
+                            .flatten()
+                    })
             },
+            prefs,
         )
         .map_err(|err| err.to_string())?;
 
@@ -900,6 +955,7 @@ pub async fn vbook_toc(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn vbook_chap(
     app: AppHandle,
     installed_id: String,

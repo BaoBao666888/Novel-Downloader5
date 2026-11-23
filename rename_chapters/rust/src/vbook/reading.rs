@@ -122,6 +122,9 @@ impl ReadingState {
     }
 
     pub fn save(&mut self, mut entry: OnlineVisit) -> bool {
+        if let Some(profile) = entry.profile.as_mut() {
+            profile.normalize();
+        }
         if let Some(previous) = self
             .history
             .iter()

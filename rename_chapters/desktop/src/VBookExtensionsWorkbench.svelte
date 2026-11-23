@@ -2,17 +2,23 @@
   import { observeToast } from './toast-effect.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
+  import BookCategoryDialog from './BookCategoryDialog.svelte';
   import ReaderHistory from './ReaderHistory.svelte';
   import type { ShelfAction } from './LibraryBookActions.svelte';
   import { refreshVBookReading, rememberReading, removeVBookReading, saveVBookReading, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
   import { listen } from '@tauri-apps/api/event';
+  import { readerBehavior } from './reader-behavior';
   import { onMount, tick } from 'svelte';
   import VBookSourceBrowser from './VBookSourceBrowser.svelte';
   import VBookComments from './VBookComments.svelte';
+  import VBookPlayback from './VBookPlayback.svelte';
+  import { mediaUrl } from './vbook-playback';
   import VBookComicPage from './VBookComicPage.svelte';
   import { extensionsForUrl } from './vbook-url';
   import {
+    libraryOverview,
+    quickTranslateText,
     vbookAddRepo,
     vbookAiChat,
     vbookCancelDownload,
@@ -57,6 +63,7 @@
     type VBookRunnerStatus,
     type VBookListSource,
     type VBookTocItem,
+    type VBookTrackEntry,
     type VBookTranslateMeta,
     type VBookTranslateResult,
     type VBookTtsAudio,
@@ -114,7 +121,15 @@
   let descriptionExpanded = $state(false);
   let tocPending = $state(false);
   let shelfBusy = $state(false);
+  let categoryDialog: BookCategoryDialog;
   let downloadDialog: HTMLDialogElement;
+  let quickText = $state<string | null>(null);
+  let quickVisible = $state(false);
+  let quickPending = $state(false);
+  let prefetchEpoch = 0;
+  let prefetchRunning = false;
+  let prefetchQueue: Array<() => Promise<void>> = [];
+  let prefetched = new Map<string, Promise<VBookChapterContent>>();
   let unsaveDialog: HTMLDialogElement;
   let downloadMode = $state<ShelfAction>('download');
   let exportMode = $state<VBookExportFormat>('zip');
@@ -127,6 +142,7 @@
   let exploreDirectUrl = $state('');
   let commentSource = $state<VBookListSource | null>(null);
   let playerUrl = $state('');
+  let selectedTrack = $state<VBookTrackEntry | null>(null);
   let playerFailed = $state(false);
   let exploreDetail = $state<VBookDetail | null>(null);
   let exploreToc = $state<VBookTocItem[]>([]);
@@ -665,7 +681,12 @@
   }
 
   function showReaderPage(page: ReaderPage) {
-    if (readerPage === 'chapter' && page !== 'chapter') commentSource = null;
+    if (readerPage === 'chapter' && page !== 'chapter') {
+      commentSource = null;
+      prefetchEpoch += 1;
+      prefetchQueue = [];
+      prefetched.clear();
+    }
     readerPage = page;
     void tick().then(() => {
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -810,6 +831,7 @@
       url: exploreDetail?.url || bookAddress, chapterUrl,
       contentType: contentType || exploreDetail?.detail_type || exploreTarget.ext_type,
       title: exploreDetail?.name || chapter || exploreTarget.name, chapter, cover: exploreDetail?.cover || '',
+      profile: { author: exploreDetail?.author || '', description: exploreDetail?.description || '', categories: [], shortcut: false },
     };
   }
 
@@ -822,6 +844,24 @@
     void rememberReading(entry, keepHistory).catch(cause => toast('error', String(cause)));
   }
 
+  async function addOnlineBook(entry: OnlineVisit): Promise<OnlineVisit | null> {
+    const saved = $vbookReading?.saved.find(item => item.extension === entry.extension && item.url === entry.url);
+    if (saved) return saved;
+    const local = await libraryOverview();
+    const names = [...new Set([...local, ...($vbookReading?.saved ?? [])]
+      .flatMap(book => book.profile?.categories ?? []))].sort((a, b) => a.localeCompare(b, 'vi'));
+    const categories = await categoryDialog.choose(entry.title, names);
+    if (!categories) return null;
+    const added = { ...entry, profile: { author: '', description: '', shortcut: false, ...entry.profile, categories } };
+    await saveVBookReading(added);
+    toast('success', 'Đã thêm truyện vào thư viện.');
+    return added;
+  }
+
+  function addHistoryBook(entry: OnlineVisit) {
+    void addOnlineBook(entry).catch(cause => toast('error', String(cause)));
+  }
+
   async function changeOnlineShelf(remove = false) {
     const entry = onlineEntry();
     if (!entry || shelfBusy || exploreBusy) return;
@@ -831,8 +871,7 @@
         await removeVBookReading(entry, true);
         toast('success', 'Đã gỡ truyện khỏi thư viện.');
       } else {
-        await saveVBookReading(entry);
-        toast('success', 'Đã thêm truyện vào thư viện.');
+        await addOnlineBook(entry);
       }
     } catch (cause) {
       toast('error', String(cause));
@@ -952,21 +991,21 @@
     exploreError = '';
     batchNotice = '';
     batchResult = null;
-    batchProgress = {
-      completed: 0,
-      total: items.length,
-      succeeded: 0,
-      failed: 0,
-      current_title: items[0].title,
-      cancelled: false,
-    };
+    batchProgress = null;
     try {
       const entry = onlineEntry();
       if (!entry) return;
-      const res = await vbookDownloadOffline({ ...entry, profile: {
-        author: exploreDetail?.author || '', description: exploreDetail?.description || '',
-        categories: [], shortcut: false,
-      } }, items);
+      const saved = await addOnlineBook(entry);
+      if (!saved) return;
+      batchProgress = {
+        completed: 0,
+        total: items.length,
+        succeeded: 0,
+        failed: 0,
+        current_title: items[0].title,
+        cancelled: false,
+      };
+      const res = await vbookDownloadOffline(saved, items, $readerBehavior);
       batchResult = res;
       offlineBook = await vbookOfflineBook(entry.extension, entry.url);
       batchNotice = `Đã tải ${res.succeeded}/${res.total} chương để đọc ngoại tuyến.`;
@@ -996,7 +1035,7 @@
     try {
       const bookTitle = exploreDetail?.name || exploreTarget.name || 'vBook';
       const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
-      const res = await vbookExportChapters(exploreTarget.id, bookTitle, hint, items, format, exploreDetail?.url || bookAddress);
+      const res = await vbookExportChapters(exploreTarget.id, bookTitle, hint, items, format, exploreDetail?.url || bookAddress, $readerBehavior);
       if (res) {
         batchResult = res;
         batchNotice = `Đã xuất ${res.succeeded}/${res.total} chương ra ${res.output_path}.`;
@@ -1016,11 +1055,93 @@
     }
   }
 
+  async function showQuickTranslation(chapter: VBookChapterContent) {
+    if (chapter.kind !== 'novel' || quickPending) return;
+    if (quickText !== null) {
+      quickVisible = true;
+      return;
+    }
+    const url = chapterUrl;
+    quickPending = true;
+    try {
+      const translated = await quickTranslateText(chapter.text);
+      if (chapterUrl === url && exploreChap === chapter) {
+        quickText = translated;
+        quickVisible = true;
+      }
+    } catch (cause) {
+      if (chapterUrl === url && exploreChap === chapter) toast('error', String(cause));
+    } finally {
+      if (chapterUrl === url && exploreChap === chapter) quickPending = false;
+    }
+  }
+
+  function chapterCacheKey(url: string, hint: string) {
+    return JSON.stringify([exploreTarget?.id, exploreDetail?.url || bookAddress, hint, url]);
+  }
+
+  async function fetchQueuedChapters() {
+    if (prefetchRunning) return;
+    prefetchRunning = true;
+    try {
+      let next = prefetchQueue.shift();
+      while (next) {
+        await next();
+        next = prefetchQueue.shift();
+      }
+    } finally {
+      prefetchRunning = false;
+    }
+  }
+
+  function queueNeighborChapters(entry: VBookTocItem, hint: string) {
+    const ext = exploreTarget;
+    const count = $readerBehavior.neighbors;
+    if (!ext || !count || offlineView || !['novel', 'chinese_novel'].includes(hint) || ext.id === 'studio-fanqie-bridge' ||
+      [true, 'true'].includes(ext.user_config.ignore as boolean | string) || ext.config_schema.ignore === true) return;
+
+    const position = readable.findIndex(item => item.url === entry.url);
+    if (position < 0) return;
+    const neighbors = [];
+    for (let distance = 1; distance <= count; distance += 1) {
+      neighbors.push(readable[position + distance], readable[position - distance]);
+    }
+    const title = exploreDetail?.name;
+    const url = exploreDetail?.url || bookAddress;
+    const epoch = ++prefetchEpoch;
+    prefetchQueue = [];
+    prefetched.delete(chapterCacheKey(entry.url, hint));
+    const keys = new Set(neighbors.filter(Boolean).map(item => chapterCacheKey(item.url, hint)));
+    for (const key of prefetched.keys()) {
+      if (!keys.has(key)) prefetched.delete(key);
+    }
+    for (const neighbor of neighbors) {
+      if (!neighbor || neighbor.pay || !neighbor.url) continue;
+      const key = chapterCacheKey(neighbor.url, hint);
+      prefetchQueue.push(async () => {
+        // Give navigation the opportunity to take priority over background requests.
+        await new Promise(resolve => setTimeout(resolve, 300));
+        if (epoch !== prefetchEpoch || prefetched.has(key) || batchBusy || exploreBusy) return;
+        const request = vbookChap(ext.id, neighbor.url, hint, neighbor.name, false, title, url);
+        prefetched.set(key, request);
+        await request.catch(() => {
+          if (prefetched.get(key) === request) prefetched.delete(key);
+        });
+      });
+    }
+    void fetchQueuedChapters();
+  }
+
   async function openExploreChap(entry: VBookTocItem, contentType?: string, refresh = false) {
     if (!exploreTarget || exploreBusy || batchBusy || !entry.url || entry.item_type === 'section' || entry.pay) return;
     exploreBusy = true;
     exploreError = '';
     exploreChap = null;
+    quickText = null;
+    quickPending = false;
+    quickVisible = false;
+    prefetchQueue = [];
+    prefetchEpoch += 1;
     exploreChapTitle = entry.name;
     chapterUrl = entry.url;
     openedChapter = entry.index;
@@ -1032,9 +1153,13 @@
     showReaderPage('chapter');
     try {
       const hint = contentType || exploreDetail?.detail_type || exploreTarget.ext_type;
-      exploreChap = await vbookChap(exploreTarget.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, exploreDetail?.url || bookAddress);
+      const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, exploreDetail?.url || bookAddress);
+      const prepared = refresh ? undefined : prefetched.get(chapterCacheKey(entry.url, hint));
+      exploreChap = await (prepared ? prepared.catch(load) : load());
       recordOnline(entry.url, entry.name || (exploreChap.kind === 'novel' ? exploreChap.title : ''), hint);
+      if ($readerBehavior.quickTranslation) void showQuickTranslation(exploreChap);
       await revealChapter();
+      queueNeighborChapters(entry, hint);
     } catch (cause) {
       exploreError = String(cause);
     } finally {
@@ -1060,7 +1185,7 @@
     }
   }
 
-  async function runResolveTrack(trackData: string) {
+  async function runResolveTrack(track: VBookTrackEntry) {
     if (!exploreTarget || exploreBusy) return;
     exploreBusy = true;
     exploreError = '';
@@ -1068,14 +1193,15 @@
     playerUrl = '';
     playerFailed = false;
     commentSource = null;
+    selectedTrack = track;
     try {
       if (exploreTarget.scripts.track) {
-        resolvedTrack = await vbookResolveTrack(exploreTarget.id, trackData);
+        resolvedTrack = await vbookResolveTrack(exploreTarget.id, track.data);
         if (!Object.keys(resolvedTrack.headers).length && resolvedTrack.track_type !== 'webview') {
-          playerUrl = imageUrl(resolvedTrack.data) || '';
+          playerUrl = mediaUrl(resolvedTrack.data, chapterUrl);
         }
       } else {
-        playerUrl = imageUrl(trackData) || '';
+        playerUrl = mediaUrl(track.data, chapterUrl);
       }
       if (!playerUrl) exploreError = 'Nguồn này cần trình phát hoặc thông tin truy cập riêng.';
     } catch (cause) {
@@ -1751,8 +1877,10 @@
   <div class="reader-crumbs">
     <button type="button" class="button" onclick={() => showReaderPage('sources')}>Nguồn vBook</button>
   </div>
-  <ReaderHistory onOpen={resumeOnline} />
+  <ReaderHistory onOpen={resumeOnline} onAdd={addHistoryBook} onDownload={entry => resumeOnline(entry, 'download')} />
 {/if}
+
+<BookCategoryDialog bind:this={categoryDialog} />
 
 <dialog bind:this={downloadDialog} aria-labelledby="download-book-title">
   <h2 id="download-book-title">{downloadMode === 'export' ? 'Xuất chương truyện' : 'Tải để đọc ngoại tuyến'}</h2>
@@ -1998,7 +2126,12 @@
             {/if}
           </div>
                     {#if exploreChap.kind === 'novel'}
-            <pre class="chap-text">{exploreChap.text}</pre>
+            <div class="detail-links" aria-label="Bản đọc">
+              <button type="button" class="button" aria-pressed={!quickVisible} disabled={quickPending} onclick={() => quickVisible = false}>Nguyên văn</button>
+              <button type="button" class="button" aria-pressed={quickVisible} disabled={quickPending}
+                onclick={() => exploreChap && showQuickTranslation(exploreChap)}>Dịch QT</button>
+            </div>
+            <pre class="chap-text" aria-busy={quickPending}>{quickVisible ? quickText : exploreChap.text}</pre>
             {#if chapterComments.length}
               <div class="detail-links">
                 {#each chapterComments as source}
@@ -2025,7 +2158,7 @@
                   <button
                     class="button primary mini-action"
                     type="button"
-                    onclick={() => runResolveTrack(tr.data)}
+                    onclick={() => runResolveTrack(tr)}
                     disabled={exploreBusy}
                   >
                     Mở nguồn
@@ -2034,13 +2167,13 @@
               {/each}
             </div>
             {#if playerUrl}
-              {#if exploreChap.media_kind === 'audio'}
-                <audio controls preload="none" src={playerUrl} onerror={() => playerFailed = true}></audio>
-              {:else}
-                <!-- svelte-ignore a11y_media_has_caption -->
-                <video controls playsinline preload="none" src={playerUrl} onerror={() => playerFailed = true}></video>
-              {/if}
-                          {/if}
+              {#key playerUrl}
+                <VBookPlayback url={playerUrl} kind={exploreChap.media_kind}
+                  mimeType={resolvedTrack?.mime_type || ''} type={resolvedTrack?.track_type || selectedTrack?.track_type || ''}
+                  subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
+                  onError={() => playerFailed = true} />
+              {/key}
+            {/if}
           {:else}
             <p class="muted-hint">Định dạng này chưa mở được trong ứng dụng.</p>
           {/if}
@@ -2619,7 +2752,6 @@
   .url-dialog { width: min(94vw, 520px); }
   .url-dialog .reader-url { margin: 0; padding: 0; border: 0; background: transparent; }
   .comic-pages { display: grid; justify-items: center; gap: 4px; }
-  .chap-preview video, .chap-preview audio { width: 100%; max-width: 100%; }
 
 
 

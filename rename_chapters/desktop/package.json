@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
+    "hls.js": "1.6.19",
     "svelte": "^5.59.1"
   },
   "devDependencies": {

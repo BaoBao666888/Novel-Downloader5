@@ -1,3 +1,4 @@
+import type { DownloadPreferences } from './reader-behavior';
 import type { OnlineVisit } from './reader-history';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -1434,8 +1435,8 @@ export type VBookOfflineResult = Pick<VBookBatchDownloadResult, 'total' | 'succe
 export type VBookOfflineBook = { book: OnlineVisit; chapters: VBookDownloadItem[] };
 export const vbookOfflineBook = (extension: string, url: string) =>
   invoke<VBookOfflineBook | null>('vbook_offline_book', { extension, url });
-export const vbookDownloadOffline = (book: OnlineVisit, items: VBookDownloadItem[]) =>
-  invoke<VBookOfflineResult>('vbook_download_offline', { book, items });
+export const vbookDownloadOffline = (book: OnlineVisit, items: VBookDownloadItem[], preferences?: DownloadPreferences) =>
+  invoke<VBookOfflineResult>('vbook_download_offline', { book, items, preferences });
 
 export const vbookExportChapters = (
   installedId: string,
@@ -1444,6 +1445,7 @@ export const vbookExportChapters = (
   items: VBookDownloadItem[],
   format: VBookExportFormat,
   bookUrl?: string,
+  preferences?: DownloadPreferences,
 ) =>
   invoke<VBookBatchDownloadResult | null>('vbook_export_chapters', {
     installedId,
@@ -1452,6 +1454,7 @@ export const vbookExportChapters = (
     items,
     format,
     bookUrl,
+    preferences,
   });
 
 export const vbookCancelDownload = () => invoke<void>('vbook_cancel_download');
@@ -1480,3 +1483,7 @@ export const librarySaveProfile = (id: number, title: string, profile: BookProfi
 export const libraryExportFile = (id: number, zipExport: boolean) =>
   invoke<boolean>('library_export_file', { id, zipExport });
 export const libraryDeleteBook = (id: number) => invoke<LibraryItem[]>('library_delete_book', { id });
+
+export const quickTranslateConfig = () => invoke<string | null>('quick_translate_config');
+export const chooseQuickTranslateDirectory = () => invoke<string | null>('choose_quick_translate_directory');
+export const quickTranslateText = (text: string) => invoke<string>('quick_translate_text', { text });

@@ -768,6 +768,40 @@ impl<'a> VBookRunnerService<'a> {
         Ok(items)
     }
 
+    pub fn chap_batch(
+        &self,
+        installed_id: &str,
+        requests: &[Value],
+        executor: &mut dyn VBookScriptExecutor,
+    ) -> Result<BTreeMap<usize, Result<String, String>>, CoreError> {
+        let argument = serde_json::to_string(requests)?;
+        let (_, raw) = self.exec_for(installed_id, "chap", &[json!(argument)], executor)?;
+        let (data, _) = unwrap_vbook_response(&raw)?;
+        let rows = match data {
+            Value::String(raw) => serde_json::from_str::<Vec<Value>>(&raw)?,
+            Value::Array(rows) => rows,
+            _ => return Err("Nguồn trả sai dạng danh sách chương.".into()),
+        };
+        let mut results = BTreeMap::new();
+        for row in rows {
+            let id = row["id"]
+                .as_u64()
+                .or_else(|| row["id"].as_str()?.parse().ok());
+            let Some(id) = id.and_then(|id| usize::try_from(id).ok()) else {
+                continue;
+            };
+            let result = row["content"]
+                .as_str()
+                .map(html_to_plain_text)
+                .filter(|text| !text.trim().is_empty())
+                .ok_or_else(|| row["error"].as_str().unwrap_or("Chương trống.").to_owned());
+            if results.insert(id, result).is_some() {
+                return Err("Nguồn trả trùng ID chương.".into());
+            }
+        }
+        Ok(results)
+    }
+
     pub fn chap(
         &self,
         installed_id: &str,

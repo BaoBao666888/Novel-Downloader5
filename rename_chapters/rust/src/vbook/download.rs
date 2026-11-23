@@ -1,9 +1,9 @@
-use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{collections::BTreeMap, fs};
 
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
@@ -12,7 +12,6 @@ use zip::write::SimpleFileOptions;
 
 use crate::CoreError;
 use crate::vbook::runner::{VBookChapterContent, VBookRunnerService, VBookScriptExecutor};
-use crate::vbook::store::is_bundled_fanqie;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct VBookDownloadItem {
@@ -95,33 +94,112 @@ pub fn sanitize_entry_title(raw: &str, fallback_index: usize) -> String {
     }
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DownloadPreferences {
+    pub workers: usize,
+    pub delay_min_ms: u64,
+    pub delay_max_ms: u64,
+    pub use_read_cache: bool,
+}
+
+impl Default for DownloadPreferences {
+    fn default() -> Self {
+        Self {
+            workers: 1,
+            delay_min_ms: 0,
+            delay_max_ms: 0,
+            use_read_cache: false,
+        }
+    }
+}
+
+fn setting<'a>(
+    schema: &'a BTreeMap<String, serde_json::Value>,
+    values: &'a BTreeMap<String, serde_json::Value>,
+    key: &str,
+) -> Option<&'a serde_json::Value> {
+    values.get(key).or_else(|| {
+        schema
+            .get(key)
+            .map(|value| value.get("default").unwrap_or(value))
+    })
+}
+
+fn numeric_setting(
+    schema: &BTreeMap<String, serde_json::Value>,
+    values: &BTreeMap<String, serde_json::Value>,
+    key: &str,
+) -> Option<u64> {
+    let parsed = |value: &serde_json::Value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_str()?.trim().parse().ok())
+    };
+    values.get(key).and_then(parsed).or_else(|| {
+        schema
+            .get(key)
+            .and_then(|v| parsed(v.get("default").unwrap_or(v)))
+    })
+}
+
+pub fn reuse_read_cache(
+    schema: &BTreeMap<String, serde_json::Value>,
+    values: &BTreeMap<String, serde_json::Value>,
+    prefs: DownloadPreferences,
+) -> bool {
+    setting(schema, values, "use_read_cache")
+        .and_then(|value| {
+            value
+                .as_bool()
+                .or_else(|| value.as_str()?.trim().parse().ok())
+        })
+        .unwrap_or(prefs.use_read_cache)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct DownloadPolicy {
     workers: usize,
+    batch_size: usize,
     delay_min: u64,
     delay_max: u64,
 }
 
 impl DownloadPolicy {
     fn new(
-        installed_id: &str,
-        config: &std::collections::BTreeMap<String, serde_json::Value>,
+        schema: &BTreeMap<String, serde_json::Value>,
+        values: &BTreeMap<String, serde_json::Value>,
+        prefs: DownloadPreferences,
     ) -> Self {
-        let numeric = |key: &str| config.get(key).and_then(serde_json::Value::as_u64);
-        let standard = numeric("delay").unwrap_or(0);
-        let first = numeric("delay_min")
-            .or_else(|| numeric("delay_max"))
-            .unwrap_or(standard);
-        let last = numeric("delay_max").unwrap_or(first);
+        let numeric = |key: &str| numeric_setting(schema, values, key);
+        let declared_delay = |key| numeric_setting(&BTreeMap::new(), values, key);
+        let override_delay = [
+            declared_delay("delay_min"),
+            declared_delay("delay_max"),
+            declared_delay("delay"),
+        ];
+        let fields = if override_delay.iter().any(Option::is_some) {
+            override_delay
+        } else {
+            [numeric("delay_min"), numeric("delay_max"), numeric("delay")]
+        };
+        let (first, last) = match (fields[0], fields[1], fields[2]) {
+            (Some(first), Some(last), minimum) => {
+                let minimum = minimum.unwrap_or(0);
+                (first.min(last).max(minimum), first.max(last).max(minimum))
+            }
+            (Some(value), None, _) | (None, Some(value), _) | (None, None, Some(value)) => {
+                (value, value)
+            }
+            _ => (prefs.delay_min_ms, prefs.delay_max_ms),
+        };
         Self {
-            // Only the bundled bridge adapter is known to be stateless across chapter calls.
-            workers: if is_bundled_fanqie(installed_id) {
-                numeric("thread_num").unwrap_or(30).clamp(1, 30) as usize
-            } else {
-                1
-            },
-            delay_min: first.min(last).max(standard),
-            delay_max: first.max(last).max(standard),
+            workers: numeric("thread_num")
+                .unwrap_or(prefs.workers as u64)
+                .clamp(1, 30) as usize,
+            batch_size: numeric("chapter_batch_size").unwrap_or(1).clamp(1, 30) as usize,
+            delay_min: first.min(last).min(60_000),
+            delay_max: first.max(last).min(60_000),
         }
     }
 
@@ -203,8 +281,35 @@ pub fn collect_chapters<E: VBookScriptExecutor, T>(
     items: &[VBookDownloadItem],
     make_executor: impl Fn() -> E + Sync,
     cancel: &AtomicBool,
+    on_progress: impl FnMut(&VBookDownloadProgress),
+    cached: impl Fn(&VBookDownloadItem) -> Option<(String, String)> + Sync,
+    save: impl FnMut(&VBookDownloadItem, &str, String) -> Result<T, CoreError>,
+) -> Result<ChapterDownload<T>, CoreError> {
+    collect_chapters_configured(
+        service,
+        installed_id,
+        content_type_hint,
+        items,
+        make_executor,
+        cancel,
+        on_progress,
+        cached,
+        DownloadPreferences::default(),
+        save,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
+    service: &VBookRunnerService<'_>,
+    installed_id: &str,
+    content_type_hint: Option<&str>,
+    items: &[VBookDownloadItem],
+    make_executor: impl Fn() -> E + Sync,
+    cancel: &AtomicBool,
     mut on_progress: impl FnMut(&VBookDownloadProgress),
     cached: impl Fn(&VBookDownloadItem) -> Option<(String, String)> + Sync,
+    prefs: DownloadPreferences,
     mut save: impl FnMut(&VBookDownloadItem, &str, String) -> Result<T, CoreError>,
 ) -> Result<ChapterDownload<T>, CoreError> {
     if items.is_empty() {
@@ -212,10 +317,11 @@ pub fn collect_chapters<E: VBookScriptExecutor, T>(
     }
 
     let total = items.len();
-    let policy = DownloadPolicy::new(
-        installed_id,
-        &service.extension(installed_id)?.config_schema,
-    );
+    let ext = service.extension(installed_id)?;
+    let mut policy = DownloadPolicy::new(&ext.config_schema, &ext.user_config, prefs);
+    if super::store::is_bundled_fanqie(installed_id) && policy.batch_size > 1 {
+        policy.workers = 1;
+    }
     let mut completed = 0;
     let mut successes = Vec::with_capacity(total);
     let mut failures = Vec::new();
@@ -253,32 +359,77 @@ pub fn collect_chapters<E: VBookScriptExecutor, T>(
         });
     };
 
-    let fetch = |item: &VBookDownloadItem, executor: &mut dyn VBookScriptExecutor| {
-        if let Some(value) = cached(item) {
-            Ok(value)
-        } else {
-            download_chapter(service, installed_id, content_type_hint, item, executor)
+    let fetch = |start: usize, executor: &mut dyn VBookScriptExecutor| {
+        let end = (start + policy.batch_size).min(total);
+        let chunk = &items[start..end];
+        let mut results = Vec::with_capacity(chunk.len());
+        let mut missing = Vec::new();
+        for (offset, item) in chunk.iter().enumerate() {
+            let position = start + offset;
+            if let Some(value) = cached(item) {
+                results.push((position, Ok(value)));
+            } else {
+                missing.push((position, item));
+            }
         }
+        if policy.batch_size == 1 {
+            for (pos, item) in missing {
+                results.push((
+                    pos,
+                    download_chapter(service, installed_id, content_type_hint, item, executor),
+                ));
+            }
+        } else if !missing.is_empty() {
+            let request: Vec<_> = missing
+                .iter()
+                .map(|(pos, item)| {
+                    serde_json::json!({
+                        "id": pos, "url": item.url
+                    })
+                })
+                .collect();
+            let mut reply = service.chap_batch(installed_id, &request, executor);
+            for (pos, item) in missing {
+                let title = if item.title.trim().is_empty() {
+                    format!("Chương {}", item.index + 1)
+                } else {
+                    item.title.clone()
+                };
+                let result = match &mut reply {
+                    Ok(rows) => rows
+                        .remove(&pos)
+                        .unwrap_or_else(|| Err("Nguồn thiếu nội dung chương này.".into())),
+                    Err(error) => Err(error.to_string()),
+                };
+                let result = result
+                    .map(|text| (title.clone(), text))
+                    .map_err(|error| failure(pos, title, error.into()));
+                results.push((pos, result));
+            }
+        }
+        results
     };
 
-    if policy.workers == 1 || total == 1 {
+    if policy.workers == 1 || total <= policy.batch_size {
         let mut executor = make_executor();
         let mut next_start = Instant::now();
-        for (pos, item) in items.iter().enumerate() {
+        for start in (0..total).step_by(policy.batch_size) {
             if !wait_until(next_start, cancel) {
                 break;
             }
             next_start = Instant::now()
                 .checked_add(policy.delay())
                 .unwrap_or_else(Instant::now);
-            record(pos, fetch(item, &mut executor));
+            for (pos, result) in fetch(start, &mut executor) {
+                record(pos, result);
+            }
         }
     } else {
         let next_start = Mutex::new(Instant::now());
         let next_index = AtomicUsize::new(0);
         std::thread::scope(|scope| {
-            let (sender, results) = mpsc::channel();
-            for _ in 0..policy.workers.min(total) {
+            let (sender, results) = mpsc::sync_channel(policy.workers);
+            for _ in 0..policy.workers.min(total.div_ceil(policy.batch_size)) {
                 let sender = sender.clone();
                 let next_index = &next_index;
                 let next_start = &next_start;
@@ -288,27 +439,30 @@ pub fn collect_chapters<E: VBookScriptExecutor, T>(
                 scope.spawn(move || {
                     let mut executor = make_executor();
                     loop {
-                        let pos = next_index.fetch_add(1, Ordering::Relaxed);
-                        let Some(item) = items.get(pos) else { break };
+                        let pos = next_index.fetch_add(policy.batch_size, Ordering::Relaxed);
+                        if pos >= total {
+                            break;
+                        }
                         {
                             let mut start = next_start.lock().expect("download timing");
                             if !wait_until(*start, cancel) {
                                 break;
-                            };
+                            }
                             *start = Instant::now()
                                 .checked_add(policy.delay())
                                 .unwrap_or_else(Instant::now);
                         }
-                        let result = fetch(item, &mut executor);
-                        if sender.send((pos, result)).is_err() {
+                        if sender.send(fetch(pos, &mut executor)).is_err() {
                             break;
-                        };
+                        }
                     }
                 });
             }
             drop(sender);
-            for (pos, result) in results {
-                record(pos, result);
+            for batch in results {
+                for (pos, result) in batch {
+                    record(pos, result);
+                }
             }
         });
     }
@@ -386,12 +540,43 @@ pub fn download_chapters_to_file_cached<E: VBookScriptExecutor>(
     on_progress: impl FnMut(&VBookDownloadProgress),
     cached: impl Fn(&VBookDownloadItem) -> Option<(String, String)> + Sync,
 ) -> Result<VBookBatchDownloadResult, CoreError> {
+    download_chapters_to_file_configured(
+        service,
+        installed_id,
+        book_title,
+        content_type_hint,
+        items,
+        output_path,
+        format,
+        make_executor,
+        cancel,
+        on_progress,
+        cached,
+        DownloadPreferences::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn download_chapters_to_file_configured<E: VBookScriptExecutor>(
+    service: &VBookRunnerService<'_>,
+    installed_id: &str,
+    book_title: &str,
+    content_type_hint: Option<&str>,
+    items: &[VBookDownloadItem],
+    output_path: &Path,
+    format: VBookExportFormat,
+    make_executor: impl Fn() -> E + Sync,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(&VBookDownloadProgress),
+    cached: impl Fn(&VBookDownloadItem) -> Option<(String, String)> + Sync,
+    prefs: DownloadPreferences,
+) -> Result<VBookBatchDownloadResult, CoreError> {
     let total = items.len();
     let ChapterDownload {
         downloaded,
         failures,
         cancelled,
-    } = collect_chapters(
+    } = collect_chapters_configured(
         service,
         installed_id,
         content_type_hint,
@@ -400,6 +585,7 @@ pub fn download_chapters_to_file_cached<E: VBookScriptExecutor>(
         cancel,
         on_progress,
         cached,
+        prefs,
         |_, title, text| Ok((title.to_owned(), text)),
     )?;
     let succeeded = downloaded.len();
@@ -463,7 +649,7 @@ mod tests {
     fn reads_vbook_minimum_and_fixed_or_random_delay_without_rounding() {
         let policy = |value: serde_json::Value| {
             let config = serde_json::from_value(value).unwrap();
-            DownloadPolicy::new("studio-fanqie-bridge", &config)
+            DownloadPolicy::new(&config, &BTreeMap::new(), DownloadPreferences::default())
         };
         let fixed = policy(serde_json::json!({"delay":2300,"thread_num":30}));
         assert_eq!(fixed.workers, 30);
@@ -480,8 +666,116 @@ mod tests {
         }
         assert_eq!(
             policy(serde_json::json!({"delay":"2800"})).delay(),
-            Duration::ZERO
+            Duration::from_millis(2800)
         );
+    }
+
+    #[test]
+    fn uses_source_values_and_falls_back_to_app_settings() {
+        let prefs = DownloadPreferences {
+            workers: 4,
+            delay_min_ms: 1050,
+            delay_max_ms: 1400,
+            use_read_cache: true,
+        };
+        let schema = BTreeMap::from([
+            ("thread_num".into(), serde_json::json!({"default": 6})),
+            ("use_read_cache".into(), serde_json::json!(false)),
+        ]);
+        let overrides = BTreeMap::from([
+            ("thread_num".into(), serde_json::json!("2")),
+            ("delay_max".into(), serde_json::json!(2200)),
+        ]);
+        let policy = DownloadPolicy::new(&schema, &overrides, prefs);
+        assert_eq!(policy.workers, 2);
+        assert_eq!(policy.delay(), Duration::from_millis(2200));
+        assert!(!reuse_read_cache(&schema, &overrides, prefs));
+        let empty = BTreeMap::new();
+        let fallback = DownloadPolicy::new(&empty, &empty, prefs);
+        assert_eq!(fallback.workers, 4);
+        assert_eq!((fallback.delay_min, fallback.delay_max), (1050, 1400));
+        assert!(reuse_read_cache(&empty, &empty, prefs));
+        assert!(!reuse_read_cache(
+            &empty,
+            &empty,
+            DownloadPreferences::default()
+        ));
+    }
+
+    #[test]
+    fn batches_uncached_chapters_and_joins_reordered_responses_by_id() {
+        use crate::vbook::runner::RunnerExecConfig;
+        use std::sync::Mutex;
+
+        struct BatchMock<'a>(&'a Mutex<Vec<Vec<serde_json::Value>>>);
+        impl VBookScriptExecutor for BatchMock<'_> {
+            fn run_script(
+                &mut self,
+                _: &Path,
+                key: &str,
+                args: &[serde_json::Value],
+                _: &RunnerExecConfig,
+            ) -> Result<serde_json::Value, CoreError> {
+                assert_eq!(key, "chap");
+                let inputs: Vec<serde_json::Value> =
+                    serde_json::from_str(args[0].as_str().unwrap())?;
+                self.0.lock().unwrap().push(inputs.clone());
+                let rows: Vec<_> = inputs
+                    .iter()
+                    .rev()
+                    .filter_map(|row| {
+                        let id = row["id"].as_u64().unwrap();
+                        (id != 7).then(|| {
+                            serde_json::json!({
+                                "id": id.to_string(), "content": format!("<p>Nội dung {id}</p>")
+                            })
+                        })
+                    })
+                    .collect();
+                Ok(serde_json::json!({"code": 0, "data": serde_json::to_string(&rows)?}))
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = VBookExtensionStore::new(dir.path()).unwrap();
+        let plugin = br#"{"metadata":{"name":"Batch Mock","author":"Tester","version":1,
+            "source":"https://mock.novel","type":"novel"},"script":{"chap":"chap.js"},
+            "config":{"thread_num":30,"chapter_batch_size":30}}"#;
+        let zip = build_test_zip(
+            &[
+                ("plugin.json", plugin),
+                ("src/chap.js", b"function execute() {}"),
+            ],
+            false,
+        );
+        store.ensure_bundled_fanqie(&zip).unwrap();
+        let selected: Vec<_> = (0..35)
+            .map(|index| VBookDownloadItem {
+                index,
+                title: format!("Chương {index}"),
+                url: format!("https://mock.novel/ch/{index}"),
+            })
+            .collect();
+        let calls = Mutex::new(Vec::new());
+        let result = collect_chapters_configured(
+            &VBookRunnerService::new(&store),
+            "studio-fanqie-bridge",
+            Some("novel"),
+            &selected,
+            || BatchMock(&calls),
+            &AtomicBool::new(false),
+            |_| {},
+            |item| (item.index == 2).then(|| (item.title.clone(), "Bản lưu".into())),
+            DownloadPreferences::default(),
+            |item, _, text| Ok((item.index, text)),
+        )
+        .unwrap();
+        let calls = calls.into_inner().unwrap();
+        assert_eq!(calls.iter().map(Vec::len).collect::<Vec<_>>(), vec![29, 5]);
+        assert_eq!(result.failures[0].index, 7);
+        assert_eq!(result.downloaded.len(), 34);
+        assert_eq!(result.downloaded[2], (2, "Bản lưu".into()));
+        assert_eq!(result.downloaded[7], (8, "Nội dung 8".into()));
     }
 
     fn seed_mock_novel_extension(store: &VBookExtensionStore) -> String {

@@ -1067,3 +1067,30 @@ main.reader-main { max-width: 2048px; }
 @keyframes shimmer { to { background-position: 0 0; } }
 :root[data-motion='none'] .skeleton-block { animation: none; }
 @media (prefers-reduced-motion: reduce) { .skeleton-block { animation: none; } }
+
+.book-info-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--sheet-elevated);
+  color: var(--ink);
+  box-shadow: 0 2px 7px #0002;
+}
+
+.book-info-trigger span {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: 700 13px/1 Georgia, serif;
+}
+
+.book-info-trigger:hover, .book-info-trigger:focus-visible {
+  border-color: currentColor;
+}

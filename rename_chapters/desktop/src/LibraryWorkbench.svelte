@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { readerBehavior } from './reader-behavior';
+  import CategoryFilterDialog, { type CategoryFilter } from './CategoryFilterDialog.svelte';
   import { observeToast } from './toast-effect.svelte';
   import BookCover from './BookCover.svelte';
   import LibraryBookActions, { type ShelfAction, type ShelfBook } from './LibraryBookActions.svelte';
@@ -34,6 +36,7 @@
     saveReaderGlobalDicts,
     saveReaderNameSets,
     suggestReaderName,
+    quickTranslateText,
     translateLibraryChapter,
     updateLibraryNotes,
     updateReaderBookVpEntry,
@@ -72,7 +75,8 @@
   let selected = $state<number | null>(null);
   let query = $state('');
   let readMode = $state<'chapter' | 'page'>('chapter');
-  let viewLang = $state<'raw' | 'trans'>('raw');
+  let viewLang = $state<'raw' | 'trans' | 'quick'>('raw');
+  let quickText = $state<string | null>(null);
   let translateMode = $state<TranslationMode>('server');
 
   // Chapter reader state
@@ -162,7 +166,7 @@
   let chapterTextNode = $state<HTMLDivElement | null>(null);
   let bookActions: ReturnType<typeof LibraryBookActions>;
   let shelfPage = $state(0);
-  let category = $state('');
+  let categoryFilter = $state<CategoryFilter>({ include: [], exclude: [], all: false });
   const shelfPageSize = 60;
   let selectionNameDialog: HTMLDialogElement;
   let nameManagerDialog: HTMLDialogElement;
@@ -193,13 +197,21 @@
   const categoryNames = $derived([...new Set(shelfBooks.flatMap(book => book.entry.profile?.categories ?? []))].sort((a, b) => a.localeCompare(b)));
   const matchedBooks = $derived.by(() => {
     const text = query.trim().toLocaleLowerCase();
-    return shelfBooks.filter(({ entry }) => (!category || entry.profile?.categories.includes(category)) &&
-      (!text || entry.title.toLocaleLowerCase().includes(text) || entry.profile?.author.toLocaleLowerCase().includes(text)))
-      .sort((a, b) => Number(Boolean(b.entry.profile?.shortcut)) - Number(Boolean(a.entry.profile?.shortcut)));
+    const include = categoryFilter.include.filter(name => categoryNames.includes(name));
+    const exclude = categoryFilter.exclude.filter(name => categoryNames.includes(name));
+    return shelfBooks.filter(({ entry }) => {
+      const names = entry.profile?.categories ?? [];
+      const included = !include.length || (categoryFilter.all
+        ? include.every(name => names.includes(name))
+        : include.some(name => names.includes(name)));
+      return included && !exclude.some(name => names.includes(name)) &&
+        (!text || entry.title.toLocaleLowerCase().includes(text) || entry.profile?.author.toLocaleLowerCase().includes(text));
+    }).sort((a, b) => Number(Boolean(b.entry.profile?.shortcut)) - Number(Boolean(a.entry.profile?.shortcut)));
   });
-  $effect(() => {
-    if (category && !categoryNames.includes(category)) category = '';
-  });
+  function applyCategoryFilter(value: CategoryFilter) {
+    categoryFilter = value;
+    shelfPage = 0;
+  }
   const shelfPages = $derived(Math.max(1, Math.ceil(matchedBooks.length / shelfPageSize)));
   const clampedShelfPage = $derived(Math.min(shelfPage, shelfPages - 1));
   const shelfWindow = $derived(matchedBooks.slice(clampedShelfPage * shelfPageSize, (clampedShelfPage + 1) * shelfPageSize));
@@ -237,6 +249,7 @@
   });
   const displayedChapterText = $derived.by(() => {
     if (!chapter) return '';
+    if (viewLang === 'quick' && quickText !== null) return quickText;
     if (viewLang === 'trans' && translatedView && translatedView.chapter_index === chapter.index) {
       return translatedView.translated_text || chapter.text;
     }
@@ -342,7 +355,7 @@
   }
 
   function captureChapterSelection() {
-    if (!chapterTextNode || readMode !== 'chapter' || !chapter) {
+    if (!chapterTextNode || readMode !== 'chapter' || !chapter || viewLang === 'quick') {
       selectionSnapshot = null;
       return;
     }
@@ -472,6 +485,8 @@
     selected = id;
     toc = null;
     chapter = null;
+    quickText = null;
+    if (viewLang !== 'trans') viewLang = $readerBehavior.quickTranslation ? 'quick' : 'raw';
     translatedView = null;
     selectionSnapshot = null;
     page = null;
@@ -496,6 +511,8 @@
         if (viewLang === 'trans') {
           translatedView = await translateLibraryChapter(id, target, translateMode, false);
           cacheStats = await getReaderTranslationCacheStats();
+        } else if (viewLang === 'quick') {
+          await translateQuickChapter();
         }
         restoreScrollRatio(savedRatio);
       } else if (list.kind === 'zip') {
@@ -525,6 +542,7 @@
     selectionSnapshot = null;
     try {
       chapter = await readLibraryChapter(selected, index);
+      quickText = null;
 
       readMode = 'chapter';
       persistChapterIndex(selected, index);
@@ -532,6 +550,8 @@
       if (viewLang === 'trans') {
         translatedView = await translateLibraryChapter(selected, index, translateMode, false);
         cacheStats = await getReaderTranslationCacheStats();
+      } else if (viewLang === 'quick') {
+        await translateQuickChapter();
       }
       restoreScrollRatio(preserveRatio);
       const bookId = selected;
@@ -703,7 +723,16 @@
     }
   }
 
-  async function switchViewLang(nextLang: 'raw' | 'trans') {
+  async function translateQuickChapter() {
+    if (!chapter || quickText !== null) return;
+    try { quickText = await quickTranslateText(chapter.text); }
+    catch (cause) {
+      toast('error', String(cause));
+      viewLang = 'raw';
+    }
+  }
+
+  async function switchViewLang(nextLang: 'raw' | 'trans' | 'quick') {
     if (pending !== null || !chapter || selected === null) return;
     const ratio = currentScrollRatio();
     viewLang = nextLang;
@@ -721,6 +750,10 @@
           pending = null;
         }
       }
+    } else if (nextLang === 'quick' && quickText === null) {
+      pending = 'translate';
+      await translateQuickChapter();
+      pending = null;
     }
     restoreScrollRatio(ratio);
   }
@@ -1181,10 +1214,7 @@
         <div class="shelf-filters">
           <input type="search" aria-label="Tìm truyện hoặc tác giả" placeholder="Tìm theo tên truyện…" bind:value={query} oninput={() => shelfPage = 0} />
           {#if categoryNames.length}
-            <select aria-label="Lọc danh mục" bind:value={category} onchange={() => shelfPage = 0}>
-              <option value="">Mọi danh mục</option>
-              {#each categoryNames as name (name)}<option value={name}>{name}</option>{/each}
-            </select>
+            <CategoryFilterDialog names={categoryNames} value={categoryFilter} onApply={applyCategoryFilter} />
           {/if}
         </div>
       {/if}
@@ -1222,8 +1252,8 @@
                 </div>
               </div>
             </button>
-            <button type="button" class="shelf-more" aria-haspopup="true" aria-label={`Thao tác với ${item.title}`}
-              disabled={pending !== null} onclick={event => bookActions.open(event, book)}>⋯</button>
+            <button type="button" class="book-info-trigger shelf-more" aria-haspopup="true" aria-label={`Thao tác với ${item.title}`}
+              disabled={pending !== null} onclick={event => bookActions.open(event, book)}><span aria-hidden="true">i</span></button>
           </li>
         {/each}
       </ul>
@@ -1261,7 +1291,11 @@
               </button>
               <button type="button" class="seg-btn" class:active={viewLang === 'trans'}
                 aria-pressed={viewLang === 'trans'} disabled={pending !== null} onclick={() => switchViewLang('trans')}>
-                {pending === 'translate' ? 'Đang dịch…' : 'Bản dịch'}
+                Bản dịch
+              </button>
+              <button type="button" class="seg-btn" class:active={viewLang === 'quick'}
+                aria-pressed={viewLang === 'quick'} disabled={pending !== null} onclick={() => switchViewLang('quick')}>
+                Dịch QT
               </button>
             </div>
           {/if}
@@ -2136,8 +2170,6 @@
   .shelf-card .shelf-book { padding-inline-end: 43px; }
   .shelf-card .shelf-more {
     position: absolute; z-index: 1; inset-inline-end: 6px; inset-block-start: 6px;
-    width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1;
-    border-radius: var(--radius-sm); background: var(--sheet-elevated);
   }
   .shelf-view .shelf-card .shelf-more { inset-inline-end: 10px; inset-block-start: 10px; }
   .shelf-filters { display: flex; flex-wrap: wrap; gap: 8px; }

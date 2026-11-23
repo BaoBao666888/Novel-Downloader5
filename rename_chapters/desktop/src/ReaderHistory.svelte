@@ -4,14 +4,43 @@
   import { removeVBookReading, historyKey, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
 
-  let { onOpen }: { onOpen: (visit: OnlineVisit) => void } = $props();
+  let { onOpen, onAdd, onDownload }: {
+    onOpen: (visit: OnlineVisit) => void;
+    onAdd: (visit: OnlineVisit) => void;
+    onDownload: (visit: OnlineVisit) => void;
+  } = $props();
+  let selected = $state<OnlineVisit | null>(null);
+  let actionDialog: HTMLDialogElement;
+  let confirmRemove = $state(false);
   let query = $state('');
   const visible = $derived(($vbookReading?.history ?? []).filter(entry =>
     [entry.title, entry.chapter, entry.source].some(text => text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   ));
 
-  function forget(entry: OnlineVisit) {
-    void removeVBookReading(entry, false).catch(cause => toast('error', String(cause)));
+  function showActions(entry: OnlineVisit) {
+    selected = entry;
+    confirmRemove = false;
+    actionDialog.showModal();
+  }
+
+  function doAction(action: (visit: OnlineVisit) => void) {
+    const entry = selected;
+    actionDialog.close();
+    if (entry) action(entry);
+  }
+
+  async function share(entry: OnlineVisit) {
+    try {
+      await navigator.clipboard.writeText(entry.url);
+      toast('success', 'Đã sao chép liên kết truyện.');
+    } catch (cause) { toast('error', String(cause)); }
+  }
+
+  async function forget(entry: OnlineVisit) {
+    try {
+      await removeVBookReading(entry, false);
+      toast('success', 'Đã xóa khỏi lịch sử.');
+    } catch (cause) { toast('error', String(cause)); }
   }
 
   const date = new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short' });
@@ -27,7 +56,7 @@
   {:else if visible.length}
     <ul class="history-grid">
       {#each visible as entry (historyKey(entry))}
-        <li>
+        <li oncontextmenu={event => { event.preventDefault(); showActions(entry); }}>
           <button class="history-card" type="button" onclick={() => onOpen(entry)} aria-label={'Mở ' + entry.title}>
             <BookCover title={entry.title} url={entry.cover} />
             <div class="history-meta">
@@ -36,7 +65,9 @@
               <small>{entry.source}{entry.time ? ' · ' + date.format(entry.time) : ''}</small>
             </div>
           </button>
-          <button class="clear-entry" type="button" aria-label={'Xóa khỏi lịch sử: ' + entry.title} title="Xóa khỏi lịch sử" onclick={() => forget(entry)}>×</button>
+          <button class="book-info-trigger history-info" type="button" aria-haspopup="dialog"
+            aria-label={'Thao tác với ' + entry.title} title="Thông tin và thao tác"
+            onclick={() => showActions(entry)}><span aria-hidden="true">i</span></button>
         </li>
       {/each}
     </ul>
@@ -45,13 +76,38 @@
   {/if}
 </section>
 
+<dialog class="history-action-dialog" bind:this={actionDialog} aria-labelledby="history-actions-title">
+  <h2 id="history-actions-title">{confirmRemove ? 'Xóa khỏi lịch sử?' : selected?.title}</h2>
+  {#if confirmRemove}
+    <p>{selected?.title}</p>
+    <div class="dialog-actions">
+      <button class="button" type="button" onclick={() => confirmRemove = false}>Quay lại</button>
+      <button class="button primary" type="button" onclick={() => doAction(forget)}>Xóa</button>
+    </div>
+  {:else}
+    <div class="history-actions">
+      <button class="button" type="button" onclick={() => doAction(onAdd)}>Thêm vào thư viện</button>
+      <button class="button" type="button" onclick={() => doAction(onDownload)}>Tải xuống</button>
+      <button class="button" type="button" onclick={() => doAction(share)}>Chia sẻ</button>
+      <button class="button" type="button" onclick={() => confirmRemove = true}>Xóa khỏi lịch sử</button>
+    </div>
+    <div class="dialog-actions"><button class="button" type="button" onclick={() => actionDialog.close()}>Đóng</button></div>
+  {/if}
+</dialog>
+
 <style>
   .history { display: grid; gap: 14px; }
-  .history .heading { margin-bottom: 0; }
+  .history .heading { flex-direction: row; align-items: center; flex-wrap: wrap; margin-bottom: 0; }
+  .history .heading h1 { white-space: nowrap; }
+  .history .heading input { min-width: 135px; max-width: min(100%, 340px); }
+  .history-action-dialog { width: min(390px, calc(100vw - 32px)); }
+  .history-action-dialog h2 { margin-block-end: 16px; overflow-wrap: anywhere; }
   .history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--reader-card-width)), 1fr)); gap: clamp(10px, 2vw, 22px); list-style: none; padding: 0; margin: 0; }
   .history-grid li { min-width: 0; position: relative; }
   .history-card { display: grid; align-content: start; gap: 8px; min-height: 100%; width: 100%; padding: 8px; text-align: start; background: var(--sheet); }
   .history-meta { display: grid; min-width: 0; gap: 4px; padding: 2px 30px 3px 3px; overflow-wrap: anywhere; }
   .history-meta span, .history-meta small, .empty { color: var(--muted); }
-  .clear-entry { position: absolute; bottom: 8px; inset-inline-end: 8px; width: 32px; min-height: 34px; padding: 0; font-size: 20px; }
+  .history-info { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; }
+  .history-actions { display: grid; gap: 8px; }
+  .history-actions .button { justify-content: start; text-align: start; }
 </style>

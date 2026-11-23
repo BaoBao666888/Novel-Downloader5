@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReaderBehaviorSettings from './ReaderBehaviorSettings.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import ToastHost from './ToastHost.svelte';
@@ -103,7 +104,7 @@
   let formatInput = $state<HTMLInputElement | undefined>(undefined);
   let confirmation = $state<HTMLDialogElement | undefined>(undefined);
   let lineConfirmation = $state<HTMLDialogElement | undefined>(undefined);
-  const settingsGroups = ['general', 'appearance', 'translation', 'storage', 'web', 'runtime'] as const;
+  const settingsGroups = ['general', 'appearance', 'translation', 'downloads', 'reader', 'storage', 'web', 'runtime'] as const;
   type SettingsGroup = typeof settingsGroups[number];
   let settingsGroup = $state<SettingsGroup>('general');
   let runtimeStatus = $state<VBookRunnerStatus | null>(null);
@@ -710,6 +711,8 @@
       </div>
     {/if}
   </section>
+  {:else if settingsGroup === 'downloads' || settingsGroup === 'reader'}
+    <ReaderBehaviorSettings section={settingsGroup} />
   {:else if settingsGroup === 'storage'}
     <StorageLocationSettings onInventory={showReaderStorage} />
   {:else if settingsGroup === 'web'}
