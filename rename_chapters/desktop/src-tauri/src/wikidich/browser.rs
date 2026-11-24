@@ -83,7 +83,7 @@ pub async fn open_wiki(app: AppHandle, options: OpenOptions) -> Result<(), Strin
     tauri::async_runtime::spawn_blocking(move || {
         let _ = options.profile;
         let url = resolve_address(&options.address)?;
-        crate::shared_browser::open_in_shared_browser(&app, url.as_str(), Some("Wikidich"), false)
+        crate::shared_browser::show_in_shared_browser(&app, url.as_str(), Some("Wikidich"), false)
             .map(|_| ())
     })
     .await

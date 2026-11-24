@@ -42,11 +42,16 @@ export type SharedBrowserSnapshot = {
 };
 
 export const getSharedBrowserState = () => invoke<SharedBrowserSnapshot>('shared_browser_state');
-export const sharedBrowserOpen = (url: string, title?: string | null, newTab?: boolean) =>
+export const studioBrowserTabLimit = 8;
+export type BrowserBounds = { x: number; y: number; width: number; height: number };
+export const sharedBrowserSetViewport = (bounds: BrowserBounds | null) =>
+  invoke<void>('shared_browser_set_viewport', { bounds });
+export const sharedBrowserOpen = (url: string, title?: string | null, newTab?: boolean, reveal?: boolean) =>
   invoke<SharedBrowserSnapshot>('shared_browser_open', {
     url,
     title: title ?? null,
     newTab: newTab ?? false,
+    reveal: reveal ?? false,
   });
 export const sharedBrowserFocusTab = (tabId: number) =>
   invoke<SharedBrowserSnapshot>('shared_browser_focus_tab', { tabId });

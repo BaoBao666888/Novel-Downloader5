@@ -1,572 +1,461 @@
 <script lang="ts">
-  import { observeToast } from './toast-effect.svelte';
+  import { listen } from '@tauri-apps/api/event';
+  import { onMount, tick } from 'svelte';
+  import { toast } from './toasts';
   import {
-    getSharedBrowserState,
-    sharedBrowserAction,
-    sharedBrowserAddBookmark,
-    sharedBrowserClearBrowsingData,
-    sharedBrowserClearHistory,
-    sharedBrowserClearSearches,
-    sharedBrowserCloseTab,
-    sharedBrowserDeleteHistoryEntry,
-    sharedBrowserFocusTab,
-    sharedBrowserNavigate,
-    sharedBrowserOpen,
-    sharedBrowserRemoveBookmark,
-    sharedBrowserRestoreSession,
-    sharedBrowserSetPrefs,
-    sharedBrowserSetZoom,
-    sharedBrowserTranslateTab,
-    type SharedBrowserSnapshot,
+    getSharedBrowserState, sharedBrowserAction, sharedBrowserAddBookmark,
+    sharedBrowserClearBrowsingData, sharedBrowserClearHistory, sharedBrowserClearSearches,
+    sharedBrowserCloseTab, sharedBrowserDeleteHistoryEntry, sharedBrowserFocusTab,
+    sharedBrowserNavigate, sharedBrowserOpen, sharedBrowserRemoveBookmark, sharedBrowserRestoreSession,
+    sharedBrowserSetPrefs, sharedBrowserSetViewport, sharedBrowserSetZoom, sharedBrowserTranslateTab,
+    studioBrowserTabLimit, type BrowserBounds, type SharedBrowserSnapshot,
   } from './studio';
 
   let { active = true }: { active?: boolean } = $props();
-
+  type Panel = 'tabs' | 'tools' | 'bookmarks' | 'history' | 'clear-data';
   let snapshot = $state<SharedBrowserSnapshot | null>(null);
   let address = $state('');
-  let searchEngine = $state('google');
-  let blockAds = $state(true);
   let historyQuery = $state('');
   let busy = $state(false);
-  let error = $state('');
-  let notice = $state('');
+  let fresh = $state(false);
+  let panel = $state<Panel | null>(null);
+  let dialog: HTMLDialogElement;
+  let addressField: HTMLInputElement;
+  let surface = $state<HTMLElement>();
+  let refreshTimer: ReturnType<typeof setTimeout>;
+  let requestedSnapshot = 0;
 
-  const activeTab = $derived(
-    snapshot?.tabs.find((tab) => tab.id === snapshot?.active_tab_id) ?? snapshot?.tabs[0] ?? null,
-  );
+  const tabs = $derived(snapshot?.tabs ?? []);
+  const activeTab = $derived(tabs.find(tab => tab.id === snapshot?.active_tab_id) ?? null);
+  const showingPage = $derived(Boolean(activeTab && !fresh));
+  const tabsFull = $derived(tabs.length >= studioBrowserTabLimit);
+  const bookmarks = $derived(snapshot?.bookmarks ?? []);
+  const history = $derived(snapshot?.history ?? []);
   const filteredHistory = $derived.by(() => {
-    const q = historyQuery.trim().toLocaleLowerCase();
-    const list = snapshot?.history ?? [];
-    if (!q) return list.slice(0, 60);
-    return list
-      .filter(
-        (item) =>
-          item.title.toLocaleLowerCase().includes(q) || item.url.toLocaleLowerCase().includes(q),
-      )
-      .slice(0, 60);
+    const query = historyQuery.trim().toLocaleLowerCase();
+    return history.filter(item => !query || [item.title, item.url].some(text => text.toLocaleLowerCase().includes(query))).slice(0, 60);
   });
+  const suggestions = $derived((snapshot?.recent_searches ?? []).slice(0, 5));
+  const panelTitle: Record<Panel, string> = {
+    tabs: 'Tab đang mở', tools: 'Tùy chọn trình duyệt', bookmarks: 'Dấu trang',
+    history: 'Lịch sử duyệt web', 'clear-data': 'Xóa dữ liệu duyệt web?',
+  };
 
-  function applySnapshot(next: SharedBrowserSnapshot) {
+  function applySnapshot(next: SharedBrowserSnapshot, updateAddress = false) {
+    const previous = snapshot?.active_tab_id;
     snapshot = next;
-    searchEngine = next.search_engine || 'google';
-    blockAds = next.block_ads;
-    const focused =
-      next.tabs.find((tab) => tab.id === next.active_tab_id) ?? next.tabs[0] ?? null;
-    if (focused?.url) {
-      address = focused.url;
+    if (updateAddress || previous !== next.active_tab_id || (!fresh && document.activeElement !== addressField)) {
+      address = next.tabs.find(tab => tab.id === next.active_tab_id)?.url ?? '';
     }
   }
 
+  function refresh() {
+    const request = ++requestedSnapshot;
+    return getSharedBrowserState().then(next => {
+      if (request === requestedSnapshot && active && !busy) applySnapshot(next);
+    }).catch(cause => {
+      if (request === requestedSnapshot && active && !snapshot) toast('error', String(cause));
+    });
+  }
+
+  onMount(() => {
+    const listeners = [
+      listen('shared-browser-tabs-changed', () => {
+        if (!active) return;
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => void refresh(), 100);
+      }),
+      listen('shared-browser-show', () => {
+        fresh = false;
+        dialog?.close();
+        if (active) void refresh();
+      }),
+    ];
+    return () => {
+      clearTimeout(refreshTimer);
+      for (const listener of listeners) void listener.then(stop => stop());
+      void queueViewport(null);
+    };
+  });
+
+  $effect(() => {
+    if (active) void refresh();
+  });
+
   async function run(action: () => Promise<SharedBrowserSnapshot>, message?: string) {
-    if (busy) return;
+    if (busy) return false;
+    requestedSnapshot += 1;
     busy = true;
-    error = '';
-    notice = '';
     try {
-      const next = await action();
-      applySnapshot(next);
-      if (message) notice = message;
+      applySnapshot(await action(), true);
+      if (message) toast('success', message);
+      return true;
     } catch (cause) {
-      error = String(cause);
+      toast('error', String(cause));
+      return false;
     } finally {
       busy = false;
     }
   }
 
-  $effect(() => {
-    if (active) {
-      void getSharedBrowserState()
-        .then((next) => applySnapshot(next))
-        .catch((cause) => {
-          error = String(cause);
-        });
+  // Serialize geometry updates so old resize requests never show a page after leaving the screen.
+  let sentBounds = '';
+  let queuedBounds: BrowserBounds | null = null;
+  let sending: Promise<void> | undefined;
+  function queueViewport(next: BrowserBounds | null) {
+    queuedBounds = next;
+    sending ??= flushViewport().finally(() => { sending = undefined; });
+    return sending;
+  }
+  async function flushViewport() {
+    try {
+      while (sentBounds !== JSON.stringify(queuedBounds)) {
+        const next = queuedBounds;
+        await sharedBrowserSetViewport(next);
+        sentBounds = JSON.stringify(next);
+      }
+    } catch (cause) {
+      if (active) toast('error', String(cause));
     }
+  }
+
+  $effect(() => {
+    const element = surface;
+    if (!active || !showingPage || panel || !element) {
+      void queueViewport(null);
+      return;
+    }
+    let frame = 0;
+    function position() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const rect = element!.getBoundingClientRect();
+        const header = document.querySelector('.masthead')?.getBoundingClientRect().bottom ?? 0;
+        const x = Math.max(0, Math.ceil(rect.left));
+        const y = Math.max(0, Math.ceil(header), Math.ceil(rect.top));
+        const width = Math.floor(Math.min(innerWidth, rect.right)) - x;
+        const height = Math.floor(Math.min(innerHeight, rect.bottom)) - y;
+        void queueViewport(width >= 1 && height >= 1 ? { x, y, width, height } : null);
+      });
+    }
+    const observer = new ResizeObserver(position);
+    observer.observe(element);
+    const header = document.querySelector('.masthead');
+    if (header) observer.observe(header);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, { passive: true });
+    window.visualViewport?.addEventListener('resize', position);
+    position();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position);
+      window.visualViewport?.removeEventListener('resize', position);
+    };
   });
 
-  function openAddress(newTab: boolean) {
-    const target = address.trim();
-    if (!newTab && activeTab) {
-      return run(() => sharedBrowserNavigate(activeTab.id, target), target ? `Đã mở ${target}.` : undefined);
+  async function openPanel(next: Panel) {
+    panel = next;
+    if (dialog.open) return;
+    await queueViewport(null);
+    if (sentBounds !== 'null') {
+      panel = null;
+      return;
     }
-    return run(() => sharedBrowserOpen(target, null, newTab), target ? `Đã mở ${target}.` : 'Đã mở trang tìm kiếm.');
+    if (panel && active && !dialog.open) dialog.showModal();
   }
 
-  function changeZoom(delta: number | null) {
+  async function newPage() {
+    fresh = true;
+    address = '';
+    dialog?.close();
+    await tick();
+    addressField?.focus();
+  }
+
+  async function openAddress(target = address) {
+    const text = target.trim();
+    if (!text || (fresh && tabsFull)) return;
+    const tab = activeTab;
+    const opened = await run(() => tab && !fresh
+      ? sharedBrowserNavigate(tab.id, text)
+      : sharedBrowserOpen(text, null, fresh));
+    if (opened) {
+      fresh = false;
+      dialog?.close();
+      addressField?.blur();
+    }
+  }
+
+  async function openTab(id: number) {
+    if (await run(() => sharedBrowserFocusTab(id))) {
+      fresh = false;
+      dialog?.close();
+    }
+  }
+
+  async function restore() {
+    if (await run(sharedBrowserRestoreSession)) {
+      fresh = false;
+      dialog?.close();
+    }
+  }
+
+  function control(action: 'back' | 'forward' | 'reload') {
+    if (activeTab) void run(() => sharedBrowserAction(activeTab!.id, action));
+  }
+
+  function zoom(amount: number) {
     if (!activeTab) return;
-    const nextZoom = delta === null ? 1.0 : Math.min(2.5, Math.max(0.5, activeTab.zoom + delta));
-    return run(() => sharedBrowserSetZoom(activeTab.id, Number(nextZoom.toFixed(2))));
+    const target = amount ? activeTab.zoom + amount : 1;
+    void run(() => sharedBrowserSetZoom(activeTab!.id, Math.round(target * 100) / 100));
   }
 
-  function addCurrentBookmark() {
-    const url = activeTab?.url || address.trim();
-    if (!url) return;
-    const title = activeTab?.title || url;
-    return run(() => sharedBrowserAddBookmark(title, url), 'Đã lưu dấu trang.');
+  async function saveBookmark() {
+    if (!activeTab) return;
+    if (await run(() => sharedBrowserAddBookmark(activeTab!.title, activeTab!.url), 'Đã lưu dấu trang.')) dialog?.close();
   }
 
-  function formatTime(ms: number): string {
-    if (!ms) return '';
-    return new Date(ms).toLocaleString('vi-VN', {
-      hour12: false,
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  async function translatePage() {
+    if (!activeTab) return;
+    if (await run(() => sharedBrowserTranslateTab(activeTab!.id))) dialog?.close();
   }
 
-  observeToast('error', () => error);
-  observeToast('success', () => notice);
+  async function clearData() {
+    if (await run(sharedBrowserClearBrowsingData, 'Đã xóa dữ liệu duyệt web.')) dialog?.close();
+  }
 </script>
 
-<section class="heading">
-  <div>
-    <h1>Trình duyệt</h1>
-    <p>
-      Trình duyệt WebView độc lập dùng một hồ sơ mặc định (không chạy userscript). Các nguồn hoặc
-      module như vBook và Wikidich đều dùng chung hồ sơ duyệt này.
-    </p>
-  </div>
-  <div class="sb-top-actions">
-    {#if snapshot?.saved_tabs.length && !(snapshot?.tabs.length)}
-      <button
-        id="shared-browser-restore-btn"
-        class="button"
-        type="button"
-        disabled={busy}
-        onclick={() =>
-          void run(() => sharedBrowserRestoreSession(), 'Đã khôi phục phiên tab trước đó.')}
-      >
-        Khôi phục {snapshot.saved_tabs.length} tab trước
-      </button>
-    {/if}
-    <button
-      id="shared-browser-clear-data-btn"
-      class="button"
-      type="button"
-      disabled={busy}
-      onclick={() =>
-        void run(
-          () => sharedBrowserClearBrowsingData(),
-          'Đã xóa dữ liệu duyệt web (cookie, cache, lịch sử).',
-        )}
-    >
-      Xóa dữ liệu duyệt web
-    </button>
-  </div>
-</section>
-
-<div class="sb-bar">
-  <form
-    class="sb-address-form"
-    onsubmit={(event) => {
-      event.preventDefault();
-      void openAddress(false);
-    }}
-  >
-    <label class="visually-hidden" for="shared-browser-engine">Máy tìm kiếm</label>
-    <select
-      id="shared-browser-engine"
-      aria-label="Máy tìm kiếm"
-      value={searchEngine}
-      disabled={busy}
-      onchange={(event) => {
-        const nextEngine = event.currentTarget.value;
-        void run(() => sharedBrowserSetPrefs({ searchEngine: nextEngine }));
-      }}
-    >
-      <option value="google">Google</option>
-      <option value="bing">Bing</option>
-      <option value="baidu">Baidu</option>
-    </select>
-    <label class="visually-hidden" for="shared-browser-url">Địa chỉ web hoặc từ khóa</label>
-    <input
-      id="shared-browser-url"
-      type="text"
-      bind:value={address}
-      placeholder="Nhập URL hoặc từ khóa tìm kiếm…"
-      disabled={busy}
-      autocomplete="off"
-    />
-    <button id="shared-browser-open-btn" class="button primary" type="submit" disabled={busy}>
-      Mở
-    </button>
-    <button
-      id="shared-browser-newtab-btn"
-      class="button"
-      type="button"
-      disabled={busy}
-      onclick={() => void openAddress(true)}
-    >
-      + Tab mới
-    </button>
-  </form>
-
-  <div class="sb-toolbar">
-    <button
-      id="shared-browser-back-btn"
-      class="button subtle"
-      type="button"
-      disabled={busy || !activeTab}
-      onclick={() => activeTab && void run(() => sharedBrowserAction(activeTab.id, 'back'))}
-    >
-      Quay lại
-    </button>
-    <button
-      id="shared-browser-forward-btn"
-      class="button subtle"
-      type="button"
-      disabled={busy || !activeTab}
-      onclick={() => activeTab && void run(() => sharedBrowserAction(activeTab.id, 'forward'))}
-    >
-      Tiến tới
-    </button>
-    <button
-      id="shared-browser-reload-btn"
-      class="button subtle"
-      type="button"
-      disabled={busy || !activeTab}
-      onclick={() => activeTab && void run(() => sharedBrowserAction(activeTab.id, 'reload'))}
-    >
-      Tải lại
-    </button>
-    <button
-      id="shared-browser-zoom-out-btn"
-      class="button subtle"
-      type="button"
-      disabled={busy || !activeTab}
-      onclick={() => void changeZoom(-0.15)}
-    >
-      Thu nhỏ
-    </button>
-    <button
-      id="shared-browser-zoom-reset-btn"
-      class="button subtle"
-      type="button"
-      disabled={busy || !activeTab}
-      onclick={() => void changeZoom(null)}
-    >
-      {activeTab ? `${Math.round(activeTab.zoom * 100)}%` : '100%'}
-    </button>
-    <button
-      id="shared-browser-zoom-in-btn"
-      class="button subtle"
-      type="button"
-      disabled={busy || !activeTab}
-      onclick={() => void changeZoom(0.15)}
-    >
-      Phóng to
-    </button>
-    <button
-      id="shared-browser-translate-btn"
-      class="button subtle"
-      type="button"
-      disabled={busy || !activeTab}
-      onclick={() => activeTab && void run(() => sharedBrowserTranslateTab(activeTab.id))}
-    >
-      Dịch trang
-    </button>
-    <button
-      id="shared-browser-bookmark-btn"
-      class="button"
-      type="button"
-      disabled={busy || !(activeTab?.url || address.trim())}
-      onclick={() => void addCurrentBookmark()}
-    >
-      Lưu dấu trang
-    </button>
-    <label class="sb-toggle">
-      <input
-        id="shared-browser-adblock-toggle"
-        type="checkbox"
-        checked={blockAds}
-        disabled={busy}
-        onchange={(event) => {
-          const checked = event.currentTarget.checked;
-          void run(() => sharedBrowserSetPrefs({ blockAds: checked }));
-        }}
-      />
-      Chặn tracker/quảng cáo
-    </label>
-  </div>
-</div>
-
-<div class="sb-grid">
-  <section class="proof" aria-label="Tab đang mở">
-    <header class="proof-head">
-      <h2>Tab đang mở</h2>
-      <span class="field-help">{snapshot?.tabs.length ?? 0} / 8 tab</span>
-    </header>
-    <div id="shared-browser-tabs" class="proof-body sb-list">
-      {#if snapshot?.tabs.length}
-        {#each snapshot.tabs as tab (tab.id)}
-          <div class="sb-item" class:sb-active={tab.id === activeTab?.id}>
-            <button
-              type="button"
-              class="sb-item-main"
-              disabled={busy}
-              onclick={() => void run(() => sharedBrowserFocusTab(tab.id))}
-            >
-              <strong>{tab.title || 'Trang web'}</strong>
-              <small>{tab.url}</small>
-            </button>
-            <button
-              type="button"
-              class="button subtle"
-              disabled={busy}
-              aria-label={`Đóng tab ${tab.title}`}
-              onclick={() => void run(() => sharedBrowserCloseTab(tab.id))}
-            >
-              Đóng
-            </button>
-          </div>
-        {/each}
-      {:else}
-        <div class="empty">
-          <h3>Chưa có tab nào đang mở</h3>
-          <p>Nhập URL hoặc từ khóa tìm kiếm ở thanh phía trên để mở WebView.</p>
+<section class="browser" aria-label="Trình duyệt">
+  <header class="browser-controls">
+    <nav class="tab-strip" aria-label="Tab trình duyệt">
+      {#each tabs as tab (tab.id)}
+        <div class="page-tab" class:current={!fresh && activeTab?.id === tab.id}>
+          <button class="tab-label" type="button" title={tab.title || tab.url}
+            aria-current={!fresh && activeTab?.id === tab.id ? 'page' : undefined}
+            disabled={busy} onclick={() => openTab(tab.id)}>{tab.title || 'Trang web'}</button>
+          <button class="tab-close" type="button" aria-label={`Đóng tab ${tab.title}`}
+            title="Đóng tab" disabled={busy} onclick={() => run(() => sharedBrowserCloseTab(tab.id))}>×</button>
         </div>
-      {/if}
-    </div>
-  </section>
-
-  <section class="proof" aria-label="Dấu trang trình duyệt">
-    <header class="proof-head">
-      <h2>Dấu trang</h2>
-      <span class="field-help">{snapshot?.bookmarks.length ?? 0} mục</span>
-    </header>
-    <div id="shared-browser-bookmarks" class="proof-body sb-list">
-      {#if snapshot?.bookmarks.length}
-        {#each snapshot.bookmarks as bm (bm.id)}
-          <div class="sb-item">
-            <button
-              type="button"
-              class="sb-item-main"
-              disabled={busy}
-              onclick={() => {
-                address = bm.url;
-                void run(() => sharedBrowserOpen(bm.url, bm.title, false));
-              }}
-            >
-              <strong>{bm.title}</strong>
-              <small>{bm.url}</small>
-            </button>
-            <button
-              type="button"
-              class="button subtle"
-              disabled={busy}
-              onclick={() => void run(() => sharedBrowserRemoveBookmark(bm.id))}
-            >
-              Xóa
-            </button>
-          </div>
-        {/each}
-      {:else}
-        <div class="empty"><h3>Chưa có dấu trang</h3></div>
-      {/if}
-    </div>
-  </section>
-</div>
-
-{#if snapshot?.recent_searches.length}
-  <section class="proof sb-searches-panel" aria-label="Tìm kiếm gần đây">
-    <header class="proof-head">
-      <h2>Tìm kiếm gần đây</h2>
-      <button
-        id="shared-browser-clear-searches-btn"
-        class="button subtle"
-        type="button"
-        disabled={busy}
-        onclick={() => void run(() => sharedBrowserClearSearches(), 'Đã xóa tìm kiếm gần đây.')}
-      >
-        Xóa tìm kiếm
-      </button>
-    </header>
-    <div id="shared-browser-searches" class="sb-chips">
-      {#each snapshot.recent_searches as term (term)}
-        <button
-          type="button"
-          class="button subtle"
-          disabled={busy}
-          onclick={() => {
-            address = term;
-            void run(() => sharedBrowserOpen(term, null, false));
-          }}
-        >
-          {term}
-        </button>
       {/each}
-    </div>
-  </section>
-{/if}
+      {#if !tabs.length || fresh}<span class="page-tab current draft-tab">Trang mới</span>{/if}
+      <button class="icon-button add-tab" type="button" aria-label="Tab mới" title="Tab mới" disabled={busy || tabsFull}
+        onclick={newPage}>+</button>
+    </nav>
 
-<section class="proof sb-history-panel" aria-label="Lịch sử duyệt web">
-  <header class="proof-head">
-    <h2>Lịch sử duyệt web</h2>
-    <div class="sb-history-actions">
-      <input
-        id="shared-browser-history-search"
-        type="search"
-        placeholder="Tìm trong lịch sử…"
-        bind:value={historyQuery}
-      />
-      <button
-        id="shared-browser-clear-history-btn"
-        class="button subtle"
-        type="button"
-        disabled={busy || !(snapshot?.history.length)}
-        onclick={() => void run(() => sharedBrowserClearHistory(), 'Đã xóa lịch sử trình duyệt.')}
-      >
-        Xóa lịch sử
-      </button>
+    <div class="browser-bar">
+      <div class="browser-travel" role="group" aria-label="Điều hướng trang">
+        <button class="icon-button" type="button" aria-label="Quay lại" title="Quay lại" disabled={busy || !showingPage} onclick={() => control('back')}>←</button>
+        <button class="icon-button forward" type="button" aria-label="Tiến tới" title="Tiến tới" disabled={busy || !showingPage} onclick={() => control('forward')}>→</button>
+        <button class="icon-button reload" type="button" aria-label="Tải lại" title="Tải lại" disabled={busy || !showingPage} onclick={() => control('reload')}>↻</button>
+      </div>
+      <form class="address" onsubmit={event => { event.preventDefault(); void openAddress(); }}>
+        <input id="shared-browser-url" type="text" aria-label="Tìm kiếm hoặc nhập địa chỉ" placeholder="Địa chỉ hoặc từ khóa"
+          bind:this={addressField} bind:value={address} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+        <button id="shared-browser-open-btn" type="submit" class="address-go" aria-label="Mở địa chỉ" title="Mở địa chỉ" disabled={busy || !address.trim()}>↵</button>
+      </form>
+      <button class="icon-button tab-count" type="button" aria-label={`Tab đang mở (${tabs.length})`}
+        title="Tab đang mở" onclick={() => openPanel('tabs')}><span>{tabs.length}</span></button>
+      <button class="icon-button tools-button" type="button" aria-label="Tùy chọn trình duyệt" title="Tùy chọn trình duyệt"
+        onclick={() => openPanel('tools')}>☰</button>
     </div>
   </header>
-  <div id="shared-browser-history" class="proof-body sb-list">
-    {#if filteredHistory.length}
-      {#each filteredHistory as entry (entry.url + entry.visited_at_ms)}
-        <div class="sb-item">
-          <button
-            type="button"
-            class="sb-item-main"
-            disabled={busy}
-            onclick={() => {
-              address = entry.url;
-              void run(() => sharedBrowserOpen(entry.url, entry.title, false));
-            }}
-          >
-            <strong>{entry.title}</strong>
-            <small>{entry.url}</small>
+
+  {#if showingPage}
+    <div class="browser-page" aria-label="Trang web" bind:this={surface}></div>
+  {:else}
+    <div class="browser-start">
+      <div class="start-inner">
+        <div class="start-tools">
+          <h1>Trình duyệt</h1>
+          {#if !tabs.length && snapshot?.saved_tabs.length}
+            <button class="button" type="button" disabled={busy} onclick={restore}>Khôi phục {snapshot.saved_tabs.length} tab</button>
+          {/if}
+        </div>
+
+        <div class="browser-shortcuts" aria-label="Điểm đến">
+          <button type="button" class="shortcut" onclick={() => openAddress('https://wikicv.org/')} disabled={busy}>
+            <span class="shortcut-mark" aria-hidden="true">W</span>Wikidich
           </button>
-          <span class="field-help">{formatTime(entry.visited_at_ms)}</span>
-          <button
-            type="button"
-            class="button subtle"
-            disabled={busy}
-            aria-label={`Xóa ${entry.url} khỏi lịch sử`}
-            onclick={() => void run(() => sharedBrowserDeleteHistoryEntry(entry.url))}
-          >
-            Xóa
+          <button type="button" class="shortcut" onclick={() => openPanel('bookmarks')}>
+            <span class="shortcut-mark" aria-hidden="true">☆</span>Dấu trang
+          </button>
+          <button type="button" class="shortcut" onclick={() => openPanel('history')}>
+            <span class="shortcut-mark" aria-hidden="true">↺</span>Lịch sử
           </button>
         </div>
-      {/each}
-    {:else}
-      <div class="empty"><h3>Chưa có lịch sử phù hợp</h3></div>
-    {/if}
-  </div>
+
+        {#if suggestions.length}
+          <section class="recent">
+            <h2>Tìm gần đây</h2>
+            <div>{#each suggestions as term (term)}
+              <button class="button subtle" type="button" disabled={busy} onclick={() => openAddress(term)}>{term}</button>
+            {/each}</div>
+          </section>
+        {/if}
+        {#if bookmarks.length || history.length}
+          <section class="recent">
+            <h2>{bookmarks.length ? 'Dấu trang' : 'Vừa truy cập'}</h2>
+            <ul class="browser-entries">
+              {#each (bookmarks.length ? bookmarks : history).slice(0, 4) as item (item.url)}
+                <li><button class="entry" type="button" disabled={busy} onclick={() => openAddress(item.url)}>
+                  <strong>{item.title || item.url}</strong><small>{item.url}</small>
+                </button></li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      </div>
+    </div>
+  {/if}
 </section>
 
+<dialog bind:this={dialog} class="browser-dialog" aria-labelledby="browser-panel-title" onclose={() => { panel = null; }}>
+  {#if panel}
+    <header class="dialog-head">
+      <h2 id="browser-panel-title">{panelTitle[panel]}</h2>
+      <button class="icon-button" type="button" aria-label="Đóng bảng trình duyệt" title="Đóng" onclick={() => dialog.close()}>×</button>
+    </header>
+    {#if panel === 'tabs'}
+      <ul class="browser-entries">
+        {#each tabs as tab (tab.id)}
+          <li class:entry-selected={activeTab?.id === tab.id && !fresh}>
+            <button class="entry" type="button" disabled={busy} onclick={() => openTab(tab.id)}><strong>{tab.title}</strong><small>{tab.url}</small></button>
+            <button class="icon-button" type="button" aria-label={`Đóng tab ${tab.title}`} disabled={busy}
+              onclick={() => run(() => sharedBrowserCloseTab(tab.id))}>×</button>
+          </li>
+        {:else}<li class="panel-empty">Chưa có tab nào.</li>{/each}
+      </ul>
+      <footer class="dialog-actions">
+        {#if !tabs.length && snapshot?.saved_tabs.length}<button class="button" type="button" disabled={busy} onclick={restore}>Khôi phục phiên trước</button>{/if}
+        <button class="button primary" type="button" disabled={busy || tabsFull} onclick={newPage}>Tab mới</button>
+      </footer>
+    {:else if panel === 'tools'}
+      <div class="panel-tools">
+        <button class="button" type="button" disabled={busy || !activeTab} onclick={saveBookmark}>Lưu dấu trang</button>
+        <button class="button" type="button" onclick={() => openPanel('bookmarks')}>Dấu trang</button>
+        <button class="button" type="button" onclick={() => openPanel('history')}>Lịch sử</button>
+        <button class="button" type="button" disabled={busy || !activeTab || tabsFull} onclick={translatePage}>Dịch trang</button>
+        <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('forward'); dialog.close(); }}>Tiến tới</button>
+        <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('reload'); dialog.close(); }}>Tải lại</button>
+        <div class="zoom-controls" aria-label="Thu phóng">
+          <button class="button" type="button" aria-label="Thu nhỏ" disabled={busy || !activeTab} onclick={() => zoom(-0.15)}>−</button>
+          <button class="button" type="button" aria-label="Đặt lại thu phóng" disabled={busy || !activeTab} onclick={() => zoom(0)}>{Math.round((activeTab?.zoom ?? 1) * 100)}%</button>
+          <button class="button" type="button" aria-label="Phóng to" disabled={busy || !activeTab} onclick={() => zoom(0.15)}>+</button>
+        </div>
+        <label for="shared-browser-engine">Máy tìm kiếm</label>
+        <select id="shared-browser-engine" value={snapshot?.search_engine ?? 'google'} disabled={busy} onchange={event => {
+          const searchEngine = event.currentTarget.value;
+          void run(() => sharedBrowserSetPrefs({ searchEngine }));
+        }}>
+          <option value="google">Google</option><option value="bing">Bing</option><option value="baidu">Baidu</option>
+        </select>
+        <label class="ad-toggle"><input id="shared-browser-adblock-toggle" type="checkbox" checked={snapshot?.block_ads ?? true}
+          disabled={busy} onchange={event => { const blockAds = event.currentTarget.checked; void run(() => sharedBrowserSetPrefs({ blockAds })); }} /> Chặn quảng cáo và theo dõi</label>
+        <button class="button subtle clear-browser" type="button" disabled={busy} onclick={() => openPanel('clear-data')}>Xóa dữ liệu duyệt web…</button>
+      </div>
+    {:else if panel === 'clear-data'}
+      <p>Trang web có thể yêu cầu đăng nhập lại. Cookie, bộ nhớ tạm và lịch sử duyệt web sẽ bị xóa.</p>
+      <footer class="dialog-actions">
+        <button class="button" type="button" onclick={() => openPanel('tools')}>Quay lại</button>
+        <button class="button primary" type="button" disabled={busy} onclick={clearData}>Xóa dữ liệu</button>
+      </footer>
+    {:else}
+      {#if panel === 'history'}
+        <input class="filter-history" type="search" aria-label="Tìm trong lịch sử" placeholder="Tìm trong lịch sử…" bind:value={historyQuery} />
+      {/if}
+      <ul class="browser-entries">
+        {#each (panel === 'bookmarks' ? bookmarks : filteredHistory) as item (panel === 'bookmarks' && 'id' in item ? item.id : item.url)}
+          <li>
+            <button class="entry" type="button" disabled={busy} onclick={() => openAddress(item.url)}>
+              <strong>{item.title || item.url}</strong><small>{item.url}</small>
+            </button>
+            <button class="icon-button" type="button" aria-label={`Xóa ${item.title || item.url}`}
+              title="Xóa" disabled={busy} onclick={() => run(() => 'id' in item ? sharedBrowserRemoveBookmark(item.id) : sharedBrowserDeleteHistoryEntry(item.url))}>×</button>
+          </li>
+        {:else}<li class="panel-empty">{panel === 'bookmarks' ? 'Chưa có dấu trang.' : 'Không có kết quả.'}</li>{/each}
+      </ul>
+      {#if panel === 'history'}
+        <footer class="dialog-actions">
+          {#if suggestions.length}<button class="button" type="button" disabled={busy} onclick={() => run(sharedBrowserClearSearches)}>Xóa tìm gần đây</button>{/if}
+          {#if history.length}<button class="button" type="button" disabled={busy} onclick={() => run(sharedBrowserClearHistory)}>Xóa lịch sử</button>{/if}
+        </footer>
+      {/if}
+    {/if}
+  {/if}
+</dialog>
+
 <style>
-  .sb-top-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .sb-bar {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: var(--space-panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-    margin-bottom: 14px;
-  }
-  .sb-address-form {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  .sb-address-form select {
-    padding: 6px 10px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
-    color: inherit;
-    font: inherit;
-  }
-  .sb-address-form input {
-    flex: 1 1 280px;
-  }
-  .sb-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  .sb-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-    font-size: 0.9rem;
-    color: var(--muted);
-  }
-  .sb-grid {
+  .browser {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    margin-bottom: 14px;
-  }
-  @media (max-width: 820px) {
-    .sb-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  .sb-searches-panel {
-    margin-bottom: 14px;
-  }
-  .sb-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: var(--space-panel);
-  }
-  .sb-list {
-    max-height: 260px;
-    overflow: auto;
-  }
-  .sb-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px var(--space-panel);
-    border-bottom: 1px solid var(--line);
-  }
-  .sb-active {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-  }
-  .sb-item-main {
-    flex: 1;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 232px;
+    height: calc(100dvh - 88px);
     min-width: 0;
-    text-align: left;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    padding: 2px 0;
-    cursor: pointer;
-  }
-  .sb-item-main strong,
-  .sb-item-main small {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sb-item-main small {
-    color: var(--muted);
-  }
-  .sb-history-actions {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  .visually-hidden {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--sheet);
     overflow: hidden;
   }
+  .browser-controls { background: var(--sheet); border-bottom: 1px solid var(--line); min-width: 0; }
+  .tab-strip { display: flex; align-items: center; gap: 4px; padding: 7px 10px 0; background: var(--inset); overflow: auto; min-width: 0; }
+  .page-tab { display: flex; align-items: center; min-width: 0; max-width: 220px; flex: 1 0 min(140px, 28%); min-height: 39px; border: 1px solid transparent; border-radius: 9px 9px 0 0; }
+  .page-tab.current { border-color: var(--line); border-bottom-color: var(--sheet); background: var(--sheet); box-shadow: inset 0 2px var(--accent); }
+  .tab-label { flex: 1; text-align: left; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 575; min-width: 0; }
+  .tab-label, .tab-close { border: 0; background: transparent; min-height: 37px; }
+  .tab-close { flex: none; width: 36px; padding: 0; color: var(--muted); font-size: 20px; }
+  .tab-close:hover, .icon-button:hover { color: var(--accent); background: var(--accent-soft); }
+  .draft-tab { padding-inline: 12px; font-weight: 600; white-space: nowrap; }
+  .browser-bar { min-width: 0; display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+  .browser-travel { display: flex; gap: 2px; }
+  .icon-button { width: 42px; min-height: 42px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: 21px; line-height: 1; flex: none; }
+  .add-tab { margin-inline-end: auto; }
+  .address { min-width: 0; flex: 1; display: flex; padding: 0 4px 0 0; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
+  .address:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .address input { min-width: 0; width: 100%; border: 0; border-radius: inherit; min-height: 41px; padding-inline: 13px; background: transparent; outline: none; color: var(--ink); font-size: max(16px, 1rem); }
+  .address-go { border: 0; padding: 0; width: 42px; flex: none; background: transparent; font-size: 19px; color: var(--accent); }
+  .tab-count > span { display: inline-grid; place-items: center; min-width: 21px; height: 21px; border: 1.5px solid currentColor; border-radius: 5px; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .tools-button { font-size: 18px; }
+  .browser-page { min-height: 0; background: var(--paper); }
+  .browser-start { overflow: auto; background: var(--sheet); }
+  .start-inner { width: min(640px, 100%); margin-inline: auto; padding: clamp(24px, 5vw, 56px) clamp(16px, 4vw, 32px); }
+  .start-tools { display: flex; align-items: center; flex-wrap: wrap; column-gap: 14px; row-gap: 10px; margin-block-end: 19px; }
+  .start-tools h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.12; }
+  .browser-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .shortcut { color: var(--ink); text-align: start; display: grid; gap: 8px; align-content: start; min-height: 82px; padding: 12px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md); font-weight: 600; }
+  .shortcut:hover { border-color: var(--accent); }
+  .shortcut-mark { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 18px; }
+  .recent { margin-block-start: 23px; }
+  .recent h2 { font-size: 1rem; margin: 0 0 8px; }
+  .recent > div { display: flex; gap: 6px; flex-wrap: wrap; }
+  .recent > div button { max-width: 100%; overflow-wrap: anywhere; }
+  .browser-dialog { width: min(475px, calc(100vw - 24px)); max-height: min(80dvh, 660px); padding: 16px; }
+  .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block-end: 8px; }
+  .dialog-head h2 { margin: 0; font-size: 1.2rem; }
+  .browser-entries { list-style: none; margin: 0; padding: 0; }
+  .browser-entries li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+  .entry-selected { background: var(--accent-soft); }
+  .entry { color: var(--ink); min-width: 0; flex: 1; display: grid; gap: 2px; padding: 9px; min-height: 48px; border: 0; background: transparent; text-align: start; }
+  .entry strong, .entry small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry small, .panel-empty { color: var(--muted); }
+  .panel-empty { padding: 12px 5px; }
+  .panel-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .panel-tools button { min-height: 42px; }
+  .panel-tools label:not(.ad-toggle) { align-self: center; }
+  .panel-tools select { max-width: 100%; }
+  .ad-toggle, .zoom-controls, .clear-browser { grid-column: 1 / -1; }
+  .ad-toggle { display: flex; align-items: center; gap: 9px; padding: 6px; }
+  .zoom-controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .compact-travel { display: none; }
+  .filter-history { width: 100%; margin-block-end: 8px; }
+  @media (max-width: 650px) {
+    .browser { border-radius: var(--radius-md); }
+    .tab-strip, .browser-travel .forward, .browser-travel .reload { display: none; }
+    .compact-travel { display: block; }
+    .browser-bar { gap: 4px; padding: 5px; }
+    .shortcut { padding: 9px; }
+    .browser-dialog { margin-block: auto 8px; max-height: min(75dvh, 660px); }
+  }
+  @media (max-width: 520px) { .browser { height: calc(100dvh - 115px); } }
 </style>

@@ -7,8 +7,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use novel_studio_core::upload::html::percent_encode_component;
 use serde::{Deserialize, Serialize};
-use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewUrl,
+    WebviewWindowBuilder,
+};
 use tempfile::NamedTempFile;
 
 const DEFAULT_HOME_URL: &str = "https://www.google.com/";
@@ -115,7 +118,23 @@ pub struct SharedBrowserState {
     next_id: AtomicU64,
     block_ads_cached: std::sync::atomic::AtomicBool,
     io_lock: Mutex<()>,
+    tab_creation: Mutex<()>,
+    viewport: Mutex<BrowserViewport>,
     tabs: Mutex<TabRegistry>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+pub struct BrowserBounds {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[derive(Default)]
+struct BrowserViewport {
+    bounds: Option<BrowserBounds>,
+    visible_label: Option<String>,
 }
 
 #[derive(Default)]
@@ -149,6 +168,8 @@ impl Default for SharedBrowserState {
             next_id: AtomicU64::new(1),
             block_ads_cached: std::sync::atomic::AtomicBool::new(true),
             io_lock: Mutex::new(()),
+            tab_creation: Mutex::new(()),
+            viewport: Mutex::default(),
             tabs: Mutex::new(TabRegistry::default()),
         }
     }
@@ -464,59 +485,11 @@ fn sync_saved_tabs_for_app(app: &AppHandle) {
 
 fn build_snapshot(app: &AppHandle) -> Result<SharedBrowserSnapshot, String> {
     let state = app.state::<SharedBrowserState>();
-    let mut tabs_snapshot = {
-        let mut reg = state
-            .tabs
-            .lock()
-            .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
-        reg.tabs
-            .retain(|t| app.get_webview_window(&t.label).is_some());
-        if let Some(active) = reg.active_tab_id
-            && !reg.tabs.iter().any(|t| t.id == active)
-        {
-            reg.active_tab_id = reg.tabs.last().map(|t| t.id);
-        }
-        reg.clone_snapshot_parts()
-    };
-
-    // Truy vấn win.url()/win.title() ngoài khóa tabs để không kẹt với luồng UI WebView2.
-    let mut updated_meta = Vec::new();
-    for tab in &mut tabs_snapshot.0 {
-        if let Some(win) = app.get_webview_window(&tab.label) {
-            let mut changed = false;
-            if let Ok(current_url) = win.url()
-                && is_allowed_web_url(&current_url)
-            {
-                let s = current_url.to_string();
-                if s != tab.url {
-                    tab.url = s;
-                    changed = true;
-                }
-            }
-            if let Ok(current_title) = win.title()
-                && !current_title.trim().is_empty()
-                && current_title != tab.title
-            {
-                tab.title = current_title;
-                changed = true;
-            }
-            if changed {
-                updated_meta.push((tab.id, tab.url.clone(), tab.title.clone()));
-            }
-        }
-    }
-
-    if !updated_meta.is_empty()
-        && let Ok(mut reg) = state.tabs.lock()
-    {
-        for (id, url, title) in updated_meta {
-            if let Some(tab) = reg.tabs.iter_mut().find(|t| t.id == id) {
-                tab.url = url;
-                tab.title = title;
-            }
-        }
-    }
-
+    let tabs_snapshot = state
+        .tabs
+        .lock()
+        .map_err(|_| "Trạng thái trình duyệt đang bận.")?
+        .clone_snapshot_parts();
     let persisted = {
         let _guard = state
             .io_lock
@@ -560,6 +533,115 @@ fn current_search_engine(app: &AppHandle) -> String {
         .unwrap_or_else(|_| default_search_engine())
 }
 
+fn update_viewport(app: &AppHandle, viewport: &mut BrowserViewport) -> Result<(), String> {
+    let state = app.state::<SharedBrowserState>();
+    let active_label = {
+        let tabs = state
+            .tabs
+            .lock()
+            .map_err(|_| "Trạng thái trình duyệt đang bận.")?;
+        tabs.tabs
+            .iter()
+            .find(|tab| Some(tab.id) == tabs.active_tab_id)
+            .map(|tab| tab.label.clone())
+    };
+    let current = viewport.bounds.zip(active_label);
+    if let Some(previous) = viewport.visible_label.as_deref()
+        && current.as_ref().is_none_or(|(_, label)| label != previous)
+    {
+        if let Some(view) = app.get_webview(previous) {
+            view.hide().map_err(|err| err.to_string())?;
+        }
+        viewport.visible_label = None;
+    }
+    if let Some((bounds, label)) = current
+        && let Some(view) = app.get_webview(&label)
+    {
+        view.set_bounds(Rect {
+            position: LogicalPosition::new(bounds.x, bounds.y).into(),
+            size: LogicalSize::new(bounds.width, bounds.height).into(),
+        })
+        .map_err(|err| err.to_string())?;
+        if viewport.visible_label.as_deref() != Some(&label) {
+            view.show().map_err(|err| err.to_string())?;
+            viewport.visible_label = Some(label);
+        }
+    }
+    Ok(())
+}
+
+fn present_active_tab(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<SharedBrowserState>();
+    let mut viewport = state.viewport.lock().map_err(|_| "Trình duyệt đang bận.")?;
+    update_viewport(app, &mut viewport)
+}
+
+#[tauri::command]
+pub async fn shared_browser_set_viewport(
+    app: AppHandle,
+    bounds: Option<BrowserBounds>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<SharedBrowserState>();
+        let mut viewport = state.viewport.lock().map_err(|_| "Trình duyệt đang bận.")?;
+        viewport.bounds = bounds.filter(|b| {
+            [b.x, b.y, b.width, b.height]
+                .into_iter()
+                .all(f64::is_finite)
+                && b.x >= 0.0
+                && b.y >= 0.0
+                && b.width >= 1.0
+                && b.height >= 1.0
+        });
+        update_viewport(&app, &mut viewport)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+pub fn show_in_shared_browser(
+    app: &AppHandle,
+    url: &str,
+    title: Option<&str>,
+    new_tab: bool,
+) -> Result<SharedBrowserSnapshot, String> {
+    let snapshot = open_in_shared_browser(app, url, title, new_tab)?;
+    let _ = app.emit_to("main", "shared-browser-show", ());
+    Ok(snapshot)
+}
+
+fn notify_tabs(app: &AppHandle) {
+    let _ = app.emit_to("main", "shared-browser-tabs-changed", ());
+}
+
+fn update_tab_page(app: &AppHandle, id: u64, url: Option<&Url>, title: Option<&str>) {
+    let state = app.state::<SharedBrowserState>();
+    let entry = {
+        let Ok(mut tabs) = state.tabs.lock() else {
+            return;
+        };
+        let Some(tab) = tabs.tabs.iter_mut().find(|tab| tab.id == id) else {
+            return;
+        };
+        if let Some(url) = url
+            && is_allowed_web_url(url)
+            && tab.url != url.as_str()
+        {
+            tab.url = url.to_string();
+            tab.title = url.host_str().unwrap_or("Trang web").to_owned();
+        }
+        if let Some(title) = title.map(str::trim).filter(|title| !title.is_empty()) {
+            tab.title = title.chars().take(175).collect();
+        }
+        (tab.url.clone(), tab.title.clone())
+    };
+    if let Ok(url) = Url::parse(&entry.0) {
+        record_history_for_app(app, &entry.1, &url);
+    }
+    sync_saved_tabs_for_app(app);
+    notify_tabs(app);
+}
+
 pub fn open_in_shared_browser(
     app: &AppHandle,
     raw_url: &str,
@@ -568,7 +650,11 @@ pub fn open_in_shared_browser(
 ) -> Result<SharedBrowserSnapshot, String> {
     let engine = current_search_engine(app);
     let (url, search_query) = resolve_address_or_search(raw_url, &engine)?;
-    let url_str = url.to_string();
+    let state = app.state::<SharedBrowserState>();
+    let _create = state
+        .tab_creation
+        .lock()
+        .map_err(|_| "Trình duyệt đang bận.")?;
     let display_title = title_hint
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -576,148 +662,118 @@ pub fn open_in_shared_browser(
         .or_else(|| search_query.as_ref().map(|q| format!("Tìm: {q}")))
         .unwrap_or_else(|| url.host_str().unwrap_or("Trình duyệt").to_owned());
 
-    if let Some(query) = &search_query {
-        let state = app.state::<SharedBrowserState>();
-        if let Ok(_guard) = state.io_lock.lock()
-            && let Ok(root) = shared_browser_root(app)
-        {
-            let _ = record_search_in(&root, query);
-        }
+    if let Some(query) = &search_query
+        && let Ok(_guard) = state.io_lock.lock()
+        && let Ok(root) = shared_browser_root(app)
+    {
+        let _ = record_search_in(&root, query);
     }
 
-    let state = app.state::<SharedBrowserState>();
     let (target_existing, open_count) = {
-        let mut reg = state
+        let reg = state
             .tabs
             .lock()
-            .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
-        reg.tabs
-            .retain(|t| app.get_webview_window(&t.label).is_some());
-        let chosen = if !new_tab {
-            reg.active_tab_id
-                .and_then(|id| reg.tabs.iter().find(|t| t.id == id))
-                .or_else(|| reg.tabs.last())
-                .map(|t| (t.id, t.label.clone()))
-        } else {
+            .map_err(|_| "Trạng thái trình duyệt đang bận.")?;
+        let chosen = if new_tab {
             None
+        } else {
+            reg.tabs
+                .iter()
+                .find(|tab| Some(tab.id) == reg.active_tab_id)
+                .or_else(|| reg.tabs.last())
+                .cloned()
         };
         (chosen, reg.tabs.len())
     };
 
-    if let Some((tab_id, label)) = target_existing
-        && let Some(win) = app.get_webview_window(&label)
+    if let Some(tab) = target_existing
+        && let Some(view) = app.get_webview(&tab.label)
     {
-        win.navigate(url.clone()).map_err(|err| err.to_string())?;
-        let _ = win.set_title(&display_title);
-        win.set_focus().map_err(|err| err.to_string())?;
-        {
-            let mut reg = state
-                .tabs
-                .lock()
-                .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
-            reg.active_tab_id = Some(tab_id);
-            if let Some(tab) = reg.tabs.iter_mut().find(|t| t.id == tab_id) {
-                tab.url = url_str.clone();
-                tab.title = display_title.clone();
-            }
-        }
-        record_history_for_app(app, &display_title, &url);
-        sync_saved_tabs_for_app(app);
+        view.navigate(url.clone()).map_err(|err| err.to_string())?;
+        state
+            .tabs
+            .lock()
+            .map_err(|_| "Trạng thái trình duyệt đang bận.")?
+            .active_tab_id = Some(tab.id);
+        update_tab_page(app, tab.id, Some(&url), Some(&display_title));
+        present_active_tab(app)?;
         return build_snapshot(app);
     }
 
     if open_count >= MAX_OPEN_TABS {
-        return Err(
-            "Trình duyệt chỉ mở tối đa 8 tab cùng lúc. Hãy đóng bớt tab trước khi mở thêm.".into(),
-        );
+        return Err("Đã mở 8 tab. Hãy đóng bớt tab để mở trang mới.".into());
     }
 
+    let window = app
+        .get_window("main")
+        .ok_or("Cửa sổ Novel Studio chưa sẵn sàng.")?;
     let tab_id = state.next_id.fetch_add(1, Ordering::Relaxed);
     let label = format!("{TAB_LABEL_PREFIX}{tab_id}");
     let webview_dir = shared_browser_webview_dir(app)?;
-
     let nav_app = app.clone();
-    let nav_label = label.clone();
-    let newwin_app = app.clone();
-    let close_app = app.clone();
-
-    let builder = WebviewWindowBuilder::new(app, label.clone(), WebviewUrl::External(url.clone()))
-        .title(&display_title)
-        .inner_size(1100.0, 740.0)
+    let title_app = app.clone();
+    let load_app = app.clone();
+    let popup_app = app.clone();
+    let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(url.clone()))
         .data_directory(webview_dir)
-        .on_navigation(move |nav_url| {
-            if !is_allowed_web_url(nav_url) {
-                return false;
-            }
-            if nav_app
-                .state::<SharedBrowserState>()
-                .block_ads_cached
-                .load(Ordering::Relaxed)
-                && nav_url.host_str().is_some_and(is_blocked_ad_host)
-            {
-                return false;
-            }
-            let nav_str = nav_url.to_string();
-            let title_now = nav_app
-                .get_webview_window(&nav_label)
-                .and_then(|w| w.title().ok())
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| nav_url.host_str().unwrap_or("Web").to_owned());
-            if let Ok(mut reg) = nav_app.state::<SharedBrowserState>().tabs.lock()
-                && let Some(tab) = reg.tabs.iter_mut().find(|t| t.id == tab_id)
-            {
-                tab.url = nav_str;
-                tab.title = title_now.clone();
-            }
-            record_history_for_app(&nav_app, &title_now, nav_url);
-            sync_saved_tabs_for_app(&nav_app);
-            true
+        .on_navigation(move |target| {
+            is_allowed_web_url(target)
+                && !(nav_app
+                    .state::<SharedBrowserState>()
+                    .block_ads_cached
+                    .load(Ordering::Relaxed)
+                    && target.host_str().is_some_and(is_blocked_ad_host))
         })
-        .on_new_window(move |target_url, _| {
-            let blocked_ad = newwin_app
+        .on_page_load(move |_, page| {
+            if page.event() == PageLoadEvent::Finished {
+                update_tab_page(&load_app, tab_id, Some(page.url()), None);
+            }
+        })
+        .on_document_title_changed(move |_, title| {
+            update_tab_page(&title_app, tab_id, None, Some(&title))
+        })
+        .on_new_window(move |target, _| {
+            let blocked = popup_app
                 .state::<SharedBrowserState>()
                 .block_ads_cached
                 .load(Ordering::Relaxed)
-                && target_url.host_str().is_some_and(is_blocked_ad_host);
-            if is_allowed_web_url(&target_url) && !blocked_ad {
-                let target_str = target_url.to_string();
-                let app_spawn = newwin_app.clone();
+                && target.host_str().is_some_and(is_blocked_ad_host);
+            if is_allowed_web_url(&target) && !blocked {
+                let app = popup_app.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    let _ = open_in_shared_browser(&app_spawn, &target_str, None, true);
+                    let _ = open_in_shared_browser(&app, target.as_str(), None, true);
                 });
             }
             NewWindowResponse::Deny
         });
 
-    let win = builder.build().map_err(|err| err.to_string())?;
-    win.on_window_event(move |event| {
-        if let tauri::WindowEvent::Destroyed = event {
-            if let Ok(mut reg) = close_app.state::<SharedBrowserState>().tabs.lock() {
-                reg.tabs.retain(|t| t.id != tab_id);
-                if reg.active_tab_id == Some(tab_id) {
-                    reg.active_tab_id = reg.tabs.last().map(|t| t.id);
-                }
-            }
-            sync_saved_tabs_for_app(&close_app);
-        }
-    });
-
+    let view = window
+        .add_child(
+            builder,
+            LogicalPosition::new(-4.0, -4.0),
+            LogicalSize::new(1.0, 1.0),
+        )
+        .map_err(|err| err.to_string())?;
+    if let Err(err) = view.hide() {
+        let _ = view.close();
+        return Err(err.to_string());
+    }
     {
         let mut reg = state
             .tabs
             .lock()
-            .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
+            .map_err(|_| "Trạng thái trình duyệt đang bận.")?;
         reg.tabs.push(BrowserTabInfo {
             id: tab_id,
             label,
             title: display_title.clone(),
-            url: url_str,
+            url: url.to_string(),
             zoom: 1.0,
         });
         reg.active_tab_id = Some(tab_id);
     }
-    record_history_for_app(app, &display_title, &url);
-    sync_saved_tabs_for_app(app);
+    update_tab_page(app, tab_id, Some(&url), None);
+    present_active_tab(app)?;
     build_snapshot(app)
 }
 
@@ -732,12 +788,12 @@ pub fn export_cookies_for_url(app: &AppHandle, raw_url: &str) -> Result<String, 
             .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
         reg.tabs
             .iter()
-            .find(|t| app.get_webview_window(&t.label).is_some())
+            .find(|t| app.get_webview(&t.label).is_some())
             .map(|t| t.label.clone())
     };
 
     let (win, temp_created) = if let Some(label) = existing_label
-        && let Some(w) = app.get_webview_window(&label)
+        && let Some(w) = app.get_webview(&label)
     {
         (w, false)
     } else {
@@ -752,7 +808,7 @@ pub fn export_cookies_for_url(app: &AppHandle, raw_url: &str) -> Result<String, 
             .data_directory(webview_dir)
             .build()
             .map_err(|err| err.to_string())?;
-        (w, true)
+        (w.as_ref().clone(), true)
     };
 
     let cookies = win.cookies_for_url(target).map_err(|err| err.to_string());
@@ -782,9 +838,14 @@ pub async fn shared_browser_open(
     url: String,
     title: Option<String>,
     new_tab: Option<bool>,
+    reveal: Option<bool>,
 ) -> Result<SharedBrowserSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        open_in_shared_browser(&app, &url, title.as_deref(), new_tab.unwrap_or(false))
+        if reveal == Some(true) {
+            show_in_shared_browser(&app, &url, title.as_deref(), new_tab.unwrap_or(false))
+        } else {
+            open_in_shared_browser(&app, &url, title.as_deref(), new_tab.unwrap_or(false))
+        }
     })
     .await
     .map_err(|err| err.to_string())?
@@ -796,25 +857,18 @@ pub async fn shared_browser_focus_tab(
     tab_id: u64,
 ) -> Result<SharedBrowserSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let label = {
+        {
             let state = app.state::<SharedBrowserState>();
             let mut reg = state
                 .tabs
                 .lock()
-                .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
-            let label = reg
-                .tabs
-                .iter()
-                .find(|t| t.id == tab_id)
-                .map(|t| t.label.clone())
-                .ok_or("Không tìm thấy tab trình duyệt.")?;
+                .map_err(|_| "Trạng thái trình duyệt đang bận.")?;
+            if !reg.tabs.iter().any(|t| t.id == tab_id) {
+                return Err("Không tìm thấy tab trình duyệt.".into());
+            }
             reg.active_tab_id = Some(tab_id);
-            label
-        };
-        if let Some(win) = app.get_webview_window(&label) {
-            let _ = win.unminimize();
-            win.set_focus().map_err(|err| err.to_string())?;
         }
+        present_active_tab(&app)?;
         build_snapshot(&app)
     })
     .await
@@ -844,10 +898,11 @@ pub async fn shared_browser_close_tab(
             }
             removed.label
         };
-        if let Some(win) = app.get_webview_window(&label) {
+        if let Some(win) = app.get_webview(&label) {
             win.close().map_err(|err| err.to_string())?;
         }
         sync_saved_tabs_for_app(&app);
+        present_active_tab(&app)?;
         build_snapshot(&app)
     })
     .await
@@ -890,10 +945,9 @@ pub async fn shared_browser_navigate(
             reg.active_tab_id = Some(tab_id);
             label
         };
-        if let Some(win) = app.get_webview_window(&label) {
+        if let Some(win) = app.get_webview(&label) {
             win.navigate(parsed.clone())
                 .map_err(|err| err.to_string())?;
-            win.set_focus().map_err(|err| err.to_string())?;
         }
         record_history_for_app(
             &app,
@@ -903,6 +957,7 @@ pub async fn shared_browser_navigate(
             &parsed,
         );
         sync_saved_tabs_for_app(&app);
+        present_active_tab(&app)?;
         build_snapshot(&app)
     })
     .await
@@ -928,9 +983,7 @@ pub async fn shared_browser_action(
                 .map(|t| t.label.clone())
                 .ok_or("Không tìm thấy tab trình duyệt.")?
         };
-        let win = app
-            .get_webview_window(&label)
-            .ok_or("Cửa sổ tab đã đóng.")?;
+        let win = app.get_webview(&label).ok_or("Cửa sổ tab đã đóng.")?;
         let script = match action.trim() {
             "back" => "window.history.back();",
             "forward" => "window.history.forward();",
@@ -938,7 +991,7 @@ pub async fn shared_browser_action(
             _ => return Err("Thao tác điều hướng không hợp lệ.".into()),
         };
         win.eval(script).map_err(|err| err.to_string())?;
-        win.set_focus().map_err(|err| err.to_string())?;
+
         build_snapshot(&app)
     })
     .await
@@ -970,7 +1023,7 @@ pub async fn shared_browser_set_zoom(
             tab.zoom = clamped;
             tab.label.clone()
         };
-        if let Some(win) = app.get_webview_window(&label) {
+        if let Some(win) = app.get_webview(&label) {
             win.set_zoom(clamped).map_err(|err| err.to_string())?;
         }
         sync_saved_tabs_for_app(&app);
@@ -1155,7 +1208,7 @@ pub async fn shared_browser_restore_session(
             if let Ok(snapshot) = open_in_shared_browser(&app, &item.url, Some(&item.title), true)
                 && let Some(last) = snapshot.tabs.last()
                 && (item.zoom - 1.0).abs() > 0.01
-                && let Some(win) = app.get_webview_window(&last.label)
+                && let Some(win) = app.get_webview(&last.label)
             {
                 let _ = win.set_zoom(item.zoom.clamp(0.5, 2.5));
             }
@@ -1179,10 +1232,7 @@ pub async fn shared_browser_clear_browsing_data(
                 .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
             reg.tabs.iter().map(|t| t.label.clone()).collect::<Vec<_>>()
         };
-        if let Some(first_win) = open_labels
-            .iter()
-            .find_map(|label| app.get_webview_window(label))
-        {
+        if let Some(first_win) = open_labels.iter().find_map(|label| app.get_webview(label)) {
             first_win
                 .clear_all_browsing_data()
                 .map_err(|err| err.to_string())?;

@@ -7,6 +7,7 @@
   import { migrateVBookHistory, refreshVBookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
   import { onMount, tick } from 'svelte';
+  import { listen } from '@tauri-apps/api/event';
   import ArchiveWorkbench from './ArchiveWorkbench.svelte';
   import LibraryWorkbench from './LibraryWorkbench.svelte';
   import type { ShelfAction } from './LibraryBookActions.svelte';
@@ -67,7 +68,11 @@
   onMount(() => {
     void migrateVBookHistory().catch(cause => toast('error', String(cause)));
     const expiry = setInterval(() => { void refreshVBookReading().catch(() => {}); }, 60 * 60 * 1000);
-    return () => clearInterval(expiry);
+    const unlisten = listen('shared-browser-show', () => changeArea('browser'));
+    return () => {
+      clearInterval(expiry);
+      void unlisten.then(stop => stop());
+    };
   });
 
   async function resumeReading(visit: OnlineVisit, action?: ShelfAction) {
@@ -236,6 +241,13 @@
     area = next;
     if (next !== 'edit') visited = new Set(visited).add(next === 'files' ? fileTool : next === 'library' ? libraryTool : next);
     window.scrollTo(0, 0);
+    void tick().then(() => {
+      const nav = document.querySelector('.area-nav');
+      const current = nav?.querySelector('[aria-pressed="true"]');
+      if (nav && current && nav.scrollWidth > nav.clientWidth) {
+        current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
   }
 
   function showReaderStorage() {
@@ -458,11 +470,13 @@
   </div>
   <nav class="area-nav" aria-label={t('nav.aria')}>
     {#each areas as item (item.id)}
-      <button type="button" aria-pressed={area === item.id} disabled={busy !== null}
+      <button type="button" class:settings-link={item.id === 'settings'} aria-pressed={area === item.id} disabled={busy !== null}
         onclick={() => changeArea(item.id)}>{t(item.labelKey)}</button>
     {/each}
   </nav>
   <div class="masthead-end">
+    <button type="button" class="theme compact-settings" aria-label={t('topbar.settings')} title={t('topbar.settings')}
+      aria-pressed={area === 'settings'} disabled={busy !== null} onclick={() => changeArea('settings')}>⚙</button>
     <button type="button" class="theme" aria-label={dark ? t('topbar.theme_to_light') : t('topbar.theme_to_dark')}
       onclick={toggleTheme}>{dark ? '☀' : '☾'} <span>{dark ? t('topbar.theme_light') : t('topbar.theme_dark')}</span></button>
   </div>
@@ -470,7 +484,7 @@
 
 <svelte:window oncontextmenu={event => event.preventDefault()} />
 
-<main class:reader-main={area === 'library'}>
+<main class:reader-main={area === 'library'} class:browser-main={area === 'browser'}>
   {#if area === 'library' && !readerFullscreen}
     <nav class="mode-switch" aria-label={t('subnav.library_aria')}>
       <button type="button" aria-pressed={libraryTool === 'library'} disabled={busy !== null}

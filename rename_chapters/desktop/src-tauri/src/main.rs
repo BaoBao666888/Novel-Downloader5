@@ -812,6 +812,7 @@ fn main() {
             wikidich::works::update_wiki_book_meta,
             wikidich::works::refresh_wiki_book_detail,
             shared_browser::shared_browser_state,
+            shared_browser::shared_browser_set_viewport,
             shared_browser::shared_browser_open,
             shared_browser::shared_browser_focus_tab,
             shared_browser::shared_browser_close_tab,

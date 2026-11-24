@@ -271,6 +271,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .theme { min-width: 72px; padding: 6px 11px; font-weight: 600; font-size: 13px; white-space: nowrap; }
 .masthead-end { justify-self: end; }
+.compact-settings { display: none; }
 .area-nav { display: flex; align-items: center; gap: 4px; }
 .area-nav button {
   min-height: 40px; padding: 4px 16px; border: 0; border-radius: var(--radius-sm);
@@ -285,6 +286,11 @@ main {
   max-width: 1560px;
   margin-inline: auto;
   padding: 22px clamp(16px, 3vw, 44px) 36px;
+}
+
+main.browser-main {
+  max-width: none;
+  padding: 14px clamp(12px, 2vw, 25px) 14px;
 }
 
 /* Mode Switch (Segmented Control) */
@@ -881,6 +887,11 @@ dialog li span { font-size: 12px; color: var(--muted); }
   .proof-body { min-height: 240px; max-height: max(240px, calc(100dvh - 430px)); }
   .empty { min-height: 240px; padding: 24px; }
 }
+@media (max-width: 900px) and (min-width: 521px) {
+  .masthead { grid-template-columns: auto minmax(0, 1fr) auto; padding-inline: 14px; gap: 8px; }
+  .area-nav { overflow-x: auto; scrollbar-width: none; }
+  .area-nav button { flex: none; padding-inline: 9px; }
+}
 @media (max-width: 860px) {
   .workspace { grid-template-columns: 1fr; }
   .path-grid { grid-template-columns: 1fr; }
@@ -888,8 +899,19 @@ dialog li span { font-size: 12px; color: var(--muted); }
   .context-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
-  .masthead { height: auto; grid-template-columns: 1fr auto; padding-block: 8px; gap: 8px; }
-  .area-nav { grid-row: 2; grid-column: 1 / -1; }
+  .masthead { height: auto; grid-template-columns: minmax(0, 1fr) auto; padding: 6px 10px 0; gap: 4px; }
+  .area-nav { grid-row: 2; grid-column: 1 / -1; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .area-nav::-webkit-scrollbar { display: none; }
+  .area-nav button { flex: none; min-height: 44px; padding-inline: 9px; }
+  .brand { min-width: 0; }
+  .theme { min-width: 44px; min-height: 40px; }
+  .theme span, .area-nav .settings-link { display: none; }
+  .compact-settings { display: inline-grid; place-items: center; }
+  .compact-settings[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+  main { padding-inline: 12px; }
+  main.browser-main { padding: 9px 7px; }
+  .mode-switch { display: flex; max-width: 100%; margin-bottom: 14px; }
+  .mode-switch button { min-height: 42px; padding-inline: 9px; }
   .masthead-end { grid-row: 1; grid-column: 2; }
   .heading { align-items: start; flex-direction: column; }
   .line-comparison { grid-template-columns: 1fr; gap: 4px; }

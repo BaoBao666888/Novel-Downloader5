@@ -152,7 +152,7 @@
       view = next;
       account = next.account;
       resetFilter();
-      notice = 'Đã nhập bản sao danh sách. Tải toàn bộ Works để đối chiếu truyện local.';
+      notice = 'Đã nhập bản sao danh sách. Đồng bộ tác phẩm để đối chiếu truyện local.';
     });
   }
 
@@ -199,7 +199,8 @@
   function openInBrowser(link = address, title?: string) {
     const target = link.trim() || 'https://wikicv.org/';
     return run('open', async () => {
-      await sharedBrowserOpen(target, title ?? 'Wikidich', false);
+      detailDialog?.close();
+      await sharedBrowserOpen(target, title ?? 'Wikidich', false, true);
       notice = `Đã mở ${target} trong trình duyệt chung.`;
     });
   }
@@ -242,23 +243,20 @@
   observeToast('error', () => error);
   observeToast(
     () => (busy === 'sync' ? 'progress' : 'success'),
-    () => (busy === 'sync' ? 'Đang tải danh sách Works…' : notice),
+    () => (busy === 'sync' ? 'Đang tải tác phẩm…' : notice),
   );
 </script>
 
-<section class="heading">
-  <div>
-    <h1>Wikidich</h1>
-    <p>Quản lý Works, chi tiết truyện, ghi chú/link nguồn và chuyển sang Đăng tải.</p>
-  </div>
-  <button class="button" type="button" disabled={busy !== null} onclick={onAccountSettings}>
-    Cài đặt tài khoản
-  </button>
-</section>
+<header class="wiki-heading">
+  <h1>Tác phẩm Wikidich</h1>
+  {#if !account.trim() && !active}
+    <button class="button wiki-account-shortcut" type="button" disabled={busy !== null} onclick={onAccountSettings}>Tài khoản</button>
+  {/if}
+</header>
 
-<div class="workspace">
-  <aside aria-label="Nguồn tác phẩm Wikidich">
-    <h2>Works</h2>
+<div class="workspace wiki-workspace">
+  <aside class="wiki-source" aria-label="Nguồn tác phẩm Wikidich">
+    <h2>Danh sách đã lưu</h2>
     <form onsubmit={(event) => { event.preventDefault(); void refresh(); }}>
       <label for="wiki-account">ID tài khoản</label>
       <input
@@ -271,7 +269,7 @@
       />
       <div class="wiki-controls">
         <button class="button" type="submit" disabled={busy !== null || !account.trim()}>
-          Mở danh sách trên máy
+          Mở danh sách
         </button>
         {#if busy === 'sync'}
           <button class="button" type="button" disabled={stopping} onclick={cancel}>
@@ -284,7 +282,7 @@
             disabled={busy !== null || !account.trim()}
             onclick={fullSync}
           >
-            Tải toàn bộ Works
+            Đồng bộ tác phẩm
           </button>
         {/if}
       </div>
@@ -295,10 +293,10 @@
       disabled={busy !== null}
       onclick={importCache}
     >
-      Nhập cache Python…
+      Nhập danh sách cũ…
     </button>
     <details>
-      <summary>Mở nhanh trình duyệt chung</summary>
+      <summary>Mở địa chỉ Wikidich</summary>
       <form onsubmit={(event) => { event.preventDefault(); void openInBrowser(); }}>
         <label for="wiki-address">Địa chỉ Wikidich</label>
         <input
@@ -320,7 +318,7 @@
       <h2>Danh sách tác phẩm</h2>
       {#if active}
         <span class="field-help">
-          {active.rows.length} trên máy{active.server_count === null ? '' : ` · ${active.server_count} trong Works`}
+          {active.rows.length} trên máy{active.server_count === null ? '' : ` · ${active.server_count} trên Wikidich`}
         </span>
       {/if}
     </header>
@@ -336,6 +334,9 @@
             oninput={() => { page = 0; }}
           />
         </label>
+        <details class="wiki-filter-options">
+          <summary>Lọc và sắp xếp</summary>
+          <div class="wiki-selects">
         <select
           id="wiki-status-filter"
           aria-label="Lọc trạng thái"
@@ -373,6 +374,8 @@
           <option value="views">Lượt xem cao</option>
           <option value="rating">Đánh giá cao</option>
         </select>
+          </div>
+        </details>
       </div>
       <div class="proof-body wiki-list">
         {#each displayed as row (row.id)}
@@ -478,7 +481,7 @@
     {:else if busy === 'load' || busy === 'sync'}
       <div class="proof-body empty"><Skeleton count={7} /></div>
     {:else}
-      <div class="proof-body empty"><h3>Mở danh sách đã lưu hoặc tải Works</h3></div>
+      <div class="proof-body empty"><h3>Mở danh sách đã lưu hoặc đồng bộ tác phẩm</h3></div>
     {/if}
   </section>
 </div>
@@ -497,9 +500,12 @@
   </div>
 </dialog>
 
-<dialog bind:this={detailDialog} aria-labelledby="wiki-detail-title">
+<dialog bind:this={detailDialog} class="wiki-detail" aria-labelledby="wiki-detail-title">
   {#if detailRow}
-    <h2 id="wiki-detail-title">{detailRow.title}</h2>
+    <header class="wiki-detail-heading">
+      <h2 id="wiki-detail-title">{detailRow.title}</h2>
+      <button class="button" type="button" disabled={busy !== null} onclick={() => detailDialog.close()}>Đóng</button>
+    </header>
     <p class="field-help">
       ID {detailRow.id}
       {detailRow.author ? ` · Tác giả: ${detailRow.author}` : ''}
@@ -529,9 +535,6 @@
       ></textarea>
     </div>
     <div class="dialog-actions">
-      <button class="button" type="button" disabled={busy !== null} onclick={() => detailDialog.close()}>
-        Đóng
-      </button>
       {#if detailRow.url}
         <button
           id="wiki-detail-refresh-btn"
@@ -559,7 +562,7 @@
           disabled={busy !== null}
           onclick={() => triggerUpload(detailRow)}
         >
-          Đăng chương →
+          Đăng chương
         </button>
       {/if}
       <button
@@ -569,13 +572,38 @@
         disabled={busy !== null}
         onclick={() => void saveDetailMeta()}
       >
-        {busy === 'save' ? 'Đang lưu…' : 'Lưu ghi chú & Link'}
+        {busy === 'save' ? 'Đang lưu…' : 'Lưu ghi chú và liên kết'}
       </button>
     </div>
   {/if}
 </dialog>
 
 <style>
+  .wiki-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-block-end: 14px; }
+  .wiki-heading h1 { margin: 0; }
+  .wiki-heading .button { flex: none; min-height: 42px; }
+  .wiki-workspace { grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); align-items: start; }
+  .wiki-detail-heading { display: flex; align-items: start; justify-content: space-between; gap: 14px; }
+  .wiki-detail-heading h2 { margin-block: 2px 5px; overflow-wrap: anywhere; }
+  .wiki-detail-heading button { flex: none; }
+  .wiki-detail { max-height: calc(100dvh - 24px); width: min(640px, calc(100vw - 24px)); }
+  .wiki-filter-options { width: 100%; margin: 0; padding: 0; border: 0; }
+  .wiki-selects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; padding-block-start: 5px; }
+  .wiki-selects select { width: 100%; }
+  @media (max-width: 800px) {
+    .wiki-workspace { grid-template-columns: minmax(0, 1fr); }
+    .wiki-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wiki-source .button, .wiki-row .button { min-height: 42px; }
+  }
+  @media (max-width: 520px) {
+    .wiki-account-shortcut { display: none; }
+    .wiki-selects { grid-template-columns: minmax(0, 1fr); }
+    .wiki-row { flex-wrap: wrap; align-items: start; }
+    .wiki-row-actions { flex-basis: 100%; }
+    .wiki-detail { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+    .wiki-detail-heading { position: sticky; top: 0; background: var(--sheet-elevated); }
+  }
+
   .wiki-controls { display: grid; gap: 8px; margin-top: 12px; }
   .wiki-import { margin-top: 10px; width: 100%; }
   details { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }

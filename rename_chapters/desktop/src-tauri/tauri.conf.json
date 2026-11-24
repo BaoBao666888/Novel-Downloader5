@@ -17,8 +17,8 @@
         "title": "Novel Studio",
         "width": 1160,
         "height": 780,
-        "minWidth": 720,
-        "minHeight": 560
+        "minWidth": 360,
+        "minHeight": 480
       }
     ],
     "security": {

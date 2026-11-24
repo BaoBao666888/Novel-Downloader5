@@ -65,7 +65,7 @@
 
   function openLoginBrowser() {
     return run(async () => {
-      await sharedBrowserOpen('https://wikicv.org/', 'Wikidich', true);
+      await sharedBrowserOpen('https://wikicv.org/', 'Wikidich', true, true);
       notice = 'Đã mở Wikidich trong Trình duyệt để đăng nhập.';
     });
   }
