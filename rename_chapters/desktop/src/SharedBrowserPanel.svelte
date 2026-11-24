@@ -1,6 +1,7 @@
 <script lang="ts">
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
+  import StudioIcon from './StudioIcon.svelte';
   import { toast } from './toasts';
   import {
     getSharedBrowserState, sharedBrowserAction, sharedBrowserAddBookmark,
@@ -18,7 +19,9 @@
   let historyQuery = $state('');
   let busy = $state(false);
   let fresh = $state(false);
-  let panel = $state<Panel | null>(null);
+  let panel = $state<Panel>('tools');
+  let panelActive = $state(false);
+  let panelRequest = 0;
   let dialog: HTMLDialogElement;
   let addressField: HTMLInputElement;
   let surface = $state<HTMLElement>();
@@ -67,7 +70,7 @@
       }),
       listen('shared-browser-show', () => {
         fresh = false;
-        dialog?.close();
+        closePanel();
         if (active) void refresh();
       }),
     ];
@@ -80,6 +83,7 @@
 
   $effect(() => {
     if (active) void refresh();
+    else closePanel();
   });
 
   async function run(action: () => Promise<SharedBrowserSnapshot>, message?: string) {
@@ -121,7 +125,7 @@
 
   $effect(() => {
     const element = surface;
-    if (!active || !showingPage || panel || !element) {
+    if (!active || !showingPage || panelActive || !element) {
       void queueViewport(null);
       return;
     }
@@ -130,11 +134,12 @@
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const rect = element!.getBoundingClientRect();
-        const header = document.querySelector('.masthead')?.getBoundingClientRect().bottom ?? 0;
+        const navigation = document.querySelector('.masthead')?.getBoundingClientRect();
+        const bottom = navigation && matchMedia('(max-width: 760px)').matches ? navigation.top : innerHeight;
         const x = Math.max(0, Math.ceil(rect.left));
-        const y = Math.max(0, Math.ceil(header), Math.ceil(rect.top));
+        const y = Math.max(0, Math.ceil(rect.top));
         const width = Math.floor(Math.min(innerWidth, rect.right)) - x;
-        const height = Math.floor(Math.min(innerHeight, rect.bottom)) - y;
+        const height = Math.floor(Math.min(bottom, rect.bottom)) - y;
         void queueViewport(width >= 1 && height >= 1 ? { x, y, width, height } : null);
       });
     }
@@ -155,21 +160,31 @@
     };
   });
 
+  function closePanel() {
+    panelRequest += 1;
+    panelActive = false;
+    if (dialog?.open) dialog.close();
+  }
+
   async function openPanel(next: Panel) {
     panel = next;
+    panelActive = true;
     if (dialog.open) return;
-    await queueViewport(null);
-    if (sentBounds !== 'null') {
-      panel = null;
+    const request = ++panelRequest;
+    if (showingPage) await queueViewport(null);
+    await tick();
+    if (request !== panelRequest || !active || dialog.open) return;
+    if (showingPage && sentBounds !== 'null') {
+      closePanel();
       return;
     }
-    if (panel && active && !dialog.open) dialog.showModal();
+    dialog.showModal();
   }
 
   async function newPage() {
     fresh = true;
     address = '';
-    dialog?.close();
+    closePanel();
     await tick();
     addressField?.focus();
   }
@@ -183,7 +198,7 @@
       : sharedBrowserOpen(text, null, fresh));
     if (opened) {
       fresh = false;
-      dialog?.close();
+      closePanel();
       addressField?.blur();
     }
   }
@@ -191,14 +206,14 @@
   async function openTab(id: number) {
     if (await run(() => sharedBrowserFocusTab(id))) {
       fresh = false;
-      dialog?.close();
+      closePanel();
     }
   }
 
   async function restore() {
     if (await run(sharedBrowserRestoreSession)) {
       fresh = false;
-      dialog?.close();
+      closePanel();
     }
   }
 
@@ -214,16 +229,16 @@
 
   async function saveBookmark() {
     if (!activeTab) return;
-    if (await run(() => sharedBrowserAddBookmark(activeTab!.title, activeTab!.url), 'Đã lưu dấu trang.')) dialog?.close();
+    if (await run(() => sharedBrowserAddBookmark(activeTab!.title, activeTab!.url), 'Đã lưu dấu trang.')) closePanel();
   }
 
   async function translatePage() {
     if (!activeTab) return;
-    if (await run(() => sharedBrowserTranslateTab(activeTab!.id))) dialog?.close();
+    if (await run(() => sharedBrowserTranslateTab(activeTab!.id))) closePanel();
   }
 
   async function clearData() {
-    if (await run(sharedBrowserClearBrowsingData, 'Đã xóa dữ liệu duyệt web.')) dialog?.close();
+    if (await run(sharedBrowserClearBrowsingData, 'Đã xóa dữ liệu duyệt web.')) closePanel();
   }
 </script>
 
@@ -258,7 +273,7 @@
       <button class="icon-button tab-count" type="button" aria-label={`Tab đang mở (${tabs.length})`}
         title="Tab đang mở" onclick={() => openPanel('tabs')}><span>{tabs.length}</span></button>
       <button class="icon-button tools-button" type="button" aria-label="Tùy chọn trình duyệt" title="Tùy chọn trình duyệt"
-        onclick={() => openPanel('tools')}>☰</button>
+        onclick={() => openPanel('tools')}><StudioIcon name="more" /></button>
     </div>
   </header>
 
@@ -279,17 +294,17 @@
             <span class="shortcut-mark" aria-hidden="true">W</span>Wikidich
           </button>
           <button type="button" class="shortcut" onclick={() => openPanel('bookmarks')}>
-            <span class="shortcut-mark" aria-hidden="true">☆</span>Dấu trang
+            <span class="shortcut-mark" aria-hidden="true"><StudioIcon name="bookmark" size={17} /></span>Dấu trang
           </button>
           <button type="button" class="shortcut" onclick={() => openPanel('history')}>
-            <span class="shortcut-mark" aria-hidden="true">↺</span>Lịch sử
+            <span class="shortcut-mark" aria-hidden="true"><StudioIcon name="history" size={17} /></span>Lịch sử
           </button>
         </div>
 
         {#if suggestions.length}
           <section class="recent">
             <h2>Tìm gần đây</h2>
-            <div>{#each suggestions as term (term)}
+            <div>{#each suggestions as term}
               <button class="button subtle" type="button" disabled={busy} onclick={() => openAddress(term)}>{term}</button>
             {/each}</div>
           </section>
@@ -298,7 +313,7 @@
           <section class="recent">
             <h2>{bookmarks.length ? 'Dấu trang' : 'Vừa truy cập'}</h2>
             <ul class="browser-entries">
-              {#each (bookmarks.length ? bookmarks : history).slice(0, 4) as item (item.url)}
+              {#each (bookmarks.length ? bookmarks : history).slice(0, 4) as item}
                 <li><button class="entry" type="button" disabled={busy} onclick={() => openAddress(item.url)}>
                   <strong>{item.title || item.url}</strong><small>{item.url}</small>
                 </button></li>
@@ -311,11 +326,10 @@
   {/if}
 </section>
 
-<dialog bind:this={dialog} class="browser-dialog" aria-labelledby="browser-panel-title" onclose={() => { panel = null; }}>
-  {#if panel}
+<dialog bind:this={dialog} class="browser-dialog" aria-labelledby="browser-panel-title" oncancel={event => { event.preventDefault(); closePanel(); }}>
     <header class="dialog-head">
       <h2 id="browser-panel-title">{panelTitle[panel]}</h2>
-      <button class="icon-button" type="button" aria-label="Đóng bảng trình duyệt" title="Đóng" onclick={() => dialog.close()}>×</button>
+      <button class="icon-button" type="button" aria-label="Đóng bảng trình duyệt" title="Đóng" onclick={closePanel}>×</button>
     </header>
     {#if panel === 'tabs'}
       <ul class="browser-entries">
@@ -334,11 +348,11 @@
     {:else if panel === 'tools'}
       <div class="panel-tools">
         <button class="button" type="button" disabled={busy || !activeTab} onclick={saveBookmark}>Lưu dấu trang</button>
-        <button class="button" type="button" onclick={() => openPanel('bookmarks')}>Dấu trang</button>
-        <button class="button" type="button" onclick={() => openPanel('history')}>Lịch sử</button>
+        <button class="button icon-label" type="button" onclick={() => openPanel('bookmarks')}><StudioIcon name="bookmark" size={17} />Dấu trang</button>
+        <button class="button icon-label" type="button" onclick={() => openPanel('history')}><StudioIcon name="history" size={17} />Lịch sử</button>
         <button class="button" type="button" disabled={busy || !activeTab || tabsFull} onclick={translatePage}>Dịch trang</button>
-        <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('forward'); dialog.close(); }}>Tiến tới</button>
-        <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('reload'); dialog.close(); }}>Tải lại</button>
+        <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('forward'); closePanel(); }}>Tiến tới</button>
+        <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('reload'); closePanel(); }}>Tải lại</button>
         <div class="zoom-controls" aria-label="Thu phóng">
           <button class="button" type="button" aria-label="Thu nhỏ" disabled={busy || !activeTab} onclick={() => zoom(-0.15)}>−</button>
           <button class="button" type="button" aria-label="Đặt lại thu phóng" disabled={busy || !activeTab} onclick={() => zoom(0)}>{Math.round((activeTab?.zoom ?? 1) * 100)}%</button>
@@ -358,7 +372,7 @@
     {:else if panel === 'clear-data'}
       <p>Trang web có thể yêu cầu đăng nhập lại. Cookie, bộ nhớ tạm và lịch sử duyệt web sẽ bị xóa.</p>
       <footer class="dialog-actions">
-        <button class="button" type="button" onclick={() => openPanel('tools')}>Quay lại</button>
+        <button class="button icon-label" type="button" onclick={() => openPanel('tools')}>Quay lại</button>
         <button class="button primary" type="button" disabled={busy} onclick={clearData}>Xóa dữ liệu</button>
       </footer>
     {:else}
@@ -366,7 +380,7 @@
         <input class="filter-history" type="search" aria-label="Tìm trong lịch sử" placeholder="Tìm trong lịch sử…" bind:value={historyQuery} />
       {/if}
       <ul class="browser-entries">
-        {#each (panel === 'bookmarks' ? bookmarks : filteredHistory) as item (panel === 'bookmarks' && 'id' in item ? item.id : item.url)}
+        {#each (panel === 'bookmarks' ? bookmarks : filteredHistory) as item}
           <li>
             <button class="entry" type="button" disabled={busy} onclick={() => openAddress(item.url)}>
               <strong>{item.title || item.url}</strong><small>{item.url}</small>
@@ -383,7 +397,6 @@
         </footer>
       {/if}
     {/if}
-  {/if}
 </dialog>
 
 <style>
@@ -391,7 +404,7 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     min-height: 232px;
-    height: calc(100dvh - 88px);
+    height: calc(100dvh - var(--studio-dock, 0px) - 28px);
     min-width: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
@@ -457,5 +470,5 @@
     .shortcut { padding: 9px; }
     .browser-dialog { margin-block: auto 8px; max-height: min(75dvh, 660px); }
   }
-  @media (max-width: 520px) { .browser { height: calc(100dvh - 115px); } }
+
 </style>

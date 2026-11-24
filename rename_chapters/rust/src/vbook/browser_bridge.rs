@@ -703,6 +703,7 @@ mod tests {
             Some(server.token().to_owned()),
         );
         let cfg = RunnerExecConfig {
+            source_url: String::new(),
             storage_path: dir
                 .path()
                 .join("storage.json")

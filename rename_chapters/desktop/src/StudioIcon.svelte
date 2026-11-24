@@ -1,0 +1,51 @@
+<script module lang="ts">
+  const paths = {
+    library: 'M4 5h4v14H4z M8 19h5V5H8 M15 6l4-1 4 13-4 1z',
+    edit: 'm4 16 11-11 4 4L8 20l-5 1z M13 7l4 4 M12 20h8',
+    files: 'M3 19V5h7l2 3h9v11z',
+    browser: 'M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0z M3 12h18 M12 3a15 15 0 0 0 0 18 15 15 0 0 0 0-18z',
+    wikidich: 'M4 4h12a2 2 0 0 1 2 2v12H6a2 2 0 0 0 0 4h13 M4 4v16 M8 8h6 M8 12h4',
+    settings: 'M10 3h4l1 3 3 1 3 1v4l-2 2v3l-3 3-3-1-3 2-4-2v-3l-3-2V9l3-1 1-3z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    sun: 'M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z',
+    moon: 'M20 15a8.5 8.5 0 0 1-11-11 8.5 8.5 0 1 0 11 11z',
+    history: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
+    sliders: 'M4 7h6 M14 7h6 M4 17h10 M18 17h2 M10 4v6 M14 14v6',
+    rename: 'M4 5h6 M4 19h6 M7 5v14 M13 8h7 M13 16h7',
+    line: 'M4 6h16 M4 12h10 M4 18h13 M4 9v6',
+    split: 'M5 4h6v6H5z M13 14h6v6h-6z M4 16 16 4 M8 20l12-12',
+    text: 'M4 4h16 M4 9h16 M4 14h10 M4 19h13',
+    translate: 'M3 6h12 M9 3v3 M6 10c1 3 4 5 7 6 M12 6c-1 5-4 8-8 10 M14 21l4-10 4 10 M16 17h4',
+    archive: 'M4 8v12h16V8 M3 4h18v4H3z M10 12h4',
+    merge: 'M5 4v7a4 4 0 0 0 4 4h5 M5 20v-1a4 4 0 0 1 4-4h10 M15 11l4 4-4 4',
+    reader: 'M12 6a9 9 0 0 0-9-2v14a9 9 0 0 1 9 2 9 9 0 0 1 9-2V4a9 9 0 0 0-9 2v14',
+    download: 'M12 3v11 M8 10l4 4 4-4 M4 16v4h16v-4',
+    storage: 'M20 6c0 4-16 4-16 0s16-4 16 0z M4 6v12c0 4 16 4 16 0V6 M4 12c0 4 16 4 16 0',
+    runtime: 'M3 5h18v14H3z M7 9l3 3-3 3 M13 15h4',
+    pin: 'm9 3 9 9-3 1-3 4-5-5 4-3z M9 15l-6 6',
+    pinned: 'm9 3 9 9-3 1-3 4-5-5 4-3z M9 15l-6 6 M10 11l3 3 M12 9l3 3',
+    external: 'M13 4h7v7 M20 4l-9 9 M9 5H4v15h15v-5',
+    trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v7 M14 10v7',
+    close: 'm6 6 12 12 M18 6 6 18',
+    save: 'M4 4h13l3 3v13H4z M8 4v6h8V4 M8 20v-6h8v6',
+    plus: 'M12 5v14 M5 12h14',
+    check: 'm5 12 4 4L19 6',
+    eye: 'M2 12s3-6 10-6 10 6 10 6-3 6-10 6-10-6-10-6z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    more: 'M5 12h.1 M12 12h.1 M19 12h.1',
+    chevron: 'm9 6 6 6-6 6',
+    refresh: 'M20 7v5h-5 M4 17v-5h5 M4.5 9a8 8 0 0 1 13-4l2.5 3 M19.5 15a8 8 0 0 1-13 4L4 16',
+    bookmark: 'M6 3h12v18l-6-4-6 4z',
+    play: 'm8 4 12 8-12 8z',
+    link: 'm10 14 4-4 M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0 M13 17a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1',
+  } as const;
+
+  export type IconName = keyof typeof paths;
+</script>
+
+<script lang="ts">
+  let { name, size = 20 }: { name: IconName; size?: number } = $props();
+</script>
+
+<svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none"
+  stroke="currentColor" stroke-width={name === 'more' ? 3.2 : 1.7} stroke-linecap="round" stroke-linejoin="round">
+  <path d={paths[name]} />
+</svg>

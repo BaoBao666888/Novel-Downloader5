@@ -4,11 +4,16 @@
   import { dismissToast, toasts, type Toast } from './toasts';
 
   let host: HTMLDivElement;
+  let compact = $state(false);
   const icons = { success: '✓', error: '×', warning: '!', info: 'i', progress: '·' };
   let swipe = $state<{ id: number; pointer: number; origin: number; dx: number } | null>(null);
 
   onMount(() => {
     const home = host.parentElement!;
+    const compactWindow = matchMedia('(max-width: 760px)');
+    const updateSize = () => { compact = compactWindow.matches; };
+    updateSize();
+    compactWindow.addEventListener('change', updateSize);
     function attach() {
       const top = [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1);
       const target = top ?? home;
@@ -16,7 +21,11 @@
     }
     const observer = new MutationObserver(attach);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
-    return () => { observer.disconnect(); home.append(host); };
+    return () => {
+      compactWindow.removeEventListener('change', updateSize);
+      observer.disconnect();
+      home.append(host);
+    };
   });
 
   function start(event: PointerEvent, item: Toast) {
@@ -53,12 +62,12 @@
 
 <div class="toast-host" bind:this={host}>
   <div class="toast-stack results">
-    {#each $toasts.filter(item => item.kind !== 'progress').slice(-4) as item (item.id)}
+    {#each $toasts.filter(item => item.kind !== 'progress').slice(compact ? -2 : -4) as item (item.id)}
       {@render card(item)}
     {/each}
   </div>
   <div class="toast-stack progress-stack">
-    {#each $toasts.filter(item => item.kind === 'progress').slice(-3) as item (item.id)}
+    {#each $toasts.filter(item => item.kind === 'progress').slice(compact ? -1 : -3) as item (item.id)}
       {@render card(item)}
     {/each}
   </div>
@@ -79,5 +88,10 @@
   .toast-card button { min-width: 36px; min-height: 36px; padding: 0; background: transparent; border: 0; font-size: 21px; }
   @keyframes spin { to { transform: rotate(1turn); } }
   :global([data-motion='none']) .progress .toast-icon { animation: none; }
+  @media (max-width: 760px) {
+    .progress-stack { inset-block-end: calc(var(--studio-dock, 0px) + 8px); }
+    .toast-card { gap: 6px; padding-block: 7px; }
+    .toast-card p { max-height: 16vh; }
+  }
   @media (prefers-reduced-motion: reduce) { .progress .toast-icon { animation: none; } }
 </style>

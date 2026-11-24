@@ -1,5 +1,6 @@
 <script lang="ts">
   import { observeToast } from './toast-effect.svelte';
+  import StudioIcon from './StudioIcon.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
   import BookCategoryDialog from './BookCategoryDialog.svelte';
@@ -26,6 +27,10 @@
     vbookDetail,
     vbookDynamicSettings,
     vbookExtensionActions,
+    vbookExtensionStorage,
+    vbookExtensionDatabase,
+    vbookSourceCookie,
+    type VBookStorageValue,
     vbookRunExtensionAction,
     vbookOpenWebsite,
     vbookReadDelay,
@@ -110,9 +115,33 @@
 
   let configDialog = $state<HTMLDialogElement | undefined>(undefined);
   let configTarget = $state<InstalledExtension | null>(null);
+  const connectionKeys = ['thread_num', 'delay_min', 'delay_max', 'delay'] as const;
+  type ConnectionKey = typeof connectionKeys[number];
+  let connectionDraft = $state<Partial<Record<ConnectionKey, string>>>({});
+  let removeSource = $state(false);
+  let cookieDraft = $state('');
+  let cookieVisible = $state(false);
+  let cookieLoaded = $state(false);
+  let cookieBusy = $state(false);
+  let storageEntries = $state<Record<string, VBookStorageValue>>({});
+  let storageLoaded = $state(false);
+  let storageBusy = $state(false);
+  let storageSelected = $state<string | null>(null);
+  let storageKey = $state('');
+  let storageValue = $state('');
+  let storageType = $state<'text' | 'number'>('text');
+  let storageTable = $state('');
+  let storageBook = $state('');
+  let dynamicSchema = $state<Record<string, unknown>>({});
+  const databaseFields = $derived(Object.entries({ ...configTarget?.config_schema, ...dynamicSchema })
+    .flatMap(([key, raw]) => {
+      const field = raw && typeof raw === 'object' ? raw as { mode?: string; title?: string } : null;
+      return field?.mode === 'database' ? [{ key, title: field.title || key }] : [];
+    }));
+  let inspectorSession = 0;
+
   type ConfigDraft = Record<string, string | number | boolean>;
   let configDraft = $state<ConfigDraft>({});
-  let dynamicSchema = $state<Record<string, unknown>>({});
   let dynamicChanges: Record<string, string> = {};
   let configPending = $state(false);
   let configError = $state('');
@@ -279,6 +308,7 @@
       new Set([...Object.keys(schema), ...Object.keys(configTarget.user_config ?? {})]),
     );
     return keys
+      .filter(key => !connectionKeys.some(connectionKey => connectionKey === key) || Object.hasOwn(dynamicSchema, key))
       .map((key) => {
         const raw = schema[key];
         const obj =
@@ -358,14 +388,6 @@
     if (words.length === 0) return 'VB';
     if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
     return (words[0][0] + words[1][0]).toUpperCase();
-  }
-
-  function hasConfig(ext: InstalledExtension): boolean {
-    return (
-      Object.keys(ext.config_schema ?? {}).length > 0 ||
-      Object.keys(ext.user_config ?? {}).length > 0 ||
-      Object.keys(ext.actions ?? {}).length > 0 || Boolean(ext.scripts.config || ext.scripts.action)
-    );
   }
 
   async function loadSnapshot() {
@@ -494,6 +516,9 @@
     error = '';
     try {
       snapshot = await vbookTogglePinExtension(ext.id, !ext.pinned);
+      if (configTarget?.id === ext.id) {
+        configTarget = snapshot.installed.find(item => item.id === ext.id) ?? ext;
+      }
     } catch (cause) {
       error = String(cause);
     } finally {
@@ -508,6 +533,7 @@
     notice = '';
     try {
       snapshot = await vbookUninstallExtension(ext.id);
+      if (configTarget?.id === ext.id) configDialog?.close();
       if (snapshot.bundled_available?.id === ext.id) activeTab = 'catalog';
       notice = `Đã gỡ nguồn ${ext.name}.`;
     } catch (cause) {
@@ -622,6 +648,10 @@
     const selected = value ?? field?.default ?? (field ? '' : raw) ?? '';
     if (field?.mode === 'list') return parseListDraft(selected);
     if (field?.mode === 'toggle') return selected === true || selected === 'true';
+    if (field?.mode === 'select' && Array.isArray(field.values) && field.values.length) {
+      const options = field.values.map(String);
+      return options.includes(String(selected)) ? String(selected) : options[0];
+    }
     if (typeof selected === 'string' || typeof selected === 'number' || typeof selected === 'boolean') return selected;
     return JSON.stringify(selected);
   }
@@ -681,11 +711,133 @@
     configTimer = setTimeout(() => void loadDynamicConfig(ext), 300);
   }
 
-  function openConfigDialog(ext: InstalledExtension) {
+  function sourceFlag(locale: string): { code: string; flag: string } | null {
+    try {
+      const country = new Intl.Locale(locale.replaceAll('_', '-')).maximize().region;
+      if (country && /^[A-Z]{2}$/.test(country)) {
+        return { code: country, flag: String.fromCodePoint(...[...country].map(letter => 127397 + letter.charCodeAt(0))) };
+      }
+    } catch { /* A source may supply no language information. */ }
+    return null;
+  }
+
+  function connectionNumber(raw: unknown): number | undefined {
+    const value = raw && typeof raw === 'object' ? (raw as { default?: unknown }).default : raw;
+    if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
+    const numeric = Number(value);
+    return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : undefined;
+  }
+
+  const connectionLimit = $derived.by(() => {
+    const schema = configTarget?.config_schema ?? {};
+    const lo = connectionNumber(schema.delay_min);
+    const hi = connectionNumber(schema.delay_max);
+    const fixed = connectionNumber(schema.delay);
+    const rangeMinimum = lo !== undefined && hi !== undefined ? Math.min(lo, hi) : (lo ?? hi);
+    const rangeMaximum = lo !== undefined && hi !== undefined ? Math.max(lo, hi) : (lo ?? hi);
+    const floor = (range: number | undefined) => fixed === undefined && range === undefined
+      ? undefined : Math.min(60000, Math.max(fixed ?? 0, range ?? 0));
+    return { minimum: floor(rangeMinimum), defaultEnd: floor(rangeMaximum),
+      maximumWorkers: Math.max(1, Math.min(30, connectionNumber(schema.thread_num) ?? 30)) };
+  });
+
+  async function loadSourceCookie(value?: string) {
+    const ext = configTarget;
+    if (!ext || cookieBusy || (value === undefined && cookieLoaded)) return;
+    const session = inspectorSession;
+    cookieBusy = true;
+    try {
+      const saved = await vbookSourceCookie(ext.id, value);
+      if (session !== inspectorSession) return;
+      cookieDraft = saved;
+      cookieLoaded = true;
+      cookieVisible = false;
+      if (value !== undefined) toast('success', value.trim() ? 'Đã lưu cookie.' : 'Đã xóa cookie.');
+    } catch {
+      if (session === inspectorSession) toast('error', 'Không mở hoặc lưu được cookie của nguồn.');
+    } finally {
+      if (session === inspectorSession) cookieBusy = false;
+    }
+  }
+
+  function selectStorageEntry(key: string | null) {
+    storageSelected = key;
+    storageKey = key ?? '';
+    const value = key === null ? '' : storageEntries[key];
+    storageValue = String(value ?? '');
+    storageType = typeof value === 'number' ? 'number' : 'text';
+  }
+
+  async function editSourceStorage(action: 'load' | 'save' | 'delete') {
+    const ext = configTarget;
+    if (!ext || storageBusy || (action === 'load' && storageLoaded)) return;
+    const key = storageSelected ?? storageKey.trim();
+    if (action !== 'load' && !key) return;
+    if (action === 'save' && storageSelected === null && Object.hasOwn(storageEntries, key)) {
+      toast('error', 'Tên này đã có. Hãy chọn mục đó để sửa.');
+      return;
+    }
+    let value: VBookStorageValue = storageValue;
+    if (action === 'save' && storageType === 'number') {
+      value = Number(storageValue);
+      if (!storageValue.trim() || !Number.isFinite(value)) {
+        toast('error', 'Hãy nhập một số hợp lệ.');
+        return;
+      }
+    }
+    const session = inspectorSession;
+    storageBusy = true;
+    try {
+      const entries = storageTable
+        ? Object.fromEntries((await vbookExtensionDatabase(
+            ext.id, storageTable, storageBook, action === 'load' ? undefined : { key, value: action === 'save' ? storageValue : undefined },
+          )).map(row => [row.key, row.value]))
+        : await vbookExtensionStorage(ext.id, action === 'load' ? undefined : key, action === 'save' ? value : undefined);
+      if (session !== inspectorSession) return;
+      storageEntries = entries;
+      storageLoaded = true;
+      selectStorageEntry(action === 'save' ? key : null);
+      if (action !== 'load') toast('success', action === 'save' ? 'Đã lưu mục.' : 'Đã xóa mục.');
+    } catch {
+      if (session === inspectorSession) toast('error', 'Không đọc hoặc lưu được bộ nhớ của nguồn.');
+    } finally {
+      if (session === inspectorSession) storageBusy = false;
+    }
+  }
+
+  function changeStorageScope() {
+    storageEntries = {};
+    storageLoaded = false;
+    selectStorageEntry(null);
+    void editSourceStorage('load');
+  }
+
+  function resetInspector() {
     clearTimeout(configTimer);
     configEpoch += 1;
+    inspectorSession += 1;
+    cookieDraft = '';
+    cookieLoaded = false;
+    cookieVisible = false;
+    cookieBusy = false;
+    storageEntries = {};
+    storageTable = '';
+    storageBook = '';
+    storageLoaded = false;
+    storageBusy = false;
+    selectStorageEntry(null);
+    removeSource = false;
+  }
+
+  function openConfigDialog(ext: InstalledExtension) {
+    resetInspector();
     configTarget = snapshot?.installed.find(candidate => candidate.id === ext.id) ?? ext;
     const current = configTarget;
+    connectionDraft = Object.fromEntries(connectionKeys.map(key => [key, String(current.user_config[key] ?? '')]));
+    if (!connectionDraft.delay_min && !connectionDraft.delay_max) {
+      connectionDraft.delay_min = connectionDraft.delay;
+      delete connectionDraft.delay;
+    }
     dynamicChanges = {};
     dynamicSchema = {};
     configError = '';
@@ -695,7 +847,7 @@
     const settings = { ...current.config_schema, ...current.user_config };
     configDraft = Object.fromEntries(Object.keys(settings)
       .map(key => [key, configFieldDraft(current.config_schema[key], current.user_config[key])]));
-    configDialog?.showModal();
+    if (!configDialog?.open) configDialog?.showModal();
     void loadDynamicConfig(current);
     void loadActions(current);
   }
@@ -709,6 +861,18 @@
       for (const field of configFields) {
         if (!Object.hasOwn(dynamicSchema, field.key)) {
           payload[field.key] = serializedConfig(configDraft[field.key], field.format);
+        }
+      }
+      for (const key of connectionKeys) {
+        const value = connectionNumber(connectionDraft[key]);
+        if (value === undefined) {
+          delete payload[key];
+        } else if (key === 'thread_num') {
+          payload[key] = String(Math.max(1, Math.min(connectionLimit.maximumWorkers, value)));
+        } else {
+          const minimum = connectionLimit.minimum ?? 0;
+          const fallback = key === 'delay_max' ? (connectionLimit.defaultEnd ?? minimum) : minimum;
+          payload[key] = String(value < minimum ? fallback : Math.min(60000, value));
         }
       }
       const updated = await vbookSaveExtensionConfig(configTarget.id, JSON.stringify(payload), dynamicChanges);
@@ -1443,42 +1607,46 @@
 </script>
 
 {#snippet extensionIcon(name: string, url: string)}
-  <div class="ext-avatar" aria-hidden="true">
+  <span class="ext-avatar" aria-hidden="true">
     {initials(name)}
     {#if /^https:\/\//i.test(url) || /^data:image\/(?:png|jpeg|gif|webp|ico|x-icon|vnd\.microsoft\.icon);base64,/i.test(url)}
       {#key url}
         <img src={url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={event => (event.currentTarget as HTMLImageElement).hidden = true} />
       {/key}
     {/if}
-  </div>
+  </span>
 {/snippet}
 
 {#if readerPage === 'sources'}
-<section class="heading">
-  <div>
-    <h1>Nguồn vBook</h1>
+<section class="heading sources-heading">
+  <h1>Nguồn vBook</h1>
+  <div class="source-tools">
+    <button class="button primary icon-label" type="button" id="vbook-open-url-dialog" disabled={!snapshot || exploreBusy || batchBusy} onclick={() => {
+      urlMatches = []; urlDialog.showModal();
+      document.getElementById('vbook-direct-url-input')?.focus();
+    }}><StudioIcon name="link" size={18} /> Mở link</button>
+    <button class="studio-icon-btn" type="button" aria-label="Lịch sử" title="Lịch sử" onclick={openHistory}>
+      <StudioIcon name="history" />
+    </button>
+    <details class="source-overflow">
+      <summary class="studio-icon-btn" aria-label="Thao tác nguồn" title="Thao tác nguồn"><StudioIcon name="more" /></summary>
+      <div class="source-menu">
+        <button type="button" class="icon-label" onclick={(event) => { event.currentTarget.closest('details')!.open = false; onStorage(); }}>
+          <StudioIcon name="storage" size={17} /> Dung lượng
+        </button>
+        <button type="button" class="icon-label" disabled={isBusy} onclick={(event) => { event.currentTarget.closest('details')!.open = false; openReposDialog(); }}>
+          <StudioIcon name="browser" size={17} /> Quản lý kho ({repos.length})
+        </button>
+        <button type="button" class="icon-label" disabled={isBusy} onclick={(event) => { event.currentTarget.closest('details')!.open = false; pickLocalZip(); }}>
+          <StudioIcon name="archive" size={17} /> Cài từ ZIP…
+        </button>
+        <button type="button" class="icon-label" disabled={isBusy} onclick={(event) => { event.currentTarget.closest('details')!.open = false; refreshAllRepos(); }}>
+          <StudioIcon name="refresh" size={17} /> Làm mới kho
+        </button>
+      </div>
+    </details>
   </div>
-  <button class="button primary" type="button" id="vbook-open-url-dialog" disabled={!snapshot || exploreBusy || batchBusy} onclick={() => {
-    urlMatches = []; urlDialog.showModal();
-    document.getElementById('vbook-direct-url-input')?.focus();
-  }}>Mở link truyện…</button>
 </section>
-<div class="source-tools">
-  <div class="proof-actions heading-actions">
-    <button class="button" type="button" onclick={openHistory}>Lịch sử</button>
-    <button class="button" type="button" onclick={onStorage}>Dung lượng</button>
-    <button class="button" type="button" onclick={openReposDialog} disabled={isBusy}>
-      Kho nguồn (<span class="num">{repos.length}</span>)
-    </button>
-    <button class="button" type="button" onclick={pickLocalZip} disabled={isBusy}>
-      {busy === 'local' ? 'Đang cài…' : 'Cài từ ZIP…'}
-    </button>
-    <button class="button primary" type="button" onclick={refreshAllRepos} disabled={isBusy}>
-      {busy === 'refresh' ? 'Đang làm mới…' : 'Làm mới kho'}
-    </button>
-  </div>
-</div>
-
 
 {#if busy === 'load' && !snapshot}<Skeleton variant="covers" />{/if}
 <div class="vbook-tabbar">
@@ -1609,60 +1777,29 @@
       <div class="ext-grid">
         {#each filteredInstalled as ext (ext.id)}
           {@const pendingUpdate = updateByInstalledId.get(ext.id)}
-          <article class="ext-card" class:pinned={ext.pinned}>
-            <div class="ext-head">
+          <article class="ext-card compact-ext" class:pinned={ext.pinned}>
+            <button class="ext-open" type="button" aria-label={`Mở ${ext.name}`} disabled={isBusy}
+              onclick={() => isEngineType(ext.ext_type) ? openEngineDialog(ext) : openSourcePage(ext)}>
               {@render extensionIcon(ext.name, ext.icon_data_url)}
-              <div class="ext-title-wrap">
-                <div class="ext-name-row">
-                  <strong class="ext-name">{ext.name}</strong>
-                  <span class="badge num">v{ext.version}</span>
-                  <span class="badge muted">{typeLabel(ext.ext_type)}</span>
-                  {#if ext.pinned}<span class="badge accent">Đã ghim</span>{/if}
-                  {#if ext.is_local}<span class="badge muted">Cục bộ</span>{/if}
-                  {#if pendingUpdate}
-                    <span class="badge warn num">Có bản v{pendingUpdate.remote_version}</span>
-                  {/if}
-                </div>
-                <div class="ext-meta">
-                  <span>{ext.host || ext.source}</span>
-                  {#if ext.author}<span>· {ext.author}</span>{/if}
-                  {#if ext.locale}<span>· {ext.locale}</span>{/if}
-                </div>
-              </div>
-            </div>
-            {#if ext.description}
-              <p class="ext-desc">{ext.description}</p>
-            {/if}
-            <div class="ext-foot">
-              {#if isEngineType(ext.ext_type)}
-                <button class="mini-btn accent-btn" type="button" onclick={() => openEngineDialog(ext)} disabled={isBusy}>
-                  Dùng thử
-                </button>
-              {:else}
-                <button class="mini-btn accent-btn" type="button" onclick={() => openSourcePage(ext)} disabled={isBusy}>
-                  Mở nguồn
-                </button>
-              {/if}
-              <button class="mini-btn" type="button" onclick={() => togglePin(ext)} disabled={isBusy}>
-                {ext.pinned ? 'Bỏ ghim' : 'Ghim'}
-              </button>
-              {#if hasConfig(ext)}
-                <button class="mini-btn" type="button" onclick={() => openConfigDialog(ext)} disabled={isBusy}>
-                  Cấu hình
-                </button>
-              {/if}
+              <span class="ext-title-wrap">
+                <strong class="ext-name" title={ext.name}>{ext.name}</strong>
+                <span class="ext-desc" title={ext.description || ext.host || ext.source}>{ext.description || ext.host || ext.source}</span>
+              </span>
+            </button>
+            <div class="ext-card-tools">
               {#if pendingUpdate}
-                <button
-                  class="mini-btn accent-btn"
-                  type="button"
-                  onclick={() => updateSingle(ext.id, ext.name)}
-                  disabled={isBusy}
-                >
-                  Cập nhật v{pendingUpdate.remote_version}
+                <button class="studio-icon-btn update-source" type="button" disabled={isBusy}
+                  aria-label={`Cập nhật ${ext.name}`} title={`Cập nhật v${pendingUpdate.remote_version}`} onclick={() => updateSingle(ext.id, ext.name)}>
+                  <StudioIcon name="download" size={17} />
                 </button>
               {/if}
-              <button class="mini-btn danger" type="button" onclick={() => uninstall(ext)} disabled={isBusy}>
-                Gỡ
+              <button class="studio-icon-btn" type="button" disabled={isBusy} aria-label={ext.pinned ? 'Bỏ ghim' : 'Ghim'}
+                title={ext.pinned ? 'Bỏ ghim' : 'Ghim'} aria-pressed={ext.pinned} onclick={() => togglePin(ext)}>
+                <StudioIcon name={ext.pinned ? 'pinned' : 'pin'} size={17} />
+              </button>
+              <button class="studio-icon-btn" type="button" disabled={isBusy} aria-label={`Cài đặt ${ext.name}`} title="Cài đặt nguồn"
+                onclick={() => openConfigDialog(ext)}>
+                <StudioIcon name="settings" size={18} />
               </button>
             </div>
           </article>
@@ -1905,27 +2042,140 @@
   </div>
 </dialog>
 
-<dialog id="vbook-config-dialog" class="vbook-dialog" bind:this={configDialog} onclose={() => { clearTimeout(configTimer); configEpoch += 1; }}>
-  <h3>{configTarget?.name ?? 'Cài đặt nguồn'}</h3>
+<dialog id="vbook-config-dialog" class="vbook-dialog source-inspector" bind:this={configDialog}
+  aria-labelledby="source-inspector-title" onclose={() => { if (!configDialog?.open) resetInspector(); }}>
+  {#if configTarget}
+    {@const source = configTarget}
+    {@const country = sourceFlag(source.locale)}
+    <header class="inspector-head">
+      {@render extensionIcon(source.name, source.icon_data_url)}
+      <div class="inspector-title">
+        <h3 id="source-inspector-title">{source.name}</h3>
+        <span>{[source.author, `v${source.version}`].filter(Boolean).join(' · ')}
+          {#if country}<span class="country" title={country.code}>{country.flag} {country.code}</span>{/if}
+        </span>
+      </div>
+      <button class="studio-icon-btn" type="button" title="Đóng" aria-label="Đóng cài đặt nguồn" onclick={() => configDialog?.close()}>
+        <StudioIcon name="close" size={19} />
+      </button>
+    </header>
+    <div class="inspector-source">
+      <span title={source.source}>{source.source || source.host || 'Nguồn cục bộ'}</span>
+      {#if source.source}
+        <button class="studio-icon-btn" type="button" title="Trang nguồn" aria-label="Trang nguồn" onclick={async () => {
+          try { await vbookOpenWebsite(source.id); configDialog?.close(); }
+          catch (cause) { toast('error', String(cause)); }
+        }}><StudioIcon name="external" size={17} /></button>
+      {/if}
+      <button class="studio-icon-btn" type="button" title={source.pinned ? 'Bỏ ghim' : 'Ghim'}
+        aria-label={source.pinned ? 'Bỏ ghim' : 'Ghim'} aria-pressed={source.pinned} disabled={isBusy}
+        onclick={() => togglePin(source)}><StudioIcon name={source.pinned ? 'pinned' : 'pin'} size={17} /></button>
+      <button class="studio-icon-btn remove-source" type="button" title="Gỡ nguồn" aria-label="Gỡ nguồn" aria-expanded={removeSource}
+        disabled={isBusy} onclick={() => { removeSource = !removeSource; }}><StudioIcon name="trash" size={17} /></button>
+    </div>
+    {#if removeSource}
+      <div class="source-confirm">
+        <strong>Gỡ {source.name}?</strong>
+        <button class="studio-icon-btn" type="button" aria-label="Giữ nguồn" title="Giữ nguồn" onclick={() => { removeSource = false; }}>
+          <StudioIcon name="close" size={17} />
+        </button>
+        <button class="button danger icon-label" type="button" disabled={isBusy} onclick={() => uninstall(source)}>
+          <StudioIcon name="trash" size={16} /> Gỡ nguồn
+        </button>
+      </div>
+    {/if}
+    {#key source.id}
+      <details class="inspector-section" ontoggle={event => { if (event.currentTarget.open) void loadSourceCookie(); }}>
+        <summary><StudioIcon name="link" size={17} />Cookie</summary>
+        <div class="cookie-field">
+          <input class="cfg-input" type={cookieVisible ? 'text' : 'password'} aria-label="Cookie của nguồn" autocomplete="off"
+            spellcheck="false" disabled={cookieBusy || !cookieLoaded} bind:value={cookieDraft} placeholder="Dán cookie của nguồn" />
+          <button class="studio-icon-btn" type="button" title={cookieVisible ? 'Ẩn cookie' : 'Hiện cookie'}
+            aria-label={cookieVisible ? 'Ẩn cookie' : 'Hiện cookie'} aria-pressed={cookieVisible} disabled={!cookieDraft || cookieBusy}
+            onclick={() => { cookieVisible = !cookieVisible; }}><StudioIcon name="eye" size={18} /></button>
+          <button class="studio-icon-btn" type="button" title="Lưu cookie" aria-label="Lưu cookie" disabled={cookieBusy || !cookieLoaded}
+            onclick={() => loadSourceCookie(cookieDraft)}><StudioIcon name="save" size={18} /></button>
+        </div>
+        <p class="muted-hint">Để trống và lưu để xóa cookie đã đặt.</p>
+      </details>
+      <details class="inspector-section" ontoggle={event => { if (event.currentTarget.open) void editSourceStorage('load'); }}>
+        <summary><StudioIcon name="storage" size={17} />Bộ nhớ cục bộ</summary>
+        {#if databaseFields.length}
+          <div class="storage-scope">
+            <select class="cfg-input" aria-label="Bảng dữ liệu" disabled={storageBusy} bind:value={storageTable} onchange={changeStorageScope}>
+              <option value="">Bộ nhớ cục bộ</option>
+              {#each databaseFields as table (table.key)}<option value={table.key}>{table.title}</option>{/each}
+            </select>
+            {#if storageTable}
+              <input type="search" class="cfg-input" aria-label="Mã truyện" placeholder="Mã truyện · để trống nếu dùng chung"
+                disabled={storageBusy} value={storageBook} onchange={event => { storageBook = event.currentTarget.value; changeStorageScope(); }} />
+            {/if}
+          </div>
+        {/if}
+        <div class="source-storage">
+          <div class="storage-index">
+            <div class="storage-index-head">
+              <strong>Các mục</strong>
+              <button class="studio-icon-btn" type="button" aria-label="Thêm mục" title="Thêm mục" onclick={() => selectStorageEntry(null)}>
+                <StudioIcon name="plus" size={17} />
+              </button>
+            </div>
+            {#if storageBusy && !storageLoaded}
+              <Skeleton count={2} />
+            {:else}
+              <div class="storage-keys">
+                {#each Object.keys(storageEntries) as key (key)}
+                  <button type="button" aria-pressed={storageSelected === key} title={key} onclick={() => selectStorageEntry(key)}>{key}</button>
+                {:else}
+                  <p class="muted-hint">Chưa có mục nào.</p>
+                {/each}
+              </div>
+            {/if}
+          </div>
+          <div class="storage-editor">
+            <label for="source-storage-key">Tên</label>
+            <input class="cfg-input" id="source-storage-key" bind:value={storageKey} readonly={storageSelected !== null} />
+            <div class="storage-value-label">
+              <label for="source-storage-value">Giá trị</label>
+              {#if !storageTable}
+                <select class="cfg-input" aria-label="Loại giá trị" bind:value={storageType}>
+                  <option value="text">Chữ</option>
+                  <option value="number">Số</option>
+                </select>
+              {/if}
+            </div>
+            <textarea class="cfg-textarea" id="source-storage-value" rows="3" bind:value={storageValue}></textarea>
+            <div class="storage-buttons">
+              {#if storageSelected !== null}
+                <button class="studio-icon-btn remove-source" type="button" aria-label="Xóa mục đã chọn" title="Xóa mục đã chọn"
+                  disabled={storageBusy} onclick={() => editSourceStorage('delete')}><StudioIcon name="trash" size={18} /></button>
+              {/if}
+              <button class="button icon-label" type="button" disabled={!storageKey.trim() || storageBusy || !storageLoaded}
+                onclick={() => editSourceStorage('save')}><StudioIcon name="save" size={17} /> Lưu mục</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    {/key}
+  {/if}
 
+  {#if configFields.length || configPending || configError}
+  <section class="inspector-section plugin-settings">
+    <h4><StudioIcon name="sliders" size={17} />Tùy chọn của nguồn</h4>
   {#if configPending && !configFields.length}<Skeleton count={2} />{/if}
   {#if configError}<p role="status" class="muted-hint">Không tải được cài đặt bổ sung. <button class="mini-btn" type="button" onclick={() => configTarget && loadDynamicConfig(configTarget)}>Thử lại</button></p>{/if}
   <div class="config-fields">
     {#each configFields as field (field.key)}
       <div class="config-row">
-        <label for={`cfg-${field.key}`}>{field.label}</label>
+        {#if field.format === 'list'}<strong>{field.label}</strong>
+        {:else}<label for={`cfg-${field.key}`}>{field.label}</label>{/if}
         {#if field.subtitle}
           <span class="field-sub">{field.subtitle}</span>
         {/if}
         {#if field.format === 'boolean'}
-          <input
-            id={`cfg-${field.key}`}
-            type="checkbox"
-            checked={Boolean(configDraft[field.key])}
-            onchange={(e) => {
-              updateConfigDraft(field.key, (e.currentTarget as HTMLInputElement).checked, field.format);
-            }}
-          />
+          <input id={`cfg-${field.key}`} class="setting-switch" type="checkbox" role="switch"
+            checked={configDraft[field.key] === true || configDraft[field.key] === 'true'}
+            onchange={event => updateConfigDraft(field.key, event.currentTarget.checked, field.format)} />
         {:else if field.format === 'select' && field.options}
           <select
             id={`cfg-${field.key}`}
@@ -1934,20 +2184,28 @@
               updateConfigDraft(field.key, (e.currentTarget as HTMLSelectElement).value, field.format);
             }}
           >
-            {#each field.options as opt (opt)}
+            {#each field.options as opt}
               <option value={opt}>{opt}</option>
             {/each}
           </select>
         {:else if field.format === 'list'}
-          <textarea
-            id={`cfg-${field.key}`}
-            class="cfg-textarea"
-            rows="3"
-            value={String(configDraft[field.key] ?? '')}
-            oninput={(e) => {
-              updateConfigDraft(field.key, (e.currentTarget as HTMLTextAreaElement).value, field.format);
-            }}
-          ></textarea>
+          {@const listValue = String(configDraft[field.key] ?? '').split('\n')}
+          <div id={`cfg-${field.key}`} class="config-list">
+            {#each listValue as item, index}
+              <div>
+                <input class="cfg-input" value={item} aria-label={`${field.label} ${index + 1}`} oninput={event => {
+                  listValue[index] = event.currentTarget.value;
+                  updateConfigDraft(field.key, listValue.join('\n'), field.format);
+                }} />
+                <button class="studio-icon-btn" type="button" aria-label={`Xóa dòng ${index + 1}`} title="Xóa dòng" onclick={() => {
+                  listValue.splice(index, 1);
+                  updateConfigDraft(field.key, listValue.join('\n'), field.format);
+                }}><StudioIcon name="close" size={17} /></button>
+              </div>
+            {/each}
+            <button class="studio-icon-btn" type="button" aria-label={`Thêm dòng cho ${field.label}`} title="Thêm dòng"
+              onclick={() => updateConfigDraft(field.key, [...listValue, ''].join('\n'), field.format)}><StudioIcon name="plus" size={18} /></button>
+          </div>
         {:else if field.format === 'number'}
           <input
             id={`cfg-${field.key}`}
@@ -1973,24 +2231,48 @@
     {/each}
   </div>
 
+  </section>
+  {/if}
+
+  {#if configTarget}
+    <details class="inspector-section">
+      <summary><StudioIcon name="download" size={17} />Tải xuống</summary>
+      <div class="connection-fields">
+        <label for="source-workers">Số luồng
+          <input id="source-workers" class="cfg-input" type="number" min="1" max={connectionLimit.maximumWorkers}
+            placeholder={String(connectionNumber(configTarget.config_schema.thread_num) ?? 'Mặc định')}
+            value={connectionDraft.thread_num ?? ''} oninput={event => { connectionDraft.thread_num = event.currentTarget.value; }} />
+        </label>
+        <label for="source-delay">Chờ (ms)
+          <input id="source-delay" class="cfg-input" type="number" min={connectionLimit.minimum ?? 0} max="60000"
+            placeholder={String(connectionNumber(configTarget.config_schema.delay_min ?? configTarget.config_schema.delay) ?? 'Mặc định')}
+            value={connectionDraft.delay_min ?? ''} oninput={event => { connectionDraft.delay_min = event.currentTarget.value; delete connectionDraft.delay; }} />
+        </label>
+        <label for="source-delay-max">Đến (ms)
+          <input id="source-delay-max" class="cfg-input" type="number" min={connectionLimit.minimum ?? 0} max="60000"
+            placeholder={String(connectionNumber(configTarget.config_schema.delay_max) ?? 'Giữ nguyên')}
+            value={connectionDraft.delay_max ?? ''} oninput={event => { connectionDraft.delay_max = event.currentTarget.value; delete connectionDraft.delay; }} />
+        </label>
+      </div>
+      <p class="muted-hint">Tối đa {connectionLimit.maximumWorkers} luồng{connectionLimit.minimum === undefined ? '' : `, chờ tối thiểu ${connectionLimit.minimum} ms`}. Điền một ô chờ để dùng thời gian cố định.</p>
+    </details>
+  {/if}
+
   {#if actionsPending || extensionActions.length || actionsWarning}
-    <section class="source-actions" aria-label="Thao tác của nguồn">
-      <h4>Thao tác</h4>
+    <details class="inspector-section source-actions">
+      <summary><StudioIcon name="play" size={17} />Thao tác</summary>
       {#if actionsPending}<Skeleton count={1} />{/if}
       {#each extensionActions as action (action.key)}
-        <button type="button" class="button" disabled={actionPending}
-          onclick={() => { selectedAction = action; actionDialog.showModal(); }}>{action.name}</button>
+        <button type="button" class="button icon-label" disabled={actionPending}
+          onclick={() => { selectedAction = action; actionDialog.showModal(); }}><StudioIcon name="play" size={16} />{action.name}</button>
       {/each}
       {#if actionsWarning}<p class="muted-hint">Một số thao tác của nguồn chưa mở được.</p>{/if}
-    </section>
+    </details>
   {/if}
-  <div class="dialog-actions">
-    <button class="button" type="button" onclick={() => configDialog?.close()} disabled={isBusy}>{configFields.length ? 'Hủy' : 'Đóng'}</button>
-    {#if configFields.length}
-      <button class="button primary" type="button" onclick={saveConfigSubmit} disabled={isBusy || configPending}>
-        {busy === 'save-config' ? 'Đang lưu…' : 'Lưu cấu hình'}
-      </button>
-    {/if}
+  <div class="dialog-actions inspector-footer">
+    <button class="button primary icon-label" type="button" onclick={saveConfigSubmit} disabled={isBusy || configPending || !configTarget}>
+      <StudioIcon name="check" size={18} />{busy === 'save-config' ? 'Đang lưu…' : 'Lưu cài đặt'}
+    </button>
   </div>
 </dialog>
 
@@ -2067,7 +2349,8 @@
     </div>
     {#if readerPage === 'extension'}
       <div class="detail-links">
-        {#if hasConfig(exploreTarget)}<button type="button" class="button" onclick={() => exploreTarget && openConfigDialog(exploreTarget)}>Cài đặt nguồn</button>{/if}
+        <button type="button" class="studio-icon-btn" aria-label="Cài đặt nguồn" title="Cài đặt nguồn"
+          onclick={() => exploreTarget && openConfigDialog(exploreTarget)}><StudioIcon name="settings" size={19} /></button>
         {#if exploreTarget.source}<button type="button" class="button" onclick={() => openSourceWebsite()}>Trang nguồn</button>{/if}
       </div>
     {/if}
@@ -2464,9 +2747,6 @@
 {/if}
 
 <style>
-  .heading-actions {
-    flex-shrink: 0;
-  }
 
   .num {
     font-variant-numeric: tabular-nums;
@@ -2610,6 +2890,37 @@
     transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
   }
 
+  .ext-card.compact-ext {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+  }
+  .ext-open {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px;
+    min-height: 54px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    background: transparent;
+    text-align: start;
+  }
+  .ext-open:hover:not(:disabled) { background: var(--inset); }
+  .ext-card .ext-desc, .ext-open .ext-name {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ext-card-tools { display: flex; }
+  .update-source { color: var(--accent); }
+
   .ext-card:hover {
     border-color: var(--line-strong);
     box-shadow: var(--shadow-sm);
@@ -2696,11 +3007,7 @@
     font-size: 12.5px;
   }
 
-  .accent-btn {
-    color: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
-    background: var(--accent-soft);
-  }
+
 
   .empty-actions {
     display: flex;
@@ -2733,6 +3040,156 @@
     align-items: center;
     gap: 8px;
     font: 600 18px/1.3 Cambria, "Times New Roman", serif;
+  }
+
+  .heading.sources-heading { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 5px; }
+  .sources-heading .source-tools { display: flex; align-items: center; gap: 5px; margin: 0; }
+  .source-overflow { position: relative; }
+  .source-overflow > summary::before { display: none; }
+  .source-menu {
+    display: grid;
+    min-width: 174px;
+    z-index: 3;
+    position: absolute;
+    inset-inline-end: 0;
+    margin-block-start: 4px;
+    padding: 4px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--line);
+    background: var(--sheet);
+    box-shadow: var(--shadow-dialog);
+  }
+  .source-menu button {
+    justify-content: flex-start;
+    min-height: 44px;
+    padding: 6px 9px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+  }
+  .source-menu button:hover:not(:disabled) { background: var(--inset); }
+
+  .source-inspector {
+    width: min(640px, calc(100vw - 22px));
+    max-height: min(840px, calc(100dvh - 30px));
+    padding: clamp(12px, 3vw, 24px);
+  }
+  .inspector-head, .inspector-source, .source-confirm {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .inspector-head { gap: 12px; }
+  .inspector-head :global(.ext-avatar) { flex: 0 0 38px; }
+  .inspector-title { flex: 1; min-width: 0; }
+  .source-inspector .inspector-title h3 {
+    font: inherit; font-size: 17px; font-weight: 700; line-height: 1.3;
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .inspector-title > span { color: var(--muted); font-size: 12px; }
+  .country { display: inline-block; margin-inline-start: 5px; }
+  .inspector-source {
+    margin-block: 10px 4px;
+    border-radius: var(--radius-md);
+    background: var(--inset);
+    padding-inline-start: 10px;
+    gap: 0;
+  }
+  .inspector-source > span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .remove-source, .source-confirm .danger { color: var(--warning); }
+  .source-confirm .danger:hover { background: var(--warning-bg); border-color: var(--warning-border); }
+  .source-confirm { flex-wrap: wrap; justify-content: flex-end; padding-block: 6px; }
+  .source-confirm strong { flex: 1; font-size: 13px; }
+  .inspector-section { border-block-start: 1px solid var(--line); padding: 5px 0; margin: 0; }
+  .inspector-section summary, .inspector-section h4 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 40px;
+    margin: 0;
+    font-weight: 650;
+  }
+  .inspector-section summary::before { order: 1; margin-inline-start: auto; }
+  .inspector-section :is(summary, h4) :global(svg) { color: var(--accent); flex-shrink: 0; }
+  .inspector-section .muted-hint { margin: 5px 0 8px; }
+  .cookie-field, .config-list > div { display: flex; gap: 5px; align-items: center; }
+  .cookie-field input, .config-list > div input { flex: 1; min-width: 0; }
+  .plugin-settings .config-fields { margin: 0 0 7px; }
+  .config-list { display: grid; gap: 3px; }
+  .setting-switch {
+    appearance: none;
+    width: 44px;
+    height: 25px;
+    margin: 2px 0 3px;
+    border: 1px solid var(--line-strong);
+    border-radius: 25px;
+    background: var(--inset);
+    cursor: pointer;
+  }
+  .setting-switch::before {
+    content: '';
+    display: block;
+    width: 17px;
+    height: 17px;
+    margin: 3px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+  .setting-switch:checked { background: var(--selection); border-color: var(--accent); }
+  .setting-switch:checked::before { transform: translateX(18px); background: var(--accent); }
+  .connection-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .connection-fields label { display: grid; gap: 4px; font-size: 12px; font-weight: 650; }
+  .connection-fields input { min-width: 0; width: 100%; }
+  .storage-scope { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+  .storage-scope input { flex: 1; min-width: min(100%, 200px); }
+  .storage-scope select { max-width: 100%; }
+  .source-storage {
+    display: grid;
+    grid-template-columns: minmax(105px, 2fr) minmax(0, 3fr);
+    gap: 9px;
+    padding-block: 4px 8px;
+  }
+  .storage-index, .storage-editor { min-width: 0; padding: 8px; border-radius: var(--radius-md); background: var(--inset); }
+  .storage-index-head, .storage-value-label, .storage-buttons {
+    display: flex; align-items: center; justify-content: space-between; gap: 5px;
+  }
+  .storage-index-head { font-size: 12px; }
+  .storage-keys { display: grid; gap: 3px; max-height: 156px; overflow: auto; }
+  .storage-keys button {
+    min-width: 0;
+    min-height: 38px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    padding: 4px 7px;
+    text-align: start;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .storage-keys button:hover, .storage-keys button[aria-pressed='true'] { background: var(--selection); }
+  .storage-editor { display: grid; align-content: start; gap: 5px; }
+  .storage-editor :is(input, textarea) { min-width: 0; width: 100%; }
+  .storage-editor label { font-size: 12px; font-weight: 650; }
+  .storage-buttons { justify-content: flex-end; }
+  .inspector-footer { border-block-start: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
+  @media (max-width: 520px) {
+    .source-inspector { margin-block: auto 8px; }
+    .source-storage { grid-template-columns: minmax(0, 1fr); }
+    .storage-keys { display: flex; overflow-x: auto; }
+    .storage-keys button { flex: 0 0 auto; max-width: 180px; min-height: 44px; }
   }
 
   .repo-form-row {
@@ -2878,8 +3335,7 @@
     min-height: 42px; display: flex; align-items: center; padding: 8px 10px;
     border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sheet-elevated);
   }
-  .source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 12px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
-  .source-actions h4 { flex-basis: 100%; margin: 0; }
+  .source-actions .button { margin: 0 5px 5px 0; }
   .book-actions-spacer { min-height: 5rem; }
   .book-actions {
     position: fixed; z-index: 8; inset-block-end: 18px; inset-inline-start: 50%; translate: -50% 0;

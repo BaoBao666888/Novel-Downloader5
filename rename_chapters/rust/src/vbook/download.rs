@@ -172,34 +172,43 @@ impl DownloadPolicy {
         prefs: DownloadPreferences,
     ) -> Self {
         let numeric = |key: &str| numeric_setting(schema, values, key);
-        let declared_delay = |key| numeric_setting(&BTreeMap::new(), values, key);
-        let override_delay = [
-            declared_delay("delay_min"),
-            declared_delay("delay_max"),
-            declared_delay("delay"),
-        ];
-        let fields = if override_delay.iter().any(Option::is_some) {
-            override_delay
-        } else {
-            [numeric("delay_min"), numeric("delay_max"), numeric("delay")]
-        };
-        let (first, last) = match (fields[0], fields[1], fields[2]) {
-            (Some(first), Some(last), minimum) => {
-                let minimum = minimum.unwrap_or(0);
-                (first.min(last).max(minimum), first.max(last).max(minimum))
+        let empty = BTreeMap::new();
+        let declared = |key: &str| numeric_setting(schema, &empty, key);
+        let delays = |numeric: &dyn Fn(&str) -> Option<u64>| {
+            let minimum = numeric("delay");
+            match (numeric("delay_min"), numeric("delay_max")) {
+                (Some(first), Some(last)) => Some((
+                    first.min(last).max(minimum.unwrap_or(0)),
+                    first.max(last).max(minimum.unwrap_or(0)),
+                )),
+                (Some(value), None) | (None, Some(value)) => {
+                    let value = value.max(minimum.unwrap_or(0));
+                    Some((value, value))
+                }
+                (None, None) => minimum.map(|value| (value, value)),
             }
-            (Some(value), None, _) | (None, Some(value), _) | (None, None, Some(value)) => {
-                (value, value)
-            }
-            _ => (prefs.delay_min_ms, prefs.delay_max_ms),
         };
+        let extension_delay = delays(&declared);
+        let minimum = extension_delay.map_or(0, |(minimum, _)| minimum.min(60_000));
+        let override_value = |key: &str| {
+            let value = numeric_setting(&empty, values, key)?;
+            if value >= minimum {
+                return Some(value);
+            }
+            let (start, end) = extension_delay?;
+            Some(if key == "delay_max" { end } else { start })
+        };
+        let (first, last) = delays(&override_value)
+            .or(extension_delay)
+            .unwrap_or((prefs.delay_min_ms, prefs.delay_max_ms));
+        let max_workers = declared("thread_num").unwrap_or(30).clamp(1, 30);
         Self {
             workers: numeric("thread_num")
                 .unwrap_or(prefs.workers as u64)
-                .clamp(1, 30) as usize,
+                .clamp(1, max_workers) as usize,
             batch_size: numeric("chapter_batch_size").unwrap_or(1).clamp(1, 30) as usize,
-            delay_min: first.min(last).min(60_000),
-            delay_max: first.max(last).min(60_000),
+            delay_min: first.min(last).clamp(minimum, 60_000),
+            delay_max: first.max(last).clamp(minimum, 60_000),
         }
     }
 
@@ -681,6 +690,27 @@ mod tests {
             policy(serde_json::json!({"delay":"2800"})).delay(),
             Duration::from_millis(2800)
         );
+    }
+
+    #[test]
+    fn user_overrides_cannot_exceed_source_workers_or_wait_less_than_the_source() {
+        let schema = serde_json::from_value(serde_json::json!({
+            "thread_num": {"default":"4"}, "delay_min": 2000, "delay_max": 3000
+        }))
+        .unwrap();
+        let values = serde_json::from_value(serde_json::json!({
+            "thread_num": 20, "delay_min": 100, "delay_max": 2500
+        }))
+        .unwrap();
+        let policy = DownloadPolicy::new(&schema, &values, DownloadPreferences::default());
+        assert_eq!(policy.workers, 4);
+        assert_eq!((policy.delay_min, policy.delay_max), (2000, 2500));
+        let too_short = serde_json::from_value(serde_json::json!({
+            "delay_min": 100, "delay_max": 500
+        }))
+        .unwrap();
+        let policy = DownloadPolicy::new(&schema, &too_short, DownloadPreferences::default());
+        assert_eq!((policy.delay_min, policy.delay_max), (2000, 3000));
     }
 
     #[test]

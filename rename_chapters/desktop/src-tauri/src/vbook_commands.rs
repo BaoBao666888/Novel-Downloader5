@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use novel_studio_core::library;
@@ -20,7 +20,7 @@ use novel_studio_core::vbook::runner::{
     VBookTocItem, VBookTranslateMeta, VBookTranslateResult, VBookTtsAudio, VBookTtsVoice,
     load_runtime_config, save_runtime_config,
 };
-use novel_studio_core::vbook::store::VBookExtensionStore;
+use novel_studio_core::vbook::store::{DatabaseEdit, ExtensionDatabaseRow, VBookExtensionStore};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
@@ -99,7 +99,8 @@ fn open_executor_with_java(
         bridge_url,
         bridge_token,
     )
-    .with_local_runner_dir(local_runner_dir);
+    .with_local_runner_dir(local_runner_dir)
+    .with_source_cookie(read_source_cookie);
     (executor, bridge_ready)
 }
 
@@ -384,6 +385,96 @@ pub async fn vbook_toggle_pin_extension(
 }
 
 type ExtensionValues = BTreeMap<String, serde_json::Value>;
+
+fn source_origin(source: &str) -> Option<String> {
+    let url = tauri::Url::parse(source).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| url.origin().ascii_serialization())
+}
+
+fn source_cookie_store(storage: &Path) -> crate::secret_store::SessionSecretStore {
+    crate::secret_store::SessionSecretStore::new(storage.with_extension("cookie"))
+}
+
+fn read_source_cookie(storage: &Path, source: &str) -> Option<(String, String)> {
+    let origin = source_origin(source)?;
+    let saved = source_cookie_store(storage).load().ok()??;
+    let (scope, cookie) = saved.split_once('\t')?;
+    (scope == origin).then(|| (origin, cookie.to_owned()))
+}
+
+#[tauri::command]
+pub async fn vbook_source_cookie(
+    app: AppHandle,
+    installed_id: String,
+    value: Option<String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store(&app)?;
+        let ext = store
+            .get_installed(&installed_id)
+            .map_err(|err| err.to_string())?;
+        let origin = source_origin(&ext.source).ok_or("Nguồn này chưa có địa chỉ web.")?;
+        let path = store.storage_file(&ext.id).map_err(|err| err.to_string())?;
+        let secret = source_cookie_store(&path);
+        if let Some(value) = value {
+            let trimmed = value.trim();
+            if trimmed.is_empty() {
+                secret.clear()?;
+            } else {
+                if trimmed.len() > 32_768 || !trimmed.bytes().all(|byte| (32..127).contains(&byte))
+                {
+                    return Err("Cookie không hợp lệ.".into());
+                }
+                secret.save(&format!("{origin}\t{trimmed}"))?;
+            }
+        }
+        Ok(secret
+            .load()?
+            .and_then(|saved| {
+                let (scope, cookie) = saved.split_once('\t')?;
+                (scope == origin).then(|| cookie.to_owned())
+            })
+            .unwrap_or_default())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_extension_storage(
+    app: AppHandle,
+    installed_id: String,
+    key: Option<String>,
+    value: Option<serde_json::Value>,
+) -> Result<ExtensionValues, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store(&app)?;
+        match key {
+            Some(key) => store.edit_extension_storage(&installed_id, &key, value),
+            None => store.read_extension_storage(&installed_id),
+        }
+        .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_extension_database(
+    app: AppHandle,
+    installed_id: String,
+    table: String,
+    book: String,
+    edit: Option<DatabaseEdit>,
+) -> Result<Vec<ExtensionDatabaseRow>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        open_store(&app)?
+            .extension_database_rows(&installed_id, &table, &book, edit)
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
 
 #[tauri::command]
 pub async fn vbook_save_extension_config(

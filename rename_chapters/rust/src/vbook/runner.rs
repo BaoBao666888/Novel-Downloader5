@@ -236,6 +236,8 @@ pub fn save_runtime_config(
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunnerExecConfig {
     pub storage_path: String,
+    #[serde(skip)]
+    pub source_url: String,
     pub plugin_config: BTreeMap<String, Value>,
     #[serde(default)]
     pub dynamic_config: BTreeMap<String, Value>,
@@ -255,10 +257,13 @@ pub trait VBookScriptExecutor {
     ) -> Result<Value, CoreError>;
 }
 
+type SourceCookieProvider = fn(&Path, &str) -> Option<(String, String)>;
+
 #[derive(Debug, Default, Clone)]
 pub struct JavaVBookRunnerExecutor {
     custom_java_path: Option<PathBuf>,
     local_runner_dir: Option<PathBuf>,
+    source_cookie: Option<SourceCookieProvider>,
     browser_bridge_url: Option<String>,
     browser_bridge_token: Option<String>,
 }
@@ -280,6 +285,7 @@ impl JavaVBookRunnerExecutor {
         Self {
             custom_java_path: custom_java,
             local_runner_dir: None,
+            source_cookie: None,
             browser_bridge_url: browser_bridge_url
                 .map(|s| s.trim().to_owned())
                 .filter(|s| !s.is_empty()),
@@ -368,11 +374,19 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
             cmd.arg(&jar);
         }
         let request = if supports_stdin_request(&jar) {
+            let mut request_config = serde_json::to_value(&merged_config)?;
+            if let Some(cookie_provider) = self.source_cookie
+                && let Some((origin, cookie)) =
+                    cookie_provider(Path::new(&config.storage_path), &config.source_url)
+            {
+                request_config["scoped_cookie_origin"] = json!(origin);
+                request_config["scoped_cookie"] = json!(cookie);
+            }
             let data = serde_json::to_vec(&json!({
                 "plugin": plugin_path,
                 "script": script_key,
                 "args": args,
-                "config": merged_config,
+                "config": request_config,
             }))?;
             cmd.arg("run-stdin").stdin(Stdio::piped());
             Some(data)
@@ -1471,6 +1485,13 @@ impl CoreVBookExecutor {
         self
     }
 
+    pub fn with_source_cookie(mut self, provider: SourceCookieProvider) -> Self {
+        if let Self::Java(runner) = &mut self {
+            runner.source_cookie = Some(provider);
+        }
+        self
+    }
+
     pub fn status(&self, browser_bridge_ready: bool) -> RunnerStatus {
         match self {
             Self::Mock(_) => RunnerStatus {
@@ -1535,6 +1556,7 @@ pub fn build_exec_config(ext: &InstalledExtension, storage_path: &Path) -> Runne
             .unwrap_or_else(|_| storage_path.to_path_buf())
             .display()
             .to_string(),
+        source_url: ext.source.clone(),
         plugin_config,
         dynamic_config: ext.dynamic_config.clone(),
         browser_bridge_url: String::new(),

@@ -1,5 +1,6 @@
 <script lang="ts">
   import ReaderBehaviorSettings from './ReaderBehaviorSettings.svelte';
+  import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import ToastHost from './ToastHost.svelte';
@@ -93,6 +94,7 @@
   let filenameRegexes = $state('');
   let contentRegexes = $state('');
   let customTitles = $state('');
+  let rulesOpen = $state(false);
   let renameOptionsOpen = $state(false);
   let query = $state('');
   let preview = $state<Preview | null>(null);
@@ -113,7 +115,12 @@
   let lineConfirmation = $state<HTMLDialogElement | undefined>(undefined);
   const settingsGroups = ['general', 'appearance', 'translation', 'downloads', 'reader', 'storage', 'web', 'runtime'] as const;
   type SettingsGroup = typeof settingsGroups[number];
+  const settingsIcons: Record<SettingsGroup, IconName> = {
+    general: 'sliders', appearance: 'sun', translation: 'translate', downloads: 'download',
+    reader: 'reader', storage: 'storage', web: 'browser', runtime: 'runtime',
+  };
   let settingsGroup = $state<SettingsGroup>('general');
+  let settingsMenuOpen = $state(false);
   let runtimeStatus = $state<VBookRunnerStatus | null>(null);
   let customJavaDraft = $state('');
   let settingsNotice = $state('');
@@ -219,6 +226,7 @@
   }
 
   function chooseSettingsGroup(group: SettingsGroup) {
+    settingsMenuOpen = false;
     settingsGroup = group;
     if (group === 'runtime' && !settingsBusy) void loadRuntimeSettings();
   }
@@ -241,13 +249,7 @@
     area = next;
     if (next !== 'edit') visited = new Set(visited).add(next === 'files' ? fileTool : next === 'library' ? libraryTool : next);
     window.scrollTo(0, 0);
-    void tick().then(() => {
-      const nav = document.querySelector('.area-nav');
-      const current = nav?.querySelector('[aria-pressed="true"]');
-      if (nav && current && nav.scrollWidth > nav.clientWidth) {
-        current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      }
-    });
+
   }
 
   function showReaderStorage() {
@@ -464,22 +466,21 @@
 </script>
 
 <header class="masthead" hidden={readerFullscreen} inert={readerFullscreen}>
-  <div class="brand">
+  <div class="brand" aria-label={t('app.name')}>
     <span class="book-mark" aria-hidden="true"></span>
-    <span>{t('app.name')}</span>
+    <span class="rail-label">{t('app.name')}</span>
   </div>
   <nav class="area-nav" aria-label={t('nav.aria')}>
     {#each areas as item (item.id)}
-      <button type="button" class:settings-link={item.id === 'settings'} aria-pressed={area === item.id} disabled={busy !== null}
-        onclick={() => changeArea(item.id)}>{t(item.labelKey)}</button>
+      <button type="button" aria-current={area === item.id ? 'page' : undefined} aria-label={t(item.labelKey)}
+        disabled={busy !== null} onclick={() => changeArea(item.id)}>
+        <StudioIcon name={item.id} /><span class="rail-label">{t(item.labelKey)}</span>
+      </button>
     {/each}
   </nav>
-  <div class="masthead-end">
-    <button type="button" class="theme compact-settings" aria-label={t('topbar.settings')} title={t('topbar.settings')}
-      aria-pressed={area === 'settings'} disabled={busy !== null} onclick={() => changeArea('settings')}>⚙</button>
-    <button type="button" class="theme" aria-label={dark ? t('topbar.theme_to_light') : t('topbar.theme_to_dark')}
-      onclick={toggleTheme}>{dark ? '☀' : '☾'} <span>{dark ? t('topbar.theme_light') : t('topbar.theme_dark')}</span></button>
-  </div>
+  <button type="button" class="rail-theme" aria-label={dark ? t('topbar.theme_to_light') : t('topbar.theme_to_dark')} onclick={toggleTheme}>
+    <StudioIcon name={dark ? 'sun' : 'moon'} /><span class="rail-label">{dark ? t('topbar.theme_light') : t('topbar.theme_dark')}</span>
+  </button>
 </header>
 
 <svelte:window oncontextmenu={event => event.preventDefault()} />
@@ -488,22 +489,24 @@
   {#if area === 'library' && !readerFullscreen}
     <nav class="mode-switch" aria-label={t('subnav.library_aria')}>
       <button type="button" aria-pressed={libraryTool === 'library'} disabled={busy !== null}
-        onclick={() => changeLibraryTool('library')}>{t('subnav.library')}</button>
+        onclick={() => changeLibraryTool('library')}><StudioIcon name="library" size={17} />{t('subnav.library')}</button>
       <button type="button" aria-pressed={libraryTool === 'vbook'} disabled={busy !== null}
-        onclick={() => changeLibraryTool('vbook')}>{t('subnav.vbook')}</button>
+        onclick={() => changeLibraryTool('vbook')}><StudioIcon name="reader" size={17} />{t('subnav.vbook')}</button>
     </nav>
   {:else if area === 'edit'}
-    <nav class="mode-switch" aria-label={t('subnav.edit_aria')}>
+    <nav class="mode-switch edit-mode-nav" aria-label={t('subnav.edit_aria')}>
       {#each editTools as tool (tool.id)}
         <button type="button" aria-pressed={editTool === tool.id} disabled={busy !== null}
-          onclick={() => changeEditTool(tool.id)}>{t(tool.labelKey)}</button>
+          aria-label={t(tool.labelKey)} title={t(tool.labelKey)} onclick={() => changeEditTool(tool.id)}>
+          <StudioIcon name={tool.id} size={18} /><span>{t(tool.labelKey)}</span>
+        </button>
       {/each}
     </nav>
   {:else if area === 'files'}
     <nav class="mode-switch" aria-label={t('subnav.files_aria')}>
       {#each fileTools as tool (tool.id)}
         <button type="button" aria-pressed={fileTool === tool.id} disabled={busy !== null}
-          onclick={() => changeFileTool(tool.id)}>{t(tool.labelKey)}</button>
+          onclick={() => changeFileTool(tool.id)}><StudioIcon name={tool.id} size={17} />{t(tool.labelKey)}</button>
       {/each}
     </nav>
   {/if}
@@ -552,12 +555,19 @@
     <h1 id="studio-settings-title">{t('settings.title')}</h1>
   </header>
   <div class="settings-layout">
-    <nav class="settings-navigation" aria-label={t('settings.title')}>
-      {#each settingsGroups as group (group)}
-        <button type="button" class="button" aria-current={settingsGroup === group ? 'page' : undefined}
-          onclick={() => chooseSettingsGroup(group)}>{t(`settings.group_${group}`)}</button>
-      {/each}
-    </nav>
+    <div class="settings-sidebar">
+      <button type="button" class="settings-tab settings-menu-trigger" aria-expanded={settingsMenuOpen} aria-controls="settings-navigation"
+        onclick={() => { settingsMenuOpen = !settingsMenuOpen; }}>
+        <StudioIcon name={settingsIcons[settingsGroup]} size={18} /><span>{t(`settings.group_${settingsGroup}`)}</span>
+        <StudioIcon name="more" size={19} />
+      </button>
+      <nav id="settings-navigation" class="settings-navigation" class:settings-menu-open={settingsMenuOpen} aria-label={t('settings.title')}>
+        {#each settingsGroups as group (group)}
+          <button type="button" class="settings-tab" aria-current={settingsGroup === group ? 'page' : undefined}
+            onclick={() => chooseSettingsGroup(group)}><StudioIcon name={settingsIcons[group]} size={18} /><span>{t(`settings.group_${group}`)}</span></button>
+        {/each}
+      </nav>
+    </div>
     <div class="settings-content">
       {#key settingsGroup}
       <div class="settings-panel">
@@ -668,7 +678,7 @@
       <span>Python</span>
       <div class="settings-path-row">
         <input type="text" aria-label="Python" readonly value={python || t('settings.python_default')} />
-        <button class="button" type="button" onclick={pickPython} disabled={busy !== null}>{t('settings.python_pick')}</button>
+        <button class="button icon-label" type="button" onclick={pickPython} disabled={busy !== null}><StudioIcon name="files" size={17} />{t('settings.python_pick')}</button>
       </div>
     </div>
 
@@ -692,8 +702,8 @@
     <p class="field-help">{t('settings.runtime_note')}</p>
     {#if runtimeStatus?.jar_path && !runtimeStatus.java_path}
       <div class="settings-path-actions">
-        <button class="button primary" type="button" onclick={installJava} disabled={settingsBusy}>
-          {settingsBusy ? t('settings.java_wait') : t('settings.java_get')}
+        <button class="button primary icon-label" type="button" onclick={installJava} disabled={settingsBusy}>
+          <StudioIcon name="download" size={17} />{settingsBusy ? t('settings.java_wait') : t('settings.java_get')}
         </button>
       </div>
     {/if}
@@ -707,15 +717,18 @@
           placeholder={t('settings.java_custom_placeholder')}
           disabled={settingsBusy}
         />
-        <button type="button" class="button" disabled={settingsBusy} onclick={pickCustomJava}>
+        <button type="button" class="button icon-label" disabled={settingsBusy} onclick={pickCustomJava}>
+          <StudioIcon name="files" size={17} />
           {t('settings.java_pick')}
         </button>
       </div>
       <div class="settings-path-actions">
-        <button type="button" class="button primary" disabled={settingsBusy} onclick={() => saveCustomJava()}>
+        <button type="button" class="button primary icon-label" disabled={settingsBusy} onclick={() => saveCustomJava()}>
+          <StudioIcon name="check" size={17} />
           {t('settings.java_save')}
         </button>
-        <button type="button" class="button" disabled={settingsBusy} onclick={() => saveCustomJava(null)}>
+        <button type="button" class="button icon-label" disabled={settingsBusy} onclick={() => saveCustomJava(null)}>
+          <StudioIcon name="refresh" size={17} />
           {t('settings.java_clear')}
         </button>
       </div>
@@ -753,24 +766,38 @@
 </section>
   {/if}
   {#if mode === 'rename' || mode === 'line'}
-  <section class="heading">
+  <section class="heading rename-heading">
     <div>
       <h1>{mode === 'rename' ? 'Đổi tên chương' : 'Sửa dòng đầu'}</h1>
-      <p>{mode === 'rename' ? 'Đối chiếu tên chương và chọn các file cần đổi.' : 'Chọn chương, chỉnh dòng đề xuất rồi đối chiếu trước khi lưu.'}</p>
     </div>
-    <button class="button primary" type="button" onclick={pickFolder} disabled={busy !== null}>
-      {busy === 'folder' ? 'Đang mở…' : folder ? 'Đổi thư mục' : 'Chọn thư mục'}
+    <button class="button primary icon-label" type="button" onclick={pickFolder} disabled={busy !== null}>
+      <StudioIcon name="files" size={18} />{busy === 'folder' ? 'Đang mở…' : folder ? 'Đổi thư mục' : 'Chọn thư mục'}
     </button>
   </section>
 
-  <div class="folder-line">
-    <span class="folder-label">Thư mục</span>
-    <span class="folder-path" title={folder}>{folder || 'Chưa chọn thư mục'}</span>
+  <div class="rename-toolbar">
+    <div class="folder-line">
+      <StudioIcon name="files" size={17} />
+      <span class="folder-path" title={folder}>{folder || 'Chưa chọn thư mục'}</span>
+    </div>
+    <button class="studio-icon-btn" type="button" aria-label={mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'}
+      title={mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'} aria-expanded={rulesOpen} aria-controls="rename-rules"
+      onclick={() => { rulesOpen = !rulesOpen; }}>
+      <StudioIcon name="sliders" />
+    </button>
+    <button class="button icon-label" type="button" onclick={scan} disabled={!folder || busy !== null}>
+      <StudioIcon name="eye" size={18} />{busy === 'preview' ? 'Đang xem trước…' : 'Xem trước'}
+    </button>
   </div>
 
-  <div class="workspace">
-    <aside aria-label={mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'}>
-      <h2>{mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'}</h2>
+  <div class="workspace" class:rules-open={rulesOpen}>
+    <aside id="rename-rules" hidden={!rulesOpen} aria-label={mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'}>
+      <div class="rules-heading">
+        <h2>{mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'}</h2>
+        <button class="studio-icon-btn" type="button" aria-label="Ẩn quy tắc" title="Ẩn quy tắc" onclick={() => { rulesOpen = false; }}>
+          <StudioIcon name="close" size={16} />
+        </button>
+      </div>
       <fieldset disabled={busy !== null}>
         <label for="name-format">{mode === 'rename' ? 'Mẫu tên mới' : 'Mẫu gợi ý dòng đầu'}</label>
         <input id="name-format" class="format" bind:this={formatInput} bind:value={nameFormat} oninput={changedRules} />
@@ -792,7 +819,7 @@
         </select>
 
         <details bind:open={renameOptionsOpen}>
-          <summary>Tuỳ chọn nâng cao</summary>
+          <summary><StudioIcon name="chevron" size={15} />Tuỳ chọn nâng cao</summary>
           <label for="regex-filename">Regex tên file</label>
           <textarea id="regex-filename" rows="2" bind:value={filenameRegexes} oninput={changedRules}
             placeholder="Mỗi dòng một biểu thức"></textarea>
@@ -804,9 +831,6 @@
             placeholder="Mỗi dòng một tiêu đề, theo thứ tự sắp xếp"></textarea>
         </details>
       </fieldset>
-      <button class="button preview-button" type="button" onclick={scan} disabled={!folder || busy !== null}>
-        {busy === 'preview' ? 'Đang xem trước…' : 'Xem trước'}
-      </button>
       <div class="runtime">
         <span>Python · {python || 'Mặc định'}</span>
         <button type="button" class="runtime-button" onclick={pickPython} disabled={busy !== null}>

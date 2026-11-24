@@ -1237,6 +1237,14 @@ export const vbookTogglePinExtension = (installedId: string, pinned: boolean) =>
   invoke<VBookWorkspaceSnapshot>('vbook_toggle_pin_extension', { installedId, pinned });
 export const vbookSaveExtensionConfig = (installedId: string, configJson: string, dynamicChanges: Record<string, unknown>) =>
   invoke<InstalledExtension>('vbook_save_extension_config', { installedId, configJson, dynamicChanges });
+export const vbookSourceCookie = (installedId: string, value?: string) =>
+  invoke<string>('vbook_source_cookie', { installedId, value });
+export type VBookStorageValue = string | number | null;
+export const vbookExtensionStorage = (installedId: string, key?: string, value?: VBookStorageValue) =>
+  invoke<Record<string, VBookStorageValue>>('vbook_extension_storage', { installedId, key, value });
+export type VBookDatabaseRow = { key: string; value: string; createAt: number; updateAt: number };
+export const vbookExtensionDatabase = (installedId: string, table: string, book: string, edit?: { key: string; value?: string }) =>
+  invoke<VBookDatabaseRow[]>('vbook_extension_database', { installedId, table, book, edit });
 export const vbookDynamicSettings = (installedId: string, changes: Record<string, unknown>) =>
   invoke<Record<string, unknown>>('vbook_dynamic_settings', { installedId, changes });
 export type VBookExtensionAction = { key: string; name: string; description: string };

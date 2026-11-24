@@ -327,6 +327,7 @@ version = "0.1.0"
 dependencies = [
  "crc32fast",
  "encoding_rs",
+ "libc",
  "lzma-rs",
  "miniz_oxide 0.8.9",
  "rustix",

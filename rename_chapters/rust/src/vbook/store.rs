@@ -5,8 +5,8 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tempfile::NamedTempFile;
 
@@ -692,8 +692,20 @@ impl VBookExtensionStore {
         }
         write_json_atomic(&self.installed_path(), &installed)?;
         let pkg_dir = self.packages_dir().join(installed_id);
-        if !bundled && pkg_dir.exists() {
-            fs::remove_dir_all(&pkg_dir)?;
+        if !bundled {
+            if pkg_dir.exists() {
+                fs::remove_dir_all(&pkg_dir)?;
+            }
+            let storage = self.storage_file(installed_id)?;
+            let database = storage.with_extension("database.json");
+            let _data_lock = lock_extension_data(&database)?;
+            if database.is_file() {
+                fs::remove_file(database)?;
+            }
+            let cookie = storage.with_extension("cookie").join("session.dpapi");
+            if cookie.is_file() {
+                fs::remove_file(cookie)?;
+            }
         }
         self.snapshot()
     }
@@ -751,6 +763,100 @@ impl VBookExtensionStore {
         let dir = self.root.join("storage");
         fs::create_dir_all(&dir)?;
         Ok(dir.join(format!("{installed_id}.json")))
+    }
+
+    pub fn extension_database_rows(
+        &self,
+        installed_id: &str,
+        table: &str,
+        book: &str,
+        edit: Option<DatabaseEdit>,
+    ) -> Result<Vec<ExtensionDatabaseRow>, CoreError> {
+        if table.trim().is_empty() {
+            return Err("Bảng dữ liệu của nguồn không hợp lệ.".into());
+        }
+        let _lock = self.acquire_lock()?;
+        let extension = self.get_installed(installed_id)?;
+        let path = self
+            .storage_file(&extension.id)?
+            .with_extension("database.json");
+        let _storage_lock = lock_extension_data(&path)?;
+        let mut database: ExtensionDatabase = if path.is_file() {
+            read_json_file(&path)?
+        } else {
+            BTreeMap::new()
+        };
+        let rows = database
+            .entry(table.to_owned())
+            .or_default()
+            .entry(book.to_owned())
+            .or_default();
+        let write = edit.is_some();
+        if let Some(edit) = edit {
+            if edit.key.trim().is_empty() {
+                return Err("Hãy nhập tên mục cần lưu.".into());
+            }
+            if let Some(value) = edit.value {
+                let now = now_epoch_ms();
+                let row = ExtensionDatabaseRow {
+                    create_at: rows.get(&edit.key).map_or(now, |row| row.create_at),
+                    update_at: now,
+                    key: edit.key.clone(),
+                    value,
+                };
+                rows.insert(edit.key, row);
+            } else {
+                rows.remove(&edit.key);
+            }
+        }
+        let mut result: Vec<_> = rows.values().cloned().collect();
+        result.sort_by_key(|row| row.create_at);
+        if write {
+            write_json_atomic(&path, &database)?;
+        }
+        Ok(result)
+    }
+
+    pub fn read_extension_storage(
+        &self,
+        installed_id: &str,
+    ) -> Result<BTreeMap<String, Value>, CoreError> {
+        let extension = self.get_installed(installed_id)?;
+        let path = self.storage_file(&extension.id)?;
+        if path.is_file() {
+            read_json_file(&path)
+        } else {
+            Ok(BTreeMap::new())
+        }
+    }
+
+    pub fn edit_extension_storage(
+        &self,
+        installed_id: &str,
+        key: &str,
+        value: Option<Value>,
+    ) -> Result<BTreeMap<String, Value>, CoreError> {
+        if key.trim().is_empty() {
+            return Err("Hãy nhập tên mục cần lưu.".into());
+        }
+        if value
+            .as_ref()
+            .is_some_and(|item| !(item.is_number() || item.is_string() || item.is_null()))
+        {
+            return Err("Bộ nhớ nguồn hỗ trợ chữ và số.".into());
+        }
+        let _lock = self.acquire_lock()?;
+        let extension = self.get_installed(installed_id)?;
+        let path = self.storage_file(&extension.id)?;
+        let _storage_lock = lock_extension_data(&path)?;
+        let mut storage = self.read_extension_storage(installed_id)?;
+        if let Some(value) = value {
+            storage.insert(key.to_owned(), value);
+        } else {
+            storage.remove(key);
+        }
+        write_json_atomic(&path, &storage)?;
+        Ok(storage)
     }
 
     pub fn get_installed(&self, installed_id: &str) -> Result<InstalledExtension, CoreError> {
@@ -919,6 +1025,23 @@ fn infer_repo_name(url: &str) -> String {
         .to_owned()
 }
 
+type ExtensionDatabase = BTreeMap<String, BTreeMap<String, BTreeMap<String, ExtensionDatabaseRow>>>;
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionDatabaseRow {
+    pub key: String,
+    pub value: String,
+    pub create_at: i64,
+    pub update_at: i64,
+}
+
+#[derive(Deserialize)]
+pub struct DatabaseEdit {
+    pub key: String,
+    pub value: Option<String>,
+}
+
 fn now_epoch_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -930,6 +1053,36 @@ fn read_json_file<T: DeserializeOwned>(path: &Path) -> Result<T, CoreError> {
     let file = File::open(path)?;
     let reader = BufReader::new(file);
     Ok(serde_json::from_reader(reader)?)
+}
+
+// Java FileChannel.lock uses POSIX record locks on Unix and byte range locks on Windows.
+fn lock_extension_data(path: &Path) -> Result<File, CoreError> {
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("lock"))?;
+    #[cfg(windows)]
+    lock.lock()?;
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        // Zero length covers the entire file, starting at offset zero.
+        let mut range: libc::flock = unsafe { std::mem::zeroed() };
+        range.l_type = libc::F_WRLCK as _;
+        range.l_whence = libc::SEEK_SET as _;
+        loop {
+            if unsafe { libc::fcntl(lock.as_raw_fd(), libc::F_SETLKW, &range) } == 0 {
+                break;
+            }
+            let err = std::io::Error::last_os_error();
+            if err.kind() != std::io::ErrorKind::Interrupted {
+                return Err(err.into());
+            }
+        }
+    }
+    Ok(lock)
 }
 
 pub(super) fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), CoreError> {
