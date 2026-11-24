@@ -199,7 +199,7 @@
 </script>
 
 {#snippet card(item: VBookSearchItem, shape = extension.ext_type === "video" ? "movie" : "book", rank = 0, chip = false)}
-  <button type="button" class="source-card" class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openAction(item.action, item.link, item.item_type)} disabled={blocked}>
+  <button type="button" class="source-card" title={item.name} class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openAction(item.action, item.link, item.item_type)} disabled={blocked}>
     {#if !chip}
       <div class="source-cover">
         <BookCover title={item.name} url={item.cover} />
@@ -211,9 +211,9 @@
         {/if}
       </div>
     {/if}
-    <span>
-      <strong>{item.name}</strong>
-      {#if item.description}<span class="source-description">{item.description}</span>{/if}
+    <span class="source-card-meta">
+      <strong class="reader-card-title" title={item.name}>{item.name}</strong>
+      <span class="source-description" title={item.description}>{item.description || '\u00a0'}</span>
       {#if item.tag}<small class="text-tag">{item.tag}</small>{/if}
     </span>
   </button>
@@ -356,13 +356,12 @@
   .cover-labels .rank { flex: none; font-variant-numeric: tabular-nums; }
   .cover-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .source-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-block-start: 1px solid var(--line); padding-block-start: 14px; }
-  .source-card span { display: block; min-width: 0; overflow-wrap: anywhere; }
-  .source-card > span { padding: 3px; }
-  .text-tag { display: none; color: var(--muted); }
+  .source-card-meta { display: block; min-width: 0; padding: 3px; overflow: hidden; }
+  .text-tag { display: none; max-width: 100%; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip .text-tag, :global([data-reader-layout='text']) .text-tag { display: inline-block; }
-  .source-description { display: -webkit-box !important; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .source-description { display: block; height: 1.4em; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .source-section { display: grid; gap: 12px; padding-block: 8px; }
-  .horizontal { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: clamp(140px, 24%, 250px); overflow-x: auto; padding-bottom: 6px; }
+  .horizontal { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(75vw, var(--reader-card-width)); overflow-x: auto; padding-bottom: 6px; }
   .banner { grid-auto-columns: clamp(min(100%, 150px), 48%, 460px); scroll-snap-type: x mandatory; }
   .banner button { scroll-snap-align: start; }
   .chips { display: flex; flex-wrap: wrap; }

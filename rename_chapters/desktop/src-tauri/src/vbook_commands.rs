@@ -15,10 +15,10 @@ use novel_studio_core::vbook::model::{
 };
 use novel_studio_core::vbook::offline::{self, OfflineBook};
 use novel_studio_core::vbook::runner::{
-    CoreVBookExecutor, RunnerRuntimeConfig, RunnerStatus, VBookAiReply, VBookChapterContent,
-    VBookChatMessage, VBookDetail, VBookResolvedTrack, VBookRunnerService, VBookSearchPage,
-    VBookTocItem, VBookTranslateMeta, VBookTranslateResult, VBookTtsAudio, VBookTtsVoice,
-    load_runtime_config, save_runtime_config,
+    CoreVBookExecutor, RunnerRuntimeConfig, RunnerStatus, SourceWebContext, VBookAiReply,
+    VBookChapterContent, VBookChatMessage, VBookDetail, VBookResolvedTrack, VBookRunnerService,
+    VBookSearchPage, VBookTocItem, VBookTranslateMeta, VBookTranslateResult, VBookTtsAudio,
+    VBookTtsVoice, load_runtime_config, save_runtime_config,
 };
 use novel_studio_core::vbook::store::{DatabaseEdit, ExtensionDatabaseRow, VBookExtensionStore};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -101,12 +101,12 @@ fn open_executor_with_java(
         bridge_token,
     )
     .with_local_runner_dir(local_runner_dir)
-    .with_source_cookie(move |storage, source| {
-        let origin = source_origin(source)?;
-        let cookie = source_cookie_header(&cookie_app, storage, source, None)
-            .ok()
-            .filter(|value| !value.is_empty())?;
-        Some((origin, cookie))
+    .with_source_web(move |storage, source| {
+        Some(SourceWebContext {
+            origin: source_origin(source)?,
+            cookie: source_cookie_header(&cookie_app, storage, source, None).unwrap_or_default(),
+            user_agent: crate::shared_browser::webview_user_agent(&cookie_app),
+        })
     });
     (executor, bridge_ready)
 }
@@ -1009,6 +1009,7 @@ pub async fn vbook_read_image(
     image: novel_studio_core::vbook::runner::VBookMediaImage,
     chapter_title: Option<String>,
     book_title: Option<String>,
+    book_url: Option<String>,
     page: Option<usize>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1016,6 +1017,7 @@ pub async fn vbook_read_image(
 
         use crate::reader_cache::{self, CacheLabel, IMAGES};
 
+        let generation = reader_cache::generation();
         let store = open_store(&app)?;
         let ext = store
             .get_installed(&installed_id)
@@ -1027,6 +1029,8 @@ pub async fn vbook_read_image(
         let label = CacheLabel {
             source: ext.name,
             book: book_title.unwrap_or_default(),
+            book_url: book_url.unwrap_or_default(),
+            chapter_url: chapter_url.clone(),
             chapter: chapter_title.unwrap_or_default(),
             page,
         };
@@ -1058,13 +1062,13 @@ pub async fn vbook_read_image(
                     && supported_image(&data)
                 {
                     let data = encode_base64(&data);
-                    reader_cache::save(slot.as_deref(), &label, &data);
+                    reader_cache::save(slot.as_deref(), &label, &data, generation);
                     return Ok(data);
                 }
             } else if let Ok(data) =
                 service.image_script(&installed_id, &image.script, url, &mut open_executor(&app))
             {
-                reader_cache::save(slot.as_deref(), &label, &data);
+                reader_cache::save(slot.as_deref(), &label, &data, generation);
                 return Ok(data);
             }
         }
@@ -1168,6 +1172,8 @@ pub async fn vbook_chap(
         use crate::reader_cache::{self, CHAPTERS, CacheLabel};
         use novel_studio_core::vbook::store::is_bundled_fanqie;
 
+        let generation = reader_cache::generation();
+
         if refresh != Some(true)
             && let Some(url) = book_url.as_deref()
             && let Ok(folder) = offline_folder(&app, &installed_id, url)
@@ -1213,10 +1219,13 @@ pub async fn vbook_chap(
                 &CacheLabel {
                     source: ext.name,
                     book: book_title.unwrap_or_default(),
+                    book_url: book_url.unwrap_or_default(),
+                    chapter_url,
                     chapter,
                     page: None,
                 },
                 &result,
+                generation,
             );
         }
         Ok(result)
@@ -1601,7 +1610,7 @@ mod tests {
     }
 }
 
-use novel_studio_core::vbook::reading::{self, OnlineVisit, ReadingState};
+use novel_studio_core::vbook::reading::{self, BookManifest, OnlineVisit, ReadingState};
 
 async fn update_reading(
     app: AppHandle,
@@ -1635,11 +1644,97 @@ pub async fn vbook_record_reading(
 pub async fn vbook_save_reading(
     app: AppHandle,
     entry: OnlineVisit,
+    manifest: Option<BookManifest>,
 ) -> Result<ReadingState, String> {
     if !entry.valid() {
         return Err("Thông tin truyện chưa đầy đủ.".into());
     }
-    update_reading(app, move |state| state.save(entry)).await
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = crate::app_storage::root(&app)?;
+        let mut manifest = manifest.unwrap_or_default();
+        if manifest.detail.is_none() || manifest.toc.is_none() {
+            if let Some(existing) = reading::book_manifest(&root, &entry.extension, &entry.url)
+                .map_err(|err| err.to_string())?
+            {
+                manifest.detail = manifest.detail.or(existing.detail);
+                manifest.toc = manifest.toc.or(existing.toc);
+            }
+            let store = open_store(&app)?;
+            if let Ok(ext) = store.get_installed(&entry.extension) {
+                let service = VBookRunnerService::new(&store);
+                let mut executor = open_executor(&app);
+                if manifest.detail.is_none()
+                    && manifest.toc.is_none()
+                    && ext.scripts.contains_key("detail")
+                {
+                    manifest.detail = service.detail(&ext.id, &entry.url, &mut executor).ok();
+                }
+                if manifest.toc.is_none() && ext.scripts.contains_key("toc") {
+                    let url = manifest
+                        .detail
+                        .as_ref()
+                        .map_or(entry.url.as_str(), |detail| detail.url.as_str());
+                    manifest.toc = Some(
+                        service
+                            .toc(&ext.id, url, &mut executor)
+                            .map_err(|err| err.to_string())?,
+                    );
+                }
+            }
+        }
+        reading::save_book(&root, entry, manifest).map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_read_saved_manifest(
+    app: AppHandle,
+    extension: String,
+    url: String,
+) -> Result<Option<BookManifest>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        reading::book_manifest(&crate::app_storage::root(&app)?, &extension, &url)
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_refresh_saved_manifest(
+    app: AppHandle,
+    extension: String,
+    url: String,
+    manifest: BookManifest,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        reading::refresh_saved_manifest(
+            &crate::app_storage::root(&app)?,
+            &extension,
+            &url,
+            manifest,
+        )
+        .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_save_reading_scroll(
+    app: AppHandle,
+    extension: String,
+    url: String,
+    chapter_url: String,
+    scroll: u16,
+) -> Result<(), String> {
+    update_reading(app, move |state| {
+        state.set_scroll(&extension, &url, &chapter_url, scroll)
+    })
+    .await
+    .map(|_| ())
 }
 
 #[tauri::command]
@@ -1668,7 +1763,60 @@ pub async fn vbook_remove_reading(
     url: String,
     saved: bool,
 ) -> Result<ReadingState, String> {
-    update_reading(app, move |state| state.remove(&extension, &url, saved)).await
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::collections::HashSet;
+        let download = app.state::<VBookDownloadState>();
+        if download.active.swap(true, Ordering::SeqCst) {
+            return Err("Hãy chờ tác vụ tải xuống hoàn tất trước khi xóa truyện.".into());
+        }
+        let _guard = DownloadGuard(&download.active);
+        let root = crate::app_storage::root(&app)?;
+        let folder = offline_folder(&app, &extension, &url)?;
+        let state = reading::update(&root, |_| false).map_err(|err| err.to_string())?;
+        let manifest = reading::book_manifest(&root, &extension, &url)
+            .ok()
+            .flatten();
+        let offline = offline::load(&folder);
+        let (mut titles, mut chapters) = (HashSet::new(), HashSet::new());
+        if let Some(book) = state
+            .saved
+            .iter()
+            .chain(state.history.iter())
+            .find(|book| book.extension == extension && book.url == url)
+        {
+            titles.insert(book.title.clone());
+            chapters.insert(book.chapter_url.clone());
+        }
+        if let Some(manifest) = manifest {
+            titles.extend(manifest.detail.map(|detail| detail.name));
+            chapters.extend(
+                manifest
+                    .toc
+                    .into_iter()
+                    .flatten()
+                    .map(|chapter| chapter.url),
+            );
+        }
+        if let Some(offline) = offline {
+            titles.insert(offline.book.title);
+            chapters.extend(offline.chapters.into_iter().map(|chapter| chapter.url));
+        }
+        titles.retain(|title| {
+            !title.is_empty()
+                && !state.saved.iter().chain(state.history.iter()).any(|book| {
+                    book.extension == extension && book.url != url && book.title == *title
+                })
+        });
+        chapters.retain(|chapter| !chapter.is_empty());
+        crate::reader_cache::purge_book(&root, &extension, &url, &chapters, &titles)
+            .map_err(|err| err.to_string())?;
+        if folder.is_dir() {
+            fs::remove_dir_all(folder).map_err(|err| err.to_string())?;
+        }
+        reading::remove_book(&root, &extension, &url, saved).map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

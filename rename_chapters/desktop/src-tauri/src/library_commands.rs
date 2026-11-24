@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -116,13 +117,35 @@ pub async fn import_library_paths(
     .await
 }
 
-#[tauri::command]
-pub async fn library_delete_book(app: AppHandle, id: u32) -> Result<Vec<library::Item>, String> {
+pub(crate) fn purge_library_book(
+    app: &AppHandle,
+    id: u32,
+) -> Result<(), novel_studio_core::CoreError> {
+    let directory = crate::translate_commands::library_workspace_dir(app)?;
+    let cover = custom_cover_path(&directory, id);
+    if let Some(parent) = cover.parent()
+        && crate::reader_cache::safe_subdir(&directory, parent)
+        && fs::symlink_metadata(&cover)
+            .is_ok_and(|meta| crate::app_storage::regular(&meta) && meta.is_file())
+    {
+        fs::remove_file(cover)?;
+    }
+    novel_studio_core::translate::storage::TranslationStore::new(
+        crate::translate_commands::translate_workspace_dir(app)?,
+    )
+    .clear_chapter_cache_group(&format!("lib_{id}"))?;
+    library::Library::new(directory).remove_storage_book(id)?;
     if let Ok(mut cache) = app.state::<Mutex<library::ReadCache>>().lock() {
         cache.invalidate(id);
     }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn library_delete_book(app: AppHandle, id: u32) -> Result<Vec<library::Item>, String> {
+    let workspace = app.clone();
     run(app, move |library, _| {
-        library.remove_storage_book(id)?;
+        purge_library_book(&workspace, id)?;
         library.list_overview()
     })
     .await

@@ -5,7 +5,7 @@
   import StudioIcon from './StudioIcon.svelte';
   import { toast } from './toasts';
   import {
-    getSharedBrowserState, sharedBrowserAction, sharedBrowserAddBookmark,
+    checkpointSharedBrowser, getSharedBrowserState, sharedBrowserAction, sharedBrowserAddBookmark,
     sharedBrowserClearBrowsingData, sharedBrowserClearHistory, sharedBrowserClearSearches,
     sharedBrowserCloseTab, sharedBrowserDeleteHistoryEntry, sharedBrowserFocusTab,
     sharedBrowserNavigate, sharedBrowserOpen, sharedBrowserRemoveBookmark, sharedBrowserRestoreSession,
@@ -63,6 +63,9 @@
   }
 
   onMount(() => {
+    const checkpoint = setInterval(() => {
+      if (active && showingPage) void checkpointSharedBrowser().catch(() => {});
+    }, 4000);
     const listeners = [
       listen('shared-browser-tabs-changed', () => {
         if (!active) return;
@@ -76,6 +79,7 @@
       }),
     ];
     return () => {
+      clearInterval(checkpoint);
       clearTimeout(refreshTimer);
       for (const listener of listeners) void listener.then(stop => stop());
       void queueViewport(null);

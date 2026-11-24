@@ -258,13 +258,19 @@ pub trait VBookScriptExecutor {
     ) -> Result<Value, CoreError>;
 }
 
-type SourceCookieProvider = Arc<dyn Fn(&Path, &str) -> Option<(String, String)> + Send + Sync>;
+pub struct SourceWebContext {
+    pub origin: String,
+    pub cookie: String,
+    pub user_agent: Option<String>,
+}
+
+type SourceWebProvider = Arc<dyn Fn(&Path, &str) -> Option<SourceWebContext> + Send + Sync>;
 
 #[derive(Default, Clone)]
 pub struct JavaVBookRunnerExecutor {
     custom_java_path: Option<PathBuf>,
     local_runner_dir: Option<PathBuf>,
-    source_cookie: Option<SourceCookieProvider>,
+    source_web: Option<SourceWebProvider>,
     browser_bridge_url: Option<String>,
     browser_bridge_token: Option<String>,
 }
@@ -286,7 +292,7 @@ impl JavaVBookRunnerExecutor {
         Self {
             custom_java_path: custom_java,
             local_runner_dir: None,
-            source_cookie: None,
+            source_web: None,
             browser_bridge_url: browser_bridge_url
                 .map(|s| s.trim().to_owned())
                 .filter(|s| !s.is_empty()),
@@ -376,12 +382,16 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
         }
         let request = if supports_stdin_request(&jar) {
             let mut request_config = serde_json::to_value(&merged_config)?;
-            if let Some(cookie_provider) = &self.source_cookie
-                && let Some((origin, cookie)) =
-                    cookie_provider(Path::new(&config.storage_path), &config.source_url)
+            if let Some(provider) = &self.source_web
+                && let Some(context) = provider(Path::new(&config.storage_path), &config.source_url)
             {
-                request_config["scoped_cookie_origin"] = json!(origin);
-                request_config["scoped_cookie"] = json!(cookie);
+                if !context.cookie.is_empty() {
+                    request_config["scoped_cookie_origin"] = json!(context.origin);
+                    request_config["scoped_cookie"] = json!(context.cookie);
+                }
+                if let Some(agent) = context.user_agent {
+                    request_config["default_user_agent"] = json!(agent);
+                }
             }
             let data = serde_json::to_vec(&json!({
                 "plugin": plugin_path,
@@ -1486,12 +1496,12 @@ impl CoreVBookExecutor {
         self
     }
 
-    pub fn with_source_cookie<F>(mut self, provider: F) -> Self
+    pub fn with_source_web<F>(mut self, provider: F) -> Self
     where
-        F: Fn(&Path, &str) -> Option<(String, String)> + Send + Sync + 'static,
+        F: Fn(&Path, &str) -> Option<SourceWebContext> + Send + Sync + 'static,
     {
         if let Self::Java(runner) = &mut self {
-            runner.source_cookie = Some(Arc::new(provider));
+            runner.source_web = Some(Arc::new(provider));
         }
         self
     }

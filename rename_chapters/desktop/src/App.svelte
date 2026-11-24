@@ -482,7 +482,7 @@
     {#each areas as item (item.id)}
       <button type="button" aria-current={area === item.id ? 'page' : undefined} aria-label={t(item.labelKey)}
         disabled={busy !== null} onclick={() => changeArea(item.id)}>
-        <StudioIcon name={item.id} /><span class="rail-label">{t(item.labelKey)}</span>
+        <span class="rail-glyph"><StudioIcon name={item.id} /></span><span class="rail-label">{t(item.labelKey)}</span>
       </button>
     {/each}
   </nav>

@@ -40,7 +40,7 @@
   async function forget(entry: OnlineVisit) {
     try {
       await removeVBookReading(entry, false);
-      toast('success', 'Đã xóa khỏi lịch sử.');
+      toast('success', 'Đã xóa truyện và dữ liệu đã lưu.');
     } catch (cause) { toast('error', String(cause)); }
   }
 
@@ -61,9 +61,9 @@
           <button class="history-card" type="button" onclick={() => onOpen(entry)} aria-label={'Mở ' + entry.title}>
             <BookCover title={entry.title} url={entry.cover} />
             <div class="history-meta">
-              <strong>{entry.title}</strong>
-              {#if entry.chapter}<span>{entry.chapter}</span>{/if}
-              <small>{entry.source}{entry.time ? ' · ' + date.format(entry.time) : ''}</small>
+              <strong class="reader-card-title" title={entry.title}>{entry.title}</strong>
+              <span class="reader-card-title" title={entry.chapter}>{entry.chapter || 'Chưa đọc'}</span>
+              <small class="reader-card-title" title={entry.source}>{entry.source}{entry.time ? ' · ' + date.format(entry.time) : ''}</small>
             </div>
           </button>
           <button class="book-info-trigger history-info" type="button" aria-haspopup="dialog"
@@ -78,9 +78,10 @@
 </section>
 
 <dialog class="history-action-dialog" bind:this={actionDialog} aria-labelledby="history-actions-title">
-  <h2 id="history-actions-title">{confirmRemove ? 'Xóa khỏi lịch sử?' : selected?.title}</h2>
+  <h2 id="history-actions-title">{confirmRemove ? 'Xóa truyện khỏi máy?' : selected?.title}</h2>
   {#if confirmRemove}
     <p>{selected?.title}</p>
+    <p>Mục lục, chương đã tải và ảnh đã lưu của truyện sẽ bị xóa.</p>
     <div class="dialog-actions">
       <BackButton onclick={() => { confirmRemove = false; }} />
       <button class="button primary" type="button" onclick={() => doAction(forget)}>Xóa</button>

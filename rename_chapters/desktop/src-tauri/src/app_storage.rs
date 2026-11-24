@@ -18,6 +18,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "library-covers",
     "vbook-saved",
     "vbook-reading.json",
+    "vbook-reading-books",
     "vbook-reading.lock",
     "vbook-images",
     "vbook-chapters",
@@ -412,6 +413,15 @@ pub async fn restart_for_storage(app: AppHandle) -> Result<(), String> {
     }
     if crate::vbook_commands::download_active(&app) || crate::upload_runtime::upload_active(&app) {
         return Err("Hãy chờ lượt tải hoặc đăng hiện tại hoàn tất trước khi mở lại.".into());
+    }
+    #[cfg(windows)]
+    {
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::shared_browser::save_session_cookies(&handle)
+        })
+        .await
+        .map_err(|err| err.to_string())??;
     }
     app.restart();
 }

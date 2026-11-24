@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use novel_studio_core::CoreError;
-use novel_studio_core::library::{Library, ReadCache};
+use novel_studio_core::library::Library;
 use novel_studio_core::translate::storage::TranslationStore;
 use novel_studio_core::vbook::store::VBookExtensionStore;
 
@@ -368,6 +367,7 @@ fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
         ("Dữ liệu và cấu hình nguồn", "vbook-extensions/storage"),
         ("Dữ liệu thư viện", "library.json"),
         ("Lịch sử vBook và truyện online", "vbook-reading.json"),
+        ("Chi tiết và mục lục truyện đã lưu", "vbook-reading-books"),
         (
             "Từ điển và cấu hình dịch",
             "translate-workspace/translation-workspace.json",
@@ -468,12 +468,7 @@ fn remove_item(app: &AppHandle, item: &StorageItem) -> Result<(), CoreError> {
     let translation =
         TranslationStore::new(crate::translate_commands::translate_workspace_dir(app)?);
     match item {
-        StorageItem::Book(id) => {
-            Library::new(library_dir).remove_storage_book(*id)?;
-            if let Ok(mut cache) = app.state::<Mutex<ReadCache>>().lock() {
-                cache.invalidate(*id);
-            }
-        }
+        StorageItem::Book(id) => crate::library_commands::purge_library_book(app, *id)?,
         StorageItem::Download(name) if safe_file_name(name) => {
             let folder = library_dir.join("vbook-saved");
             if !safe_subdir(&library_dir, &folder) {

@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tauri::AppHandle;
@@ -17,6 +18,10 @@ pub struct CacheLabel {
     pub source: String,
     #[serde(default)]
     pub book: String,
+    #[serde(default)]
+    pub book_url: String,
+    #[serde(default)]
+    pub chapter_url: String,
     pub chapter: String,
     pub page: Option<usize>,
 }
@@ -79,7 +84,71 @@ pub fn load<T: DeserializeOwned>(slot: Option<&Path>) -> Option<T> {
     serde_json::from_reader(fs::File::open(file).ok()?).ok()
 }
 
-pub fn save(slot: Option<&Path>, label: &CacheLabel, value: &impl Serialize) {
+static CACHE_GENERATION: Mutex<u64> = Mutex::new(0);
+
+pub fn generation() -> u64 {
+    *CACHE_GENERATION
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+}
+
+pub fn purge_book(
+    root: &Path,
+    extension: &str,
+    book_url: &str,
+    chapter_urls: &std::collections::HashSet<String>,
+    unique_legacy_titles: &std::collections::HashSet<String>,
+) -> Result<(), novel_studio_core::CoreError> {
+    if !safe_id(extension) || book_url.trim().is_empty() {
+        return Err("Địa chỉ hoặc nguồn của truyện không hợp lệ.".into());
+    }
+    let mut generation = CACHE_GENERATION
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    *generation = generation.wrapping_add(1);
+    for folder in [CHAPTERS, IMAGES] {
+        let source = root.join(folder).join(extension);
+        if !safe_subdir(root, &source) || !source.is_dir() {
+            continue;
+        }
+        for item in fs::read_dir(&source)? {
+            let item = item?;
+            let path = item.path();
+            if !safe_subdir(root, &path) || !path.is_dir() {
+                continue;
+            }
+            let label = path.join("label.json");
+            let Ok(metadata) = fs::symlink_metadata(&label) else {
+                continue;
+            };
+            if !regular(&metadata) || !metadata.is_file() || metadata.len() > 64 << 10 {
+                continue;
+            }
+            let Ok(label) = serde_json::from_reader::<_, CacheLabel>(fs::File::open(label)?) else {
+                continue;
+            };
+            if label.book_url == book_url
+                || (label.book_url.is_empty()
+                    && (chapter_urls.contains(&label.chapter_url)
+                        || unique_legacy_titles.contains(&label.book)))
+            {
+                fs::remove_dir_all(&path)?;
+            }
+        }
+        if fs::read_dir(&source)?.next().is_none() {
+            fs::remove_dir(&source)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn save(slot: Option<&Path>, label: &CacheLabel, value: &impl Serialize, token: u64) {
+    let generation = CACHE_GENERATION
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    if *generation != token {
+        return;
+    }
     if let Some(slot) = slot
         && fs::create_dir_all(slot).is_ok()
         && write_json(&slot.join("label.json"), label).is_ok()

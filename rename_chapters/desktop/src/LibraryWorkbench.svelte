@@ -1239,9 +1239,10 @@
               {/if}
               <div class="book-info">
                 <div class="book-row-top">
-                  <span class="book-title">{item.title}</span>
+                  <span class="book-title reader-card-title" title={item.title}>{item.title}</span>
                   <span class="kind-tag" class:is-zip={book.type === 'online' || book.entry.kind === 'zip'}
-                    class:is-epub={book.type === 'file' && book.entry.kind === 'epub'}>{book.type === 'online' ? 'vBook' : book.entry.kind.toUpperCase()}</span>
+                    class:is-epub={book.type === 'file' && book.entry.kind === 'epub'}
+                    title={book.type === 'online' ? book.entry.source : undefined}>{book.type === 'online' ? book.entry.source || 'Truyện online' : book.entry.kind.toUpperCase()}</span>
                 </div>
                 <div class="book-row-meta">
                   {#if book.type === 'file'}
@@ -1280,7 +1281,7 @@
     {#if current}
       <header class="proof-head reader-header">
         <div class="reader-title-group">
-          <button class="button subtle" type="button" disabled={pending !== null || fullscreen} onclick={() => { selected = null; readError = ''; }}>Về kệ sách</button>
+          <BackButton label="Về kệ sách" disabled={pending !== null || fullscreen} onclick={() => { selected = null; readError = ''; }} />
           <h2>{current.title}</h2>
         </div>
         <div class="proof-actions">
@@ -2195,7 +2196,6 @@
   }
   .shelf-view .shelf-book :global(.reader-cover) { width: 100%; }
   .shelf-view .book-row-top { align-items: start; }
-  .shelf-view .book-title { white-space: normal; overflow-wrap: anywhere; }
   .shelf-view .book-info { padding: 3px 2px; }
   .shelf-view .shelf-head { grid-template-columns: 1fr minmax(160px, 380px); align-items: center; }
   .shelf-view .shelf-head h2 { margin: 0; }
@@ -2208,6 +2208,10 @@
   }
   .book-row-meta small { color: var(--muted); font-size: 11.5px; font-weight: 400; }
   .kind-tag {
+    max-width: 48%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     flex-shrink: 0; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700;
     letter-spacing: 0.03em; background: var(--inset); color: var(--muted); border: 1px solid var(--line);
   }

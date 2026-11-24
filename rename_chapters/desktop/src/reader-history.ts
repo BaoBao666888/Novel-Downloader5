@@ -1,11 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { writable } from 'svelte/store';
-import type { BookProfile } from './studio';
+import type { BookProfile, VBookDetail, VBookTocItem } from './studio';
 
 export type OnlineVisit = {
   extension: string; source: string; url: string; chapterUrl: string;
-  title: string; chapter: string; cover: string; contentType: string; time?: number; profile?: BookProfile;
+  title: string; chapter: string; cover: string; contentType: string; time?: number; profile?: BookProfile; scrollPermille?: number;
 };
+export type OnlineBookManifest = { detail: VBookDetail | null; toc: VBookTocItem[] | null };
 type VBookReading = { saved: OnlineVisit[]; history: OnlineVisit[] };
 
 const reading = writable<VBookReading | null>(null);
@@ -48,7 +49,30 @@ export function historyKey(entry: OnlineVisit) {
 export const refreshVBookReading = () => request('vbook_get_reading');
 export const rememberReading = (entry: OnlineVisit, keepHistory: boolean) =>
   request('vbook_record_reading', { entry, keepHistory });
-export const saveVBookReading = (entry: OnlineVisit) => request('vbook_save_reading', { entry });
+export const saveVBookReading = (entry: OnlineVisit, manifest?: OnlineBookManifest) =>
+  request('vbook_save_reading', { entry, manifest });
+export const readSavedManifest = (entry: OnlineVisit) =>
+  invoke<OnlineBookManifest | null>('vbook_read_saved_manifest', { extension: entry.extension, url: entry.url });
+export const refreshSavedManifest = (entry: OnlineVisit, manifest: OnlineBookManifest) =>
+  invoke<void>('vbook_refresh_saved_manifest', { extension: entry.extension, url: entry.url, manifest });
+
+export function saveReadingScroll(entry: OnlineVisit, scroll: number) {
+  const task = pending.then(async () => {
+    await invoke<void>('vbook_save_reading_scroll', {
+      extension: entry.extension, url: entry.url, chapterUrl: entry.chapterUrl, scroll,
+    });
+    reading.update(state => {
+      if (!state) return state;
+      const update = (books: OnlineVisit[]) => books.map(book =>
+        book.extension === entry.extension && book.url === entry.url && book.chapterUrl === entry.chapterUrl
+          ? { ...book, scrollPermille: scroll } : book,
+      );
+      return { saved: update(state.saved), history: update(state.history) };
+    });
+  });
+  pending = task.catch(() => {});
+  return task;
+}
 export const removeVBookReading = (entry: OnlineVisit, saved: boolean) =>
   request('vbook_remove_reading', { extension: entry.extension, url: entry.url, saved });
 

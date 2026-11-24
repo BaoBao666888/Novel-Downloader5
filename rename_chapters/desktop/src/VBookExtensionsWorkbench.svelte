@@ -6,8 +6,11 @@
   import Skeleton from './Skeleton.svelte';
   import BookCategoryDialog from './BookCategoryDialog.svelte';
   import ReaderHistory from './ReaderHistory.svelte';
-  import type { ShelfAction } from './LibraryBookActions.svelte';
-  import { refreshVBookReading, rememberReading, removeVBookReading, saveVBookReading, vbookReading, type OnlineVisit } from './reader-history';
+  import type { ShelfAction, ShelfTransfer } from './LibraryBookActions.svelte';
+  import {
+    readSavedManifest, refreshSavedManifest, refreshVBookReading, rememberReading, removeVBookReading,
+    saveReadingScroll, saveVBookReading, vbookReading, type OnlineBookManifest, type OnlineVisit,
+  } from './reader-history';
   import { toast } from './toasts';
   import { listen } from '@tauri-apps/api/event';
   import { readerBehavior } from './reader-behavior';
@@ -45,7 +48,6 @@
     vbookRemoveRepo,
     vbookResolveTrack,
     vbookRunnerStatus,
-    vbookSaveChapterToLibrary,
     vbookSaveExtensionConfig,
     vbookToc,
     vbookTogglePinExtension,
@@ -177,6 +179,16 @@
   let detailPending = $state(false);
   let descriptionExpanded = $state(false);
   let tocPending = $state(false);
+  let tocReady = $state(false);
+  let savedBookUrl = $state('');
+  let chapterToc: HTMLDialogElement;
+  let readingBody = $state<HTMLElement>();
+  let readingScrollTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingScroll: { entry: OnlineVisit; scroll: number } | undefined;
+  let restoringScroll = false;
+  let tocSearch = $state('');
+  let tocPage = $state(0);
+  const tocPageSize = 80;
   let shelfBusy = $state(false);
   let categoryDialog: BookCategoryDialog;
   let downloadDialog: HTMLDialogElement;
@@ -189,7 +201,7 @@
   let prefetchQueue: Array<() => Promise<void>> = [];
   let prefetched = new Map<string, Promise<VBookChapterContent>>();
   let unsaveDialog: HTMLDialogElement;
-  let downloadMode = $state<ShelfAction>('download');
+  let downloadMode = $state<ShelfTransfer>('download');
   let exportMode = $state<VBookExportFormat>('zip');
   let offlineBook = $state<VBookOfflineBook | null>(null);
   let offlineView = $state(false);
@@ -212,6 +224,14 @@
       .filter((item) => item.title)
   );
   const titlePositions = $derived(new Map(titleRows.map((item, index) => [item.index, index + 1])));
+  const chapterChoices = $derived.by(() => {
+    const query = tocSearch.trim().toLocaleLowerCase('vi');
+    if (!query) return exploreToc;
+    return exploreToc.filter(chapter => chapter.name.toLocaleLowerCase('vi').includes(query)
+      || String(titlePositions.get(chapter.index) ?? '').includes(query));
+  });
+  const tocPageCount = $derived(Math.max(1, Math.ceil(chapterChoices.length / tocPageSize)));
+  const tocWindow = $derived(chapterChoices.slice(tocPage * tocPageSize, (tocPage + 1) * tocPageSize));
   const canUseTitles = $derived(
     firstTitle !== undefined && lastTitle !== undefined &&
     Number.isInteger(firstTitle) && Number.isInteger(lastTitle) &&
@@ -220,7 +240,7 @@
   let exploreChap = $state<VBookChapterContent | null>(null);
   const chapterComments = $derived(exploreChap?.kind === 'novel' ? paragraphComments(exploreChap.html) : []);
   const savedOnline = $derived($vbookReading?.saved.some(saved =>
-    saved.extension === exploreTarget?.id && saved.url === (exploreDetail?.url || bookAddress)) ?? false);
+    saved.extension === exploreTarget?.id && saved.url === (savedBookUrl || exploreDetail?.url || bookAddress)) ?? false);
   const canExportText = $derived(!['comic', 'audio', 'video'].includes(exploreDetail?.detail_type || exploreTarget?.ext_type || ''));
 
   let exploreChapTitle = $state('');
@@ -228,7 +248,6 @@
   const chapterPosition = $derived(readable.findIndex(chapter => chapter.index === openedChapter));
   let chapterUrl = $state('');
   let chapterPreview = $state<HTMLDivElement>();
-  let exploreSavedNotice = $state('');
   let copyNotice = $state('');
   let batchNotice = $state('');
   let batchProgress = $state<VBookDownloadProgress | null>(null);
@@ -918,6 +937,8 @@
 
   function selectSource(ext: InstalledExtension) {
     bookAddress = '';
+    savedBookUrl = '';
+    tocReady = false;
     offlineBook = null;
     offlineView = false;
     exploreTarget = ext;
@@ -925,7 +946,6 @@
     exploreToc = [];
     exploreChap = null;
     exploreChapTitle = '';
-    exploreSavedNotice = '';
     copyNotice = '';
     batchNotice = '';
     batchProgress = null;
@@ -940,6 +960,8 @@
 
   function setReaderPage(page: ReaderPage, scroll = 0) {
     if (readerPage === 'chapter' && page !== 'chapter') {
+      flushReadingScroll();
+      chapterToc?.close();
       commentSource = null;
       prefetchEpoch += 1;
       prefetchDelay.abort();
@@ -990,7 +1012,7 @@
     if (!exploreTarget || exploreBusy || batchBusy) return;
     const saved = {
       extension: exploreTarget, address: bookAddress, detail: exploreDetail, toc: exploreToc,
-      offlineBook, offlineView, descriptionExpanded, firstTitle, lastTitle,
+      offlineBook, offlineView, descriptionExpanded, firstTitle, lastTitle, tocReady, savedBookUrl,
     };
     showReaderPage('extension', () => {
       selectSource(saved.extension);
@@ -1002,17 +1024,20 @@
       descriptionExpanded = saved.descriptionExpanded;
       firstTitle = saved.firstTitle;
       lastTitle = saved.lastTitle;
+      tocReady = saved.tocReady;
+      savedBookUrl = saved.savedBookUrl;
     });
     browseSource(exploreTarget, source);
   }
 
-  async function loadExploreBookByUrl(bookUrl: string) {
+  async function loadExploreBookByUrl(bookUrl: string, readStandalone = true) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
     bookAddress = bookUrl;
     offlineView = false;
     descriptionExpanded = false;
     detailPending = !!exploreTarget.scripts.detail;
     tocPending = !!exploreTarget.scripts.toc;
+    tocReady = false;
     showReaderPage('book');
     exploreBusy = true;
     exploreError = '';
@@ -1020,7 +1045,6 @@
     exploreToc = [];
     exploreChap = null;
     exploreChapTitle = '';
-    exploreSavedNotice = '';
     copyNotice = '';
     batchNotice = '';
     batchResult = null;
@@ -1030,14 +1054,21 @@
     commentSource = null;
     try {
       if (exploreTarget.scripts.detail) {
-        exploreDetail = await vbookDetail(exploreTarget.id, bookUrl);
-        detailPending = false;
-        recordOnline();
+        try {
+          exploreDetail = await vbookDetail(exploreTarget.id, bookUrl);
+          recordOnline();
+        } catch (cause) {
+          if (!exploreTarget.scripts.toc) throw cause;
+          exploreError = String(cause);
+        } finally {
+          detailPending = false;
+        }
       }
       if (exploreTarget.scripts.toc) {
         exploreToc = await vbookToc(exploreTarget.id, exploreDetail?.url || bookUrl);
+        tocReady = true;
         if (!exploreDetail && exploreToc.length) recordOnline();
-      } else if (exploreTarget.scripts.chap && !exploreTarget.scripts.detail) {
+      } else if (readStandalone && exploreTarget.scripts.chap && !exploreTarget.scripts.detail) {
         chapterUrl = bookUrl;
         exploreChap = await vbookChap(exploreTarget.id, bookUrl, exploreTarget.ext_type);
         recordOnline(bookUrl, '', exploreTarget.ext_type);
@@ -1124,7 +1155,7 @@
     if (!exploreTarget || !bookAddress) return null;
     return {
       extension: exploreTarget.id, source: exploreTarget.name,
-      url: exploreDetail?.url || bookAddress, chapterUrl,
+      url: savedBookUrl || exploreDetail?.url || bookAddress, chapterUrl,
       contentType: contentType || exploreDetail?.detail_type || exploreTarget.ext_type,
       title: exploreDetail?.name || chapter || exploreTarget.name, chapter, cover: exploreDetail?.cover || '',
       profile: { author: exploreDetail?.author || '', description: exploreDetail?.description || '', categories: [], shortcut: false },
@@ -1136,11 +1167,16 @@
     if (!entry || !exploreTarget) return;
     const keepHistory = exploreTarget.config_schema.ignore !== true &&
       exploreTarget.user_config.ignore !== true && exploreTarget.user_config.ignore !== 'true';
-    if (!keepHistory) return;
     void rememberReading(entry, keepHistory).catch(cause => toast('error', String(cause)));
   }
 
-  async function addOnlineBook(entry: OnlineVisit): Promise<OnlineVisit | null> {
+  function currentBookManifest(): OnlineBookManifest | undefined {
+    if (offlineView) return undefined;
+    if (!exploreDetail && !tocReady) return undefined;
+    return { detail: exploreDetail, toc: tocReady ? exploreToc : null };
+  }
+
+  async function addOnlineBook(entry: OnlineVisit, manifest?: OnlineBookManifest): Promise<OnlineVisit | null> {
     const saved = $vbookReading?.saved.find(item => item.extension === entry.extension && item.url === entry.url);
     if (saved) return saved;
     const local = await libraryOverview();
@@ -1149,7 +1185,7 @@
     const categories = await categoryDialog.choose(entry.title, names);
     if (!categories) return null;
     const added = { ...entry, profile: { author: '', description: '', shortcut: false, ...entry.profile, categories } };
-    await saveVBookReading(added);
+    await saveVBookReading(added, manifest);
     toast('success', 'Đã thêm truyện vào thư viện.');
     return added;
   }
@@ -1159,15 +1195,16 @@
   }
 
   async function changeOnlineShelf(remove = false) {
-    const entry = onlineEntry();
+    const entry = readerPage === 'chapter' ? onlineEntry(chapterUrl, exploreChapTitle) : onlineEntry();
     if (!entry || shelfBusy || exploreBusy) return;
     shelfBusy = true;
     try {
       if (remove) {
         await removeVBookReading(entry, true);
+        offlineBook = null;
         toast('success', 'Đã gỡ truyện khỏi thư viện.');
       } else {
-        await addOnlineBook(entry);
+        await addOnlineBook(entry, currentBookManifest());
       }
     } catch (cause) {
       toast('error', String(cause));
@@ -1184,6 +1221,7 @@
   function loadOffline(local: VBookOfflineBook) {
     offlineBook = local;
     offlineView = true;
+    tocReady = false;
     bookAddress = local.book.url;
     const profile = local.book.profile;
     exploreDetail = {
@@ -1201,7 +1239,7 @@
     showReaderPage('book');
   }
 
-  function openDownload(action: ShelfAction = 'download') {
+  function openDownload(action: ShelfTransfer = 'download') {
     downloadMode = action;
     if (!selectedRangeItems().length) {
       firstTitle = 1;
@@ -1232,27 +1270,102 @@
       setReaderPage('sources');
       fromLibrary = true;
     }
-    const local = await vbookOfflineBook(ext.id, visit.url).catch(() => null);
-    if (local && action !== 'download' && (!visit.chapterUrl || local.chapters.some(chapter => chapter.url === visit.chapterUrl) || action === 'export')) {
-      selectSource(ext);
-      loadOffline(local);
+    const [manifest, local] = await Promise.all([
+      readSavedManifest(visit).catch(() => null),
+      vbookOfflineBook(ext.id, visit.url).catch(() => null),
+    ]);
+    if (exploreBusy || batchBusy) return;
+    selectSource(ext);
+    savedBookUrl = visit.url;
+    if (manifest && (manifest.toc !== null || !ext.scripts.toc)) {
+      bookAddress = visit.url;
+      offlineBook = local;
+      exploreDetail = manifest.detail ?? shelfDetail(visit);
+      exploreToc = manifest.toc ?? [];
+      tocReady = manifest.toc !== null;
+      firstTitle = 1;
+      lastTitle = titleRows.length;
+      showReaderPage('book');
     } else {
-      await openMatchedUrl(ext, visit.url);
+      await loadExploreBookByUrl(visit.url, action !== 'detail');
+      if (!exploreDetail && readerPage === 'book') exploreDetail = shelfDetail(visit);
+      const loaded = currentBookManifest();
+      if (loaded && tocReady) {
+        void refreshSavedManifest(visit, loaded).catch(cause => toast('error', String(cause)));
+      }
     }
     if (exploreDetail && visit.profile) {
       exploreDetail = { ...exploreDetail, name: visit.title, author: visit.profile.author,
         description: visit.profile.description, detail_text: '' };
     }
+    if (action === 'detail') return;
     if (action) {
       if (canExportText && titleRows.length) openDownload(action);
       else toast('info', 'Tải và xuất hiện hỗ trợ truyện chữ có mục lục.');
       return;
     }
-    if (!visit.chapterUrl || chapterUrl === visit.chapterUrl && readerPage === 'chapter') return;
-    const entry = exploreToc.find(item => item.url === visit.chapterUrl);
-    await openExploreChap(entry ?? {
-      name: visit.chapter, url: visit.chapterUrl, host: '', pay: false, item_type: 'chapter', index: -1,
-    }, visit.contentType);
+    if (chapterUrl === visit.chapterUrl && readerPage === 'chapter') return;
+    const entry = visit.chapterUrl
+      ? exploreToc.find(item => item.url === visit.chapterUrl) ?? {
+          name: visit.chapter, url: visit.chapterUrl, host: '', pay: false, item_type: 'chapter', index: -1,
+        }
+      : fromShelf ? readable[0] : undefined;
+    if (entry) await openExploreChap(entry, visit.contentType, false, visit.scrollPermille);
+  }
+
+  function shelfDetail(visit: OnlineVisit): VBookDetail {
+    return {
+      name: visit.title, cover: visit.cover, author: visit.profile?.author || '',
+      description: visit.profile?.description || '', url: visit.url, detail_type: visit.contentType,
+      host: '', detail_html: '', detail_text: '', format: '', ongoing: null,
+      genres: [], genre_sources: [], suggestions: [], reviews: [], comments: [],
+    };
+  }
+
+  async function refreshBookToc() {
+    if (!exploreTarget || exploreBusy || batchBusy) return;
+    const entry = onlineEntry();
+    exploreBusy = true;
+    try {
+      const toc = await vbookToc(exploreTarget.id, exploreDetail?.url || bookAddress);
+      exploreToc = toc;
+      tocReady = true;
+      offlineView = false;
+      firstTitle = 1;
+      lastTitle = titleRows.length;
+      if (entry) await refreshSavedManifest(entry, { detail: null, toc });
+      toast('success', 'Đã cập nhật mục lục.');
+    } catch (cause) {
+      toast('error', String(cause));
+    } finally {
+      exploreBusy = false;
+    }
+  }
+
+  function openChapterToc() {
+    tocSearch = '';
+    const selected = exploreToc.findIndex(chapter => chapter.index === openedChapter);
+    tocPage = Math.max(0, Math.floor(selected / tocPageSize));
+    chapterToc.showModal();
+    void tick().then(() => chapterToc.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }));
+  }
+
+  function flushReadingScroll() {
+    clearTimeout(readingScrollTimer);
+    const position = pendingScroll;
+    pendingScroll = undefined;
+    if (position) void saveReadingScroll(position.entry, position.scroll).catch(cause => toast('error', String(cause)));
+  }
+
+  function trackReadingScroll(event: Event) {
+    if (readerPage !== 'chapter' || restoringScroll || !chapterUrl) return;
+    const body = event.currentTarget as HTMLElement;
+    const length = body.scrollHeight - body.clientHeight;
+    const entry = onlineEntry(chapterUrl, exploreChapTitle);
+    if (length <= 0 || !entry) return;
+    pendingScroll = { entry, scroll: Math.round(Math.max(0, Math.min(1, body.scrollTop / length)) * 1000) };
+    clearTimeout(readingScrollTimer);
+    readingScrollTimer = setTimeout(flushReadingScroll, 650);
   }
 
   function selectedRangeItems(): VBookDownloadItem[] {
@@ -1296,7 +1409,7 @@
     try {
       const entry = onlineEntry();
       if (!entry) return;
-      const saved = await addOnlineBook(entry);
+      const saved = await addOnlineBook(entry, currentBookManifest());
       if (!saved) return;
       batchProgress = {
         completed: 0,
@@ -1336,7 +1449,7 @@
     try {
       const bookTitle = exploreDetail?.name || exploreTarget.name || 'vBook';
       const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
-      const res = await vbookExportChapters(exploreTarget.id, bookTitle, hint, items, format, exploreDetail?.url || bookAddress, $readerBehavior);
+      const res = await vbookExportChapters(exploreTarget.id, bookTitle, hint, items, format, savedBookUrl || exploreDetail?.url || bookAddress, $readerBehavior);
       if (res) {
         batchResult = res;
         batchNotice = `Đã xuất ${res.succeeded}/${res.total} chương ra ${res.output_path}.`;
@@ -1378,7 +1491,7 @@
   }
 
   function chapterCacheKey(url: string, hint: string) {
-    return JSON.stringify([exploreTarget?.id, exploreDetail?.url || bookAddress, hint, url]);
+    return JSON.stringify([exploreTarget?.id, savedBookUrl || exploreDetail?.url || bookAddress, hint, url]);
   }
 
   async function fetchQueuedChapters() {
@@ -1408,7 +1521,7 @@
       neighbors.push(readable[position + distance], readable[position - distance]);
     }
     const title = exploreDetail?.name;
-    const url = exploreDetail?.url || bookAddress;
+    const url = savedBookUrl || exploreDetail?.url || bookAddress;
     const epoch = ++prefetchEpoch;
     prefetchDelay.abort();
     prefetchDelay = new AbortController();
@@ -1446,8 +1559,10 @@
     void fetchQueuedChapters();
   }
 
-  async function openExploreChap(entry: VBookTocItem, contentType?: string, refresh = false) {
+  async function openExploreChap(entry: VBookTocItem, contentType?: string, refresh = false, scroll = 0) {
     if (!exploreTarget || exploreBusy || batchBusy || !entry.url || entry.item_type === 'section' || entry.pay) return;
+    flushReadingScroll();
+    restoringScroll = true;
     exploreBusy = true;
     exploreError = '';
     exploreChap = null;
@@ -1460,7 +1575,6 @@
     exploreChapTitle = entry.name;
     chapterUrl = entry.url;
     openedChapter = entry.index;
-    exploreSavedNotice = '';
     resolvedTrack = null;
     playerUrl = '';
     playerFailed = false;
@@ -1468,35 +1582,21 @@
     showReaderPage('chapter');
     try {
       const hint = contentType || exploreDetail?.detail_type || exploreTarget.ext_type;
-      const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, exploreDetail?.url || bookAddress);
+      const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, savedBookUrl || exploreDetail?.url || bookAddress);
       const prepared = refresh ? undefined : prefetched.get(chapterCacheKey(entry.url, hint));
       exploreChap = await (prepared ? prepared.catch(load) : load());
       recordOnline(entry.url, entry.name || (exploreChap.kind === 'novel' ? exploreChap.title : ''), hint);
       if ($readerBehavior.quickTranslation) void showQuickTranslation(exploreChap);
       await revealChapter();
+      if (readingBody) {
+        readingBody.scrollTop = (readingBody.scrollHeight - readingBody.clientHeight) * scroll / 1000;
+      }
       exploreBusy = false;
       queueNeighborChapters(entry, hint);
     } catch (cause) {
       exploreError = String(cause);
     } finally {
-      exploreBusy = false;
-    }
-  }
-
-  async function saveExploreChapterToLibrary() {
-    if (!exploreChap || exploreChap.kind !== 'novel' || exploreBusy) return;
-    exploreBusy = true;
-    exploreError = '';
-    exploreSavedNotice = '';
-    try {
-      const bookTitle = exploreDetail?.name || exploreTarget?.name || 'vBook';
-      const chapTitle = exploreChapTitle || exploreChap.title || 'Chương 1';
-      await vbookSaveChapterToLibrary(bookTitle, chapTitle, exploreChap.text, exploreDetail?.cover);
-      exploreSavedNotice = `Đã lưu "${bookTitle} - ${chapTitle}" vào Thư viện.`;
-      window.dispatchEvent(new CustomEvent('novel-studio-library-changed'));
-    } catch (cause) {
-      exploreError = String(cause);
-    } finally {
+      requestAnimationFrame(() => { restoringScroll = false; });
       exploreBusy = false;
     }
   }
@@ -1650,7 +1750,6 @@
   observeToast("error", () => exploreError);
   observeToast("success", () => copyNotice);
   observeToast("success", () => batchNotice);
-  observeToast("success", () => exploreSavedNotice);
   observeToast("error", () => playerFailed ? "Không phát được nguồn này trên máy." : null);
   observeToast("error", () => engineError);
 </script>
@@ -2340,6 +2439,39 @@
   <ReaderHistory onOpen={resumeOnline} onAdd={addHistoryBook} onDownload={entry => resumeOnline(entry, 'download')} />
 {/if}
 
+<dialog class="reader-toc-dialog" bind:this={chapterToc} aria-labelledby="online-toc-title">
+  <header class="toc-title">
+    <h2 id="online-toc-title">Mục lục <span class="num">{exploreToc.length}</span></h2>
+    <button class="studio-icon-btn" type="button" aria-label="Đóng mục lục" title="Đóng mục lục"
+      onclick={() => chapterToc.close()}><StudioIcon name="close" size={19} /></button>
+  </header>
+  <input type="search" aria-label="Tìm chương" placeholder="Tìm tên hoặc số chương…"
+    bind:value={tocSearch} oninput={() => { tocPage = 0; }} />
+  <ul class="online-toc-rows">
+    {#each tocWindow as chapter (chapter.index)}
+      <li>
+        <button type="button" class="explore-item-btn" aria-current={openedChapter === chapter.index ? 'true' : undefined}
+          disabled={chapter.pay || chapter.item_type === 'section' || !chapter.url}
+          onclick={() => { chapterToc.close(); void openExploreChap(chapter); }}>
+          {#if titlePositions.has(chapter.index)}<small>{titlePositions.get(chapter.index)}</small>{/if}
+          <span>{chapter.name}</span>
+          {#if chapter.pay}<small>Cần quyền truy cập</small>{/if}
+        </button>
+      </li>
+    {:else}
+      <li class="muted-hint">Chưa tìm thấy chương phù hợp.</li>
+    {/each}
+  </ul>
+  {#if tocPageCount > 1}
+    <footer class="toc-page-controls">
+      <BackButton label="Trang trước" disabled={tocPage === 0} onclick={() => { tocPage -= 1; }} />
+      <span>{tocPage + 1} / {tocPageCount}</span>
+      <button class="studio-icon-btn" type="button" aria-label="Trang sau" title="Trang sau"
+        disabled={tocPage + 1 >= tocPageCount} onclick={() => { tocPage += 1; }}><StudioIcon name="chevron" /></button>
+    </footer>
+  {/if}
+</dialog>
+
 <BookCategoryDialog bind:this={categoryDialog} />
 
 <dialog bind:this={downloadDialog} aria-labelledby="download-book-title">
@@ -2366,8 +2498,9 @@
 </dialog>
 
 <dialog bind:this={unsaveDialog} aria-labelledby="unsave-book-title">
-  <h2 id="unsave-book-title">Gỡ truyện khỏi thư viện?</h2>
+  <h2 id="unsave-book-title">Xóa truyện khỏi máy?</h2>
   <p>{exploreDetail?.name || exploreTarget?.name}</p>
+  <p>Mục lục, chương tải xuống và ảnh đã lưu của truyện sẽ bị xóa.</p>
   <div class="dialog-actions">
     <button type="button" class="button" onclick={() => unsaveDialog.close()}>Giữ lại</button>
     <button type="button" class="button primary" onclick={() => { unsaveDialog.close(); void changeOnlineShelf(true); }}>Gỡ truyện</button>
@@ -2382,6 +2515,10 @@
     {#if readerPage === 'extension'}
       <button type="button" class="studio-icon-btn" aria-label="Cài đặt nguồn" title="Cài đặt nguồn"
         onclick={() => exploreTarget && openConfigDialog(exploreTarget)}><StudioIcon name="settings" size={19} /></button>
+    {:else if readerPage === 'chapter' && exploreToc.length}
+      <button class="button icon-label" type="button" disabled={exploreBusy} onclick={openChapterToc}>
+        <StudioIcon name="text" size={17} /> Mục lục
+      </button>
     {/if}
   </header>
 
@@ -2470,7 +2607,11 @@
       {/if}
 
       {#if exploreTarget?.scripts.toc}
-      <h2>Mục lục {#if !tocPending}<span class="num">{exploreToc.length}</span>{/if}</h2>
+      <div class="toc-title">
+        <h2>Mục lục {#if !tocPending}<span class="num">{exploreToc.length}</span>{/if}</h2>
+        <button class="studio-icon-btn" type="button" aria-label="Cập nhật mục lục" title="Cập nhật mục lục"
+          disabled={exploreBusy || batchBusy} onclick={refreshBookToc}><StudioIcon name="refresh" size={18} /></button>
+      </div>
       {#if tocPending}
         <div class="toc-placeholder" role="status" aria-label="Đang tải mục lục">
           {#each Array.from({ length: 7 }) as _, index}
@@ -2577,15 +2718,9 @@
                 <button type="button" class="button" disabled={exploreBusy} onclick={() => openExploreChap(readable[chapterPosition], undefined, true)}>Tải lại chương</button>
               {/if}
             </div>
-            {#if exploreChap.kind === 'novel' && exploreChap.text.trim().length > 0}
-              <button
-                id="vbook-save-to-library-btn"
-                class="button primary mini-action"
-                type="button"
-                onclick={saveExploreChapterToLibrary}
-                disabled={exploreBusy}
-              >
-                Lưu vào Thư viện
+            {#if !savedOnline}
+              <button class="button primary icon-label" type="button" onclick={() => changeOnlineShelf()} disabled={exploreBusy || shelfBusy}>
+                <StudioIcon name="bookmark" size={17} /> Thêm vào thư viện
               </button>
             {/if}
           </div>
@@ -2595,7 +2730,11 @@
               <button type="button" class="button" aria-pressed={quickVisible} disabled={quickPending}
                 onclick={() => exploreChap && showQuickTranslation(exploreChap)}>Dịch QT</button>
             </div>
-            <pre class="chap-text" aria-busy={quickPending}>{quickVisible ? quickText : exploreChap.text}</pre>
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard focus lets readers scroll the chapter with keys.) -->
+            <section class="online-reading-body" aria-label="Nội dung chương" tabindex="0"
+              bind:this={readingBody} onscroll={trackReadingScroll}>
+              <pre class="chap-text" aria-busy={quickPending}>{quickVisible ? quickText : exploreChap.text}</pre>
+            </section>
             {#if chapterComments.length}
               <div class="detail-links">
                 {#each chapterComments as source}
@@ -2607,7 +2746,7 @@
             <div class="comic-pages">
               {#each exploreChap.images as image, index}
                 {#if exploreTarget}
-                  <VBookComicPage extensionId={exploreTarget.id} {chapterUrl} chapterTitle={exploreChapTitle} bookTitle={exploreDetail?.name} {image} page={index + 1} />
+                  <VBookComicPage extensionId={exploreTarget.id} {chapterUrl} chapterTitle={exploreChapTitle} bookTitle={exploreDetail?.name} bookUrl={savedBookUrl || exploreDetail?.url || bookAddress} {image} page={index + 1} />
                 {/if}
               {:else}
                 <p class="muted-hint">Chương này chưa có ảnh.</p>
@@ -3348,6 +3487,16 @@
     flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; align-self: center;
     font-size: clamp(1.6rem, 4vw, 2.5rem);
   }
+  .toc-title, .toc-page-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .toc-title h2 { margin: 0; }
+  .reader-toc-dialog { width: min(620px, calc(100% - 20px)); max-height: calc(100dvh - 24px); }
+  .reader-toc-dialog input { width: 100%; margin-block: 8px; }
+  .online-toc-rows { list-style: none; padding: 0; overflow-y: auto; max-height: min(52dvh, 490px); }
+  .online-toc-rows button { display: flex; gap: 9px; min-height: 44px; align-items: center; text-align: start; width: 100%; }
+  .online-toc-rows button[aria-current] { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--selection); }
+  .online-toc-rows button > small { color: var(--muted); flex-shrink: 0; }
+  .toc-page-controls { justify-content: center; }
+  .online-reading-body { overflow: auto; max-height: max(260px, calc(100dvh - var(--studio-dock, 0px) - 190px)); }
   .vbook-reader-page .chap-text { max-height: none; width: min(100%, 78ch); margin-inline: auto; font: inherit; line-height: 1.75; }
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
   .book-layout { display: grid; gap: clamp(14px, 2vw, 24px); align-items: start; }

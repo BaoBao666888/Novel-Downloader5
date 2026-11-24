@@ -42,6 +42,7 @@ export type SharedBrowserSnapshot = {
 };
 
 export const getSharedBrowserState = () => invoke<SharedBrowserSnapshot>('shared_browser_state');
+export const checkpointSharedBrowser = () => invoke<void>('shared_browser_checkpoint');
 export const studioBrowserTabLimit = 8;
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
 export const sharedBrowserSetViewport = (bounds: BrowserBounds | null) =>
@@ -1457,8 +1458,8 @@ export const vbookPickCustomJavaPath = () =>
 export const getLibraryStats = (refreshStale = false) =>
   invoke<LibraryStats>('library_stats', { refreshStale });
 export const vbookReadImage = (
-  installedId: string, chapterUrl: string, image: VBookMediaImage, chapterTitle?: string, page?: number, bookTitle?: string,
-) => invoke<string>('vbook_read_image', { installedId, chapterUrl, image, chapterTitle, page, bookTitle });
+  installedId: string, chapterUrl: string, image: VBookMediaImage, chapterTitle?: string, page?: number, bookTitle?: string, bookUrl?: string,
+) => invoke<string>('vbook_read_image', { installedId, chapterUrl, image, chapterTitle, page, bookTitle, bookUrl });
 
 export const vbookSourceScreen = (installedId: string, request: VBookSourceRequest) =>
   invoke<VBookSourceResponse>('vbook_source_screen', { installedId, request });

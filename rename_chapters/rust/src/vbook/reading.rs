@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use super::runner::{VBookDetail, VBookTocItem};
 use crate::{CoreError, library::BookProfile};
 
 const RETENTION_MS: u64 = 30 * 24 * 60 * 60 * 1000;
@@ -24,6 +25,8 @@ pub struct OnlineVisit {
     #[serde(default)]
     pub time: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroll_permille: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<BookProfile>,
 }
 
@@ -41,7 +44,99 @@ impl OnlineVisit {
             self.chapter_url.clone_from(&other.chapter_url);
             self.chapter.clone_from(&other.chapter);
         }
+        if self.chapter_url == other.chapter_url && self.scroll_permille.is_none() {
+            self.scroll_permille = other.scroll_permille;
+        }
     }
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BookManifest {
+    pub detail: Option<VBookDetail>,
+    pub toc: Option<Vec<VBookTocItem>>,
+}
+
+fn manifest_path(root: &Path, extension: &str, url: &str) -> std::path::PathBuf {
+    let key = super::package::content_key(
+        &serde_json::to_vec(&(extension, url)).expect("serialize strings"),
+    );
+    root.join("vbook-reading-books").join(format!("{key}.json"))
+}
+
+pub fn book_manifest(
+    root: &Path,
+    extension: &str,
+    url: &str,
+) -> Result<Option<BookManifest>, CoreError> {
+    match fs::read(manifest_path(root, extension, url)) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err.into()),
+    }
+}
+
+fn write_manifest(
+    root: &Path,
+    extension: &str,
+    url: &str,
+    mut manifest: BookManifest,
+) -> Result<(), CoreError> {
+    let path = manifest_path(root, extension, url);
+    if manifest.detail.is_none() || manifest.toc.is_none() {
+        let previous = book_manifest(root, extension, url)?.unwrap_or_default();
+        manifest.detail = manifest.detail.or(previous.detail);
+        manifest.toc = manifest.toc.or(previous.toc);
+    }
+    if manifest.detail.is_some() || manifest.toc.is_some() {
+        super::store::write_json_atomic(&path, &manifest)?;
+    }
+    Ok(())
+}
+
+pub fn save_book(
+    root: &Path,
+    entry: OnlineVisit,
+    manifest: BookManifest,
+) -> Result<ReadingState, CoreError> {
+    update_with(root, |state| {
+        write_manifest(root, &entry.extension, &entry.url, manifest)?;
+        Ok(state.save(entry))
+    })
+}
+
+pub fn refresh_saved_manifest(
+    root: &Path,
+    extension: &str,
+    url: &str,
+    manifest: BookManifest,
+) -> Result<(), CoreError> {
+    update_with(root, |state| {
+        if state
+            .saved
+            .iter()
+            .any(|book| book.extension == extension && book.url == url)
+        {
+            write_manifest(root, extension, url, manifest)?;
+        }
+        Ok(false)
+    })?;
+    Ok(())
+}
+
+pub fn remove_book(
+    root: &Path,
+    extension: &str,
+    url: &str,
+    _saved: bool,
+) -> Result<ReadingState, CoreError> {
+    let _lock = lock(root)?;
+    let state = update_locked(root, |state| {
+        let from_shelf = state.remove(extension, url, true);
+        let from_history = state.remove(extension, url, false);
+        Ok(from_shelf || from_history)
+    })?;
+    let _ = fs::remove_file(manifest_path(root, extension, url));
+    Ok(state)
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -74,7 +169,21 @@ pub fn update(
     root: &Path,
     action: impl FnOnce(&mut ReadingState) -> bool,
 ) -> Result<ReadingState, CoreError> {
+    update_with(root, |state| Ok(action(state)))
+}
+
+fn update_with(
+    root: &Path,
+    action: impl FnOnce(&mut ReadingState) -> Result<bool, CoreError>,
+) -> Result<ReadingState, CoreError> {
     let _lock = lock(root)?;
+    update_locked(root, action)
+}
+
+fn update_locked(
+    root: &Path,
+    action: impl FnOnce(&mut ReadingState) -> Result<bool, CoreError>,
+) -> Result<ReadingState, CoreError> {
     let path = root.join("vbook-reading.json");
     let mut state = match fs::read(&path) {
         Ok(data) => serde_json::from_slice::<ReadingState>(&data)?,
@@ -82,7 +191,7 @@ pub fn update(
         Err(err) => return Err(err.into()),
     };
     let pruned = state.prune(current_time());
-    if action(&mut state) || pruned {
+    if action(&mut state)? || pruned {
         super::store::write_json_atomic(&path, &state)?;
     }
     Ok(state)
@@ -99,9 +208,14 @@ impl ReadingState {
     pub fn record(&mut self, mut entry: OnlineVisit, keep_history: bool) -> bool {
         if let Some(saved) = self.saved.iter_mut().find(|saved| saved.matches(&entry)) {
             if !entry.chapter_url.is_empty() {
+                entry.keep_chapter(saved);
+                let changed = saved.chapter_url != entry.chapter_url
+                    || saved.chapter != entry.chapter
+                    || saved.scroll_permille != entry.scroll_permille;
                 saved.chapter_url = entry.chapter_url;
                 saved.chapter = entry.chapter;
-                return true;
+                saved.scroll_permille = entry.scroll_permille;
+                return changed;
             }
             return false;
         }
@@ -143,6 +257,25 @@ impl ReadingState {
         self.saved.retain(|previous| !previous.matches(&entry));
         entry.time = current_time();
         self.saved.insert(0, entry);
+        true
+    }
+
+    pub fn set_scroll(&mut self, extension: &str, url: &str, chapter: &str, scroll: u16) -> bool {
+        let Some(entry) = self
+            .saved
+            .iter_mut()
+            .chain(self.history.iter_mut())
+            .find(|entry| {
+                entry.extension == extension && entry.url == url && entry.chapter_url == chapter
+            })
+        else {
+            return false;
+        };
+        let scroll = Some(scroll.min(1000));
+        if entry.scroll_permille == scroll {
+            return false;
+        }
+        entry.scroll_permille = scroll;
         true
     }
 
@@ -218,8 +351,74 @@ mod tests {
             chapter_url: String::new(),
             chapter: String::new(),
             time: 0,
+            scroll_permille: None,
             profile: None,
         }
+    }
+
+    #[test]
+    fn saved_toc_survives_reopening_and_remains_outside_the_shelf_index() {
+        let root = tempfile::tempdir().unwrap();
+        let entry = book("Truyện A");
+        let toc = vec![VBookTocItem {
+            name: "Chương thử".into(),
+            url: "chapter-a".into(),
+            host: String::new(),
+            pay: false,
+            item_type: "chapter".into(),
+            index: 0,
+        }];
+        save_book(
+            root.path(),
+            entry.clone(),
+            BookManifest {
+                detail: None,
+                toc: Some(toc.clone()),
+            },
+        )
+        .unwrap();
+        refresh_saved_manifest(
+            root.path(),
+            &entry.extension,
+            &entry.url,
+            BookManifest::default(),
+        )
+        .unwrap();
+        let shelf = fs::read_to_string(root.path().join("vbook-reading.json")).unwrap();
+        assert!(!shelf.contains("Chương thử"));
+        let loaded = book_manifest(root.path(), &entry.extension, &entry.url)
+            .unwrap()
+            .unwrap();
+        assert_eq!(loaded.toc, Some(toc));
+        remove_book(root.path(), &entry.extension, &entry.url, true).unwrap();
+        assert!(
+            book_manifest(root.path(), &entry.extension, &entry.url)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn scroll_position_belongs_to_the_current_chapter_and_survives_save() {
+        let root = tempfile::tempdir().unwrap();
+        let mut first = book("Truyện A");
+        first.chapter_url = "chapter-a".into();
+        update(root.path(), |state| state.record(first.clone(), true)).unwrap();
+        update(root.path(), |state| {
+            state.set_scroll("fixture", "Truyện A", "chapter-a", 472)
+        })
+        .unwrap();
+        let saved = save_book(root.path(), first.clone(), BookManifest::default()).unwrap();
+        assert_eq!(saved.saved[0].scroll_permille, Some(472));
+        let mut second = first;
+        second.chapter_url = "chapter-b".into();
+        update(root.path(), |state| state.record(second, false)).unwrap();
+        let saved = update(root.path(), |state| {
+            state.set_scroll("fixture", "Truyện A", "chapter-a", 800)
+        })
+        .unwrap();
+        assert_eq!(saved.saved[0].chapter_url, "chapter-b");
+        assert_eq!(saved.saved[0].scroll_permille, None);
     }
 
     #[test]

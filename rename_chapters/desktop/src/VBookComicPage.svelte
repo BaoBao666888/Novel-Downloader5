@@ -3,11 +3,11 @@
   import { onMount } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
-  let { extensionId, chapterUrl, chapterTitle, bookTitle, image, page }: {
+  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page }: {
     extensionId: string;
     chapterUrl: string;
     chapterTitle: string;
-    bookTitle?: string;
+    bookTitle?: string; bookUrl?: string;
     image: VBookMediaImage;
     page: number;
   } = $props();
@@ -33,7 +33,7 @@
     src = '';
     failure = '';
     try {
-      const data = await vbookReadImage(extensionId, chapterUrl, image, chapterTitle, page, bookTitle);
+      const data = await vbookReadImage(extensionId, chapterUrl, image, chapterTitle, page, bookTitle, bookUrl);
       const sig = atob(data.slice(0, 16));
       const mime = sig.startsWith('\x89PNG') ? 'png'
         : sig.startsWith('\xff\xd8\xff') ? 'jpeg'

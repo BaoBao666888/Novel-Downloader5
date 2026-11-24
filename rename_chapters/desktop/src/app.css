@@ -283,6 +283,33 @@ h1, h2, h3, p { margin: 0; }
   text-align: start;
   font-weight: 600;
 }
+.area-nav { grid-template-columns: minmax(0, 1fr); }
+.area-nav button { position: relative; min-width: 0; gap: 8px; padding-inline: 6px; }
+.rail-glyph {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+}
+.area-nav button[aria-current="page"] {
+  color: var(--accent);
+  background: var(--selection);
+  font-weight: 750;
+}
+.area-nav button[aria-current="page"] .rail-glyph {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.area-nav button[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset: 12px auto 12px 0;
+  width: 3px;
+  border-radius: 4px;
+  background: var(--accent);
+}
 .area-nav button > svg, .rail-theme > svg, .studio-icon-btn > svg, .icon-label > svg { flex: 0 0 auto; }
 .rail-label { white-space: nowrap; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
 .masthead:hover .rail-label, .masthead:has(:focus-visible) .rail-label { opacity: 1; }
@@ -292,7 +319,7 @@ h1, h2, h3, p { margin: 0; }
   background: var(--inset);
   color: var(--ink);
 }
-:where(.area-nav button, .settings-tab)[aria-current="page"],
+.settings-tab[aria-current="page"],
 .studio-icon-btn:is([aria-expanded="true"], [aria-pressed="true"]) {
   color: var(--accent);
   background: var(--selection);
@@ -328,6 +355,7 @@ main.browser-main {
   .masthead :is(.brand, .rail-theme) { display: none; }
   .area-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
   .area-nav button { flex-direction: column; gap: 2px; padding-inline: 3px; min-width: 0; }
+  .area-nav button[aria-current="page"]::before { content: none; }
   .area-nav .rail-label { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; opacity: 1; }
 }
 
@@ -1123,7 +1151,11 @@ details[open] > summary::before {
 }
 summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
-:root { --reader-card-width: 164px; --reader-cover-width: 245px; }
+:root { --reader-card-width: 220px; --reader-cover-width: 245px; }
+@media (max-width: 520px) {
+  :root { --reader-card-width: 41vw; }
+}
+.reader-card-title { display: block; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-reader-layout='compact'] { --reader-card-width: 126px; --reader-cover-width: 170px; }
 :root[data-reader-layout='text'] { --reader-card-width: 240px; }
 :root[data-reader-layout='text'] .reader-cover { display: none !important; }

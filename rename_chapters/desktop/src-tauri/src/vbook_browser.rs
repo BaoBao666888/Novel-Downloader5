@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
-use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
@@ -31,7 +29,7 @@ impl Default for VBookBrowserBridgeState {
 }
 
 impl VBookBrowserBridgeState {
-    pub fn init(&self, app: AppHandle, sessions_root: PathBuf) -> Result<(), String> {
+    pub fn init(&self, app: AppHandle) -> Result<(), String> {
         let mut guard = self
             .server
             .lock()
@@ -39,9 +37,8 @@ impl VBookBrowserBridgeState {
         if guard.is_some() {
             return Ok(());
         }
-        let backend = Arc::new(
-            DesktopVBookBrowserBackend::new(app, sessions_root).map_err(|err| err.to_string())?,
-        );
+        let backend =
+            Arc::new(DesktopVBookBrowserBackend::new(app).map_err(|err| err.to_string())?);
         let server = VBookBrowserBridgeServer::start(backend).map_err(|err| err.to_string())?;
         *guard = Some(server);
         Ok(())
@@ -70,7 +67,6 @@ impl VBookBrowserBridgeState {
 
 struct SessionEntry {
     label: String,
-    data_dir: PathBuf,
     user_agent: String,
     pending_cookies: Vec<String>,
     nav_urls: Arc<Mutex<Vec<String>>>,
@@ -87,7 +83,6 @@ type EnsureWindowHandle = (
 
 pub struct DesktopVBookBrowserBackend {
     app: AppHandle,
-    sessions_root: PathBuf,
     next_session: AtomicU64,
     next_cb: AtomicU64,
     sessions: Mutex<HashMap<String, SessionEntry>>,
@@ -99,8 +94,7 @@ pub struct DesktopVBookBrowserBackend {
 }
 
 impl DesktopVBookBrowserBackend {
-    pub fn new(app: AppHandle, sessions_root: PathBuf) -> Result<Self, CoreError> {
-        fs::create_dir_all(&sessions_root)?;
+    pub fn new(app: AppHandle) -> Result<Self, CoreError> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         listener.set_nonblocking(true)?;
         let cb_port = listener.local_addr()?.port();
@@ -134,7 +128,6 @@ impl DesktopVBookBrowserBackend {
 
         Ok(Self {
             app,
-            sessions_root,
             next_session: AtomicU64::new(1),
             next_cb: AtomicU64::new(1),
             sessions: Mutex::new(HashMap::new()),
@@ -151,14 +144,13 @@ impl DesktopVBookBrowserBackend {
         session_id: &str,
         initial_url: Url,
     ) -> Result<EnsureWindowHandle, CoreError> {
-        let (label, data_dir, ua, cookies, nav_urls, load_signal, already_created) = {
+        let (label, ua, cookies, nav_urls, load_signal, already_created) = {
             let mut guard = self.sessions.lock().map_err(|_| "Session lock poisoned")?;
             let sess = guard
                 .get_mut(session_id)
                 .ok_or("Browser session không tồn tại hoặc đã đóng.")?;
             (
                 sess.label.clone(),
-                sess.data_dir.clone(),
                 sess.user_agent.clone(),
                 sess.pending_cookies.clone(),
                 Arc::clone(&sess.nav_urls),
@@ -171,7 +163,8 @@ impl DesktopVBookBrowserBackend {
             return Ok((win, load_signal, nav_urls));
         }
 
-        fs::create_dir_all(&data_dir)?;
+        crate::shared_browser::prepare_shared_profile(&self.app)?;
+        let data_dir = crate::shared_browser::shared_browser_webview_dir(&self.app)?;
         let nav_urls_hook = Arc::clone(&nav_urls);
         let load_hook = Arc::clone(&load_signal);
 
@@ -197,14 +190,16 @@ impl DesktopVBookBrowserBackend {
   }
 })();"#,
         );
+        let initial_origin = serde_json::to_string(&initial_url.origin().ascii_serialization())?;
         for c in &cookies {
             if let Ok(lit) = serde_json::to_string(c) {
                 init_js.push_str(&format!(
-                    "\ntry {{ document.cookie = {lit}; }} catch(_){{}}"
+                    "\ntry {{ if (location.origin === {initial_origin}) document.cookie = {lit}; }} catch(_){{}}"
                 ));
             }
         }
 
+        let checkpoint_app = self.app.clone();
         let mut builder =
             WebviewWindowBuilder::new(&self.app, label.clone(), WebviewUrl::External(initial_url))
                 .title("vBook Browser Bridge")
@@ -224,6 +219,8 @@ impl DesktopVBookBrowserBackend {
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .on_page_load(move |_win, payload| {
                     if matches!(payload.event(), PageLoadEvent::Finished) {
+                        crate::shared_browser::note_cookie_target(&checkpoint_app, payload.url());
+                        crate::shared_browser::schedule_cookie_checkpoint(&checkpoint_app);
                         let (lock, cvar) = &*load_hook;
                         if let Ok(mut load_gen) = lock.lock() {
                             *load_gen += 1;
@@ -321,7 +318,6 @@ impl Drop for DesktopVBookBrowserBackend {
                 if let Some(win) = self.app.get_webview_window(&sess.label) {
                     let _ = win.destroy();
                 }
-                cleanup_dir_quiet(&sess.data_dir);
             }
         }
     }
@@ -331,13 +327,11 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
     fn create_session(&self) -> Result<String, CoreError> {
         let id = format!("vb-{}", self.next_session.fetch_add(1, Ordering::Relaxed));
         let label = format!("vbook-bridge-{id}");
-        let data_dir = self.sessions_root.join(&id);
         let mut guard = self.sessions.lock().map_err(|_| "Session lock poisoned")?;
         guard.insert(
             id.clone(),
             SessionEntry {
                 label,
-                data_dir,
                 user_agent: String::new(),
                 pending_cookies: Vec::new(),
                 nav_urls: Arc::new(Mutex::new(Vec::new())),
@@ -405,6 +399,7 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
         if !matches!(parsed.scheme(), "http" | "https") {
             return Err("vBook browser chỉ hỗ trợ URL HTTP/HTTPS.".into());
         }
+        crate::shared_browser::note_cookie_target(&self.app, &parsed);
         self.record_url(session_id, parsed.as_str());
 
         let was_created = {
@@ -591,21 +586,8 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
             if let Some(win) = self.app.get_webview_window(&sess.label) {
                 let _ = win.destroy();
             }
-            cleanup_dir_quiet(&sess.data_dir);
         }
         Ok(())
-    }
-}
-
-fn cleanup_dir_quiet(dir: &Path) {
-    for _ in 0..3 {
-        if !dir.exists() {
-            return;
-        }
-        if fs::remove_dir_all(dir).is_ok() {
-            return;
-        }
-        thread::sleep(Duration::from_millis(80));
     }
 }
 

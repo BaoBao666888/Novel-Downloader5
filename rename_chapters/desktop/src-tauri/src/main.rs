@@ -711,9 +711,7 @@ fn main() {
             app.manage(vbook_commands::VBookDownloadState::default());
             app.manage(quick_translate::QuickTranslation::default());
             let bridge_state = vbook_browser::VBookBrowserBridgeState::default();
-            if let Ok(vbook_dir) = vbook_commands::resolve_vbook_dir(app.handle()) {
-                let _ = bridge_state.init(app.handle().clone(), vbook_dir.join("browser-sessions"));
-            }
+            let _ = bridge_state.init(app.handle().clone());
             app.manage(bridge_state);
             upload_runtime::spawn_scheduler_loop(
                 app.handle().clone(),
@@ -812,6 +810,7 @@ fn main() {
             wikidich::works::update_wiki_book_meta,
             wikidich::works::refresh_wiki_book_detail,
             shared_browser::shared_browser_state,
+            shared_browser::shared_browser_checkpoint,
             shared_browser::shared_browser_set_viewport,
             shared_browser::shared_browser_open,
             shared_browser::shared_browser_focus_tab,
@@ -879,6 +878,9 @@ fn main() {
             vbook_commands::vbook_get_reading,
             vbook_commands::vbook_record_reading,
             vbook_commands::vbook_save_reading,
+            vbook_commands::vbook_read_saved_manifest,
+            vbook_commands::vbook_refresh_saved_manifest,
+            vbook_commands::vbook_save_reading_scroll,
             vbook_commands::vbook_edit_saved,
             vbook_commands::vbook_remove_reading,
             vbook_commands::vbook_import_reading,

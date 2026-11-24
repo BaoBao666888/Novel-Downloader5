@@ -117,6 +117,9 @@ pub struct SharedBrowserState {
     io_lock: Mutex<()>,
     tab_creation: Mutex<()>,
     cookies: Mutex<()>,
+    user_agent: std::sync::OnceLock<String>,
+    cookie_targets: Mutex<std::collections::BTreeMap<String, Url>>,
+    checkpoint_pending: std::sync::atomic::AtomicBool,
     viewport: Mutex<BrowserViewport>,
     tabs: Mutex<TabRegistry>,
 }
@@ -168,6 +171,9 @@ impl Default for SharedBrowserState {
             io_lock: Mutex::new(()),
             tab_creation: Mutex::new(()),
             cookies: Mutex::new(()),
+            user_agent: std::sync::OnceLock::new(),
+            cookie_targets: Mutex::default(),
+            checkpoint_pending: std::sync::atomic::AtomicBool::new(false),
             viewport: Mutex::default(),
             tabs: Mutex::new(TabRegistry::default()),
         }
@@ -614,6 +620,9 @@ fn notify_tabs(app: &AppHandle) {
 }
 
 fn update_tab_page(app: &AppHandle, id: u64, url: Option<&Url>, title: Option<&str>) {
+    if let Some(url) = url {
+        note_cookie_target(app, url);
+    }
     let state = app.state::<SharedBrowserState>();
     let entry = {
         let Ok(mut tabs) = state.tabs.lock() else {
@@ -647,8 +656,10 @@ pub fn open_in_shared_browser(
     title_hint: Option<&str>,
     new_tab: bool,
 ) -> Result<SharedBrowserSnapshot, String> {
+    prepare_shared_profile(app)?;
     let engine = current_search_engine(app);
     let (url, search_query) = resolve_address_or_search(raw_url, &engine)?;
+    note_cookie_target(app, &url);
     let state = app.state::<SharedBrowserState>();
     let _create = state
         .tab_creation
@@ -726,6 +737,7 @@ pub fn open_in_shared_browser(
         .on_page_load(move |_, page| {
             if page.event() == PageLoadEvent::Finished {
                 update_tab_page(&load_app, tab_id, Some(page.url()), None);
+                schedule_cookie_checkpoint(&load_app);
             }
         })
         .on_document_title_changed(move |_, title| {
@@ -776,14 +788,192 @@ pub fn open_in_shared_browser(
     build_snapshot(app)
 }
 
+pub fn prepare_shared_profile(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<SharedBrowserState>();
+    let _guard = state.cookies.lock().map_err(|_| "Kho cookie đang bận.")?;
+    cookie_webview(app)?;
+    Ok(())
+}
+
+const COOKIE_VIEW_LABEL: &str = "shared-browser-cookie-reader";
+
+pub fn note_cookie_target(app: &AppHandle, url: &Url) {
+    if !is_allowed_web_url(url) {
+        return;
+    }
+    if let Ok(mut targets) = app.state::<SharedBrowserState>().cookie_targets.lock() {
+        let mut target = url.clone();
+        target.set_query(None);
+        target.set_fragment(None);
+        targets.insert(target.origin().ascii_serialization(), target);
+    }
+}
+
+#[cfg(windows)]
+#[derive(Serialize, Deserialize)]
+struct BrowserSessionSnapshot {
+    targets: Vec<Url>,
+    cookies: Vec<String>,
+}
+
+#[cfg(windows)]
+fn collect_browser_cookies(
+    view: &tauri::Webview,
+    targets: &[Url],
+) -> Result<Vec<Cookie<'static>>, String> {
+    let mut cookies = std::collections::BTreeMap::new();
+    for target in targets {
+        for cookie in view
+            .cookies_for_url(target.clone())
+            .map_err(|_| "Không đọc được phiên trình duyệt.")?
+        {
+            let key = (
+                cookie.name().to_owned(),
+                cookie.domain().unwrap_or_default().to_owned(),
+                cookie.path().unwrap_or("/").to_owned(),
+            );
+            cookies.insert(key, cookie);
+        }
+    }
+    Ok(cookies.into_values().collect())
+}
+
+fn browser_session_store(
+    app: &AppHandle,
+) -> Result<crate::secret_store::SessionSecretStore, String> {
+    Ok(crate::secret_store::SessionSecretStore::new(
+        shared_browser_root(app)?.join("session-cookies"),
+    ))
+}
+
+#[cfg(windows)]
+fn restore_session_cookies(app: &AppHandle, view: &tauri::Webview) -> Result<(), String> {
+    let Some(snapshot) = browser_session_store(app)?.load()? else {
+        return Ok(());
+    };
+    let saved: BrowserSessionSnapshot =
+        serde_json::from_str(&snapshot).map_err(|_| "Không đọc được phiên trình duyệt đã lưu.")?;
+    for url in &saved.targets {
+        note_cookie_target(app, url);
+    }
+    let existing = collect_browser_cookies(view, &saved.targets)?;
+    for raw in saved.cookies {
+        let Ok(cookie) = Cookie::parse(raw) else {
+            continue;
+        };
+        if cookie.domain().is_some()
+            && !existing.iter().any(|current| {
+                current.name() == cookie.name()
+                    && current.domain() == cookie.domain()
+                    && current.path() == cookie.path()
+            })
+        {
+            view.set_cookie(cookie)
+                .map_err(|_| "Không khôi phục được phiên trình duyệt.")?;
+        }
+    }
+    if let Some(target) = saved.targets.first() {
+        let _ = view.cookies_for_url(target.clone());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn save_session_cookies(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<SharedBrowserState>();
+    let _guard = state.cookies.lock().map_err(|_| "Kho cookie đang bận.")?;
+    let Some(view) = app.get_webview(COOKIE_VIEW_LABEL) else {
+        return Ok(());
+    };
+    let targets: Vec<Url> = state
+        .cookie_targets
+        .lock()
+        .map_err(|_| "Kho cookie đang bận.")?
+        .values()
+        .cloned()
+        .collect();
+    if targets.is_empty() {
+        return Ok(());
+    }
+    let cookies = collect_browser_cookies(&view, &targets)?;
+    let session: Vec<String> = cookies
+        .iter()
+        .filter(|cookie| cookie.expires_datetime().is_none() && cookie.max_age().is_none())
+        .map(ToString::to_string)
+        .collect();
+    let store = browser_session_store(app)?;
+    if session.is_empty() {
+        store.clear()?;
+    } else {
+        let snapshot = serde_json::to_string(&BrowserSessionSnapshot {
+            targets,
+            cookies: session,
+        })
+        .map_err(|_| "Không lưu được phiên trình duyệt.")?;
+        if store.load()?.as_deref() != Some(snapshot.as_str()) {
+            store.save(&snapshot)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn schedule_cookie_checkpoint(app: &AppHandle) {
+    if !cfg!(windows) {
+        return;
+    }
+    let state = app.state::<SharedBrowserState>();
+    if state.checkpoint_pending.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        app.state::<SharedBrowserState>()
+            .checkpoint_pending
+            .store(false, Ordering::Release);
+        #[cfg(windows)]
+        if save_session_cookies(&app).is_err() {
+            eprintln!("Không lưu được phiên trình duyệt chung.");
+        }
+    });
+}
+
+#[tauri::command]
+pub fn shared_browser_checkpoint(app: AppHandle) {
+    schedule_cookie_checkpoint(&app);
+}
+
+pub fn webview_user_agent(app: &AppHandle) -> Option<String> {
+    let state = app.state::<SharedBrowserState>();
+    if let Some(value) = state.user_agent.get() {
+        return Some(value.clone());
+    }
+    let _guard = state.cookies.lock().ok()?;
+    if let Some(value) = state.user_agent.get() {
+        return Some(value.clone());
+    }
+    let view = cookie_webview(app).ok()?;
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    view.eval_with_callback("navigator.userAgent", move |value| {
+        let _ = tx.send(value);
+    })
+    .ok()?;
+    let response = rx.recv_timeout(std::time::Duration::from_secs(2)).ok()?;
+    let agent: String = serde_json::from_str(&response).ok()?;
+    if agent.is_empty() || agent.chars().any(char::is_control) {
+        return None;
+    }
+    let _ = state.user_agent.set(agent.clone());
+    Some(agent)
+}
+
 fn cookie_webview(app: &AppHandle) -> Result<tauri::Webview, String> {
-    const LABEL: &str = "shared-browser-cookie-reader";
     // A hidden child shares the browser profile and is destroyed with the main window.
-    if let Some(view) = app.get_webview(LABEL) {
+    if let Some(view) = app.get_webview(COOKIE_VIEW_LABEL) {
         return Ok(view);
     }
     let blank = Url::parse("about:blank").map_err(|err| err.to_string())?;
-    let builder = WebviewBuilder::new(LABEL, WebviewUrl::External(blank))
+    let builder = WebviewBuilder::new(COOKIE_VIEW_LABEL, WebviewUrl::External(blank))
         .data_directory(shared_browser_webview_dir(app)?);
     let window = app
         .get_window("main")
@@ -798,6 +988,10 @@ fn cookie_webview(app: &AppHandle) -> Result<tauri::Webview, String> {
     if let Err(err) = view.hide() {
         let _ = view.close();
         return Err(err.to_string());
+    }
+    #[cfg(windows)]
+    if restore_session_cookies(app, &view).is_err() {
+        eprintln!("Không khôi phục được phiên trình duyệt chung.");
     }
     Ok(view)
 }
@@ -948,12 +1142,14 @@ pub fn site_cookie_header(
     legacy: Option<&str>,
 ) -> Result<String, String> {
     let target = parse_web_url(raw_url)?;
+    note_cookie_target(app, &target);
     let state = app.state::<SharedBrowserState>();
     let _guard = state.cookies.lock().map_err(|_| "Kho cookie đang bận.")?;
     let view = cookie_webview(app)?;
     let mut cookies = cookies_for_target(&view, &target)?;
     if let Some(header) = replacement.or_else(|| cookies.is_empty().then_some(legacy).flatten()) {
         cookies = replace_site_cookies(&view, &target, &cookies, header)?;
+        schedule_cookie_checkpoint(app);
     }
     Ok(cookies
         .iter()
@@ -1022,6 +1218,8 @@ pub async fn shared_browser_close_tab(
     tab_id: u64,
 ) -> Result<SharedBrowserSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(windows)]
+        let _ = save_session_cookies(&app);
         let label = {
             let state = app.state::<SharedBrowserState>();
             let mut reg = state
@@ -1371,6 +1569,7 @@ pub async fn shared_browser_clear_browsing_data(
             cookie_webview(&app)?
                 .clear_all_browsing_data()
                 .map_err(|err| err.to_string())?;
+            browser_session_store(&app)?.clear()?;
         }
 
         {
