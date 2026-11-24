@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from './BackButton.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import {
@@ -158,7 +159,7 @@
           </div>
         {/each}
         {#if pages > 1}<div class="credit-pages">
-          <button class="button" disabled={page === 0} onclick={() => (page -= 1)}>Trang trước</button>
+          <BackButton label="Trang trước" disabled={page === 0} onclick={() => (page -= 1)} />
           <span>Trang {page + 1} / {pages}</span>
           <button class="button" disabled={page + 1 === pages} onclick={() => (page += 1)}>Trang sau</button>
         </div>{/if}

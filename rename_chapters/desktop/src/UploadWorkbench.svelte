@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from './BackButton.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -1068,14 +1069,7 @@
             <h3>Danh sách chương đã chuẩn bị ({selectedJob.chapters.length})</h3>
             {#if totalChapterPages > 1}
               <div class="pager">
-                <button
-                  type="button"
-                  class="button subtle"
-                  disabled={clampedChapterPage === 0 || isBusy}
-                  onclick={() => (chapterPage = Math.max(0, clampedChapterPage - 1))}
-                >
-                  ← Trang trước
-                </button>
+                <BackButton label="Trang trước" disabled={clampedChapterPage === 0 || isBusy} onclick={() => (chapterPage = Math.max(0, clampedChapterPage - 1))} />
                 <span>
                   Trang {clampedChapterPage + 1} / {totalChapterPages} ({selectedJob.chapters.length} chương)
                 </span>

@@ -903,6 +903,7 @@ fn main() {
             vbook_commands::vbook_run_extension_action,
             vbook_commands::vbook_read_delay,
             vbook_commands::vbook_open_website,
+            vbook_commands::vbook_fetch_subtitle,
             vbook_commands::studio_webview_version,
             vbook_commands::vbook_runner_status,
             vbook_commands::vbook_get_runtime_config,

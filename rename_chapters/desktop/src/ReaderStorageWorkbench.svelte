@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from './BackButton.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
@@ -101,7 +102,7 @@
 
 <section class="storage-workbench" aria-labelledby="reader-storage-title">
   <header>
-    <button class="button" type="button" onclick={onBack}>Về thư viện</button>
+    <BackButton onclick={onBack} />
     <h1 id="reader-storage-title">Dung lượng Reader</h1>
     {#if inventory}<p class="total">Dữ liệu trên đĩa <strong>{bytes(inventory.total_bytes)}</strong></p>{/if}
       {#if inventory?.folders.length}

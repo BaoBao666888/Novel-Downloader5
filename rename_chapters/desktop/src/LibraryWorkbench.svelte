@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from './BackButton.svelte';
   import { readerBehavior } from './reader-behavior';
   import CategoryFilterDialog, { type CategoryFilter } from './CategoryFilterDialog.svelte';
   import { observeToast } from './toast-effect.svelte';
@@ -1458,14 +1459,7 @@
       <footer class="proof-footer">
         <span class="num-stat" aria-live="polite">Trang {cursors.length}</span>
         <div class="proof-actions">
-          <button
-            class="button"
-            type="button"
-            disabled={pending !== null || cursors.length < 2}
-            onclick={() => loadPage(cursors.slice(0, -1))}
-          >
-            Trang trước
-          </button>
+          <BackButton label="Trang trước" disabled={pending !== null || cursors.length < 2} onclick={() => loadPage(cursors.slice(0, -1))} />
           <button
             class="button primary"
             type="button"

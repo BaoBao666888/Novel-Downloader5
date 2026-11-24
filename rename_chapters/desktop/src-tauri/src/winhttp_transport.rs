@@ -173,11 +173,61 @@ pub fn read_vbook_image(_url: &str, _referer: &str) -> Result<Vec<u8>, CoreError
         if !_url.starts_with("https://") || _referer.chars().any(char::is_control) {
             return Err("Địa chỉ ảnh không hợp lệ.".into());
         }
-        win_impl::WinHttpVBookTransport::new()?.fetch_bytes(_url, 25, 16 << 20, Some(_referer))
+        let headers = [("Referer".to_owned(), _referer.to_owned())];
+        win_impl::WinHttpVBookTransport::new()?.fetch_bytes(_url, 25, 16 << 20, Some(&headers))
     }
     #[cfg(not(windows))]
     {
         Err("Đọc ảnh của nguồn hiện dùng trên Windows.".into())
+    }
+}
+
+pub fn read_vbook_subtitle(
+    _url: &str,
+    _headers: std::collections::BTreeMap<String, String>,
+) -> Result<String, CoreError> {
+    #[cfg(windows)]
+    {
+        let is_token =
+            |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^`_|~".contains(&byte);
+        let mut headers = Vec::new();
+        for (name, value) in _headers {
+            let lower = name.to_ascii_lowercase();
+            if matches!(
+                lower.as_str(),
+                "host" | "content-length" | "transfer-encoding" | "connection"
+            ) || lower.starts_with("proxy-")
+            {
+                continue;
+            }
+            if name.is_empty() || !name.bytes().all(is_token) || value.chars().any(char::is_control)
+            {
+                return Err("Thông tin truy cập phụ đề không hợp lệ.".into());
+            }
+            if !value.is_empty() {
+                headers.push((name, value));
+            }
+        }
+        if headers.len() > 32
+            || headers
+                .iter()
+                .map(|(k, v)| k.len() + v.len())
+                .sum::<usize>()
+                > 32_768
+        {
+            return Err("Thông tin truy cập phụ đề quá dài.".into());
+        }
+        let bytes = win_impl::WinHttpVBookTransport::new()?.fetch_bytes(
+            _url,
+            20,
+            4_000_000,
+            Some(&headers),
+        )?;
+        String::from_utf8(bytes).map_err(|_| "Phụ đề không dùng chữ UTF-8.".into())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Phụ đề cần thông tin truy cập riêng hiện dùng trên Windows.".into())
     }
 }
 
@@ -854,15 +904,27 @@ mod win_impl {
             url: &str,
             timeout_sec: u64,
             max_bytes: usize,
-            image_referer: Option<&str>,
+            media_headers: Option<&[(String, String)]>,
         ) -> Result<Vec<u8>, CoreError> {
             use novel_studio_core::vbook::catalog::resolve_relative_url;
 
             let mut current = url.trim().to_owned();
-            for redirect in 0..=MAX_REDIRECTS {
-                if image_referer.is_some() && !current.starts_with("https://") {
-                    return Err("Nguồn chuyển hướng ảnh tới địa chỉ không hợp lệ.".into());
-                }
+            let media_url = media_headers
+                .map(|_| crate::shared_browser::parse_web_url(&current))
+                .transpose()?;
+            for _ in 0..=MAX_REDIRECTS {
+                let send_media_headers = if let Some(initial) = &media_url {
+                    let target = crate::shared_browser::parse_web_url(&current)?;
+                    let local_bridge = initial.scheme() == "http"
+                        && initial.host_str() == Some("127.0.0.1")
+                        && target.host_str() == Some("127.0.0.1");
+                    if target.scheme() != "https" && !local_bridge {
+                        return Err("Địa chỉ ảnh hoặc phụ đề không hợp lệ.".into());
+                    }
+                    target.origin() == initial.origin()
+                } else {
+                    false
+                };
                 let (is_https, parsed) = if let Some(stripped) = current.strip_prefix("http://") {
                     let rewritten = format!("https://{stripped}");
                     (false, parse_https_url(&rewritten)?)
@@ -919,20 +981,20 @@ mod win_impl {
                     )
                 };
 
-                if redirect == 0
-                    && let Some(referer) = image_referer.filter(|referer| !referer.is_empty())
-                {
-                    let value = to_wide_null(&format!("Referer: {referer}\r\n"));
-                    if unsafe {
-                        WinHttpAddRequestHeaders(
-                            req.0,
-                            value.as_ptr(),
-                            u32::MAX,
-                            WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE,
-                        )
-                    } == 0
-                    {
-                        return Err(last_win_err("Không thể gửi địa chỉ tham chiếu của ảnh").into());
+                if send_media_headers {
+                    for (name, value) in media_headers.unwrap_or_default() {
+                        let pair = to_wide_null(&format!("{name}: {value}\r\n"));
+                        if unsafe {
+                            WinHttpAddRequestHeaders(
+                                req.0,
+                                pair.as_ptr(),
+                                u32::MAX,
+                                WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE,
+                            )
+                        } == 0
+                        {
+                            return Err("Không gửi được thông tin truy cập ảnh hoặc phụ đề.".into());
+                        }
                     }
                 }
 

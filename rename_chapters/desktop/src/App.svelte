@@ -64,6 +64,7 @@
   let editTool = $state<EditTool>('rename');
   let fileTool = $state<FileTool>('archive');
   let libraryTool = $state<LibraryTool>('library');
+  let storageBack: { area: Area; tool: LibraryTool } = { area: 'library', tool: 'library' };
   let online = $state<ReturnType<typeof VBookExtensionsWorkbench>>();
 
   onMount(() => {
@@ -79,7 +80,7 @@
   async function resumeReading(visit: OnlineVisit, action?: ShelfAction) {
     changeLibraryTool('vbook');
     await tick();
-    await online?.resumeOnline(visit, action);
+    await online?.resumeOnline(visit, action, true);
   }
 
   let mode: Mode = $derived(
@@ -253,8 +254,15 @@
   }
 
   function showReaderStorage() {
+    if (area === 'library' && libraryTool === 'storage') return;
+    storageBack = { area, tool: libraryTool };
     changeArea('library');
     changeLibraryTool('storage');
+  }
+
+  function backFromStorage() {
+    changeLibraryTool(storageBack.tool);
+    changeArea(storageBack.area);
   }
 
   function changeLibraryTool(next: LibraryTool) {
@@ -516,11 +524,11 @@
   {/if}
   {#if visited.has('vbook')}
     <div hidden={mode !== 'vbook'}>
-      <VBookExtensionsWorkbench bind:this={online} onStorage={showReaderStorage} parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
+      <VBookExtensionsWorkbench bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
     </div>
   {/if}
   {#if mode === 'storage'}
-    <ReaderStorageWorkbench onBack={() => changeLibraryTool('library')} />
+    <ReaderStorageWorkbench onBack={backFromStorage} />
   {/if}
   {#if visited.has('split')}
     <div hidden={mode !== 'split'}><SplitWorkbench {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>

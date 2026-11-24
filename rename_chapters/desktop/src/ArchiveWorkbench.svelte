@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from './BackButton.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { tick } from 'svelte';
@@ -274,14 +275,7 @@
       {#if preview && pagedEntries.length}
         {#if totalPages > 1}
           <div class="pager">
-            <button
-              type="button"
-              class="button subtle"
-              disabled={clampedPage === 0 || isBusy}
-              onclick={() => (page = Math.max(0, clampedPage - 1))}
-            >
-              ← Trang trước
-            </button>
+            <BackButton label="Trang trước" disabled={clampedPage === 0 || isBusy} onclick={() => (page = Math.max(0, clampedPage - 1))} />
             <span>Trang {clampedPage + 1} / {totalPages} ({filteredEntries.length} mục)</span>
             <button
               type="button"

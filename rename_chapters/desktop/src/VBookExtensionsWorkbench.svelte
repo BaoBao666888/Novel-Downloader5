@@ -1,5 +1,6 @@
 <script lang="ts">
   import { observeToast } from './toast-effect.svelte';
+  import BackButton from './BackButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -14,7 +15,7 @@
   import VBookSourceBrowser from './VBookSourceBrowser.svelte';
   import VBookComments from './VBookComments.svelte';
   import VBookPlayback from './VBookPlayback.svelte';
-  import { mediaUrl } from './vbook-playback';
+  import { mediaUrl, subtitleHeaders } from './vbook-playback';
   import VBookComicPage from './VBookComicPage.svelte';
   import { extensionsForUrl } from './vbook-url';
   import {
@@ -85,6 +86,7 @@
   type Props = {
     parentBusy?: boolean;
     onStorage: () => void;
+    onBackToLibrary: () => void;
     onUseTitles?: (titles: string[]) => boolean;
   };
 
@@ -92,7 +94,7 @@
 
   const CATALOG_PAGE_SIZE = 40;
 
-  let { parentBusy = false, onUseTitles, onStorage }: Props = $props();
+  let { parentBusy = false, onUseTitles, onStorage, onBackToLibrary }: Props = $props();
 
   let snapshot = $state<VBookWorkspaceSnapshot | null>(null);
   let runnerStatus = $state<VBookRunnerStatus | null>(null);
@@ -120,7 +122,6 @@
   let connectionDraft = $state<Partial<Record<ConnectionKey, string>>>({});
   let removeSource = $state(false);
   let cookieDraft = $state('');
-  let cookieVisible = $state(false);
   let cookieLoaded = $state(false);
   let cookieBusy = $state(false);
   let storageEntries = $state<Record<string, VBookStorageValue>>({});
@@ -138,7 +139,7 @@
       const field = raw && typeof raw === 'object' ? raw as { mode?: string; title?: string } : null;
       return field?.mode === 'database' ? [{ key, title: field.title || key }] : [];
     }));
-  let inspectorSession = 0;
+  let inspectorSession = $state(0);
 
   type ConfigDraft = Record<string, string | number | boolean>;
   let configDraft = $state<ConfigDraft>({});
@@ -157,9 +158,17 @@
   // Browse installed sources and their book pages.
   type ReaderPage = 'sources' | 'extension' | 'book' | 'chapter' | 'engine' | 'history';
   let readerPage = $state<ReaderPage>('sources');
-  let relatedSource = $state<VBookListSource | null>(null);
-  let fromBook = $state(false);
-  let bookBack = $state<'sources' | 'extension' | 'history'>('sources');
+  type BrowseFrame = {
+    id: number; extension: InstalledExtension; list: VBookListSource | null;
+    browser?: ReturnType<typeof VBookSourceBrowser>;
+  };
+  type ReaderLocation = { page: ReaderPage; browse: number | null; scroll: number; restore?: () => void };
+  const readerBackStack: ReaderLocation[] = [];
+  let fromLibrary = false;
+  let browseFrames = $state<BrowseFrame[]>([]);
+  let browseId = $state<number | null>(null);
+  let nextBrowseId = 0;
+  const currentBrowse = $derived(browseFrames.find(frame => frame.id === browseId));
   let openedChapter = $state<number | null>(null);
   let readerPageHeading = $state<HTMLElement>();
   let urlMatches = $state<InstalledExtension[]>([]);
@@ -741,9 +750,9 @@
       maximumWorkers: Math.max(1, Math.min(30, connectionNumber(schema.thread_num) ?? 30)) };
   });
 
-  async function loadSourceCookie(value?: string) {
+  async function loadSourceCookie(value?: string, refresh = false) {
     const ext = configTarget;
-    if (!ext || cookieBusy || (value === undefined && cookieLoaded)) return;
+    if (!ext || cookieBusy || (value === undefined && cookieLoaded && !refresh)) return;
     const session = inspectorSession;
     cookieBusy = true;
     try {
@@ -751,10 +760,9 @@
       if (session !== inspectorSession) return;
       cookieDraft = saved;
       cookieLoaded = true;
-      cookieVisible = false;
       if (value !== undefined) toast('success', value.trim() ? 'Đã lưu cookie.' : 'Đã xóa cookie.');
-    } catch {
-      if (session === inspectorSession) toast('error', 'Không mở hoặc lưu được cookie của nguồn.');
+    } catch (cause) {
+      if (session === inspectorSession) toast('error', String(cause));
     } finally {
       if (session === inspectorSession) cookieBusy = false;
     }
@@ -818,7 +826,6 @@
     inspectorSession += 1;
     cookieDraft = '';
     cookieLoaded = false;
-    cookieVisible = false;
     cookieBusy = false;
     storageEntries = {};
     storageTable = '';
@@ -931,7 +938,7 @@
     openedChapter = null;
   }
 
-  function showReaderPage(page: ReaderPage) {
+  function setReaderPage(page: ReaderPage, scroll = 0) {
     if (readerPage === 'chapter' && page !== 'chapter') {
       commentSource = null;
       prefetchEpoch += 1;
@@ -941,29 +948,68 @@
     }
     readerPage = page;
     void tick().then(() => {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      window.scrollTo({ top: scroll, behavior: 'instant' });
       readerPageHeading?.focus({ preventScroll: true });
     });
   }
 
+  function showReaderPage(page: ReaderPage, restore?: () => void) {
+    if (readerPage !== page) {
+      readerBackStack.push({ page: readerPage, browse: browseId, scroll: window.scrollY, restore });
+    }
+    setReaderPage(page);
+  }
+
+  function goBack() {
+    if (readerPage === 'extension' && currentBrowse?.browser?.goBack()) return;
+    const prior = readerBackStack.pop();
+    if (!prior) return;
+    if (readerPage === 'extension') browseFrames = browseFrames.filter(frame => frame.id !== browseId);
+    browseId = prior.browse;
+    prior.restore?.();
+    if (prior.page === 'extension' && currentBrowse) exploreTarget = currentBrowse.extension;
+    setReaderPage(prior.page, prior.scroll);
+    if (prior.page === 'sources' && fromLibrary) {
+      fromLibrary = false;
+      onBackToLibrary();
+    }
+  }
+
+  function browseSource(extension: InstalledExtension, list: VBookListSource | null) {
+    browseId = ++nextBrowseId;
+    browseFrames = [...browseFrames, { id: browseId, extension, list }];
+  }
+
   function openSourcePage(ext: InstalledExtension) {
-    selectSource(ext);
-    relatedSource = null;
-    fromBook = false;
     showReaderPage('extension');
+    selectSource(ext);
+    browseSource(ext, null);
   }
 
   function openRelated(source: VBookListSource) {
-    relatedSource = source;
-    fromBook = true;
-    showReaderPage('extension');
+    if (!exploreTarget || exploreBusy || batchBusy) return;
+    const saved = {
+      extension: exploreTarget, address: bookAddress, detail: exploreDetail, toc: exploreToc,
+      offlineBook, offlineView, descriptionExpanded, firstTitle, lastTitle,
+    };
+    showReaderPage('extension', () => {
+      selectSource(saved.extension);
+      bookAddress = saved.address;
+      exploreDetail = saved.detail;
+      exploreToc = saved.toc;
+      offlineBook = saved.offlineBook;
+      offlineView = saved.offlineView;
+      descriptionExpanded = saved.descriptionExpanded;
+      firstTitle = saved.firstTitle;
+      lastTitle = saved.lastTitle;
+    });
+    browseSource(exploreTarget, source);
   }
 
   async function loadExploreBookByUrl(bookUrl: string) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
     bookAddress = bookUrl;
     offlineView = false;
-    bookBack = readerPage === 'extension' || readerPage === 'history' ? readerPage : 'sources';
     descriptionExpanded = false;
     detailPending = !!exploreTarget.scripts.detail;
     tocPending = !!exploreTarget.scripts.toc;
@@ -995,7 +1041,7 @@
         chapterUrl = bookUrl;
         exploreChap = await vbookChap(exploreTarget.id, bookUrl, exploreTarget.ext_type);
         recordOnline(bookUrl, '', exploreTarget.ext_type);
-        showReaderPage('chapter');
+        setReaderPage('chapter');
         await revealChapter();
       }
       firstTitle = 1;
@@ -1071,8 +1117,6 @@
   async function openMatchedUrl(ext: InstalledExtension, url: string) {
     if (urlDialog?.open) urlDialog.close();
     selectSource(ext);
-    relatedSource = null;
-    fromBook = false;
     await loadExploreBookByUrl(url);
   }
 
@@ -1173,7 +1217,7 @@
     else await downloadRange();
   }
 
-  export async function resumeOnline(visit: OnlineVisit, action?: ShelfAction) {
+  export async function resumeOnline(visit: OnlineVisit, action?: ShelfAction, fromShelf = false) {
     await initialSnapshot;
     const ext = snapshot?.installed.find(item => item.id === visit.extension);
     if (!ext) {
@@ -1181,11 +1225,16 @@
       return;
     }
     if (exploreBusy || batchBusy) return;
+    if (fromShelf) {
+      readerBackStack.length = 0;
+      browseFrames = [];
+      browseId = null;
+      setReaderPage('sources');
+      fromLibrary = true;
+    }
     const local = await vbookOfflineBook(ext.id, visit.url).catch(() => null);
     if (local && action !== 'download' && (!visit.chapterUrl || local.chapters.some(chapter => chapter.url === visit.chapterUrl) || action === 'export')) {
       selectSource(ext);
-      relatedSource = null;
-      fromBook = false;
       loadOffline(local);
     } else {
       await openMatchedUrl(ext, visit.url);
@@ -1927,14 +1976,7 @@
 
       {#if totalCatalogPages > 1}
         <div class="vbook-pager">
-          <button
-            class="mini-btn"
-            type="button"
-            disabled={safeCatalogPage <= 1}
-            onclick={() => (catalogPage = Math.max(1, safeCatalogPage - 1))}
-          >
-            Trang trước
-          </button>
+          <BackButton label="Trang trước" disabled={safeCatalogPage <= 1} onclick={() => (catalogPage = Math.max(1, safeCatalogPage - 1))} />
           <span class="num">Trang {safeCatalogPage} / {totalCatalogPages}</span>
           <button
             class="mini-btn"
@@ -2084,19 +2126,26 @@
         </button>
       </div>
     {/if}
-    {#key source.id}
+    {#key inspectorSession}
       <details class="inspector-section" ontoggle={event => { if (event.currentTarget.open) void loadSourceCookie(); }}>
         <summary><StudioIcon name="link" size={17} />Cookie</summary>
-        <div class="cookie-field">
-          <input class="cfg-input" type={cookieVisible ? 'text' : 'password'} aria-label="Cookie của nguồn" autocomplete="off"
-            spellcheck="false" disabled={cookieBusy || !cookieLoaded} bind:value={cookieDraft} placeholder="Dán cookie của nguồn" />
-          <button class="studio-icon-btn" type="button" title={cookieVisible ? 'Ẩn cookie' : 'Hiện cookie'}
-            aria-label={cookieVisible ? 'Ẩn cookie' : 'Hiện cookie'} aria-pressed={cookieVisible} disabled={!cookieDraft || cookieBusy}
-            onclick={() => { cookieVisible = !cookieVisible; }}><StudioIcon name="eye" size={18} /></button>
-          <button class="studio-icon-btn" type="button" title="Lưu cookie" aria-label="Lưu cookie" disabled={cookieBusy || !cookieLoaded}
-            onclick={() => loadSourceCookie(cookieDraft)}><StudioIcon name="save" size={18} /></button>
-        </div>
-        <p class="muted-hint">Để trống và lưu để xóa cookie đã đặt.</p>
+        {#if cookieBusy && !cookieLoaded}
+          <Skeleton count={2} />
+        {:else}
+          <div class="cookie-editor">
+            <textarea class="cfg-textarea" rows="3" aria-label="Cookie của nguồn" autocomplete="off"
+              spellcheck="false" disabled={cookieBusy || !cookieLoaded} bind:value={cookieDraft} placeholder="tên=giá trị; tên2=giá trị2"></textarea>
+            <div class="cookie-tools">
+              <button class="studio-icon-btn" type="button" title="Tải lại cookie" aria-label="Tải lại cookie" disabled={cookieBusy}
+                onclick={() => loadSourceCookie(undefined, true)}><StudioIcon name="refresh" size={18} /></button>
+              <button class="studio-icon-btn" type="button" title="Xóa nội dung" aria-label="Xóa nội dung" disabled={cookieBusy || !cookieDraft}
+                onclick={() => { cookieDraft = ''; }}><StudioIcon name="trash" size={18} /></button>
+              <button class="studio-icon-btn" type="button" title="Lưu cookie" aria-label="Lưu cookie" disabled={cookieBusy || !cookieLoaded}
+                onclick={() => loadSourceCookie(cookieDraft)}><StudioIcon name="save" size={18} /></button>
+            </div>
+          </div>
+          <p class="muted-hint">Cookie dùng chung với Trình duyệt. Để trống rồi lưu để xóa.</p>
+        {/if}
       </details>
       <details class="inspector-section" ontoggle={event => { if (event.currentTarget.open) void editSourceStorage('load'); }}>
         <summary><StudioIcon name="storage" size={17} />Bộ nhớ cục bộ</summary>
@@ -2281,15 +2330,13 @@
   {#if selectedAction?.description}<p>{selectedAction.description}</p>{/if}
   {#if actionPending}<Skeleton count={2} />{/if}
   <div class="dialog-actions">
-    <button class="button" type="button" disabled={actionPending} onclick={() => actionDialog.close()}>Quay lại</button>
+    <BackButton disabled={actionPending} onclick={() => actionDialog.close()} />
     <button class="button primary" type="button" disabled={actionPending} onclick={runSourceAction}>Bắt đầu</button>
   </div>
 </dialog>
 
 {#if readerPage === 'history'}
-  <div class="reader-crumbs">
-    <button type="button" class="button" onclick={() => showReaderPage('sources')}>Nguồn vBook</button>
-  </div>
+  <BackButton onclick={goBack} label="Về nguồn vBook" />
   <ReaderHistory onOpen={resumeOnline} onAdd={addHistoryBook} onDownload={entry => resumeOnline(entry, 'download')} />
 {/if}
 
@@ -2329,30 +2376,12 @@
 
 {#if (readerPage === 'extension' || readerPage === 'book' || readerPage === 'chapter') && exploreTarget}
 <section class="vbook-reader-page">
-  <nav class="reader-crumbs" aria-label="Điều hướng nguồn">
-    <button type="button" class="button" disabled={batchBusy || exploreBusy} onclick={() => showReaderPage('sources')}>Nguồn vBook</button>
-    {#if bookBack === 'history'}
-      <button type="button" class="button subtle" disabled={batchBusy || exploreBusy} onclick={openHistory}>Về lịch sử</button>
-    {/if}
-    {#if readerPage !== 'extension' && bookBack === 'extension'}
-      <button type="button" class="button" disabled={batchBusy || exploreBusy} onclick={() => showReaderPage('extension')}>{exploreTarget.name}</button>
-    {/if}
-    {#if (readerPage === 'chapter' || fromBook && readerPage === 'extension') && exploreDetail}
-      <button type="button" class="button" disabled={batchBusy || exploreBusy} onclick={() => showReaderPage('book')}>Về truyện</button>
-    {/if}
-  </nav>
-
   <header class="reader-page-header">
-    <div>
-      <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'chapter' ? exploreChapTitle || exploreChap?.kind === 'novel' && exploreChap.title || 'Đọc chương' : readerPage === 'book' ? exploreDetail?.name || exploreTarget.name : relatedSource?.title || exploreTarget.name}</h1>
-      {#if readerPage === 'extension' && !relatedSource && exploreTarget.description}<p>{exploreTarget.description}</p>{/if}
-    </div>
+    <BackButton onclick={goBack} disabled={batchBusy || exploreBusy} />
+    <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'chapter' ? exploreChapTitle || exploreChap?.kind === 'novel' && exploreChap.title || 'Đọc chương' : readerPage === 'book' ? exploreDetail?.name || exploreTarget.name : currentBrowse?.list?.title || exploreTarget.name}</h1>
     {#if readerPage === 'extension'}
-      <div class="detail-links">
-        <button type="button" class="studio-icon-btn" aria-label="Cài đặt nguồn" title="Cài đặt nguồn"
-          onclick={() => exploreTarget && openConfigDialog(exploreTarget)}><StudioIcon name="settings" size={19} /></button>
-        {#if exploreTarget.source}<button type="button" class="button" onclick={() => openSourceWebsite()}>Trang nguồn</button>{/if}
-      </div>
+      <button type="button" class="studio-icon-btn" aria-label="Cài đặt nguồn" title="Cài đặt nguồn"
+        onclick={() => exploreTarget && openConfigDialog(exploreTarget)}><StudioIcon name="settings" size={19} /></button>
     {/if}
   </header>
 
@@ -2366,12 +2395,19 @@
       </div>
     {/if}
 
+  {#each browseFrames as frame (frame.id)}
+    {@const visible = readerPage === 'extension' && browseId === frame.id}
+    <div hidden={!visible}>
+      <VBookSourceBrowser extension={frame.extension} blocked={exploreBusy || batchBusy} active={visible}
+        onOpen={openExploreItem} onOpenWebsite={openSourceWebsite} initialList={frame.list} bind:this={frame.browser} />
+    </div>
+  {/each}
+
   {#if readerPage === 'extension'}
-    {#key relatedSource || exploreTarget.id}
-      <VBookSourceBrowser extension={exploreTarget} blocked={exploreBusy || batchBusy} onOpen={openExploreItem} onOpenWebsite={() => openSourceWebsite()} initialList={relatedSource} />
-    {/key}
-    {#if !['home','explore','genre','search'].some(key => exploreTarget?.scripts[key]) && !relatedSource}
-      <button type="button" class="button" onclick={() => showReaderPage('sources')}>Mở truyện từ URL</button>
+    {#if !['home','explore','genre','search'].some(key => exploreTarget?.scripts[key]) && !currentBrowse?.list}
+      <button type="button" class="button icon-label" onclick={() => { urlMatches = []; urlDialog.showModal(); }}>
+        <StudioIcon name="link" size={17} /> Mở link truyện
+      </button>
     {/if}
   {:else if readerPage === 'book'}
     <div class="book-layout" class:paired={Boolean((exploreDetail || detailPending) && (exploreTarget.scripts.toc || commentSource))}>
@@ -2403,13 +2439,13 @@
           {/if}
           <div class="detail-links">
             {#each exploreDetail.genre_sources as source}
-              <button class="mini-btn" type="button" onclick={() => openRelated(source)}>{source.title || 'Thể loại'}</button>
+              <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || 'Thể loại'}</button>
             {/each}
             {#each exploreDetail.suggestions as source}
-              <button class="mini-btn" type="button" onclick={() => openRelated(source)}>{source.title || 'Truyện gợi ý'}</button>
+              <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || 'Truyện gợi ý'}</button>
             {/each}
             {#each exploreDetail.reviews as source}
-              <button class="mini-btn" type="button" onclick={() => openRelated(source)}>{source.title || 'Đánh giá'}</button>
+              <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || 'Đánh giá'}</button>
             {/each}
             {#each exploreDetail.comments as source}
               <button class="mini-btn" type="button" onclick={() => openComments(source)}>{source.title || 'Bình luận'}</button>
@@ -2599,6 +2635,7 @@
                 <VBookPlayback url={playerUrl} kind={exploreChap.media_kind}
                   mimeType={resolvedTrack?.mime_type || ''} type={resolvedTrack?.track_type || selectedTrack?.track_type || ''}
                   subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
+                  headers={subtitleHeaders(selectedTrack?.raw, resolvedTrack?.headers)}
                   onError={() => playerFailed = true} />
               {/key}
             {/if}
@@ -2617,7 +2654,7 @@
 
 {#if readerPage === 'engine'}
 <section id="vbook-engine-page" class="vbook-reader-page">
-  <button type="button" class="button" onclick={() => showReaderPage('sources')}>Nguồn vBook</button>
+  <BackButton onclick={goBack} label="Về nguồn vBook" />
   <h3>
     Dùng thử: {engineTarget?.name ?? ''}
     {#if engineTarget}
@@ -2654,7 +2691,6 @@
       {/if}
     </div>
     <div class="dialog-actions">
-      <button class="button" type="button" onclick={() => showReaderPage('sources')}>Đóng</button>
       <button class="button primary" type="button" onclick={runTtsSynthesize} disabled={engineBusy || !ttsVoiceId}>
         {engineBusy ? 'Đang chạy…' : 'Tổng hợp giọng nói'}
       </button>
@@ -2704,7 +2740,6 @@
       {/if}
     </div>
     <div class="dialog-actions">
-      <button class="button" type="button" onclick={() => showReaderPage('sources')}>Đóng</button>
       <button class="button primary" type="button" onclick={runTranslateTest} disabled={engineBusy || !trInput.trim()}>
         {engineBusy ? 'Đang dịch…' : 'Dịch thử'}
       </button>
@@ -2733,14 +2768,12 @@
       {/if}
     </div>
     <div class="dialog-actions">
-      <button class="button" type="button" onclick={() => showReaderPage('sources')}>Đóng</button>
       <button class="button primary" type="button" onclick={runAiTest} disabled={engineBusy || !aiPrompt.trim()}>
         {engineBusy ? 'Đang gửi…' : 'Gửi AI'}
       </button>
     </div>
   {:else}
     <div class="dialog-actions">
-      <button class="button" type="button" onclick={() => showReaderPage('sources')}>Đóng</button>
     </div>
   {/if}
 </section>
@@ -3122,8 +3155,11 @@
   .inspector-section summary::before { order: 1; margin-inline-start: auto; }
   .inspector-section :is(summary, h4) :global(svg) { color: var(--accent); flex-shrink: 0; }
   .inspector-section .muted-hint { margin: 5px 0 8px; }
-  .cookie-field, .config-list > div { display: flex; gap: 5px; align-items: center; }
-  .cookie-field input, .config-list > div input { flex: 1; min-width: 0; }
+  .cookie-editor { display: grid; gap: 4px; }
+  .cookie-editor textarea { width: 100%; resize: vertical; overflow-wrap: anywhere; }
+  .cookie-tools { display: flex; justify-content: flex-end; gap: 3px; }
+  .config-list > div { display: flex; gap: 5px; align-items: center; }
+  .config-list > div input { flex: 1; min-width: 0; }
   .plugin-settings .config-fields { margin: 0 0 7px; }
   .config-list { display: grid; gap: 3px; }
   .setting-switch {
@@ -3307,10 +3343,11 @@
 
   .reader-url { display: grid; gap: 8px; margin-block-end: 20px; }
   .vbook-reader-page { display: grid; gap: 16px; min-width: 0; }
-  .reader-crumbs, .reader-page-header { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
-  .reader-page-header { justify-content: space-between; }
-  .reader-page-header h1 { font-size: clamp(1.6rem, 4vw, 2.5rem); margin-block: 0 4px; }
-  .reader-page-header p { color: var(--muted); margin: 0; }
+  .reader-page-header { display: flex; align-items: start; gap: 8px; }
+  .reader-page-header h1 {
+    flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; align-self: center;
+    font-size: clamp(1.6rem, 4vw, 2.5rem);
+  }
   .vbook-reader-page .chap-text { max-height: none; width: min(100%, 78ch); margin-inline: auto; font: inherit; line-height: 1.75; }
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
   .book-layout { display: grid; gap: clamp(14px, 2vw, 24px); align-items: start; }

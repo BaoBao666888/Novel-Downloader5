@@ -7,11 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use novel_studio_core::upload::html::percent_encode_component;
 use serde::{Deserialize, Serialize};
-use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
-use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewUrl,
-    WebviewWindowBuilder,
-};
+use tauri::webview::{Cookie, NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewUrl};
 use tempfile::NamedTempFile;
 
 const DEFAULT_HOME_URL: &str = "https://www.google.com/";
@@ -119,6 +116,7 @@ pub struct SharedBrowserState {
     block_ads_cached: std::sync::atomic::AtomicBool,
     io_lock: Mutex<()>,
     tab_creation: Mutex<()>,
+    cookies: Mutex<()>,
     viewport: Mutex<BrowserViewport>,
     tabs: Mutex<TabRegistry>,
 }
@@ -169,6 +167,7 @@ impl Default for SharedBrowserState {
             block_ads_cached: std::sync::atomic::AtomicBool::new(true),
             io_lock: Mutex::new(()),
             tab_creation: Mutex::new(()),
+            cookies: Mutex::new(()),
             viewport: Mutex::default(),
             tabs: Mutex::new(TabRegistry::default()),
         }
@@ -777,52 +776,194 @@ pub fn open_in_shared_browser(
     build_snapshot(app)
 }
 
-/// Xuất chuỗi cookie hiện có cho một URL từ hồ sơ WebView chung (dùng cho module cần mượn phiên đăng nhập).
-pub fn export_cookies_for_url(app: &AppHandle, raw_url: &str) -> Result<String, String> {
-    let target = parse_web_url(raw_url)?;
-    let existing_label = {
-        let state = app.state::<SharedBrowserState>();
-        let reg = state
-            .tabs
-            .lock()
-            .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
-        reg.tabs
-            .iter()
-            .find(|t| app.get_webview(&t.label).is_some())
-            .map(|t| t.label.clone())
-    };
-
-    let (win, temp_created) = if let Some(label) = existing_label
-        && let Some(w) = app.get_webview(&label)
-    {
-        (w, false)
-    } else {
-        let blank: Url = "about:blank".parse().map_err(|err| format!("{err}"))?;
-        let webview_dir = shared_browser_webview_dir(app)?;
-        let temp_label = "shared-browser-cookie-reader";
-        if let Some(prev) = app.get_webview_window(temp_label) {
-            let _ = prev.close();
-        }
-        let w = WebviewWindowBuilder::new(app, temp_label, WebviewUrl::External(blank))
-            .visible(false)
-            .data_directory(webview_dir)
-            .build()
-            .map_err(|err| err.to_string())?;
-        (w.as_ref().clone(), true)
-    };
-
-    let cookies = win.cookies_for_url(target).map_err(|err| err.to_string());
-    if temp_created {
-        let _ = win.close();
+fn cookie_webview(app: &AppHandle) -> Result<tauri::Webview, String> {
+    const LABEL: &str = "shared-browser-cookie-reader";
+    // A hidden child shares the browser profile and is destroyed with the main window.
+    if let Some(view) = app.get_webview(LABEL) {
+        return Ok(view);
     }
-    let list = cookies?;
-    let header = list
-        .into_iter()
-        .filter(|cookie| !cookie.name().trim().is_empty())
+    let blank = Url::parse("about:blank").map_err(|err| err.to_string())?;
+    let builder = WebviewBuilder::new(LABEL, WebviewUrl::External(blank))
+        .data_directory(shared_browser_webview_dir(app)?);
+    let window = app
+        .get_window("main")
+        .ok_or("Cửa sổ Novel Studio chưa sẵn sàng.")?;
+    let view = window
+        .add_child(
+            builder,
+            LogicalPosition::new(-4.0, -4.0),
+            LogicalSize::new(1.0, 1.0),
+        )
+        .map_err(|err| err.to_string())?;
+    if let Err(err) = view.hide() {
+        let _ = view.close();
+        return Err(err.to_string());
+    }
+    Ok(view)
+}
+
+fn cookie_scope_matches(cookie: &Cookie<'_>, target: &Url) -> bool {
+    let Some(host) = target.host_str() else {
+        return false;
+    };
+    let Some(domain) = cookie.domain() else {
+        return false;
+    };
+    let domain = domain.trim_start_matches('.');
+    if host != domain
+        && !host
+            .strip_suffix(domain)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+    {
+        return false;
+    }
+    let path = cookie.path().unwrap_or("/");
+    !cookie.name().is_empty()
+        && (cookie.secure() != Some(true) || target.scheme() == "https")
+        && target
+            .path()
+            .strip_prefix(path)
+            .is_some_and(|tail| tail.is_empty() || path.ends_with('/') || tail.starts_with('/'))
+}
+
+fn cookies_for_target(view: &tauri::Webview, url: &Url) -> Result<Vec<Cookie<'static>>, String> {
+    view.cookies_for_url(url.clone())
+        .map(|mut cookies| {
+            cookies.retain(|cookie| cookie_scope_matches(cookie, url));
+            // Send a more specific path first when both cookies have the same name.
+            cookies.sort_by_key(|cookie| std::cmp::Reverse(cookie.path().unwrap_or("/").len()));
+            cookies
+        })
+        .map_err(|_| "Không đọc được cookie của trang web.".into())
+}
+
+fn parse_cookie_header(header: &str) -> Result<Vec<(&str, &str)>, String> {
+    const INVALID: &str = "Cookie không hợp lệ. Dùng dạng tên=giá trị; tên2=giá trị2.";
+    if header.len() > 32_768
+        || !header
+            .bytes()
+            .all(|byte| byte == b'\t' || (32..127).contains(&byte))
+    {
+        return Err(INVALID.into());
+    }
+    let header = header.trim();
+    let header = match header.split_once(':') {
+        Some((name, value)) if name.eq_ignore_ascii_case("cookie") => value,
+        _ => header,
+    };
+    header
+        .split(';')
+        .map(str::trim)
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').ok_or(INVALID)?;
+            let name = name.trim();
+            let value = value.trim();
+            let name_byte =
+                |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^`_|~".contains(&byte);
+            if name.is_empty() || !name.bytes().all(name_byte) || name.len() + value.len() > 4096 {
+                return Err(INVALID.into());
+            }
+            if value.bytes().any(|byte| byte < b' ' || byte == b',') {
+                return Err(INVALID.into());
+            }
+            Ok((name, value))
+        })
+        .collect()
+}
+
+fn replace_site_cookies(
+    view: &tauri::Webview,
+    url: &Url,
+    current: &[Cookie<'static>],
+    header: &str,
+) -> Result<Vec<Cookie<'static>>, String> {
+    const SAVE_ERROR: &str = "Không lưu được cookie của trang web.";
+    let requested = parse_cookie_header(header)?;
+    let host = url.host_str().ok_or(SAVE_ERROR)?;
+    let mut retained = vec![false; current.len()];
+    let mut additions = Vec::new();
+    for &(name, value) in &requested {
+        if let Some((index, existing)) = current
+            .iter()
+            .enumerate()
+            .find(|(index, existing)| !retained[*index] && existing.name() == name)
+        {
+            retained[index] = true;
+            if existing.value() != value {
+                let mut replacement = existing.clone();
+                replacement.set_value(value.to_owned());
+                additions.push(replacement);
+            }
+        } else {
+            if additions.iter().any(|cookie| cookie.name() == name)
+                || current.iter().any(|cookie| cookie.name() == name)
+            {
+                return Err("Cookie mới không thể trùng tên.".into());
+            }
+            additions.push(
+                Cookie::build((name.to_owned(), value.to_owned()))
+                    .domain(host.to_owned())
+                    .path("/")
+                    .secure(url.scheme() == "https")
+                    .http_only(true)
+                    .permanent()
+                    .build(),
+            );
+        }
+    }
+    for cookie in &additions {
+        view.set_cookie(cookie.clone()).map_err(|_| SAVE_ERROR)?;
+    }
+    for (index, cookie) in current.iter().enumerate() {
+        if !retained[index] {
+            view.delete_cookie(cookie.clone()).map_err(|_| SAVE_ERROR)?;
+        }
+    }
+    let mut expected = requested;
+    expected.sort_unstable();
+    // WebView2 queues changes to its cookie store. Verify the final header after they settle.
+    for attempt in 0..=8 {
+        let updated = cookies_for_target(view, url)?;
+        let mut actual: Vec<_> = updated
+            .iter()
+            .map(|cookie| (cookie.name(), cookie.value()))
+            .collect();
+        actual.sort_unstable();
+        if actual == expected {
+            return Ok(updated);
+        }
+        if attempt < 8 {
+            std::thread::sleep(std::time::Duration::from_millis(35));
+        }
+    }
+    Err(SAVE_ERROR.into())
+}
+
+/// Cookie header for a single website in the shared browser profile.
+pub fn site_cookie_header(
+    app: &AppHandle,
+    raw_url: &str,
+    replacement: Option<&str>,
+    legacy: Option<&str>,
+) -> Result<String, String> {
+    let target = parse_web_url(raw_url)?;
+    let state = app.state::<SharedBrowserState>();
+    let _guard = state.cookies.lock().map_err(|_| "Kho cookie đang bận.")?;
+    let view = cookie_webview(app)?;
+    let mut cookies = cookies_for_target(&view, &target)?;
+    if let Some(header) = replacement.or_else(|| cookies.is_empty().then_some(legacy).flatten()) {
+        cookies = replace_site_cookies(&view, &target, &cookies, header)?;
+    }
+    Ok(cookies
+        .iter()
         .map(|cookie| format!("{}={}", cookie.name(), cookie.value()))
         .collect::<Vec<_>>()
-        .join("; ");
-    Ok(header)
+        .join("; "))
+}
+
+pub fn export_cookies_for_url(app: &AppHandle, raw_url: &str) -> Result<String, String> {
+    site_cookie_header(app, raw_url, None, None)
 }
 
 #[tauri::command]
@@ -1224,33 +1365,12 @@ pub async fn shared_browser_clear_browsing_data(
     app: AppHandle,
 ) -> Result<SharedBrowserSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let open_labels = {
+        {
             let state = app.state::<SharedBrowserState>();
-            let reg = state
-                .tabs
-                .lock()
-                .map_err(|_| "Trạng thái trình duyệt đang bận.".to_owned())?;
-            reg.tabs.iter().map(|t| t.label.clone()).collect::<Vec<_>>()
-        };
-        if let Some(first_win) = open_labels.iter().find_map(|label| app.get_webview(label)) {
-            first_win
+            let _guard = state.cookies.lock().map_err(|_| "Kho cookie đang bận.")?;
+            cookie_webview(&app)?
                 .clear_all_browsing_data()
                 .map_err(|err| err.to_string())?;
-        } else {
-            let blank: Url = "about:blank".parse().map_err(|err| format!("{err}"))?;
-            let webview_dir = shared_browser_webview_dir(&app)?;
-            let w = WebviewWindowBuilder::new(
-                &app,
-                "shared-browser-data-cleaner",
-                WebviewUrl::External(blank),
-            )
-            .visible(false)
-            .data_directory(webview_dir)
-            .build()
-            .map_err(|err| err.to_string())?;
-            let res = w.clear_all_browsing_data().map_err(|err| err.to_string());
-            let _ = w.close();
-            res?;
         }
 
         {

@@ -1252,6 +1252,8 @@ export const vbookExtensionActions = (installedId: string) =>
   invoke<{ actions: VBookExtensionAction[]; warning: string | null }>('vbook_extension_actions', { installedId });
 export const vbookRunExtensionAction = (installedId: string, key: string) =>
   invoke<string>('vbook_run_extension_action', { installedId, key });
+export const vbookFetchSubtitle = (url: string, headers: Record<string, string>) =>
+  invoke<string>('vbook_fetch_subtitle', { url, headers });
 export const vbookOpenWebsite = (installedId: string, playback?: string) =>
   invoke<void>('vbook_open_website', { installedId, playback });
 export const vbookReadDelay = (installedId: string, preferences: DownloadPreferences) =>

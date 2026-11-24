@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
@@ -13,11 +13,12 @@
     extension: InstalledExtension;
     blocked: boolean;
     initialList?: VBookListSource | null;
+    active?: boolean;
     onOpen: (url: string, itemType?: string) => void;
     onOpenWebsite: () => void;
   };
 
-  let { extension, blocked, initialList = null, onOpen, onOpenWebsite }: Props = $props();
+  let { extension, blocked, initialList = null, active = true, onOpen, onOpenWebsite }: Props = $props();
   type View = 'home' | 'explore' | 'genre' | 'search';
   let view = $state<View | null>(null);
   const homeView = $derived<View | null>(extension.scripts.home ? 'home' : extension.scripts.explore ? 'explore' : null);
@@ -42,10 +43,33 @@
   let cursors = new Set<string>();
   let stopped = $state<string | null>(null);
 
+  let listHistory: Array<{
+    list: VBookListSource | null; items: VBookSearchItem[]; next: string | null;
+    stopped: string | null; error: string; searched: boolean; cursors: Set<string>;
+    submittedQuery: string; scroll: number;
+  }> = [];
+
+  export function goBack(): boolean {
+    const prior = listHistory.pop();
+    if (!prior) return false;
+    epoch += 1;
+    list = prior.list;
+    items = prior.items;
+    next = prior.next;
+    stopped = prior.stopped;
+    error = prior.error;
+    searched = prior.searched;
+    cursors = prior.cursors;
+    submittedQuery = prior.submittedQuery;
+    loading = false;
+    void tick().then(() => window.scrollTo({ top: prior.scroll, behavior: 'instant' }));
+    return true;
+  }
+
   $effect(() => {
     const target = sentinel;
     const token = next;
-    if (!target || !token || blocked || loading || error) return;
+    if (!target || !token || !active || blocked || loading || error) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
@@ -66,6 +90,7 @@
   async function select(target: View) {
     const request = ++epoch;
     view = target;
+    listHistory = [];
     list = null;
     items = [];
     groups = [];
@@ -113,7 +138,10 @@
     }
   }
 
-  export function openList(source: VBookListSource) {
+  function openList(source: VBookListSource, remember = false) {
+    if (remember) listHistory.push({
+      list, items, next, stopped, error, searched, cursors, submittedQuery, scroll: window.scrollY,
+    });
     list = source;
     void loadPage('', source);
   }
@@ -156,7 +184,7 @@
   }
 
   function openAction(action: VBookItemAction | null, fallback = '', itemType?: string) {
-    if (action?.type === 'list') openList(action.source);
+    if (action?.type === 'list') openList(action.source, true);
     else if (action?.type === 'detail') onOpen(action.url, itemType);
     else if (fallback) onOpen(fallback, itemType);
   }
@@ -175,18 +203,18 @@
     {#if !chip}
       <div class="source-cover">
         <BookCover title={item.name} url={item.cover} />
-        {#if rank || item.description}
+        {#if rank || item.tag}
           <div class="cover-labels">
             {#if rank}<small class="rank">{rank}</small>{/if}
-            {#if item.description}<small class="cover-description" title={item.description}>{item.description}</small>{/if}
+            {#if item.tag}<small class="cover-tag" title={item.tag}>{item.tag}</small>{/if}
           </div>
         {/if}
       </div>
     {/if}
     <span>
       <strong>{item.name}</strong>
-      {#if item.tag}<small>{item.tag}</small>{/if}
-      {#if chip && item.description}<span class="source-description">{item.description}</span>{/if}
+      {#if item.description}<span class="source-description">{item.description}</span>{/if}
+      {#if item.tag}<small class="text-tag">{item.tag}</small>{/if}
     </span>
   </button>
 {/snippet}
@@ -220,11 +248,10 @@
   {#if list && view !== 'home'}
     <div class="source-heading">
       {#if !initialList}<h2>{list.title || 'Danh sách truyện'}</h2>{/if}
-      {#if view}<button type="button" class="button subtle" onclick={() => view && select(view)} disabled={blocked}>Quay lại</button>{/if}
     </div>
   {:else if view === 'search'}
     <form class="source-search" onsubmit={(event) => { event.preventDefault(); if (query.trim()) void loadPage(''); }}>
-      <input id="vbook-explore-query" type="search" bind:value={query} aria-label="Từ khóa tìm kiếm" placeholder="Tên truyện…" />
+      <input id={active ? 'vbook-explore-query' : undefined} type="search" bind:value={query} aria-label="Từ khóa tìm kiếm" placeholder="Tên truyện…" />
       <button class="button primary" type="submit" disabled={loading || blocked || !query.trim()}>Tìm kiếm</button>
     </form>
   {/if}
@@ -241,7 +268,7 @@
     {#if loading}<Skeleton />{:else}
       <div class="genre-grid">
         {#each groups as group}
-          <button type="button" class="genre" onclick={() => openList(group)} disabled={blocked}>
+          <button type="button" class="genre" onclick={() => openList(group, true)} disabled={blocked}>
             <span>{group.title || 'Mở danh sách'}</span><span aria-hidden="true">↗</span>
           </button>
         {/each}
@@ -297,7 +324,10 @@
   .home-groups { gap: 6px; }
   .home-groups button { min-height: 40px; }
   .genre-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr)); gap: 10px; }
-  .genre { display: flex; justify-content: space-between; gap: 10px; align-items: center; text-align: start; background: var(--sheet); min-height: 52px; }
+  .genre {
+    display: flex; justify-content: space-between; gap: 10px; align-items: center;
+    text-align: start; min-height: 48px; padding: 8px 12px;
+  }
   .genre span + span { color: var(--accent); }
   .source-search { max-width: 600px; }
   .source-search input { min-width: 10rem; flex: 1; }
@@ -309,20 +339,27 @@
     display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--reader-card-width)), 1fr));
     gap: clamp(10px, 1.5vw, 20px); min-width: 0;
   }
-  .source-card { position: relative; display: grid; align-content: start; gap: 8px; width: 100%; text-align: left; padding: 8px; background: var(--sheet); }
+  .source-card { position: relative; display: grid; align-content: start; gap: 8px; width: 100%; text-align: left; padding: 8px; }
+  .genre, .source-card {
+    border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--sheet); color: var(--ink);
+    transition: border-color var(--motion-fast) var(--ease-out);
+  }
+  .genre:hover:not(:disabled), .source-card:hover:not(:disabled) { border-color: var(--accent); }
   .source-card.square, .source-card.circle { --book-ratio: 1; }
   .source-card.short { --book-ratio: 9 / 16; }
   .source-card.movie { --book-ratio: 16 / 9; }
   .source-card.circle :global(.reader-cover) { border-radius: 50%; }
   .source-cover { position: relative; min-width: 0; }
+  :global([data-reader-layout='text']) .source-cover { display: none; }
   .cover-labels { position: absolute; inset: 7px 7px auto; display: flex; align-items: flex-start; gap: 4px; pointer-events: none; }
   .cover-labels small { min-width: 0; border-radius: 5px; padding: 3px 6px; background: #142033ed; color: #fff; font-size: .75rem; }
   .cover-labels .rank { flex: none; font-variant-numeric: tabular-nums; }
-  .cover-description { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .cover-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .source-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-block-start: 1px solid var(--line); padding-block-start: 14px; }
   .source-card span { display: block; min-width: 0; overflow-wrap: anywhere; }
   .source-card > span { padding: 3px; }
-  .source-card span small { margin-inline-start: 6px; color: var(--muted); }
+  .text-tag { display: none; color: var(--muted); }
+  .chip .text-tag, :global([data-reader-layout='text']) .text-tag { display: inline-block; }
   .source-description { display: -webkit-box !important; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .source-section { display: grid; gap: 12px; padding-block: 8px; }
   .horizontal { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: clamp(140px, 24%, 250px); overflow-x: auto; padding-bottom: 6px; }

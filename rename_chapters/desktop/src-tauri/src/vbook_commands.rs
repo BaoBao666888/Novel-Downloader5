@@ -93,6 +93,7 @@ fn open_executor_with_java(
     let local_runner_dir = crate::app_storage::root(app)
         .ok()
         .map(|dir| dir.join("private"));
+    let cookie_app = app.clone();
     let executor = CoreVBookExecutor::open_with_runtime(
         is_mock_runner_enabled(),
         custom_java,
@@ -100,7 +101,13 @@ fn open_executor_with_java(
         bridge_token,
     )
     .with_local_runner_dir(local_runner_dir)
-    .with_source_cookie(read_source_cookie);
+    .with_source_cookie(move |storage, source| {
+        let origin = source_origin(source)?;
+        let cookie = source_cookie_header(&cookie_app, storage, source, None)
+            .ok()
+            .filter(|value| !value.is_empty())?;
+        Some((origin, cookie))
+    });
     (executor, bridge_ready)
 }
 
@@ -395,11 +402,27 @@ fn source_cookie_store(storage: &Path) -> crate::secret_store::SessionSecretStor
     crate::secret_store::SessionSecretStore::new(storage.with_extension("cookie"))
 }
 
-fn read_source_cookie(storage: &Path, source: &str) -> Option<(String, String)> {
-    let origin = source_origin(source)?;
-    let saved = source_cookie_store(storage).load().ok()??;
-    let (scope, cookie) = saved.split_once('\t')?;
-    (scope == origin).then(|| (origin, cookie.to_owned()))
+fn source_cookie_header(
+    app: &AppHandle,
+    storage: &Path,
+    source: &str,
+    replacement: Option<&str>,
+) -> Result<String, String> {
+    let origin = source_origin(source).ok_or("Nguồn này chưa có địa chỉ web.")?;
+    // Serialize legacy conversion with edits, including a request to clear the site.
+    static SOURCE_COOKIES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _migration = SOURCE_COOKIES.lock().map_err(|_| "Kho cookie đang bận.")?;
+    let secret = source_cookie_store(storage);
+    let legacy = secret.load().ok().flatten();
+    let previous = legacy.as_deref().and_then(|saved| {
+        let (scope, cookie) = saved.split_once('\t')?;
+        (scope == origin).then_some(cookie)
+    });
+    let header = crate::shared_browser::site_cookie_header(app, source, replacement, previous)?;
+    if previous.is_some() {
+        secret.clear()?;
+    }
+    Ok(header)
 }
 
 #[tauri::command]
@@ -413,28 +436,8 @@ pub async fn vbook_source_cookie(
         let ext = store
             .get_installed(&installed_id)
             .map_err(|err| err.to_string())?;
-        let origin = source_origin(&ext.source).ok_or("Nguồn này chưa có địa chỉ web.")?;
         let path = store.storage_file(&ext.id).map_err(|err| err.to_string())?;
-        let secret = source_cookie_store(&path);
-        if let Some(value) = value {
-            let trimmed = value.trim();
-            if trimmed.is_empty() {
-                secret.clear()?;
-            } else {
-                if trimmed.len() > 32_768 || !trimmed.bytes().all(|byte| (32..127).contains(&byte))
-                {
-                    return Err("Cookie không hợp lệ.".into());
-                }
-                secret.save(&format!("{origin}\t{trimmed}"))?;
-            }
-        }
-        Ok(secret
-            .load()?
-            .and_then(|saved| {
-                let (scope, cookie) = saved.split_once('\t')?;
-                (scope == origin).then(|| cookie.to_owned())
-            })
-            .unwrap_or_default())
+        source_cookie_header(&app, &path, &ext.source, value.as_deref())
     })
     .await
     .map_err(|err| err.to_string())?
@@ -555,6 +558,18 @@ pub async fn vbook_read_delay(
             .get_installed(&installed_id)
             .map_err(|err| err.to_string())?;
         Ok(next_request_delay(&extension, preferences))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_fetch_subtitle(
+    url: String,
+    headers: BTreeMap<String, String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::winhttp_transport::read_vbook_subtitle(&url, headers).map_err(|err| err.to_string())
     })
     .await
     .map_err(|err| err.to_string())?

@@ -4,6 +4,7 @@ use std::env;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -257,9 +258,9 @@ pub trait VBookScriptExecutor {
     ) -> Result<Value, CoreError>;
 }
 
-type SourceCookieProvider = fn(&Path, &str) -> Option<(String, String)>;
+type SourceCookieProvider = Arc<dyn Fn(&Path, &str) -> Option<(String, String)> + Send + Sync>;
 
-#[derive(Debug, Default, Clone)]
+#[derive(Default, Clone)]
 pub struct JavaVBookRunnerExecutor {
     custom_java_path: Option<PathBuf>,
     local_runner_dir: Option<PathBuf>,
@@ -375,7 +376,7 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
         }
         let request = if supports_stdin_request(&jar) {
             let mut request_config = serde_json::to_value(&merged_config)?;
-            if let Some(cookie_provider) = self.source_cookie
+            if let Some(cookie_provider) = &self.source_cookie
                 && let Some((origin, cookie)) =
                     cookie_provider(Path::new(&config.storage_path), &config.source_url)
             {
@@ -997,7 +998,7 @@ impl<'a> VBookRunnerService<'a> {
             track_type: first_non_empty(&[read_str_any(obj, &["type"]), "auto".to_owned()]),
             mime_type: read_str_any(obj, &["mimeType", "mime_type"]),
             headers: parse_header_map(obj.get("headers")),
-            subtitles: as_vec(obj.get("subtitles")),
+            subtitles: track_subtitles(obj),
             audios: as_vec(obj.get("audios")),
             lyrics: as_vec(obj.get("lyrics")),
             time_skip: as_vec(obj.get("timeSkip")),
@@ -1485,9 +1486,12 @@ impl CoreVBookExecutor {
         self
     }
 
-    pub fn with_source_cookie(mut self, provider: SourceCookieProvider) -> Self {
+    pub fn with_source_cookie<F>(mut self, provider: F) -> Self
+    where
+        F: Fn(&Path, &str) -> Option<(String, String)> + Send + Sync + 'static,
+    {
         if let Self::Java(runner) = &mut self {
-            runner.source_cookie = Some(provider);
+            runner.source_cookie = Some(Arc::new(provider));
         }
         self
     }
@@ -1627,7 +1631,7 @@ fn parse_track_list(data: &Value) -> Vec<VBookTrackEntry> {
             data: track_data,
             quality: read_str_any(obj, &["quality"]),
             track_type: read_str_any(obj, &["type"]),
-            subtitles: as_vec(obj.get("subtitles")),
+            subtitles: track_subtitles(obj),
             raw: entry.clone(),
         });
     }
@@ -1716,6 +1720,22 @@ fn first_non_empty(candidates: &[String]) -> String {
         .find(|s| !s.trim().is_empty())
         .cloned()
         .unwrap_or_default()
+}
+
+fn track_subtitles(track: &Map<String, Value>) -> Vec<Value> {
+    let mut subtitles = as_vec(track.get("subtitles"));
+    if let Some(data) = track.get("subtitle").and_then(Value::as_str)
+        && !data.trim().is_empty()
+        && !subtitles.iter().any(|entry| {
+            entry
+                .as_str()
+                .or_else(|| entry.get("data").and_then(Value::as_str))
+                == Some(data)
+        })
+    {
+        subtitles.push(json!({ "data": data, "type": track.get("subtitleType") }));
+    }
+    subtitles
 }
 
 fn parse_header_map(value: Option<&Value>) -> BTreeMap<String, String> {
@@ -1829,6 +1849,27 @@ mod tests {
             };
             Ok(res)
         }
+    }
+
+    #[test]
+    fn track_subtitles_accepts_legacy_single_value_without_duplicating_it() {
+        let track = json!({
+            "subtitles": [{ "data": "en.vtt", "language": "en" }],
+            "subtitle": "vi.srt",
+            "subtitleType": "srt"
+        });
+        assert_eq!(
+            track_subtitles(track.as_object().unwrap()),
+            vec![
+                json!({ "data": "en.vtt", "language": "en" }),
+                json!({ "data": "vi.srt", "type": "srt" })
+            ]
+        );
+        let duplicate = json!({ "subtitles": ["vi.vtt"], "subtitle": "vi.vtt" });
+        assert_eq!(
+            track_subtitles(duplicate.as_object().unwrap()),
+            vec![json!("vi.vtt")]
+        );
     }
 
     #[test]

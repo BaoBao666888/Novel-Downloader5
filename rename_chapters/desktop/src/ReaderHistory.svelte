@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from './BackButton.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
   import { removeVBookReading, historyKey, vbookReading, type OnlineVisit } from './reader-history';
@@ -81,7 +82,7 @@
   {#if confirmRemove}
     <p>{selected?.title}</p>
     <div class="dialog-actions">
-      <button class="button" type="button" onclick={() => confirmRemove = false}>Quay lại</button>
+      <BackButton onclick={() => { confirmRemove = false; }} />
       <button class="button primary" type="button" onclick={() => doAction(forget)}>Xóa</button>
     </div>
   {:else}

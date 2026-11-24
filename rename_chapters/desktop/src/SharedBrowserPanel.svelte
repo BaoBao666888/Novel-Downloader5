@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from './BackButton.svelte';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -261,7 +262,7 @@
 
     <div class="browser-bar">
       <div class="browser-travel" role="group" aria-label="Điều hướng trang">
-        <button class="icon-button" type="button" aria-label="Quay lại" title="Quay lại" disabled={busy || !showingPage} onclick={() => control('back')}>←</button>
+        <button class="icon-button" type="button" aria-label="Quay lại" title="Quay lại" disabled={busy || !showingPage} onclick={() => control('back')}><StudioIcon name="back" /></button>
         <button class="icon-button forward" type="button" aria-label="Tiến tới" title="Tiến tới" disabled={busy || !showingPage} onclick={() => control('forward')}>→</button>
         <button class="icon-button reload" type="button" aria-label="Tải lại" title="Tải lại" disabled={busy || !showingPage} onclick={() => control('reload')}>↻</button>
       </div>
@@ -372,7 +373,7 @@
     {:else if panel === 'clear-data'}
       <p>Trang web có thể yêu cầu đăng nhập lại. Cookie, bộ nhớ tạm và lịch sử duyệt web sẽ bị xóa.</p>
       <footer class="dialog-actions">
-        <button class="button icon-label" type="button" onclick={() => openPanel('tools')}>Quay lại</button>
+        <BackButton onclick={() => openPanel('tools')} />
         <button class="button primary" type="button" disabled={busy} onclick={clearData}>Xóa dữ liệu</button>
       </footer>
     {:else}

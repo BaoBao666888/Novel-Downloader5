@@ -1,10 +1,11 @@
 <script lang="ts">
   import type Hls from 'hls.js';
   import { isHls, toWebVtt, vbookSubtitles } from './vbook-playback';
+  import { vbookFetchSubtitle } from './studio';
   import { toast } from './toasts';
 
-  let { url, kind, mimeType, type, subtitles, onError }: {
-    url: string; kind: string; mimeType: string; type: string; subtitles: unknown[]; onError: () => void;
+  let { url, kind, mimeType, type, subtitles, headers, onError }: {
+    url: string; kind: string; mimeType: string; type: string; subtitles: unknown[]; headers: Record<string, string>; onError: () => void;
   } = $props();
   let media = $state<HTMLMediaElement>();
   let tracks = $state<Array<{ src: string; label: string; language: string }>>([]);
@@ -47,13 +48,15 @@
   $effect(() => {
     // Use local blob tracks so subtitles do not change how the media element fetches video.
     if (kind === 'audio') return;
-    const inputs = vbookSubtitles(subtitles, url);
+    const inputs = vbookSubtitles(subtitles, url, headers);
     const controller = new AbortController();
     const urls = new Set<string>();
     tracks = [];
     void Promise.allSettled(inputs.map(async input => {
-      let text = input.data;
-      if (input.url) {
+      let text = input.text ?? '';
+      if (input.url && (Object.keys(input.headers).length || input.url.startsWith('http:'))) {
+        text = await vbookFetchSubtitle(input.url, input.headers);
+      } else if (input.url) {
         const response = await fetch(input.url, { signal: controller.signal, credentials: 'omit' });
         if (!response.ok || !response.body) throw Error('Phụ đề không phản hồi.');
         const reader = response.body.getReader();

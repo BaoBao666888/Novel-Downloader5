@@ -23,22 +23,58 @@ export function toWebVtt(source: string) {
   return cues.length ? 'WEBVTT\n\n' + cues.join('\n\n') + '\n' : null;
 }
 
-export function vbookSubtitles(items: unknown[], source: string) {
-  const tracks = new Map<string, { data: string; url: string; label: string; language: string }>();
+export function subtitleHeaders(track: unknown, resolved?: Record<string, string>) {
+  const raw = track && typeof track === 'object' && 'headers' in track ? track.headers : null;
+  return { ...httpHeaders(raw), ...httpHeaders(resolved) };
+}
+
+function httpHeaders(raw: unknown) {
+  if (!raw || typeof raw !== 'object') return {};
+  return Object.fromEntries(Object.entries(raw).flatMap(([name, value]) =>
+    typeof value === 'string' ? [[name.toLowerCase(), value]] : [],
+  ));
+}
+
+function inlineSubtitle(data: string): string | null {
+  if (!/^data:/i.test(data)) return data;
+  const comma = data.indexOf(',');
+  if (comma < 0) return null;
+  try {
+    const metadata = data.slice(5, comma);
+    const payload = decodeURIComponent(data.slice(comma + 1));
+    if (!/;base64$/i.test(metadata)) return payload;
+    return new TextDecoder('utf-8', { fatal: true }).decode(
+      Uint8Array.from(atob(payload), byte => byte.charCodeAt(0)),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function vbookSubtitles(items: unknown[], source: string, defaults: Record<string, string>) {
+  const tracks = new Map<string, { text: string | null; url: string; label: string; language: string; headers: Record<string, string> }>();
   for (const item of items.slice(0, 16)) {
     const row = typeof item === 'string' ? { data: item } : item;
     if (!row || typeof row !== 'object') continue;
     const data = 'data' in row ? row.data : 'url' in row ? row.url : null;
     if (typeof data !== 'string' || !data.trim() || data.length > 4_000_000) continue;
-    const inline = data.includes('\n');
-    const url = inline ? '' : mediaUrl(data, source);
-    if (!url && !inline) continue;
+    const inline = /^data:/i.test(data) || data.includes('\n') || data.trim() === 'WEBVTT';
+    const text = inline ? inlineSubtitle(data.trim()) : null;
+    let url = inline ? '' : mediaUrl(data, source);
+    if (!inline && !url) {
+      try {
+        const local = new URL(data, source);
+        if (local.protocol === 'http:' && local.hostname === '127.0.0.1' && !local.username && !local.password) url = local.href;
+      } catch { /* Ignore invalid links. */ }
+    }
+    if (!url && text === null) continue;
     const key = url || data;
     if (tracks.has(key)) continue;
     const lang = 'language' in row ? row.language : 'lang' in row ? row.lang : '';
     const language = typeof lang === 'string' && /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(lang) ? lang : 'und';
     const label = 'label' in row && typeof row.label === 'string' ? row.label : language === 'und' ? 'Phụ đề' : language;
-    tracks.set(key, { data, url, label, language });
+    const headers = { ...defaults, ...httpHeaders('headers' in row ? row.headers : null) };
+    tracks.set(key, { text, url, label, language, headers });
   }
   return [...tracks.values()];
 }

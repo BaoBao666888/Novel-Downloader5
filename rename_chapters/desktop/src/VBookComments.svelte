@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from './BackButton.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
@@ -64,7 +65,7 @@
 <section class="comments-pane" aria-label="Bình luận">
   <div class="comment-heading">
     <h4>{history.length ? 'Phản hồi' : source.title || 'Bình luận'}</h4>
-    <button class="mini-btn" type="button" onclick={back}>{history.length ? 'Quay lại' : 'Đóng'}</button>
+    <BackButton onclick={back} />
   </div>
   {#if error}
 
