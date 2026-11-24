@@ -134,6 +134,10 @@ pub(crate) fn purge_library_book(
         crate::translate_commands::translate_workspace_dir(app)?,
     )
     .clear_chapter_cache_group(&format!("lib_{id}"))?;
+    crate::reader_edits::purge(
+        &directory,
+        &crate::reader_edits::local_folder(&directory, id),
+    )?;
     library::Library::new(directory).remove_storage_book(id)?;
     if let Ok(mut cache) = app.state::<Mutex<library::ReadCache>>().lock() {
         cache.invalidate(id);
@@ -184,19 +188,69 @@ pub async fn list_library_chapters(
     .await
 }
 
+pub(crate) fn read_chapter_edited(
+    app: &AppHandle,
+    library: &library::Library,
+    interpreter: Option<&std::path::Path>,
+    id: u32,
+    chapter_index: usize,
+) -> Result<library::ChapterContent, CoreError> {
+    let mut chapter = read_chapter_original(app, library, interpreter, id, chapter_index)?;
+    let root = library_workspace_dir(app)?;
+    let path = crate::reader_edits::local_path(&root, id, &chapter);
+    if let Some(edit) = crate::reader_edits::load(&root, &path)? {
+        chapter.title = edit.title;
+        chapter.text = edit.text;
+        chapter.truncated = false;
+        chapter.edited = true;
+    }
+    Ok(chapter)
+}
+
+fn read_chapter_original(
+    app: &AppHandle,
+    library: &library::Library,
+    interpreter: Option<&std::path::Path>,
+    id: u32,
+    chapter_index: usize,
+) -> Result<library::ChapterContent, CoreError> {
+    let cache_state = app.state::<Mutex<library::ReadCache>>();
+    let mut cache = cache_state
+        .lock()
+        .map_err(|_| "Bộ đệm thư viện đang bận.")?;
+    library.read_chapter_cached(id, chapter_index, &mut cache, interpreter)
+}
+
 #[tauri::command]
 pub async fn read_library_chapter(
     app: AppHandle,
     id: u32,
     chapter_index: usize,
 ) -> Result<library::ChapterContent, String> {
-    let app_handle = app.clone();
+    let handle = app.clone();
     run(app, move |library, interpreter| {
-        let cache_state = app_handle.state::<Mutex<library::ReadCache>>();
-        let mut cache = cache_state
-            .lock()
-            .map_err(|_| "Bộ đệm thư viện đang bận.")?;
-        library.read_chapter_cached(id, chapter_index, &mut cache, interpreter.as_deref())
+        read_chapter_edited(&handle, &library, interpreter.as_deref(), id, chapter_index)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn write_library_chapter_edit(
+    app: AppHandle,
+    id: u32,
+    chapter_index: usize,
+    edit: Option<crate::reader_edits::ChapterEdit>,
+) -> Result<(), String> {
+    let handle = app.clone();
+    run(app, move |library, interpreter| {
+        let chapter =
+            read_chapter_original(&handle, &library, interpreter.as_deref(), id, chapter_index)?;
+        if chapter.truncated && edit.is_some() {
+            return Err("Chương quá dài để chỉnh sửa trong trình đọc.".into());
+        }
+        let root = library_workspace_dir(&handle)?;
+        let path = crate::reader_edits::local_path(&root, id, &chapter);
+        crate::reader_edits::write(&root, &path, edit)
     })
     .await
 }

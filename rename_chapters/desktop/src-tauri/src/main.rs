@@ -17,6 +17,7 @@ mod app_storage;
 mod library_commands;
 mod quick_translate;
 mod reader_cache;
+mod reader_edits;
 mod reader_web;
 mod secret_store;
 mod shared_browser;
@@ -790,6 +791,9 @@ fn main() {
             library_commands::read_library,
             library_commands::list_library_chapters,
             library_commands::read_library_chapter,
+            library_commands::write_library_chapter_edit,
+            reader_edits::read_vbook_chapter_edit,
+            reader_edits::write_vbook_chapter_edit,
             library_commands::library_stats,
             library_commands::save_library_progress,
             library_commands::list_library_bookmarks,

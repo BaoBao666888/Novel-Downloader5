@@ -524,7 +524,7 @@
   {/if}
   {#if visited.has('vbook')}
     <div hidden={mode !== 'vbook'}>
-      <VBookExtensionsWorkbench bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
+      <VBookExtensionsWorkbench active={mode === 'vbook'} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
     </div>
   {/if}
   {#if mode === 'storage'}

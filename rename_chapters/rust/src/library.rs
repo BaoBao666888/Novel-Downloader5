@@ -48,6 +48,8 @@ pub struct ChapterContent {
     pub encoding: String,
     pub total_chapters: usize,
     pub truncated: bool,
+    #[serde(default)]
+    pub edited: bool,
 }
 
 pub struct Library {
@@ -964,6 +966,7 @@ impl Library {
                 let (bytes, truncated) = reader_zip::read(&path, *entry_index, MAX_CHAPTER_BYTES)?;
                 let (text, encoding) = decode_zip_text(&bytes, truncated);
                 ChapterContent {
+                    edited: false,
                     index: chapter_index,
                     title: title.clone(),
                     text,
@@ -981,6 +984,7 @@ impl Library {
                 let (text, encoding, truncated) =
                     reader_epub::read_chapter(&path, entry.zip_index, MAX_CHAPTER_BYTES)?;
                 ChapterContent {
+                    edited: false,
                     index: chapter_index,
                     title: entry.title.clone(),
                     text,
@@ -1010,6 +1014,7 @@ impl Library {
                     (slice.to_owned(), false)
                 };
                 ChapterContent {
+                    edited: false,
                     index: chapter_index,
                     title: span.title.clone(),
                     text: body,

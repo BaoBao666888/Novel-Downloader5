@@ -1,4 +1,11 @@
 <script lang="ts">
+  import StudioIcon from './StudioIcon.svelte';
+  import ReaderDisplayFields from './ReaderDisplayFields.svelte';
+  import ReaderMiniHeader from './ReaderMiniHeader.svelte';
+  import ReaderParagraphs from './ReaderParagraphs.svelte';
+  import ReaderLoading from './ReaderLoading.svelte';
+  import ChapterEditDialog from './ChapterEditDialog.svelte';
+  import { readerFullscreen, readingPercent } from './reader-fullscreen.svelte';
   import BackButton from './BackButton.svelte';
   import { readerBehavior } from './reader-behavior';
   import CategoryFilterDialog, { type CategoryFilter } from './CategoryFilterDialog.svelte';
@@ -8,8 +15,7 @@
   import Skeleton from './Skeleton.svelte';
   import { historyKey, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { defaultReaderPrefs, loadReaderPrefs, saveReaderPrefs } from './reader-preferences';
+  import { defaultReaderPrefs, readerPrefs } from './reader-preferences';
   import { onMount } from 'svelte';
   import {
     addLibraryBookmark,
@@ -31,6 +37,8 @@
     pickLegacyReaderDb,
     readLibrary,
     readLibraryChapter,
+    writeLibraryChapterEdit,
+    type ChapterEdit,
     reloadReaderChapterTranslation,
     removeLibraryBookmark,
     saveLibraryProgress,
@@ -143,26 +151,22 @@
 
   let reader: HTMLDivElement;
   let readingOptions: HTMLDialogElement;
-  let fullscreen = $state(false);
-  let fullscreenBusy = $state(false);
-  let readerPrefs = $state(loadReaderPrefs());
-  $effect(() => saveReaderPrefs(readerPrefs));
+  const fullscreen = readerFullscreen(() => reader, enabled => onFullscreenChange(enabled), cause => toast('error', String(cause)));
+  let readerTools: HTMLDialogElement;
+  let chapterEditor: ReturnType<typeof ChapterEditDialog>;
+  let readProgress = $state(0);
 
-  async function toggleFullscreen() {
-    if (fullscreenBusy || !current) return;
+  async function saveChapterEdit(edit: ChapterEdit | null) {
+    if (selected === null || !chapter) return;
+    const index = chapter.index;
     const ratio = currentScrollRatio();
-    try {
-      fullscreenBusy = true;
-      await getCurrentWindow().setFullscreen(!fullscreen);
-      fullscreen = !fullscreen;
-      onFullscreenChange(fullscreen);
-      restoreScrollRatio(ratio);
-      reader?.focus({ preventScroll: true });
-    } catch (cause) {
-      readError = `Không đổi được chế độ toàn màn hình. ${String(cause)}`;
-    } finally {
-      fullscreenBusy = false;
+    await writeLibraryChapterEdit(selected, index, edit);
+    translatedView = null;
+    await openChapter(index, ratio);
+    if (chapter && toc) {
+      toc = { ...toc, chapters: toc.chapters.map(item => item.index === index ? { ...item, title: chapter!.title } : item) };
     }
+    toast('success', edit ? 'Đã lưu chương.' : 'Đã khôi phục bản gốc.');
   }
   let chapterTextNode = $state<HTMLDivElement | null>(null);
   let bookActions: ReturnType<typeof LibraryBookActions>;
@@ -398,11 +402,7 @@
 
   function onReaderKeydown(event: KeyboardEvent) {
     if (!active || selected === null || event.defaultPrevented || document.querySelector('dialog[open]')) return;
-    if ((event.key === 'Escape' && fullscreen) || event.key === 'F11') {
-      event.preventDefault();
-      void toggleFullscreen();
-      return;
-    }
+    if (fullscreen.key(event)) return;
     if (pending !== null) return;
     if (event.altKey && event.key === 'ArrowLeft') {
       event.preventDefault();
@@ -566,6 +566,8 @@
   }
 
   function handleReaderScroll() {
+    readProgress = readingPercent(reader);
+    if (pending === 'read') return;
     if (selected === null || readMode !== 'chapter' || !chapter) return;
     const bookId = selected;
     const chapIdx = chapter.index;
@@ -1177,7 +1179,7 @@
 
 <svelte:window onkeydown={onReaderKeydown} />
 
-<section class="heading" hidden={fullscreen} inert={fullscreen}>
+<section class="heading" hidden={fullscreen.enabled} inert={fullscreen.enabled}>
   <h1>Thư viện</h1>
   <div class="heading-actions">
     <button
@@ -1208,7 +1210,7 @@
 </section>
 
 <div class="workspace" class:shelf-view={!current}>
-  <aside class="shelf" aria-label="Truyện đã lưu" hidden={fullscreen} inert={fullscreen}>
+  <aside class="shelf" aria-label="Truyện đã lưu" hidden={fullscreen.enabled} inert={fullscreen.enabled}>
     <div class="shelf-head">
       <h2>Truyện đã lưu</h2>
       {#if shelfBooks.length}
@@ -1272,60 +1274,52 @@
   </aside>
 
   <section
-    class="proof reader"
-    class:reader-fullscreen={fullscreen}
+    class="proof reader reader-paper"
+    class:reader-immersive={fullscreen.enabled}
+    data-paper={$readerPrefs.paper} data-width={$readerPrefs.width} data-font={$readerPrefs.font}
+    style:--reader-size={$readerPrefs.size + 'px'} style:--reader-spacing={$readerPrefs.line}
+    style:--reader-align={$readerPrefs.align} style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'}
+    style:--reader-indent={$readerPrefs.indent + 'em'}
     hidden={!current}
     aria-label="Khung đọc"
     aria-busy={pending === 'read' || pending === 'translate'}
   >
     {#if current}
-      <header class="proof-head reader-header">
+      {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniHeader}
+        <ReaderMiniHeader book={current.title} title={chapter ? displayedChapterTitle : current.title} progress={readProgress + '%'} />
+      {/if}
+      <header class="proof-head reader-header" hidden={fullscreen.enabled && !fullscreen.controls}
+        inert={fullscreen.enabled && !fullscreen.controls}>
+        <BackButton label="Về kệ sách" disabled={pending !== null} onclick={async () => {
+          await fullscreen.set(false);
+          if (!fullscreen.enabled) { selected = null; readError = ''; }
+        }} />
         <div class="reader-title-group">
-          <BackButton label="Về kệ sách" disabled={pending !== null || fullscreen} onclick={() => { selected = null; readError = ''; }} />
-          <h2>{current.title}</h2>
+          <small title={current.title}>{current.title}</small>
+          <h2 title={chapter ? displayedChapterTitle : current.title}>{chapter ? displayedChapterTitle : current.title}</h2>
         </div>
         <div class="proof-actions">
-          {#if readMode === 'chapter' && chapter}
-            <div class="lang-segmented" role="group" aria-label="Nội dung truyện">
-              <button type="button" class="seg-btn" class:active={viewLang === 'raw'}
-                aria-pressed={viewLang === 'raw'} disabled={pending !== null} onclick={() => switchViewLang('raw')}>
-                Bản gốc
-              </button>
-              <button type="button" class="seg-btn" class:active={viewLang === 'trans'}
-                aria-pressed={viewLang === 'trans'} disabled={pending !== null} onclick={() => switchViewLang('trans')}>
-                Bản dịch
-              </button>
-              <button type="button" class="seg-btn" class:active={viewLang === 'quick'}
-                aria-pressed={viewLang === 'quick'} disabled={pending !== null} onclick={() => switchViewLang('quick')}>
-                Dịch QT
-              </button>
-            </div>
-          {/if}
           {#if hasChapters}
-            <button class="button subtle" type="button" aria-expanded={tocOpen}
-              disabled={pending !== null} onclick={() => (tocOpen = !tocOpen)}>Mục lục</button>
+            <button class="studio-icon-btn" type="button" aria-expanded={tocOpen} title="Mục lục" aria-label="Mục lục"
+              disabled={pending !== null} onclick={() => (tocOpen = !tocOpen)}><StudioIcon name="text" size={18} /></button>
           {/if}
-          {#if readMode === 'chapter' && chapter}
-            <button
-              id="library-bookmarks-btn"
-              class="button subtle"
-              type="button"
-              disabled={pending !== null}
-              onclick={openBookmarksModal}
-            >
-              Dấu trang{(current.bookmark_count ?? 0) > 0 ? ` (${current.bookmark_count})` : ''}
-            </button>
-          {/if}
-          <button class="button subtle" type="button" onclick={() => readingOptions.showModal()}>Tùy chọn</button>
-          <button class="button" type="button" aria-pressed={fullscreen} title="F11"
-            disabled={fullscreenBusy} onclick={toggleFullscreen}>
-            {fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+          <button class="studio-icon-btn" type="button" title="Tùy chọn đọc" aria-label="Tùy chọn đọc" onclick={() => readingOptions.showModal()}>
+            <StudioIcon name="sliders" size={18} />
           </button>
+          <button class="studio-icon-btn" type="button" disabled={fullscreen.busy}
+            title={fullscreen.enabled ? 'Thoát toàn màn hình (Esc)' : 'Toàn màn hình (F11)'}
+            aria-label={fullscreen.enabled ? 'Thoát toàn màn hình' : 'Toàn màn hình'} onclick={() => fullscreen.set(!fullscreen.enabled)}>
+            <StudioIcon name={fullscreen.enabled ? 'shrink' : 'fullscreen'} size={18} />
+          </button>
+          {#if readMode === 'chapter' && chapter}
+            <button class="studio-icon-btn" type="button" title="Thao tác chương" aria-label="Thao tác chương"
+              disabled={pending !== null} onclick={() => readerTools.showModal()}><StudioIcon name="more" size={18} /></button>
+          {/if}
         </div>
       </header>
     {/if}
 
-    {#if selectionSnapshot && readMode === 'chapter' && chapter}
+    {#if selectionSnapshot && readMode === 'chapter' && chapter && (!fullscreen.enabled || fullscreen.controls)}
       <div class="selection-bar" role="region" aria-label="Thao tác đoạn bôi đen">
         <span class="selection-preview">
           Đã bôi đen: <strong>“{selectionSnapshot.text}”</strong>
@@ -1351,7 +1345,8 @@
     {/if}
 
     {#if readError}
-      <div class="notice error">
+      <div class="reader-file-error notice error" hidden={fullscreen.enabled && !fullscreen.controls}>
+        <span>{readError}</span>
 
         {#if current}
           <button class="button" type="button" disabled={pending !== null} onclick={() => openBook(current.id)}>
@@ -1361,7 +1356,7 @@
       </div>
     {/if}
 
-    {#if tocOpen && toc && hasChapters}
+    {#if tocOpen && toc && hasChapters && (!fullscreen.enabled || fullscreen.controls)}
       <div class="toc-panel" role="region" aria-label="Mục lục chương">
         <div class="toc-bar">
           <input
@@ -1390,14 +1385,9 @@
       </div>
     {/if}
 
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The scrollable reading region needs keyboard focus and text selection detection.) -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events (Keyboard invokes fullscreen controls from the window handler.) -->
     <div
-      class="proof-body reading-body"
-      data-paper={readerPrefs.paper}
-      data-spacing={readerPrefs.spacing}
-      data-width={readerPrefs.width}
-      data-font={readerPrefs.font}
-      style:--reader-size={readerPrefs.size + 'px'}
+      class="proof-body reading-body reader-scrollbar"
       bind:this={reader}
       role="region"
       tabindex="0"
@@ -1405,25 +1395,26 @@
       onmouseup={captureChapterSelection}
       onkeyup={captureChapterSelection}
       onscroll={handleReaderScroll}
+      onclick={fullscreen.tap}
     >
-      {#if readMode === 'chapter' && chapter}
+      {#if pending === 'read'}
+        <ReaderLoading />
+      {:else if readMode === 'chapter' && chapter}
         {#key `${selected}-${chapter.index}`}
-        <article class="reading-page">
+        <article class="reading-page reader-prose">
           <h3 class="chapter-heading" class:visually-hidden={titleIsFirstLine}>{displayedChapterTitle}</h3>
           {#if chapter.truncated}
             <p class="notice">Chương vượt quá 2 MB, đang hiển thị phần đầu.</p>
           {/if}
-          <div class="chapter-text" bind:this={chapterTextNode}>{displayedChapterText}</div>
+          <div bind:this={chapterTextNode}><ReaderParagraphs text={displayedChapterText} /></div>
         </article>
         {/key}
       {:else if readMode === 'page' && page?.text}
-        <div class="reading-page reading-plain">{page.text}</div>
+        <article class="reading-page reader-prose"><ReaderParagraphs text={page.text} /></article>
       {:else if !readError}
         <div class="empty">
           <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
-          {#if pending === 'read' || pending === 'translate'}
-            <Skeleton count={10} />
-          {:else if page}
+          {#if page}
             <h3>Tệp không có nội dung</h3>
           {:else}
             <h3>{books.length ? 'Chọn một truyện để đọc' : 'Thêm truyện để bắt đầu đọc'}</h3>
@@ -1433,7 +1424,7 @@
     </div>
 
     {#if readMode === 'chapter' && chapter}
-      <footer class="proof-footer">
+      <footer class="proof-footer reader-footer" hidden={fullscreen.enabled && !fullscreen.controls} inert={fullscreen.enabled && !fullscreen.controls}>
         <span class="num-stat" aria-live="polite">
           Chương {chapter.index + 1} / {chapter.total_chapters}
         </span>
@@ -1457,7 +1448,7 @@
         </div>
       </footer>
     {:else if readMode === 'page' && page}
-      <footer class="proof-footer">
+      <footer class="proof-footer reader-footer" hidden={fullscreen.enabled && !fullscreen.controls} inert={fullscreen.enabled && !fullscreen.controls}>
         <span class="num-stat" aria-live="polite">Trang {cursors.length}</span>
         <div class="proof-actions">
           <BackButton label="Trang trước" disabled={pending !== null || cursors.length < 2} onclick={() => loadPage(cursors.slice(0, -1))} />
@@ -1804,8 +1795,8 @@
     <div class="server-form">
       <div><button type="button" class="button" onclick={async () => {
         nameManagerDialog?.close();
-        if (fullscreen) await toggleFullscreen();
-        if (!fullscreen) onTranslationSettings();
+        await fullscreen.set(false);
+        if (!fullscreen.enabled) onTranslationSettings();
       }}>Cài đặt dịch thuật</button></div>
       <div class="cache-card">
         <div>
@@ -1913,32 +1904,39 @@
   </div>
 </dialog>
 
+<ChapterEditDialog bind:this={chapterEditor} save={saveChapterEdit} />
+
+<dialog bind:this={readerTools} class="modal-box reader-tools" aria-labelledby="library-reader-tools-title">
+  <h2 id="library-reader-tools-title">Thao tác chương</h2>
+  <div class="lang-segmented" role="group" aria-label="Nội dung truyện">
+    <button type="button" class="seg-btn" class:active={viewLang === 'raw'} aria-pressed={viewLang === 'raw'}
+      onclick={() => { readerTools.close(); void switchViewLang('raw'); }}>Bản gốc</button>
+    <button type="button" class="seg-btn" class:active={viewLang === 'trans'} aria-pressed={viewLang === 'trans'}
+      onclick={() => { readerTools.close(); void switchViewLang('trans'); }}>Bản dịch</button>
+    <button type="button" class="seg-btn" class:active={viewLang === 'quick'} aria-pressed={viewLang === 'quick'}
+      onclick={() => { readerTools.close(); void switchViewLang('quick'); }}>Dịch QT</button>
+  </div>
+  <button class="button icon-label" type="button" id="library-bookmarks-btn" onclick={() => {
+    readerTools.close(); void openBookmarksModal();
+  }}><StudioIcon name="bookmark" size={17} /> Dấu trang{current?.bookmark_count ? ` (${current.bookmark_count})` : ''}</button>
+  {#if chapter && !chapter.truncated}
+    <button class="button icon-label" type="button" onclick={() => {
+      readerTools.close(); if (chapter) chapterEditor.open(chapter, !!chapter.edited);
+    }}><StudioIcon name="edit" size={17} /> Sửa chương</button>
+  {/if}
+  <div class="dialog-actions"><button class="button" type="button" onclick={() => readerTools.close()}>Đóng</button></div>
+</dialog>
+
 <dialog bind:this={readingOptions} class="modal-box" aria-labelledby="reader-options-title">
   <h2 id="reader-options-title">Tùy chọn đọc</h2>
-  <div class="settings-grid reader-options">
-    <label class="settings-field">Cỡ chữ · {readerPrefs.size}
-      <input type="range" min="15" max="32" bind:value={readerPrefs.size} />
-    </label>
-    <label class="settings-field">Kiểu chữ
-      <select bind:value={readerPrefs.font}><option value="serif">Có chân</option><option value="sans">Không chân</option></select>
-    </label>
-    <label class="settings-field">Giãn dòng
-      <select bind:value={readerPrefs.spacing}><option value="normal">Vừa</option><option value="relaxed">Thoáng</option></select>
-    </label>
-    <label class="settings-field">Khổ đọc
-      <select bind:value={readerPrefs.width}><option value="narrow">Hẹp</option><option value="normal">Vừa</option><option value="wide">Rộng</option></select>
-    </label>
-    <label class="settings-field">Màu trang
-      <select bind:value={readerPrefs.paper}><option value="app">Theo ứng dụng</option><option value="sepia">Giấy ấm</option><option value="night">Đọc ban đêm</option></select>
-    </label>
-    {#if hasChapters}
+  <ReaderDisplayFields />
+  {#if hasChapters}
       <label class="settings-field">Nguồn bản dịch
         <select bind:value={translateMode} disabled={pending !== null} onchange={onTranslateModeChange}>
           <option value="server">Dịch Ngay</option><option value="tm_translate_beta">Bộ nhớ dịch (thử nghiệm)</option>
         </select>
       </label>
-    {/if}
-  </div>
+  {/if}
   <div class="reading-actions">
     <button class="button subtle" type="button" disabled={pending !== null}
       onclick={() => { readingOptions.close(); void openNameManager(); }}>Từ điển</button>
@@ -1956,7 +1954,7 @@
     {/if}
   </div>
   <div class="dialog-actions">
-    <button class="button" type="button" onclick={() => { readerPrefs = { ...defaultReaderPrefs }; }}>Mặc định</button>
+    <button class="button" type="button" onclick={() => { readerPrefs.set({ ...defaultReaderPrefs }); }}>Mặc định</button>
     <button class="button primary" type="button" onclick={() => readingOptions.close()}>Xong</button>
   </div>
 </dialog>
@@ -2282,35 +2280,33 @@
   .toc-idx { color: var(--muted); font-size: 12px; }
   .toc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .reader-header { align-items: center; gap: 10px; }
-  .reader-header h2 { margin: 0; font-size: 17px; }
-  .reader-header .proof-actions { margin-left: auto; }
-  .reader-fullscreen {
-    position: fixed; inset: 0; z-index: 30; border: 0; border-radius: 0;
-    display: flex; flex-direction: column; background: var(--sheet);
+  .reader-header { min-height: 58px; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; background: var(--reader-page); }
+  .reader-header h2 { margin: 0; font: 650 clamp(.95rem, 2vw, 1.18rem)/1.25 var(--reader-font); }
+  .reader-header .proof-actions { margin-left: auto; flex-wrap: nowrap; gap: 2px; }
+  .reader-title-group h2, .reader-title-group small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reader-title-group small { opacity: .73; font-size: .73rem; }
+  .reader-header[hidden], .reader-footer[hidden], .reader-file-error[hidden] { display: none; }
+  .reader.reader-immersive {
+    display: flex; flex-direction: column; background: var(--reader-page);
   }
-  .reader-fullscreen .proof-head, .reader-fullscreen .proof-footer { padding-inline: clamp(18px, 5vw, 72px); }
-  .reader-fullscreen .reading-body { flex: 1 1 auto; min-height: 0; max-height: none; }
-  .reader-fullscreen .toc-panel { flex-shrink: 0; }
+  .reader-immersive .proof-head, .reader-immersive .proof-footer {
+    position: absolute; z-index: 3; inset-inline: 0; padding-inline: clamp(12px, 5vw, 72px);
+    background: var(--reader-page);
+  }
+  .reader-immersive .proof-head { inset-block-start: env(safe-area-inset-top); border-bottom: 1px solid var(--reader-rule); }
+  .reader-immersive .proof-footer { inset-block-end: env(safe-area-inset-bottom); border-top: 1px solid var(--reader-rule); }
+  .reader-immersive .selection-bar, .reader-immersive .toc-panel, .reader-immersive .reader-file-error {
+    position: absolute; z-index: 4; inset: 60px 0 auto;
+  }
+  .reader-immersive .reading-body { flex: 1 1 auto; min-height: 0; max-height: none; }
+  .reader-immersive .reading-page { padding-block-start: max(44px, 5vh); padding-block-end: 70px; }
   .reading-body {
-    --reader-ink: var(--ink);
-    --reader-page: var(--sheet);
-    --reader-rule: var(--line);
-    --reader-spacing: 1.72;
-    --reader-width: 66ch;
-    --reader-font: Cambria, Georgia, serif;
     color: var(--reader-ink); background: var(--reader-page);
-    min-height: clamp(320px, 54vh, 760px);
-    max-height: clamp(320px, 61vh, 840px);
-    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+    min-height: clamp(320px, 60dvh, 760px);
+    max-height: max(320px, calc(100dvh - var(--studio-dock, 0px) - 205px));
   }
-  .reading-body[data-paper='sepia'] { --reader-ink: #33261b; --reader-page: #f6ecda; --reader-rule: #d8c4a7; }
-  .reading-body[data-paper='night'] { --reader-ink: #e3dfd6; --reader-page: #171b22; --reader-rule: #374151; }
-  .reading-body[data-spacing='relaxed'] { --reader-spacing: 1.96; }
-  .reading-body[data-width='narrow'] { --reader-width: 53ch; }
-  .reading-body[data-width='wide'] { --reader-width: 82ch; }
-  .reading-body[data-font='sans'] { --reader-font: system-ui, sans-serif; }
-  .reader-options { margin-block: 18px; }
+  .reader-tools { width: min(360px, calc(100% - 20px)); }
+  .reader-tools > button { display: flex; justify-content: start; width: 100%; margin-block: 8px; }
   .reading-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-block: 10px; border-top: 1px solid var(--line); }
   .reading-body:focus-visible {
     outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -2319,8 +2315,6 @@
   .reading-page {
     box-sizing: content-box;
     max-width: var(--reader-width); margin-inline: auto; padding: 20px clamp(16px, 3vw, 34px) 28px;
-    font: 400 var(--reader-size, 20px)/var(--reader-spacing) var(--reader-font);
-    overflow-wrap: anywhere;
   }
   .chapter-heading {
     font: 600 1.15em/1.36 var(--reader-font);
@@ -2330,7 +2324,6 @@
     padding-bottom: 10px;
     border-bottom: 1px solid var(--reader-rule);
   }
-  .chapter-text, .reading-plain { white-space: pre-wrap; }
   .chapter-heading.visually-hidden {
     position: absolute; clip-path: inset(50%); width: 1px; height: 1px;
     overflow: hidden; margin: 0; padding: 0; border: 0;

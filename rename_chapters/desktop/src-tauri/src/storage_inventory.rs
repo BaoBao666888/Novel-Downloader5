@@ -368,6 +368,7 @@ fn build_inventory(app: &AppHandle) -> Result<StorageInventory, CoreError> {
         ("Dữ liệu thư viện", "library.json"),
         ("Lịch sử vBook và truyện online", "vbook-reading.json"),
         ("Chi tiết và mục lục truyện đã lưu", "vbook-reading-books"),
+        ("Chương đã chỉnh sửa", crate::reader_edits::DIRECTORY),
         (
             "Từ điển và cấu hình dịch",
             "translate-workspace/translation-workspace.json",

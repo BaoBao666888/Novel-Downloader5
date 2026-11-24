@@ -1206,3 +1206,55 @@ main.reader-main { max-width: 2048px; }
 .book-info-trigger:hover, .book-info-trigger:focus-visible {
   border-color: currentColor;
 }
+
+/* Chapter surfaces share the reader's paper and typography settings. */
+.reader-paper {
+  --reader-page: var(--sheet);
+  --reader-ink: var(--ink);
+  --reader-rule: var(--line);
+  --reader-font: Cambria, Georgia, serif;
+  --reader-width: 66ch;
+  color: var(--reader-ink);
+  background-color: var(--reader-page);
+}
+.reader-paper[data-paper='sepia'] { --reader-page: #f6ecda; --reader-ink: #33261b; --reader-rule: #d8c4a7; }
+.reader-paper[data-paper='night'] { --reader-page: #171b22; --reader-ink: #e3dfd6; --reader-rule: #374151; }
+.reader-paper[data-font='sans'] { --reader-font: system-ui, sans-serif; }
+.reader-paper[data-width='narrow'] { --reader-width: 53ch; }
+.reader-paper[data-width='wide'] { --reader-width: 82ch; }
+.reader-prose {
+  font: 400 var(--reader-size, 20px)/var(--reader-spacing, 1.75) var(--reader-font);
+  text-align: var(--reader-align, start);
+  overflow-wrap: anywhere;
+}
+.reader-paragraph {
+  display: block;
+  white-space: pre-wrap;
+  text-indent: var(--reader-indent, 0);
+}
+.reader-paragraph ~ .reader-paragraph { margin-block-start: var(--reader-paragraph-gap, .65em); }
+.reader-paper .studio-icon-btn { color: var(--reader-ink); }
+.reader-immersive {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  border: 0;
+  border-radius: 0;
+}
+.reader-immersive .reader-scrollbar {
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.reader-immersive .reader-scrollbar::-webkit-scrollbar { display: none; }
+.reader-spinner {
+  display: block;
+  inline-size: 24px;
+  block-size: 24px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: reader-spin .8s linear infinite;
+}
+@keyframes reader-spin { to { transform: rotate(360deg); } }
+:root[data-motion='none'] .reader-spinner { animation: none; }
+@media (prefers-reduced-motion: reduce) { .reader-spinner { animation: none; } }

@@ -16,6 +16,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "library.json",
     "library.lock",
     "library-covers",
+    crate::reader_edits::DIRECTORY,
     "vbook-saved",
     "vbook-reading.json",
     "vbook-reading-books",

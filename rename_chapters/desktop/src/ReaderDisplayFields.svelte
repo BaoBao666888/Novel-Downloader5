@@ -1,0 +1,52 @@
+<script lang="ts">
+  import { readerPrefs } from './reader-preferences';
+
+  let { comic = false }: { comic?: boolean } = $props();
+</script>
+
+<div class="settings-grid reader-display-fields">
+  {#if comic}
+    <label class="settings-field">Khổ ảnh
+      <select bind:value={$readerPrefs.comicWidth}>
+        <option value="narrow">Hẹp</option><option value="normal">Vừa</option><option value="wide">Vừa chiều ngang</option>
+      </select>
+    </label>
+    <label class="settings-field">Khoảng cách ảnh · {$readerPrefs.comicGap} px
+      <input type="range" min="0" max="20" bind:value={$readerPrefs.comicGap} />
+    </label>
+  {:else}
+    <label class="settings-field">Kiểu chữ
+      <select bind:value={$readerPrefs.font}><option value="serif">Có chân</option><option value="sans">Không chân</option></select>
+    </label>
+    <label class="settings-field">Canh chữ
+      <select bind:value={$readerPrefs.align}><option value="start">Trái</option><option value="justify">Đều hai bên</option><option value="center">Giữa</option></select>
+    </label>
+    <label class="settings-field">Cỡ chữ · {$readerPrefs.size}
+      <input type="range" min="15" max="36" bind:value={$readerPrefs.size} />
+    </label>
+    <label class="settings-field">Giãn dòng · {$readerPrefs.line}
+      <input type="range" min="1.2" max="2.6" step=".05" bind:value={$readerPrefs.line} />
+    </label>
+    <label class="settings-field">Giãn đoạn · {$readerPrefs.paragraph}
+      <input type="range" min="0" max="2.2" step=".05" bind:value={$readerPrefs.paragraph} />
+    </label>
+    <label class="settings-field">Thụt đầu dòng · {$readerPrefs.indent}
+      <input type="range" min="0" max="3" step=".1" bind:value={$readerPrefs.indent} />
+    </label>
+    <label class="settings-field">Khổ đọc
+      <select bind:value={$readerPrefs.width}><option value="narrow">Hẹp</option><option value="normal">Vừa</option><option value="wide">Rộng</option></select>
+    </label>
+  {/if}
+  <label class="settings-field">Màu trang
+    <select bind:value={$readerPrefs.paper}><option value="app">Theo ứng dụng</option><option value="sepia">Giấy ấm</option><option value="night">Đọc ban đêm</option></select>
+  </label>
+  <label class="reader-display-toggle">
+    <input type="checkbox" bind:checked={$readerPrefs.miniHeader} />
+    Thanh thông tin khi đọc toàn màn hình
+  </label>
+</div>
+
+<style>
+  .reader-display-fields { margin-block: 14px; }
+  .reader-display-toggle { display: flex; align-items: center; gap: 8px; align-self: end; min-height: 38px; font-size: .88rem; }
+</style>

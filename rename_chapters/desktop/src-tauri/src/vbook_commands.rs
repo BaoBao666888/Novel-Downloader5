@@ -1813,6 +1813,11 @@ pub async fn vbook_remove_reading(
         if folder.is_dir() {
             fs::remove_dir_all(folder).map_err(|err| err.to_string())?;
         }
+        crate::reader_edits::purge(
+            &root,
+            &crate::reader_edits::online_folder(&root, &extension, &url),
+        )
+        .map_err(|err| err.to_string())?;
         reading::remove_book(&root, &extension, &url, saved).map_err(|err| err.to_string())
     })
     .await

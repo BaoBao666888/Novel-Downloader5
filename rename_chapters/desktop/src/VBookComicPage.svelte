@@ -1,36 +1,44 @@
 <script lang="ts">
-  import Skeleton from './Skeleton.svelte';
   import { onMount } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
-  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page }: {
+  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true }: {
     extensionId: string;
     chapterUrl: string;
     chapterTitle: string;
     bookTitle?: string; bookUrl?: string;
     image: VBookMediaImage;
     page: number;
+    controls?: boolean;
   } = $props();
 
   let container = $state<HTMLDivElement>();
   let src = $state('');
   let failure = $state('');
+  let shown = $state(false);
+  let loading = $state(false);
   let active = true;
 
   onMount(() => {
     if (!container) return;
+    if (typeof IntersectionObserver !== 'function') {
+      void load();
+      return () => { active = false; };
+    }
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         observer.disconnect();
         void load();
       }
-    }, { rootMargin: '120px' });
+    }, { rootMargin: '480px 0px' });
     observer.observe(container);
     return () => { active = false; observer.disconnect(); };
   });
 
   async function load() {
     src = '';
+    shown = false;
+    loading = true;
     failure = '';
     try {
       const data = await vbookReadImage(extensionId, chapterUrl, image, chapterTitle, page, bookTitle, bookUrl);
@@ -44,25 +52,59 @@
       if (active) src = `data:image/${mime};base64,${data}`;
     } catch (cause) {
       if (active) failure = String(cause);
+    } finally {
+      if (active) loading = false;
     }
   }
 </script>
 
-<div class="comic-page" bind:this={container}>
+
+<div class="comic-page" bind:this={container} class:page-ready={shown}>
   {#if src}
-    <img {src} alt={`Trang ${page}`} onerror={() => { src = ''; failure = 'Không hiển thị được ảnh.'; }} />
-  {:else if failure}
-    <div role="status">
-      <span>Trang {page} · {failure}</span>
-      <button class="button" type="button" onclick={load}>Thử lại</button>
+    <img {src} alt={`Trang ${page}`} decoding="async" onload={() => shown = true}
+      onerror={() => { src = ''; failure = 'Không hiển thị được ảnh.'; }} />
+  {/if}
+  {#if !shown}
+    <div class="page-placeholder" class:page-failed={failure} aria-label={`Trang ${page}`} aria-busy={!failure}>
+      <div class="page-number">
+        <span>Trang</span>
+        <strong>{page}</strong>
+        {#if failure}
+          <small>{failure}</small>
+          {#if controls}
+            <button class="button" type="button" onclick={load} disabled={loading}>Thử lại</button>
+          {/if}
+        {/if}
+      </div>
     </div>
-  {:else}
-    <div class="page-placeholder"><Skeleton count={3} /></div>
   {/if}
 </div>
 
 <style>
-  .comic-page { min-block-size: 18rem; display: grid; place-items: center; color: var(--muted); width: 100%; }
-  .page-placeholder { width: min(360px, 90%); }
-  .comic-page img { display: block; width: 100%; height: auto; }
+  .comic-page {
+    width: 100%; position: relative;
+    background: color-mix(in srgb, var(--reader-ink) 5%, var(--reader-page));
+  }
+  .comic-page img { width: 100%; height: auto; display: block; }
+  .comic-page:not(.page-ready) img { position: absolute; inset: 0; visibility: hidden; }
+  .page-placeholder {
+    aspect-ratio: 2 / 3; min-height: 210px; display: grid; place-items: center; position: relative;
+    overflow: clip; color: var(--reader-ink); border-block: 1px solid var(--reader-rule);
+  }
+  .page-placeholder:not(.page-failed)::before {
+    position: absolute; content: ''; inset: 0;
+    background: linear-gradient(108deg, transparent 30%, color-mix(in srgb, var(--reader-ink) 6%, transparent) 50%, transparent 70%);
+    transform: translateX(-100%); animation: page-loading 1.9s ease-in-out infinite;
+  }
+  .page-number {
+    position: sticky; top: 64px; align-self: start; margin-block-start: min(16vh, 112px);
+    display: grid; place-items: center; gap: 4px; z-index: 1; text-align: center; padding: 12px;
+  }
+  .page-number span { opacity: .7; font-size: .73rem; }
+  .page-number strong { font: 650 clamp(24px, 5vw, 42px)/1 var(--reader-font); font-variant-numeric: tabular-nums; }
+  .page-number small { max-width: 38ch; overflow-wrap: anywhere; }
+  .page-number button { margin-top: 8px; }
+  @keyframes page-loading { to { transform: translateX(100%); } }
+  :global([data-motion='none']) .page-placeholder::before { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .page-placeholder::before { animation: none; } }
 </style>

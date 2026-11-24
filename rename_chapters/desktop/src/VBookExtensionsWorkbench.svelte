@@ -1,4 +1,11 @@
 <script lang="ts">
+  import ReaderDisplayFields from './ReaderDisplayFields.svelte';
+  import ReaderMiniHeader from './ReaderMiniHeader.svelte';
+  import ReaderParagraphs from './ReaderParagraphs.svelte';
+  import ReaderLoading from './ReaderLoading.svelte';
+  import ChapterEditDialog from './ChapterEditDialog.svelte';
+  import { defaultReaderPrefs, readerPrefs } from './reader-preferences';
+  import { readerFullscreen, readingPercent } from './reader-fullscreen.svelte';
   import { observeToast } from './toast-effect.svelte';
   import BackButton from './BackButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -67,6 +74,9 @@
     type VBookAiReply,
     type VBookOfflineBook,
     type VBookOfflineResult,
+    readVBookChapterEdit,
+    writeVBookChapterEdit,
+    type ChapterEdit,
     type VBookChapterContent,
     type VBookDetail,
     type VBookDownloadItem,
@@ -87,6 +97,8 @@
 
   type Props = {
     parentBusy?: boolean;
+    active: boolean;
+    onFullscreenChange: (enabled: boolean) => void;
     onStorage: () => void;
     onBackToLibrary: () => void;
     onUseTitles?: (titles: string[]) => boolean;
@@ -96,7 +108,7 @@
 
   const CATALOG_PAGE_SIZE = 40;
 
-  let { parentBusy = false, onUseTitles, onStorage, onBackToLibrary }: Props = $props();
+  let { parentBusy = false, onUseTitles, onStorage, onBackToLibrary, active, onFullscreenChange }: Props = $props();
 
   let snapshot = $state<VBookWorkspaceSnapshot | null>(null);
   let runnerStatus = $state<VBookRunnerStatus | null>(null);
@@ -244,10 +256,22 @@
   const canExportText = $derived(!['comic', 'audio', 'video'].includes(exploreDetail?.detail_type || exploreTarget?.ext_type || ''));
 
   let exploreChapTitle = $state('');
+  let chapterError = $state('');
+  let chapterEdited = $state(false);
+  let readProgress = $state(0);
+  let chapterEditor: ReturnType<typeof ChapterEditDialog>;
+  let chapterTools: HTMLDialogElement;
+  let chapterOptions: HTMLDialogElement;
+  const fullscreen = readerFullscreen(() => readingBody, enabled => onFullscreenChange(enabled), cause => toast('error', String(cause)));
+  const chapterTitle = $derived((exploreChap?.kind === 'novel' && exploreChap.title) || exploreChapTitle || 'Đọc chương');
+  const chapterIssue = $derived(chapterError
+    || (playerFailed ? 'Không phát được chương này.' : '')
+    || (exploreChap?.kind === 'raw' ? 'Định dạng chương này chưa được hỗ trợ.' : '')
+    || (exploreChap?.kind === 'media_tracks' && !exploreChap.tracks.length ? 'Chương này chưa có nguồn phát.' : '')
+    || (exploreChap?.kind === 'comic' && !exploreChap.images.length ? 'Chương này chưa có ảnh.' : ''));
   const readable = $derived(exploreToc.filter(chapter => chapter.url && !chapter.pay && chapter.item_type !== 'section'));
   const chapterPosition = $derived(readable.findIndex(chapter => chapter.index === openedChapter));
   let chapterUrl = $state('');
-  let chapterPreview = $state<HTMLDivElement>();
   let copyNotice = $state('');
   let batchNotice = $state('');
   let batchProgress = $state<VBookDownloadProgress | null>(null);
@@ -955,6 +979,7 @@
     playerFailed = false;
     commentSource = null;
     exploreError = '';
+    chapterError = '';
     openedChapter = null;
   }
 
@@ -962,6 +987,7 @@
     if (readerPage === 'chapter' && page !== 'chapter') {
       flushReadingScroll();
       chapterToc?.close();
+      chapterError = '';
       commentSource = null;
       prefetchEpoch += 1;
       prefetchDelay.abort();
@@ -1069,11 +1095,9 @@
         tocReady = true;
         if (!exploreDetail && exploreToc.length) recordOnline();
       } else if (readStandalone && exploreTarget.scripts.chap && !exploreTarget.scripts.detail) {
-        chapterUrl = bookUrl;
-        exploreChap = await vbookChap(exploreTarget.id, bookUrl, exploreTarget.ext_type);
-        recordOnline(bookUrl, '', exploreTarget.ext_type);
+        exploreBusy = false;
         setReaderPage('chapter');
-        await revealChapter();
+        await openExploreChap({ name: '', url: bookUrl, host: '', pay: false, item_type: 'chapter', index: 0 });
       }
       firstTitle = 1;
       lastTitle = titleRows.length;
@@ -1124,8 +1148,7 @@
 
   async function revealChapter() {
     await tick();
-    chapterPreview?.scrollIntoView({ block: 'nearest' });
-    chapterPreview?.focus({ preventScroll: true });
+    readingBody?.focus({ preventScroll: true });
   }
 
   async function openExploreByUrl(event: SubmitEvent) {
@@ -1358,8 +1381,9 @@
   }
 
   function trackReadingScroll(event: Event) {
-    if (readerPage !== 'chapter' || restoringScroll || !chapterUrl) return;
     const body = event.currentTarget as HTMLElement;
+    readProgress = readingPercent(body);
+    if (readerPage !== 'chapter' || restoringScroll || !chapterUrl || chapterIssue || !exploreChap) return;
     const length = body.scrollHeight - body.clientHeight;
     const entry = onlineEntry(chapterUrl, exploreChapTitle);
     if (length <= 0 || !entry) return;
@@ -1559,12 +1583,44 @@
     void fetchQueuedChapters();
   }
 
+  function currentBookUrl() {
+    return savedBookUrl || exploreDetail?.url || bookAddress || chapterUrl;
+  }
+
+  function currentChapterRow(): VBookTocItem {
+    return readable[chapterPosition] ?? {
+      name: exploreChapTitle, url: chapterUrl, host: '', pay: false, item_type: 'chapter', index: openedChapter ?? 0,
+    };
+  }
+
+  async function saveOnlineChapter(edit: ChapterEdit | null) {
+    if (!exploreTarget || exploreChap?.kind !== 'novel' || !chapterUrl) return;
+    const row = currentChapterRow();
+    const scroll = readingBody ? readingPercent(readingBody) * 10 : 0;
+    await writeVBookChapterEdit(exploreTarget.id, currentBookUrl(), chapterUrl, edit);
+    await openExploreChap(row, 'novel', false, scroll);
+    toast('success', edit ? 'Đã lưu chương.' : 'Đã khôi phục bản gốc.');
+  }
+
+  async function backFromChapter() {
+    await fullscreen.set(false);
+    if (!fullscreen.enabled) goBack();
+  }
+
+  function readerKeys(event: KeyboardEvent) {
+    if (active && readerPage === 'chapter' && (fullscreen.enabled || exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic')) {
+      fullscreen.key(event);
+    }
+  }
+
   async function openExploreChap(entry: VBookTocItem, contentType?: string, refresh = false, scroll = 0) {
     if (!exploreTarget || exploreBusy || batchBusy || !entry.url || entry.item_type === 'section' || entry.pay) return;
     flushReadingScroll();
     restoringScroll = true;
     exploreBusy = true;
-    exploreError = '';
+    chapterError = '';
+    chapterEdited = false;
+    readProgress = 0;
     exploreChap = null;
     quickText = null;
     quickPending = false;
@@ -1582,19 +1638,28 @@
     showReaderPage('chapter');
     try {
       const hint = contentType || exploreDetail?.detail_type || exploreTarget.ext_type;
-      const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, savedBookUrl || exploreDetail?.url || bookAddress);
-      const prepared = refresh ? undefined : prefetched.get(chapterCacheKey(entry.url, hint));
-      exploreChap = await (prepared ? prepared.catch(load) : load());
+      const bookUrl = currentBookUrl();
+      const edit = !['comic', 'audio', 'video', 'stream', 'short'].includes(hint) && bookUrl
+        ? await readVBookChapterEdit(exploreTarget.id, bookUrl, entry.url).catch(() => null) : null;
+      if (edit) {
+        chapterEdited = true;
+        exploreChap = { ...edit, html: '', kind: 'novel' };
+      } else {
+        const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, bookUrl);
+        const prepared = refresh ? undefined : prefetched.get(chapterCacheKey(entry.url, hint));
+        exploreChap = await (prepared ? prepared.catch(load) : load());
+      }
       recordOnline(entry.url, entry.name || (exploreChap.kind === 'novel' ? exploreChap.title : ''), hint);
       if ($readerBehavior.quickTranslation) void showQuickTranslation(exploreChap);
       await revealChapter();
       if (readingBody) {
         readingBody.scrollTop = (readingBody.scrollHeight - readingBody.clientHeight) * scroll / 1000;
+        readProgress = readingPercent(readingBody);
       }
       exploreBusy = false;
       queueNeighborChapters(entry, hint);
     } catch (cause) {
-      exploreError = String(cause);
+      chapterError = String(cause);
     } finally {
       requestAnimationFrame(() => { restoringScroll = false; });
       exploreBusy = false;
@@ -1604,7 +1669,7 @@
   async function runResolveTrack(track: VBookTrackEntry) {
     if (!exploreTarget || exploreBusy) return;
     exploreBusy = true;
-    exploreError = '';
+    chapterError = '';
     resolvedTrack = null;
     playerUrl = '';
     playerFailed = false;
@@ -1622,10 +1687,10 @@
       if (resolvedTrack?.track_type.toLowerCase() === 'webview') {
         await vbookOpenWebsite(exploreTarget.id, resolvedTrack.data);
       } else if (!playerUrl) {
-        exploreError = 'Nguồn này cần trình phát hoặc thông tin truy cập riêng.';
+        chapterError = 'Nguồn này cần trình phát hoặc thông tin truy cập riêng.';
       }
     } catch (cause) {
-      exploreError = String(cause);
+      chapterError = String(cause);
     } finally {
       exploreBusy = false;
     }
@@ -2507,30 +2572,67 @@
   </div>
 </dialog>
 
+<svelte:window onkeydown={readerKeys} />
+
+<ChapterEditDialog bind:this={chapterEditor} save={saveOnlineChapter} />
+
+<dialog class="online-reader-settings" bind:this={chapterOptions} aria-labelledby="online-reader-options-title">
+  <h2 id="online-reader-options-title">Tùy chọn đọc</h2>
+  <ReaderDisplayFields comic={exploreChap?.kind === 'comic'} />
+  <div class="dialog-actions">
+    <button class="button" type="button" onclick={() => readerPrefs.set({ ...defaultReaderPrefs })}>Mặc định</button>
+    <button class="button primary" type="button" onclick={() => chapterOptions.close()}>Xong</button>
+  </div>
+</dialog>
+
+<dialog bind:this={chapterTools} class="chapter-tools" aria-labelledby="chapter-tools-title">
+  <h2 id="chapter-tools-title">Thao tác chương</h2>
+  {#if exploreChap?.kind === 'novel'}
+    <button class="button icon-label" type="button" onclick={() => {
+      chapterTools.close();
+      if (exploreChap?.kind === 'novel') chapterEditor.open({ title: chapterTitle, text: exploreChap.text }, chapterEdited);
+    }}><StudioIcon name="edit" size={17} /> Sửa chương</button>
+    <button class="button icon-label" type="button" disabled={quickPending} onclick={() => {
+      chapterTools.close();
+      if (quickVisible) quickVisible = false;
+      else if (exploreChap?.kind === 'novel') void showQuickTranslation(exploreChap);
+    }}><StudioIcon name="translate" size={17} /> {quickVisible ? 'Xem nguyên văn' : 'Dịch QT'}</button>
+  {/if}
+  {#if !savedOnline && exploreChap}
+    <button class="button icon-label" type="button" disabled={shelfBusy} onclick={() => {
+      chapterTools.close(); void changeOnlineShelf();
+    }}><StudioIcon name="bookmark" size={17} /> Thêm vào thư viện</button>
+  {/if}
+  {#if chapterUrl}
+    <button class="button icon-label" type="button" onclick={() => {
+      chapterTools.close(); void openExploreChap(currentChapterRow(), undefined, true);
+    }}><StudioIcon name="refresh" size={17} /> Tải lại chương</button>
+  {/if}
+  {#if exploreTarget?.source}
+    <button class="button icon-label" type="button" onclick={async () => {
+      chapterTools.close(); await fullscreen.set(false); if (!fullscreen.enabled) openSourceWebsite();
+    }}><StudioIcon name="external" size={17} /> Trang nguồn</button>
+  {/if}
+  <div class="dialog-actions"><button class="button" type="button" onclick={() => chapterTools.close()}>Đóng</button></div>
+</dialog>
+
 {#if (readerPage === 'extension' || readerPage === 'book' || readerPage === 'chapter') && exploreTarget}
 <section class="vbook-reader-page">
+  {#if readerPage !== 'chapter'}
   <header class="reader-page-header">
     <BackButton onclick={goBack} disabled={batchBusy || exploreBusy} />
-    <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'chapter' ? exploreChapTitle || exploreChap?.kind === 'novel' && exploreChap.title || 'Đọc chương' : readerPage === 'book' ? exploreDetail?.name || exploreTarget.name : currentBrowse?.list?.title || exploreTarget.name}</h1>
+    <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? exploreDetail?.name || exploreTarget.name : currentBrowse?.list?.title || exploreTarget.name}</h1>
     {#if readerPage === 'extension'}
       <button type="button" class="studio-icon-btn" aria-label="Cài đặt nguồn" title="Cài đặt nguồn"
         onclick={() => exploreTarget && openConfigDialog(exploreTarget)}><StudioIcon name="settings" size={19} /></button>
-    {:else if readerPage === 'chapter' && exploreToc.length}
-      <button class="button icon-label" type="button" disabled={exploreBusy} onclick={openChapterToc}>
-        <StudioIcon name="text" size={17} /> Mục lục
-      </button>
     {/if}
   </header>
-
-    {#if readerPage === 'chapter' && exploreBusy && !exploreChap}<Skeleton count={10} />{/if}
-    {#if readerPage !== 'extension' && !exploreBusy && exploreTarget.source &&
-        (exploreError || (readerPage === 'chapter' && (playerFailed || exploreChap?.kind === 'raw' ||
-          exploreChap?.kind === 'media_tracks' && !exploreChap.tracks.length)))}
-      <div class="detail-links">
-        <span class="muted-hint">Bạn có thể mở trang nguồn trong app.</span>
-        <button type="button" class="button" onclick={openSourceWebsite}>Trang nguồn</button>
-      </div>
-    {/if}
+  {/if}
+  {#if readerPage === 'book' && !exploreBusy && exploreError && exploreTarget.source}
+    <div class="detail-links">
+      <button type="button" class="button" onclick={openSourceWebsite}>Trang nguồn</button>
+    </div>
+  {/if}
 
   {#each browseFrames as frame (frame.id)}
     {@const visible = readerPage === 'extension' && browseId === frame.id}
@@ -2708,50 +2810,95 @@
         {/if}
       </div>
     {/if}
-  {:else if exploreChap}
-        <div class="chap-preview" tabindex="-1" bind:this={chapterPreview}>
-          <div class="chap-preview-head">
-            <div class="detail-links">
-              <button type="button" class="button" disabled={exploreBusy || chapterPosition <= 0} onclick={() => openExploreChap(readable[chapterPosition - 1])}>Chương trước</button>
-              <button type="button" class="button" disabled={exploreBusy || chapterPosition < 0 || chapterPosition + 1 >= readable.length} onclick={() => openExploreChap(readable[chapterPosition + 1])}>Chương sau</button>
-              {#if chapterPosition >= 0}
-                <button type="button" class="button" disabled={exploreBusy} onclick={() => openExploreChap(readable[chapterPosition], undefined, true)}>Tải lại chương</button>
-              {/if}
-            </div>
-            {#if !savedOnline}
-              <button class="button primary icon-label" type="button" onclick={() => changeOnlineShelf()} disabled={exploreBusy || shelfBusy}>
-                <StudioIcon name="bookmark" size={17} /> Thêm vào thư viện
-              </button>
+  {:else}
+    {@const canFullscreen = exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic'}
+    <div class="online-reader reader-paper" class:reader-immersive={fullscreen.enabled}
+          data-paper={$readerPrefs.paper} data-width={$readerPrefs.width} data-font={$readerPrefs.font}
+      data-comic-width={$readerPrefs.comicWidth}
+      style:--comic-gap={$readerPrefs.comicGap + 'px'}
+      style:--reader-size={$readerPrefs.size + 'px'} style:--reader-spacing={$readerPrefs.line}
+      style:--reader-align={$readerPrefs.align} style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'}
+      style:--reader-indent={$readerPrefs.indent + 'em'}>
+      {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniHeader}
+        <ReaderMiniHeader book={exploreDetail?.name} title={chapterTitle} progress={readProgress + '%'} />
+      {/if}
+      <header class="chapter-toolbar" hidden={fullscreen.enabled && !fullscreen.controls}
+        inert={fullscreen.enabled && !fullscreen.controls}>
+        <BackButton onclick={backFromChapter} disabled={batchBusy || exploreBusy} />
+        <div class="chapter-identity">
+          {#if exploreDetail?.name}<small title={exploreDetail.name}>{exploreDetail.name}</small>{/if}
+          <h1 tabindex="-1" bind:this={readerPageHeading} title={chapterTitle}>{chapterTitle}</h1>
+        </div>
+        <nav class="chapter-buttons" aria-label="Điều khiển chương">
+          <button class="studio-icon-btn chapter-prev" type="button" title="Chương trước" aria-label="Chương trước"
+            disabled={exploreBusy || chapterPosition <= 0} onclick={() => openExploreChap(readable[chapterPosition - 1])}>
+            <StudioIcon name="chevron" size={18} />
+          </button>
+          <button class="studio-icon-btn" type="button" title="Chương sau" aria-label="Chương sau"
+            disabled={exploreBusy || chapterPosition < 0 || chapterPosition + 1 >= readable.length} onclick={() => openExploreChap(readable[chapterPosition + 1])}>
+            <StudioIcon name="chevron" size={18} />
+          </button>
+          {#if exploreToc.length}
+            <button class="studio-icon-btn" type="button" title="Mục lục" aria-label="Mục lục" disabled={exploreBusy} onclick={openChapterToc}>
+              <StudioIcon name="text" size={18} />
+            </button>
+          {/if}
+          {#if canFullscreen || fullscreen.enabled}
+            <button class="studio-icon-btn" type="button" title="Tùy chọn đọc" aria-label="Tùy chọn đọc" onclick={() => chapterOptions.showModal()}>
+              <StudioIcon name="sliders" size={18} />
+            </button>
+            <button class="studio-icon-btn" type="button" title={fullscreen.enabled ? 'Thoát toàn màn hình (Esc)' : 'Toàn màn hình (F11)'}
+              aria-label={fullscreen.enabled ? 'Thoát toàn màn hình' : 'Toàn màn hình'} disabled={fullscreen.busy}
+              onclick={() => fullscreen.set(!fullscreen.enabled)}>
+              <StudioIcon name={fullscreen.enabled ? 'shrink' : 'fullscreen'} size={18} />
+            </button>
+          {/if}
+          <button class="studio-icon-btn" type="button" title="Thao tác chương" aria-label="Thao tác chương" disabled={exploreBusy} onclick={() => chapterTools.showModal()}>
+            <StudioIcon name="more" size={18} />
+          </button>
+        </nav>
+      </header>
+
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Keyboard invokes fullscreen controls from the window handler.) -->
+      <section class="online-reading-body reader-scrollbar" aria-label="Nội dung chương" tabindex="0"
+        bind:this={readingBody} onscroll={trackReadingScroll} onclick={fullscreen.tap}>
+        {#if exploreBusy && !exploreChap}
+          <ReaderLoading />
+        {:else if chapterIssue}
+          <div class="chapter-unavailable" role="alert">
+            <StudioIcon name="warning" size={27} />
+            <h2>Không mở được chương</h2>
+            <p>{chapterIssue}</p>
+            {#if exploreTarget.source}
+              <button type="button" class="button icon-label" onclick={async () => {
+                await fullscreen.set(false);
+                if (!fullscreen.enabled) openSourceWebsite();
+              }}><StudioIcon name="external" size={17} /> Trang nguồn</button>
             {/if}
           </div>
-                    {#if exploreChap.kind === 'novel'}
-            <div class="detail-links" aria-label="Bản đọc">
-              <button type="button" class="button" aria-pressed={!quickVisible} disabled={quickPending} onclick={() => quickVisible = false}>Nguyên văn</button>
-              <button type="button" class="button" aria-pressed={quickVisible} disabled={quickPending}
-                onclick={() => exploreChap && showQuickTranslation(exploreChap)}>Dịch QT</button>
-            </div>
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard focus lets readers scroll the chapter with keys.) -->
-            <section class="online-reading-body" aria-label="Nội dung chương" tabindex="0"
-              bind:this={readingBody} onscroll={trackReadingScroll}>
-              <pre class="chap-text" aria-busy={quickPending}>{quickVisible ? quickText : exploreChap.text}</pre>
-            </section>
-            {#if chapterComments.length}
-              <div class="detail-links">
-                {#each chapterComments as source}
-                  <button class="mini-btn" type="button" onclick={() => openComments(source)}>{source.title}</button>
+        {/if}
+
+        {#if exploreChap && (!chapterIssue || exploreChap.kind === 'media_tracks' && exploreChap.tracks.length)}
+          {#if exploreChap.kind === 'novel'}
+            <article class="chapter-prose reader-prose" aria-busy={quickPending}>
+              <ReaderParagraphs text={(quickVisible ? quickText : exploreChap.text) ?? ''} />
+              {#if chapterComments.length && (!fullscreen.enabled || fullscreen.controls)}
+                <div class="detail-links">
+                  {#each chapterComments as source}
+                    <button class="mini-btn" type="button" onclick={() => openComments(source)}>{source.title}</button>
+                  {/each}
+                </div>
+              {/if}
+            </article>
+          {:else if exploreChap.kind === 'comic'}
+            {#key chapterUrl}
+              <div class="comic-pages" aria-label={exploreChap.images.length + ' trang truyện tranh'}>
+                {#each exploreChap.images as image, index}
+                  <VBookComicPage extensionId={exploreTarget.id} {chapterUrl} chapterTitle={chapterTitle} bookTitle={exploreDetail?.name} bookUrl={currentBookUrl()} {image} page={index + 1}
+                    controls={!fullscreen.enabled || fullscreen.controls} />
                 {/each}
               </div>
-            {/if}
-          {:else if exploreChap.kind === 'comic'}
-            <div class="comic-pages">
-              {#each exploreChap.images as image, index}
-                {#if exploreTarget}
-                  <VBookComicPage extensionId={exploreTarget.id} {chapterUrl} chapterTitle={exploreChapTitle} bookTitle={exploreDetail?.name} bookUrl={savedBookUrl || exploreDetail?.url || bookAddress} {image} page={index + 1} />
-                {/if}
-              {:else}
-                <p class="muted-hint">Chương này chưa có ảnh.</p>
-              {/each}
-            </div>
+            {/key}
           {:else if exploreChap.kind === 'media_tracks'}
             <p class="muted-hint">Chọn nguồn phát.</p>
             <div class="track-list">
@@ -2778,15 +2925,15 @@
                   onError={() => playerFailed = true} />
               {/key}
             {/if}
-          {:else}
-            <p class="muted-hint">Định dạng này chưa mở được trong ứng dụng.</p>
           {/if}
-        </div>
-        {#if commentSource}
+        {/if}
+        {#if commentSource && (!fullscreen.enabled || fullscreen.controls)}
           {#key commentSource}
             <VBookComments extensionId={exploreTarget.id} source={commentSource} onClose={() => commentSource = null} />
           {/key}
         {/if}
+      </section>
+    </div>
   {/if}
 </section>
 {/if}
@@ -3402,14 +3549,7 @@
     gap: 10px;
   }
 
-  .chap-preview-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
-  }
+
 
 
   .repo-check {
@@ -3496,8 +3636,54 @@
   .online-toc-rows button[aria-current] { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--selection); }
   .online-toc-rows button > small { color: var(--muted); flex-shrink: 0; }
   .toc-page-controls { justify-content: center; }
-  .online-reading-body { overflow: auto; max-height: max(260px, calc(100dvh - var(--studio-dock, 0px) - 190px)); }
-  .vbook-reader-page .chap-text { max-height: none; width: min(100%, 78ch); margin-inline: auto; font: inherit; line-height: 1.75; }
+  .online-reader {
+    position: relative; display: flex; flex-direction: column; min-width: 0;
+    height: max(360px, calc(100dvh - var(--studio-dock, 0px) - 112px));
+    border: 1px solid var(--reader-rule); border-radius: var(--radius-md); overflow: hidden;
+  }
+  .online-reader.reader-immersive {
+    position: fixed; height: auto; border: 0; border-radius: 0;
+  }
+  .online-reading-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
+  .online-reading-body:focus { outline: none; }
+  .online-reading-body:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -1px; }
+  .chapter-toolbar {
+    display: flex; flex-shrink: 0; align-items: center; gap: 10px; min-height: 60px; z-index: 3;
+    padding: 6px clamp(6px, 1.8vw, 24px);
+    border-bottom: 1px solid var(--reader-rule); background: var(--reader-page);
+  }
+  .chapter-toolbar[hidden] { display: none; }
+  .reader-immersive .chapter-toolbar {
+    position: absolute; inset: env(safe-area-inset-top) 0 auto;
+    box-shadow: 0 6px 25px color-mix(in srgb, var(--reader-ink) 13%, transparent);
+  }
+  .chapter-identity { flex: 1; min-width: 0; }
+  .chapter-identity h1, .chapter-identity small { display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chapter-identity h1 { font: 650 clamp(.95rem, 2vw, 1.25rem)/1.24 var(--reader-font); }
+  .chapter-identity h1:focus { outline: none; }
+  .chapter-identity small { font-size: .74rem; opacity: .72; }
+  .chapter-buttons { display: flex; gap: 2px; flex: none; }
+  .chapter-prev :global(svg) { transform: rotate(180deg); }
+  .chapter-prose { max-width: var(--reader-width); box-sizing: content-box; margin-inline: auto; padding: clamp(24px, 4vh, 42px) clamp(18px, 4vw, 42px) 82px; }
+  .reader-immersive .chapter-prose { padding-block-start: max(46px, 5vh); }
+  .chapter-unavailable {
+    width: min(100%, 36rem); margin-inline: auto; min-height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; gap: 13px; text-align: center;
+  }
+  .chapter-unavailable h2, .chapter-unavailable p { margin: 0; overflow-wrap: anywhere; }
+  .chapter-unavailable h2 { font: 650 1.2rem/1.25 var(--reader-font); }
+  .chapter-unavailable p { opacity: .82; }
+  .chapter-unavailable > :global(svg) { color: var(--error); }
+  .chapter-tools { width: min(360px, calc(100% - 20px)); }
+  .chapter-tools > button { width: 100%; justify-content: flex-start; margin-block: 4px; }
+  .online-reader-settings { width: min(585px, calc(100% - 20px)); }
+  @media (max-width: 620px) {
+    .chapter-toolbar { flex-wrap: wrap; gap: 3px 7px; }
+    .chapter-buttons { justify-content: space-between; min-width: 100%; }
+    .chapter-buttons button { width: 40px; height: 40px; }
+    .online-reader { height: max(340px, calc(100dvh - var(--studio-dock, 0px) - 93px)); }
+  }
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
   .book-layout { display: grid; gap: clamp(14px, 2vw, 24px); align-items: start; }
   .book-sections { display: grid; min-width: 0; gap: 8px; }
@@ -3540,7 +3726,13 @@
   :global([data-reader-layout='text']) .detail-cover { display: none; }
   .url-dialog { width: min(94vw, 520px); }
   .url-dialog .reader-url { margin: 0; padding: 0; border: 0; background: transparent; }
-  .comic-pages { display: grid; justify-items: center; gap: 4px; }
+  .comic-pages {
+    width: min(100%, 760px); min-width: 0; margin-inline: auto;
+    display: grid; justify-items: center; gap: var(--comic-gap, 4px); padding-block-end: 40px;
+  }
+  [data-comic-width='narrow'] .comic-pages { width: min(100%, 520px); }
+  [data-comic-width='wide'] .comic-pages { width: 100%; }
+  .reader-immersive .comic-pages { padding-block-start: 31px; }
 
 
 
@@ -3632,7 +3824,6 @@
     overflow-wrap: anywhere;
   }
 
-  .chap-preview,
   .resolved-box {
     display: grid;
     gap: 6px;

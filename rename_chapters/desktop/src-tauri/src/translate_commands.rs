@@ -338,18 +338,13 @@ pub async fn translate_library_chapter(
 ) -> Result<TranslatedChapterView, String> {
     let app_handle = app.clone();
     run_translate(app, move |store, library, interpreter| {
-        let ch = {
-            let cache_state = app_handle.state::<Mutex<library::ReadCache>>();
-            let mut cache = cache_state
-                .lock()
-                .map_err(|_| "Bộ đệm thư viện đang bận.")?;
-            library.read_chapter_cached(
-                book_id,
-                chapter_index,
-                &mut cache,
-                interpreter.as_deref(),
-            )?
-        };
+        let ch = crate::library_commands::read_chapter_edited(
+            &app_handle,
+            &library,
+            interpreter.as_deref(),
+            book_id,
+            chapter_index,
+        )?;
         let bkey = format!("lib_{book_id}");
         let ckey = chapter_key(book_id, chapter_index);
         let mode = translation_mode.as_deref().unwrap_or("server");
@@ -416,18 +411,13 @@ pub async fn map_reader_selection_to_name(
 ) -> Result<SelectionNameMapResult, String> {
     let app_handle = app.clone();
     run_translate(app, move |store, library, interpreter| {
-        let ch = {
-            let cache_state = app_handle.state::<Mutex<library::ReadCache>>();
-            let mut cache = cache_state
-                .lock()
-                .map_err(|_| "Bộ đệm thư viện đang bận.")?;
-            library.read_chapter_cached(
-                request.book_id,
-                request.chapter_index,
-                &mut cache,
-                interpreter.as_deref(),
-            )?
-        };
+        let ch = crate::library_commands::read_chapter_edited(
+            &app_handle,
+            &library,
+            interpreter.as_deref(),
+            request.book_id,
+            request.chapter_index,
+        )?;
         let bkey = format!("lib_{}", request.book_id);
         let ckey = chapter_key(request.book_id, request.chapter_index);
         let mode = if request.translation_mode.trim().is_empty() {
@@ -464,18 +454,13 @@ pub async fn map_reader_selection_to_source(
 ) -> Result<SelectionSourceSegmentResult, String> {
     let app_handle = app.clone();
     run_translate(app, move |store, library, interpreter| {
-        let ch = {
-            let cache_state = app_handle.state::<Mutex<library::ReadCache>>();
-            let mut cache = cache_state
-                .lock()
-                .map_err(|_| "Bộ đệm thư viện đang bận.")?;
-            library.read_chapter_cached(
-                request.book_id,
-                request.chapter_index,
-                &mut cache,
-                interpreter.as_deref(),
-            )?
-        };
+        let ch = crate::library_commands::read_chapter_edited(
+            &app_handle,
+            &library,
+            interpreter.as_deref(),
+            request.book_id,
+            request.chapter_index,
+        )?;
         let ckey = chapter_key(request.book_id, request.chapter_index);
         let mode = if request.translation_mode.trim().is_empty() {
             "server"

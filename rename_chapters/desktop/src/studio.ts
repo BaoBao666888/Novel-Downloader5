@@ -208,6 +208,7 @@ export type LibraryChapterContent = {
   encoding: string;
   total_chapters: number;
   truncated: boolean;
+  edited?: boolean;
 };
 
 export const listLibrary = () => invoke<LibraryItem[]>('list_library');
@@ -218,6 +219,13 @@ export const removeLibrary = (id: number) => invoke<LibraryItem[]>('remove_libra
 export const readLibrary = (id: number, cursor: ReadingCursor | null) =>
   invoke<LibraryPage>('read_library', { id, cursor });
 export const listLibraryChapters = (id: number) => invoke<LibraryChapterList>('list_library_chapters', { id });
+export type ChapterEdit = { title: string; text: string };
+export const writeLibraryChapterEdit = (id: number, chapterIndex: number, edit: ChapterEdit | null) =>
+  invoke<void>('write_library_chapter_edit', { id, chapterIndex, edit });
+export const readVBookChapterEdit = (extension: string, book: string, chapter: string) =>
+  invoke<ChapterEdit | null>('read_vbook_chapter_edit', { extension, book, chapter });
+export const writeVBookChapterEdit = (extension: string, book: string, chapter: string, edit: ChapterEdit | null) =>
+  invoke<void>('write_vbook_chapter_edit', { extension, book, chapter, edit });
 export const readLibraryChapter = (id: number, chapterIndex: number) =>
   invoke<LibraryChapterContent>('read_library_chapter', { id, chapterIndex });
 export const saveLibraryProgress = (id: number, chapterIndex: number, ratio: number) =>
