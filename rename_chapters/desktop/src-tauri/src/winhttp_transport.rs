@@ -167,19 +167,54 @@ pub fn open_desktop_vbook_transport(url_hint: &str) -> Result<DesktopVBookTransp
     }
 }
 
-pub fn read_vbook_image(_url: &str, _referer: &str) -> Result<Vec<u8>, CoreError> {
+pub fn read_vbook_image(
+    _url: &str,
+    _headers: std::collections::BTreeMap<String, String>,
+) -> Result<Vec<u8>, CoreError> {
     #[cfg(windows)]
     {
-        if !_url.starts_with("https://") || _referer.chars().any(char::is_control) {
+        if !_url.starts_with("https://") {
             return Err("Địa chỉ ảnh không hợp lệ.".into());
         }
-        let headers = [("Referer".to_owned(), _referer.to_owned())];
+        let headers = validated_media_headers(_headers)?;
         win_impl::WinHttpVBookTransport::new()?.fetch_bytes(_url, 25, 16 << 20, Some(&headers))
     }
     #[cfg(not(windows))]
-    {
-        Err("Đọc ảnh của nguồn hiện dùng trên Windows.".into())
+    Err("Đọc ảnh của nguồn hiện dùng trên Windows.".into())
+}
+
+#[cfg(windows)]
+fn validated_media_headers(
+    values: std::collections::BTreeMap<String, String>,
+) -> Result<Vec<(String, String)>, CoreError> {
+    let is_token = |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^`_|~".contains(&byte);
+    let mut headers = Vec::new();
+    for (name, value) in values {
+        let lower = name.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "host" | "content-length" | "transfer-encoding" | "connection" | "upgrade"
+        ) || lower.starts_with("proxy-")
+        {
+            continue;
+        }
+        if name.is_empty() || !name.bytes().all(is_token) || value.chars().any(char::is_control) {
+            return Err("Thông tin truy cập không hợp lệ.".into());
+        }
+        if !value.is_empty() {
+            headers.push((name, value));
+        }
     }
+    if headers.len() > 32
+        || headers
+            .iter()
+            .map(|(k, v)| k.len() + v.len())
+            .sum::<usize>()
+            > 32_768
+    {
+        return Err("Thông tin truy cập quá dài.".into());
+    }
+    Ok(headers)
 }
 
 pub fn read_vbook_subtitle(
@@ -188,35 +223,7 @@ pub fn read_vbook_subtitle(
 ) -> Result<String, CoreError> {
     #[cfg(windows)]
     {
-        let is_token =
-            |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^`_|~".contains(&byte);
-        let mut headers = Vec::new();
-        for (name, value) in _headers {
-            let lower = name.to_ascii_lowercase();
-            if matches!(
-                lower.as_str(),
-                "host" | "content-length" | "transfer-encoding" | "connection"
-            ) || lower.starts_with("proxy-")
-            {
-                continue;
-            }
-            if name.is_empty() || !name.bytes().all(is_token) || value.chars().any(char::is_control)
-            {
-                return Err("Thông tin truy cập phụ đề không hợp lệ.".into());
-            }
-            if !value.is_empty() {
-                headers.push((name, value));
-            }
-        }
-        if headers.len() > 32
-            || headers
-                .iter()
-                .map(|(k, v)| k.len() + v.len())
-                .sum::<usize>()
-                > 32_768
-        {
-            return Err("Thông tin truy cập phụ đề quá dài.".into());
-        }
+        let headers = validated_media_headers(_headers)?;
         let bytes = win_impl::WinHttpVBookTransport::new()?.fetch_bytes(
             _url,
             20,
@@ -226,9 +233,64 @@ pub fn read_vbook_subtitle(
         String::from_utf8(bytes).map_err(|_| "Phụ đề không dùng chữ UTF-8.".into())
     }
     #[cfg(not(windows))]
+    Err("Phụ đề cần thông tin truy cập riêng hiện dùng trên Windows.".into())
+}
+
+pub struct VBookMediaReply {
+    pub status: u32,
+    pub content_type: Option<String>,
+    pub content_range: Option<String>,
+    pub body: Vec<u8>,
+}
+
+pub fn read_vbook_media_range(
+    _url: &str,
+    mut _headers: std::collections::BTreeMap<String, String>,
+    _range: &str,
+) -> Result<VBookMediaReply, CoreError> {
+    #[cfg(windows)]
     {
-        Err("Phụ đề cần thông tin truy cập riêng hiện dùng trên Windows.".into())
+        let url = crate::shared_browser::parse_web_url(_url)?;
+        _headers.retain(|key, _| !key.eq_ignore_ascii_case("range"));
+        _headers.insert("Range".into(), _range.to_owned());
+        let headers = validated_media_headers(_headers)?;
+        win_impl::WinHttpVBookTransport::new()?.fetch_reply(
+            url.as_str(),
+            25,
+            24 << 20,
+            Some(&headers),
+        )
     }
+    #[cfg(not(windows))]
+    Err("Luồng có thông tin truy cập riêng hiện dùng trên Windows.".into())
+}
+
+pub fn read_vbook_media(
+    _url: &str,
+    _origin: &str,
+    mut _headers: std::collections::BTreeMap<String, String>,
+    _range: Option<(u64, u64)>,
+) -> Result<Vec<u8>, CoreError> {
+    #[cfg(windows)]
+    {
+        const MAX: usize = 24 << 20;
+        let url = crate::shared_browser::parse_web_url(_url)?;
+        let origin = crate::shared_browser::parse_web_url(_origin)?;
+        if url.origin() != origin.origin() {
+            _headers.clear();
+        }
+        _headers.retain(|key, _| !key.eq_ignore_ascii_case("range"));
+        if let Some((start, end)) = _range {
+            if end < start || end - start >= MAX as u64 {
+                return Err("Đoạn phát vượt giới hạn.".into());
+            }
+            _headers.insert("Range".into(), format!("bytes={start}-{end}"));
+        }
+        let headers = validated_media_headers(_headers)?;
+        win_impl::WinHttpVBookTransport::new()?.fetch_bytes(_url, 25, MAX, Some(&headers))
+    }
+    #[cfg(not(windows))]
+    Err("Hiện chỉ hỗ trợ luồng cần header trên Windows.".into())
 }
 
 impl VBookHttpTransport for DesktopVBookTransport {
@@ -906,6 +968,17 @@ mod win_impl {
             max_bytes: usize,
             media_headers: Option<&[(String, String)]>,
         ) -> Result<Vec<u8>, CoreError> {
+            self.fetch_reply(url, timeout_sec, max_bytes, media_headers)
+                .map(|reply| reply.body)
+        }
+
+        pub(super) fn fetch_reply(
+            &self,
+            url: &str,
+            timeout_sec: u64,
+            max_bytes: usize,
+            media_headers: Option<&[(String, String)]>,
+        ) -> Result<super::VBookMediaReply, CoreError> {
             use novel_studio_core::vbook::catalog::resolve_relative_url;
 
             let mut current = url.trim().to_owned();
@@ -1043,7 +1116,20 @@ mod win_impl {
                 if !(200..300).contains(&status) {
                     return Err(format!("Kho vBook trả HTTP {status}.").into());
                 }
-                return read_winhttp_body_limited(req.0, None, max_bytes);
+                let response = query_raw_headers(req.0)?;
+                let header = |key: &str| {
+                    response.lines().find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case(key)
+                            .then(|| value.trim().to_owned())
+                    })
+                };
+                return Ok(super::VBookMediaReply {
+                    status,
+                    content_type: header("content-type"),
+                    content_range: header("content-range"),
+                    body: read_winhttp_body_limited(req.0, None, max_bytes)?,
+                });
             }
             Err("Quá nhiều lần chuyển hướng HTTP từ kho vBook.".into())
         }

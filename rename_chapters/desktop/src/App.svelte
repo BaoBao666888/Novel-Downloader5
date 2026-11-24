@@ -21,6 +21,7 @@
   import SplitWorkbench from './SplitWorkbench.svelte';
   import TextToolsWorkbench from './TextToolsWorkbench.svelte';
   import TranslateWorkbench from './TranslateWorkbench.svelte';
+  import VBookDownloadQueue from './VBookDownloadQueue.svelte';
   import VBookExtensionsWorkbench from './VBookExtensionsWorkbench.svelte';
   import WikiWorkspace from './WikiWorkspace.svelte';
   import {
@@ -500,6 +501,7 @@
         onclick={() => changeLibraryTool('library')}><StudioIcon name="library" size={17} />{t('subnav.library')}</button>
       <button type="button" aria-pressed={libraryTool === 'vbook'} disabled={busy !== null}
         onclick={() => changeLibraryTool('vbook')}><StudioIcon name="reader" size={17} />{t('subnav.vbook')}</button>
+      <VBookDownloadQueue />
     </nav>
   {:else if area === 'edit'}
     <nav class="mode-switch edit-mode-nav" aria-label={t('subnav.edit_aria')}>

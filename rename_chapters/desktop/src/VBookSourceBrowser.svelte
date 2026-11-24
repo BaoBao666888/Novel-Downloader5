@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import BookCover from './BookCover.svelte';
-  import Skeleton from './Skeleton.svelte';
+  import StudioIcon from './StudioIcon.svelte';
   import { observeToast } from './toast-effect.svelte';
   import {
     vbookSearch, vbookSourceScreen,
@@ -43,26 +43,56 @@
   let cursors = new Set<string>();
   let stopped = $state<string | null>(null);
 
-  let listHistory: Array<{
+  type ListFrame = {
     list: VBookListSource | null; items: VBookSearchItem[]; next: string | null;
     stopped: string | null; error: string; searched: boolean; cursors: Set<string>;
     submittedQuery: string; scroll: number;
-  }> = [];
+  };
+  let listHistory: ListFrame[] = [];
+  type ViewFrame = ListFrame & {
+    groups: VBookListSource[]; sections: VBookExploreSection[]; failed: number[];
+    history: ListFrame[];
+  };
+  const views = new Map<View, ViewFrame>();
+  const pages = new Map<string, Promise<unknown>>();
+
+  function rememberPage<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const prior = pages.get(key);
+    if (prior) {
+      pages.delete(key);
+      pages.set(key, prior);
+      return prior as Promise<T>;
+    }
+    const result = load();
+    pages.set(key, result);
+    if (pages.size > 96) pages.delete(pages.keys().next().value!);
+    void result.catch(() => { if (pages.get(key) === result) pages.delete(key); });
+    return result;
+  }
+
+  function sourceList(source: VBookListSource, page: string) {
+    return rememberPage(JSON.stringify(['list', source.script, source.input, page]),
+      () => vbookSourceScreen(extension.id, { kind: 'list', source, page }));
+  }
+
+  function position(): ListFrame {
+    return { list, items, next, stopped, error, searched, cursors, submittedQuery, scroll: window.scrollY };
+  }
+
+  function restore(prior: ListFrame) {
+    list = prior.list; items = prior.items; next = prior.next; stopped = prior.stopped;
+    error = prior.error; searched = prior.searched; cursors = prior.cursors;
+    submittedQuery = prior.submittedQuery; loading = false;
+    void tick().then(() => {
+      if (active) window.scrollTo({ top: prior.scroll, behavior: 'instant' });
+    });
+  }
 
   export function goBack(): boolean {
     const prior = listHistory.pop();
     if (!prior) return false;
     epoch += 1;
-    list = prior.list;
-    items = prior.items;
-    next = prior.next;
-    stopped = prior.stopped;
-    error = prior.error;
-    searched = prior.searched;
-    cursors = prior.cursors;
-    submittedQuery = prior.submittedQuery;
-    loading = false;
-    void tick().then(() => window.scrollTo({ top: prior.scroll, behavior: 'instant' }));
+    restore(prior);
     return true;
   }
 
@@ -87,9 +117,28 @@
     return () => { epoch += 1; };
   });
 
-  async function select(target: View) {
+  async function select(target: View, refresh = false) {
+    if (!refresh && view === target) return;
+    if (refresh) {
+      views.delete(target);
+      pages.clear();
+    } else if (view) {
+      // Keep meaningful in-progress states, including the cursor for an interrupted next page.
+      if (!loading || items.length || view === 'search' || list && view !== 'home') {
+        views.set(view, { ...position(), groups, sections, failed, history: listHistory });
+      }
+    }
     const request = ++epoch;
     view = target;
+    const saved = views.get(target);
+    if (saved) {
+      groups = saved.groups; sections = saved.sections; failed = saved.failed; listHistory = saved.history;
+      restore(saved);
+      if (!items.length && !error && (list || target === 'search' && searched && saved.next === null)) {
+        void loadPage('', list);
+      }
+      return;
+    }
     listHistory = [];
     list = null;
     items = [];
@@ -101,16 +150,19 @@
     searched = false;
     stopped = null;
     loading = target !== 'search';
-    if (target === 'search') return;
+    if (target === 'search') {
+      if (refresh && query.trim()) void loadPage('');
+      return;
+    }
     try {
-      const result = await vbookSourceScreen(extension.id, { kind: target });
+      const result = await rememberPage(target, () => vbookSourceScreen(extension.id, { kind: target }));
       if (request !== epoch) return;
       if (result.kind === 'groups') {
         groups = result.groups;
         if (target === 'home' && groups.length) openList(groups[0]);
       }
       if (result.kind === 'explore') {
-        sections = result.sections;
+        sections = result.sections.map(section => ({ ...section }));
         // Bound requests to two sections at a time and keep the source order.
         for (let index = 0; index < sections.length && request === epoch; index += 2) {
           await Promise.all([loadSection(index, request), loadSection(index + 1, request)]);
@@ -128,7 +180,7 @@
     if (!source) return;
     failed = failed.filter((value) => value !== index);
     try {
-      const result = await vbookSourceScreen(extension.id, { kind: 'list', source, page: '' });
+      const result = await sourceList(source, '');
       if (request === epoch && result.kind === 'list') {
         sections[index].items = result.items;
         sections[index].lazy = null;
@@ -139,9 +191,8 @@
   }
 
   function openList(source: VBookListSource, remember = false) {
-    if (remember) listHistory.push({
-      list, items, next, stopped, error, searched, cursors, submittedQuery, scroll: window.scrollY,
-    });
+    if (!remember && list?.script === source.script && list.input === source.input) return;
+    if (remember) listHistory.push(position());
     list = source;
     void loadPage('', source);
   }
@@ -160,8 +211,9 @@
     searched = true;
     try {
       const result = source
-        ? await vbookSourceScreen(extension.id, { kind: 'list', source, page: token })
-        : await vbookSearch(extension.id, submittedQuery, token || null);
+        ? await sourceList(source, token)
+        : await rememberPage(JSON.stringify(['search', submittedQuery, token]),
+          () => vbookSearch(extension.id, submittedQuery, token || null));
       if (request !== epoch || !('items' in result)) return;
       const seen = new Set(items.filter((item) => item.link).map((item) => item.link));
       const added = result.items.filter(item => {
@@ -219,6 +271,20 @@
   </button>
 {/snippet}
 
+{#snippet loadingCards(count: number, shape = extension.ext_type === 'video' ? 'movie' : 'book')}
+  <div class="source-list source-loading" role="status" aria-label="Đang tải danh sách">
+    {#each Array.from({ length: count }) as _, index}
+      <div class="source-card" class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} aria-hidden="true">
+        <div class="source-cover source-cover-placeholder skeleton-block"></div>
+        <div class="source-card-meta">
+          <div class="source-line skeleton-block" style:--placeholder-width={(58 + index % 3 * 11) + '%'}></div>
+          <div class="source-line short-line skeleton-block"></div>
+        </div>
+      </div>
+    {/each}
+  </div>
+{/snippet}
+
 <div class="source-browser">
   {#if tabs.length > 0 && !initialList}
     <nav class="source-tabs" aria-label="Duyệt nguồn">
@@ -226,6 +292,10 @@
         <button type="button" aria-current={(tab.view === 'home' || tab.view === 'explore' ? atHome : view === tab.view) ? 'page' : undefined}
           onclick={() => select(tab.view)} disabled={blocked}>{tab.name}</button>
       {/each}
+      {#if view}
+        <button class="source-reload" type="button" disabled={blocked || loading} aria-label="Làm mới danh sách" title="Làm mới danh sách"
+          onclick={() => view && select(view, true)}><StudioIcon name="refresh" size={18} /></button>
+      {/if}
     </nav>
   {/if}
 
@@ -262,22 +332,29 @@
     <div class="source-list">
       {#each items as item}{@render card(item)}{/each}
     </div>
-    {#if loading}<Skeleton variant="covers" count={items.length ? 3 : 6} />{/if}
+    {#if loading}{@render loadingCards(items.length ? 7 : 30)}{/if}
     {#if next && !loading && !error}<div class="page-sentinel" bind:this={sentinel} aria-hidden="true"></div>{/if}
   {:else if view === 'genre'}
-    {#if loading}<Skeleton />{:else}
-      <div class="genre-grid">
+    <div class="genre-grid" aria-busy={loading}>
+      {#if loading}
+        {#each Array.from({ length: 42 }) as _, index}
+          <div class="genre source-loading" aria-hidden="true">
+            <div class="source-line skeleton-block" style:--placeholder-width={(44 + index % 5 * 8) + '%'}></div>
+            <span class="genre-placeholder skeleton-block"></span>
+          </div>
+        {/each}
+      {:else}
         {#each groups as group}
           <button type="button" class="genre" onclick={() => openList(group, true)} disabled={blocked}>
             <span>{group.title || 'Mở danh sách'}</span><span aria-hidden="true">↗</span>
           </button>
         {/each}
-      </div>
-    {/if}
+      {/if}
+    </div>
   {:else if view === 'home' && loading}
-    <Skeleton variant="covers" />
+    {@render loadingCards(30)}
   {:else if view === 'explore'}
-    {#if loading && !sections.length}<Skeleton variant="covers" />{/if}
+    {#if loading && !sections.length}{@render loadingCards(30)}{/if}
     {#each sections as section, index}
       {#if section.items.length || section.lazy}
         <section class="source-section">
@@ -294,7 +371,7 @@
                 section.layout === 'ranking' ? index + 1 : 0, section.layout === 'chip')}
             {/each}
           </div>
-          {#if section.lazy && !failed.includes(index)}<Skeleton variant="covers" count={3} />{/if}
+          {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, section.shape || (section.layout === 'banner' ? 'movie' : 'book'))}{/if}
           {#if failed.includes(index)}
             <div class="source-heading">
               <button type="button" class="mini-btn" onclick={() => loadSection(index)} disabled={blocked}>Thử tải lại</button>
@@ -319,6 +396,13 @@
   .source-tabs, .home-tabs, .home-groups, .source-search, .source-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .source-tabs { border-block-end: 1px solid var(--line); gap: clamp(8px, 2vw, 26px); }
   .source-tabs button { border: 0; border-radius: 0; background: transparent; color: var(--muted); min-height: 45px; padding: 0 9px; font-size: 1rem; }
+  .source-tabs .source-reload { margin-inline-start: auto; flex: none; }
+  .source-loading { pointer-events: none; }
+  .source-cover-placeholder { aspect-ratio: var(--book-ratio, 2 / 3); height: auto; width: 100%; }
+  .source-card.circle .source-cover-placeholder { border-radius: 50%; }
+  .source-line { height: .7rem; width: var(--placeholder-width, 60%); border-radius: 999px; }
+  .source-line.short-line { width: 42%; height: .5rem; margin-block-start: .42rem; }
+  .genre-placeholder { flex: none; width: 13px; height: 13px; }
   .source-tabs button[aria-current="page"] { box-shadow: inset 0 -3px var(--accent); color: var(--ink); font-weight: 700; }
   .home-tabs button[aria-pressed="true"], .home-groups button[aria-pressed="true"] { color: var(--accent); background: var(--selection); border-color: var(--accent); }
   .home-groups { gap: 6px; }

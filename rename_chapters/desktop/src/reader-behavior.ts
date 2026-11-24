@@ -9,13 +9,14 @@ export type DownloadPreferences = {
 
 type ReaderBehavior = DownloadPreferences & {
   neighbors: number;
+  parallelBooks: number;
   quickTranslation: boolean;
 };
 
 const key = 'novel-studio-reader-behavior';
 const defaults: ReaderBehavior = {
   workers: 1, delayMinMs: 2000, delayMaxMs: 3000, reuseReadCache: false,
-  neighbors: 1, quickTranslation: false,
+  neighbors: 1, parallelBooks: 2, quickTranslation: false,
 };
 
 function bounded(value: unknown, fallback: number, min: number, max: number) {
@@ -30,6 +31,7 @@ function normalize(value: Partial<ReaderBehavior>): ReaderBehavior {
     delayMinMs: minDelay,
     delayMaxMs: bounded(value.delayMaxMs, Math.max(minDelay, defaults.delayMaxMs), minDelay, 60000),
     reuseReadCache: value.reuseReadCache === true,
+    parallelBooks: bounded(value.parallelBooks, 2, 1, 6),
     neighbors: bounded(value.neighbors, 1, 0, 5),
     quickTranslation: value.quickTranslation === true,
   };

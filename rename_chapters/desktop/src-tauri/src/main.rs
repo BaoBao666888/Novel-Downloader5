@@ -27,6 +27,8 @@ mod upload_commands;
 mod upload_runtime;
 mod vbook_browser;
 mod vbook_commands;
+mod vbook_media;
+mod vbook_queue;
 mod wikidich;
 mod windows_runtime;
 mod winhttp_transport;
@@ -688,6 +690,8 @@ fn main() {
     }
 
     tauri::Builder::default()
+        .manage(vbook_media::TrackMedia::default())
+        .register_asynchronous_uri_scheme_protocol("studio-media", vbook_media::handle)
         .setup(|app| {
             app.manage(
                 app_storage::AppStorage::open(app.handle())
@@ -710,6 +714,7 @@ fn main() {
             app.manage(wikidich::works::WikiWorksRuntime::default());
             app.manage(shared_browser::SharedBrowserState::default());
             app.manage(vbook_commands::VBookDownloadState::default());
+            app.manage(vbook_queue::VBookQueue::default());
             app.manage(quick_translate::QuickTranslation::default());
             let bridge_state = vbook_browser::VBookBrowserBridgeState::default();
             let _ = bridge_state.init(app.handle().clone());
@@ -910,6 +915,9 @@ fn main() {
             vbook_commands::vbook_read_delay,
             vbook_commands::vbook_open_website,
             vbook_commands::vbook_fetch_subtitle,
+            vbook_commands::vbook_fetch_media_resource,
+            vbook_media::vbook_register_media,
+            vbook_media::vbook_release_media,
             vbook_commands::studio_webview_version,
             vbook_commands::vbook_runner_status,
             vbook_commands::vbook_get_runtime_config,
@@ -920,6 +928,10 @@ fn main() {
             vbook_commands::vbook_download_chapters_to_library,
             vbook_commands::vbook_export_chapters,
             vbook_commands::vbook_download_offline,
+            vbook_queue::vbook_queue_add,
+            vbook_queue::vbook_queue_list,
+            vbook_queue::vbook_queue_limit,
+            vbook_queue::vbook_queue_cancel,
             vbook_commands::vbook_offline_book,
             vbook_commands::vbook_cancel_download,
             vbook_commands::vbook_source_screen,
@@ -929,6 +941,8 @@ fn main() {
             vbook_commands::vbook_toc,
             vbook_commands::vbook_chap,
             vbook_commands::vbook_resolve_track,
+            vbook_browser::vbook_auto_media,
+            vbook_browser::vbook_webview_player,
             vbook_commands::vbook_tts_voices,
             vbook_commands::vbook_tts_synthesize,
             vbook_commands::vbook_translate_meta,

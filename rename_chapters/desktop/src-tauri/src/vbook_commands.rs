@@ -16,9 +16,9 @@ use novel_studio_core::vbook::model::{
 use novel_studio_core::vbook::offline::{self, OfflineBook};
 use novel_studio_core::vbook::runner::{
     CoreVBookExecutor, RunnerRuntimeConfig, RunnerStatus, SourceWebContext, VBookAiReply,
-    VBookChapterContent, VBookChatMessage, VBookDetail, VBookResolvedTrack, VBookRunnerService,
-    VBookSearchPage, VBookTocItem, VBookTranslateMeta, VBookTranslateResult, VBookTtsAudio,
-    VBookTtsVoice, load_runtime_config, save_runtime_config,
+    VBookChapterContent, VBookChatMessage, VBookDetail, VBookMediaImage, VBookResolvedTrack,
+    VBookRunnerService, VBookSearchPage, VBookTocItem, VBookTranslateMeta, VBookTranslateResult,
+    VBookTtsAudio, VBookTtsVoice, load_runtime_config, save_runtime_config,
 };
 use novel_studio_core::vbook::store::{DatabaseEdit, ExtensionDatabaseRow, VBookExtensionStore};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -26,7 +26,7 @@ use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default)]
 pub struct VBookDownloadState {
-    active: AtomicBool,
+    pub(crate) active: AtomicBool,
     cancel: AtomicBool,
 }
 
@@ -180,7 +180,7 @@ pub fn install_bundled_extensions(app: &AppHandle) -> Result<(), String> {
     }
 }
 
-fn open_store(app: &AppHandle) -> Result<VBookExtensionStore, String> {
+pub(crate) fn open_store(app: &AppHandle) -> Result<VBookExtensionStore, String> {
     let dir = resolve_vbook_dir(app)?;
     VBookExtensionStore::new(dir).map_err(|err| err.to_string())
 }
@@ -780,7 +780,11 @@ pub async fn vbook_download_chapters_to_library(
     .map_err(|err| err.to_string())?
 }
 
-fn offline_folder(app: &AppHandle, extension: &str, url: &str) -> Result<PathBuf, String> {
+pub(crate) fn offline_folder(
+    app: &AppHandle,
+    extension: &str,
+    url: &str,
+) -> Result<PathBuf, String> {
     let root = crate::app_storage::root(app)?;
     let dir = offline::book_folder(&root, extension, url);
     if !crate::reader_cache::safe_subdir(&root, &dir.join("chapters")) {
@@ -835,6 +839,108 @@ fn cached_text_chapter(
         )),
         _ => None,
     }
+}
+
+pub(crate) fn download_turn(
+    app: &AppHandle,
+    book: &OnlineVisit,
+    extension: &InstalledExtension,
+    items: &[VBookDownloadItem],
+    prefs: DownloadPreferences,
+    cancel: &AtomicBool,
+) -> Result<(Vec<VBookDownloadItem>, Option<String>), String> {
+    let folder = offline_folder(app, &book.extension, &book.url)?;
+    let store = open_store(app)?;
+    let service = VBookRunnerService::new(&store);
+    let use_cache = reuse_read_cache(&extension.config_schema, &extension.user_config, prefs);
+    if book.content_type == "comic" {
+        let item = &items[0];
+        if offline::comic_pages(&folder, &item.url).is_none() {
+            let content = service
+                .chap(
+                    &book.extension,
+                    &item.url,
+                    Some("comic"),
+                    &mut open_executor(app),
+                )
+                .map_err(|err| err.to_string())?;
+            let VBookChapterContent::Comic { images } = content else {
+                return Err("Nguồn không trả truyện tranh.".into());
+            };
+            offline::save_comic(&folder, &item.url, images.len(), |index| {
+                use base64::Engine;
+                let until = std::time::Instant::now()
+                    + std::time::Duration::from_millis(next_request_delay(extension, prefs));
+                while std::time::Instant::now() < until {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err("Đã hủy tải.".into());
+                    }
+                    std::thread::sleep(
+                        until
+                            .saturating_duration_since(std::time::Instant::now())
+                            .min(std::time::Duration::from_millis(50)),
+                    );
+                }
+                if cancel.load(Ordering::Relaxed) {
+                    return Err("Đã hủy tải.".into());
+                }
+                let label = crate::reader_cache::CacheLabel {
+                    source: extension.name.clone(),
+                    book: book.title.clone(),
+                    book_url: book.url.clone(),
+                    chapter_url: item.url.clone(),
+                    chapter: item.title.clone(),
+                    page: Some(index + 1),
+                };
+                let encoded = read_image(
+                    app,
+                    &store,
+                    extension,
+                    &images[index],
+                    &label,
+                    use_cache,
+                    false,
+                )?;
+                Ok(base64::engine::general_purpose::STANDARD.decode(encoded)?)
+            })
+            .map_err(|err| err.to_string())?;
+        }
+        return Ok((vec![item.clone()], None));
+    }
+    let hint = Some(book.content_type.clone());
+    let result = collect_chapters_configured(
+        &service,
+        &book.extension,
+        hint.as_deref(),
+        items,
+        || open_executor(app),
+        cancel,
+        |_| {},
+        |item| {
+            offline::read(&folder, &item.url).or_else(|| {
+                use_cache
+                    .then(|| cached_text_chapter(app, extension, item, &hint))
+                    .flatten()
+            })
+        },
+        prefs,
+        |item, title, text| {
+            offline::save_chapter(&folder, &item.url, title, text)?;
+            Ok(VBookDownloadItem {
+                title: title.into(),
+                ..item.clone()
+            })
+        },
+    )
+    .map_err(|err| err.to_string())?;
+    Ok((
+        result.downloaded,
+        result
+            .failures
+            .into_iter()
+            .next()
+            .map(|failure| failure.error),
+    ))
 }
 
 #[tauri::command]
@@ -922,9 +1028,11 @@ pub async fn vbook_export_chapters(
             return Err("Chưa chọn chương nào để xuất.".to_owned());
         }
         let safe_book = sanitize_filename_part(&book_title, "vBook");
-        let (ext, filter_label, default_name) = match format {
-            VBookExportFormat::Zip => ("zip", "ZIP archive", format!("{safe_book}.zip")),
-            VBookExportFormat::Txt => ("txt", "Text file", format!("{safe_book}.txt")),
+        let comic = content_type_hint.as_deref() == Some("comic");
+        let (ext, filter_label, default_name) = match (comic, format) {
+            (true, _) => ("cbz", "Truyện tranh CBZ", format!("{safe_book}.cbz")),
+            (false, VBookExportFormat::Zip) => ("zip", "Tệp ZIP", format!("{safe_book}.zip")),
+            (false, VBookExportFormat::Txt) => ("txt", "Tệp văn bản", format!("{safe_book}.txt")),
         };
         let Some(selected) = window
             .dialog()
@@ -954,6 +1062,28 @@ pub async fn vbook_export_chapters(
         let folder = book_url
             .as_deref()
             .and_then(|url| offline_folder(&app, &installed_id, url).ok());
+        if comic {
+            let folder = folder
+                .as_deref()
+                .ok_or("Hãy tải truyện tranh trước khi xuất.")?;
+            if items
+                .iter()
+                .any(|chapter| offline::comic_pages(folder, &chapter.url).is_none())
+            {
+                return Err("Hãy tải đủ các chương tranh đã chọn trước khi xuất.".into());
+            }
+            offline::export_comic(folder, &items, &out_path, &dl_state.cancel)
+                .map_err(|err| err.to_string())?;
+            return Ok(Some(VBookBatchDownloadResult {
+                output_path: out_path.display().to_string(),
+                format: VBookExportFormat::Zip,
+                total: items.len(),
+                succeeded: items.len(),
+                failed: 0,
+                cancelled: false,
+                failures: Vec::new(),
+            }));
+        }
         let extension = store
             .get_installed(&installed_id)
             .map_err(|err| err.to_string())?;
@@ -1001,90 +1131,116 @@ pub async fn vbook_cancel_download(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+const OFFLINE_IMAGE: &str = "studio-offline-page";
+
 #[tauri::command]
 pub async fn vbook_read_image(
     app: AppHandle,
     installed_id: String,
     chapter_url: String,
-    image: novel_studio_core::vbook::runner::VBookMediaImage,
+    image: VBookMediaImage,
     chapter_title: Option<String>,
     book_title: Option<String>,
     book_url: Option<String>,
     page: Option<usize>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        use novel_studio_core::vbook::package::encode_base64;
-
-        use crate::reader_cache::{self, CacheLabel, IMAGES};
-
-        let generation = reader_cache::generation();
+        if image.url == OFFLINE_IMAGE {
+            let book = book_url.as_deref().ok_or("Thiếu truyện ngoại tuyến.")?;
+            let folder = offline_folder(&app, &installed_id, book)?;
+            let bytes =
+                offline::comic_page(&folder, &chapter_url, page.ok_or("Thiếu số trang ảnh.")?)
+                    .map_err(|err| err.to_string())?;
+            return Ok(novel_studio_core::vbook::package::encode_base64(&bytes));
+        }
         let store = open_store(&app)?;
         let ext = store
             .get_installed(&installed_id)
             .map_err(|err| err.to_string())?;
-        let slot = reader_cache::cache_slot(&app, IMAGES, &ext, &(&chapter_url, &image));
-        if let Some(data) = reader_cache::load(slot.as_deref()) {
-            return Ok(data);
-        }
-        let label = CacheLabel {
-            source: ext.name,
+        let label = crate::reader_cache::CacheLabel {
+            source: ext.name.clone(),
             book: book_title.unwrap_or_default(),
             book_url: book_url.unwrap_or_default(),
-            chapter_url: chapter_url.clone(),
+            chapter_url,
             chapter: chapter_title.unwrap_or_default(),
             page,
         };
-        let service = VBookRunnerService::new(&store);
-        let referer = match image.referrer_policy.as_str() {
-            "no-referrer" => String::new(),
-            "origin" => chapter_url
-                .split_once("://")
-                .map(|(scheme, tail)| {
-                    format!(
-                        "{scheme}://{}/",
-                        tail.split(['/', '?', '#']).next().unwrap_or_default()
-                    )
-                })
-                .unwrap_or_default(),
-            _ => image
-                .headers
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case("referer"))
-                .map(|(_, value)| value.clone())
-                .unwrap_or(chapter_url),
-        };
-        for url in std::iter::once(&image.url).chain(image.fallback.iter()) {
-            if !url.starts_with("https://") {
-                continue;
-            }
-            if image.script.is_empty() {
-                if let Ok(data) = crate::winhttp_transport::read_vbook_image(url, &referer)
-                    && supported_image(&data)
-                {
-                    let data = encode_base64(&data);
-                    reader_cache::save(slot.as_deref(), &label, &data, generation);
-                    return Ok(data);
-                }
-            } else if let Ok(data) =
-                service.image_script(&installed_id, &image.script, url, &mut open_executor(&app))
-            {
-                reader_cache::save(slot.as_deref(), &label, &data, generation);
-                return Ok(data);
-            }
-        }
-        Err("Không mở được trang ảnh.".into())
+        read_image(&app, &store, &ext, &image, &label, true, true)
     })
     .await
     .map_err(|err| err.to_string())?
 }
 
-fn supported_image(data: &[u8]) -> bool {
-    data.starts_with(b"\x89PNG\r\n\x1a\n")
-        || data.starts_with(b"\xff\xd8\xff")
-        || data.starts_with(b"GIF87a")
-        || data.starts_with(b"GIF89a")
-        || data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP")
-        || data.get(4..12) == Some(b"ftypavif")
+fn read_image(
+    app: &AppHandle,
+    store: &VBookExtensionStore,
+    ext: &InstalledExtension,
+    image: &VBookMediaImage,
+    label: &crate::reader_cache::CacheLabel,
+    use_cache: bool,
+    save_cache: bool,
+) -> Result<String, String> {
+    use crate::reader_cache::{self, IMAGES};
+    use novel_studio_core::vbook::package::encode_base64;
+
+    let generation = reader_cache::generation();
+    let slot = if use_cache || save_cache {
+        reader_cache::cache_slot(app, IMAGES, ext, &(&label.chapter_url, image))
+    } else {
+        None
+    };
+    if use_cache && let Some(data) = reader_cache::load(slot.as_deref()) {
+        return Ok(data);
+    }
+    let service = VBookRunnerService::new(store);
+    let mut headers = image.headers.clone();
+    if image.referrer_policy == "no-referrer" {
+        headers.retain(|name, _| !name.eq_ignore_ascii_case("referer"));
+    } else if image.referrer_policy == "origin" {
+        headers.retain(|name, _| !name.eq_ignore_ascii_case("referer"));
+        if let Ok(url) = tauri::Url::parse(&label.chapter_url) {
+            headers.insert(
+                "Referer".to_owned(),
+                format!("{}/", url.origin().ascii_serialization()),
+            );
+        }
+    } else if !headers
+        .keys()
+        .any(|name| name.eq_ignore_ascii_case("referer"))
+    {
+        headers.insert("Referer".to_owned(), label.chapter_url.clone());
+    }
+    // An alternate URL may point at another CDN; do not send source headers to it.
+    let original = tauri::Url::parse(&image.url).ok().map(|url| url.origin());
+    for url in std::iter::once(&image.url).chain(image.fallback.iter()) {
+        if !url.starts_with("https://") {
+            continue;
+        }
+        let data = if image.script.is_empty() {
+            let scoped = tauri::Url::parse(url)
+                .ok()
+                .is_some_and(|url| Some(url.origin()) == original);
+            let request_headers = if scoped {
+                headers.clone()
+            } else {
+                BTreeMap::new()
+            };
+            crate::winhttp_transport::read_vbook_image(url, request_headers)
+                .ok()
+                .and_then(|data| offline::image_suffix(&data).map(|_| encode_base64(&data)))
+        } else {
+            service
+                .image_script(&ext.id, &image.script, url, &mut open_executor(app))
+                .ok()
+        };
+        if let Some(data) = data {
+            if save_cache {
+                reader_cache::save(slot.as_deref(), label, &data, generation);
+            }
+            return Ok(data);
+        }
+    }
+    Err("Không mở được trang ảnh.".into())
 }
 
 #[tauri::command]
@@ -1175,6 +1331,25 @@ pub async fn vbook_chap(
         let generation = reader_cache::generation();
 
         if refresh != Some(true)
+            && content_type_hint.as_deref() == Some("comic")
+            && let Some(book) = book_url.as_deref()
+            && let Ok(folder) = offline_folder(&app, &installed_id, book)
+            && let Some(count) = offline::comic_pages(&folder, &chapter_url)
+        {
+            return Ok(VBookChapterContent::Comic {
+                images: (0..count)
+                    .map(|_| VBookMediaImage {
+                        url: OFFLINE_IMAGE.into(),
+                        script: String::new(),
+                        referrer_policy: String::new(),
+                        headers: BTreeMap::new(),
+                        fallback: Vec::new(),
+                    })
+                    .collect(),
+            });
+        }
+
+        if refresh != Some(true)
             && let Some(url) = book_url.as_deref()
             && let Ok(folder) = offline_folder(&app, &installed_id, url)
             && let Some((title, text)) = offline::read(&folder, &chapter_url)
@@ -1229,6 +1404,22 @@ pub async fn vbook_chap(
             );
         }
         Ok(result)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_fetch_media_resource(
+    url: String,
+    origin: String,
+    headers: BTreeMap<String, String>,
+    range: Option<(u64, u64)>,
+) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::winhttp_transport::read_vbook_media(&url, &origin, headers, range)
+            .map(tauri::ipc::Response::new)
+            .map_err(|err| err.to_string())
     })
     .await
     .map_err(|err| err.to_string())?

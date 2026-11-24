@@ -25,7 +25,7 @@
   import VBookSourceBrowser from './VBookSourceBrowser.svelte';
   import VBookComments from './VBookComments.svelte';
   import VBookPlayback from './VBookPlayback.svelte';
-  import { mediaUrl, subtitleHeaders } from './vbook-playback';
+  import { declaredAudio, isHls, makePlayable, mediaUrl, subtitleHeaders, webviewPayload, type Playable } from './vbook-playback';
   import VBookComicPage from './VBookComicPage.svelte';
   import { extensionsForUrl } from './vbook-url';
   import {
@@ -45,7 +45,10 @@
     vbookRunExtensionAction,
     vbookOpenWebsite,
     vbookReadDelay,
-    vbookDownloadOffline,
+    vbookQueueAdd,
+    type VBookQueueJob,
+    vbookAutoMedia,
+    vbookWebviewPlayer,
     vbookOfflineBook,
     vbookExportChapters,
     vbookGetSnapshot,
@@ -223,9 +226,11 @@
   let exploreTarget = $state<InstalledExtension | null>(null);
   let exploreDirectUrl = $state('');
   let commentSource = $state<VBookListSource | null>(null);
-  let playerUrl = $state('');
+  let playerSource = $state<Playable | null>(null);
+  let playerWebview = $state<ReturnType<typeof webviewPayload> | null>(null);
+  let mediaAutoplay = $state(false);
+  const shuffledEpisodes = new Set<number>();
   let selectedTrack = $state<VBookTrackEntry | null>(null);
-  let playerFailed = $state(false);
   let exploreDetail = $state<VBookDetail | null>(null);
   let exploreToc = $state<VBookTocItem[]>([]);
   let firstTitle = $state<number | undefined>(1);
@@ -253,7 +258,9 @@
   const chapterComments = $derived(exploreChap?.kind === 'novel' ? paragraphComments(exploreChap.html) : []);
   const savedOnline = $derived($vbookReading?.saved.some(saved =>
     saved.extension === exploreTarget?.id && saved.url === (savedBookUrl || exploreDetail?.url || bookAddress)) ?? false);
-  const canExportText = $derived(!['comic', 'audio', 'video'].includes(exploreDetail?.detail_type || exploreTarget?.ext_type || ''));
+  const isComicBook = $derived((exploreDetail?.detail_type || exploreTarget?.ext_type) === 'comic');
+  const canDownload = $derived(!['audio', 'video'].includes(exploreDetail?.detail_type || exploreTarget?.ext_type || ''));
+  const queuedBooks = new Map<number, OnlineVisit>();
 
   let exploreChapTitle = $state('');
   let chapterError = $state('');
@@ -265,9 +272,8 @@
   const fullscreen = readerFullscreen(() => readingBody, enabled => onFullscreenChange(enabled), cause => toast('error', String(cause)));
   const chapterTitle = $derived((exploreChap?.kind === 'novel' && exploreChap.title) || exploreChapTitle || 'Đọc chương');
   const chapterIssue = $derived(chapterError
-    || (playerFailed ? 'Không phát được chương này.' : '')
     || (exploreChap?.kind === 'raw' ? 'Định dạng chương này chưa được hỗ trợ.' : '')
-    || (exploreChap?.kind === 'media_tracks' && !exploreChap.tracks.length ? 'Chương này chưa có nguồn phát.' : '')
+    || (exploreChap?.kind === 'media_tracks' && exploreChap.media_kind !== 'audio' && !exploreChap.tracks.length ? 'Chương này chưa có nguồn phát.' : '')
     || (exploreChap?.kind === 'comic' && !exploreChap.images.length ? 'Chương này chưa có ảnh.' : ''));
   const readable = $derived(exploreToc.filter(chapter => chapter.url && !chapter.pay && chapter.item_type !== 'section'));
   const chapterPosition = $derived(readable.findIndex(chapter => chapter.index === openedChapter));
@@ -466,7 +472,20 @@
     }).then((fn) => {
       unlisten = fn;
     });
+    const queue = listen<VBookQueueJob[]>('vbook-queue-changed', event => {
+      for (const job of event.payload) {
+        const book = queuedBooks.get(job.id);
+        if (!book || job.status === 'waiting' || job.status === 'running') continue;
+        queuedBooks.delete(job.id);
+        if (book.extension === exploreTarget?.id && book.url === currentBookUrl()) {
+          void vbookOfflineBook(book.extension, book.url).then(data => {
+            if (book.extension === exploreTarget?.id && book.url === currentBookUrl()) offlineBook = data;
+          }).catch(() => {});
+        }
+      }
+    });
     return () => {
+      void queue.then(unlisten => unlisten()).catch(() => {});
       if (unlisten) unlisten();
       window.removeEventListener('novel-studio-vbook-changed', onStorageChanged);
     };
@@ -961,6 +980,7 @@
 
   function selectSource(ext: InstalledExtension) {
     bookAddress = '';
+    shuffledEpisodes.clear();
     savedBookUrl = '';
     tocReady = false;
     offlineBook = null;
@@ -975,8 +995,8 @@
     batchProgress = null;
     batchResult = null;
     resolvedTrack = null;
-    playerUrl = '';
-    playerFailed = false;
+    playerSource = null;
+    playerWebview = null;
     commentSource = null;
     exploreError = '';
     chapterError = '';
@@ -1058,6 +1078,7 @@
 
   async function loadExploreBookByUrl(bookUrl: string, readStandalone = true) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
+    if (bookAddress !== bookUrl) shuffledEpisodes.clear();
     bookAddress = bookUrl;
     offlineView = false;
     descriptionExpanded = false;
@@ -1075,8 +1096,8 @@
     batchNotice = '';
     batchResult = null;
     resolvedTrack = null;
-    playerUrl = '';
-    playerFailed = false;
+    playerSource = null;
+    playerWebview = null;
     commentSource = null;
     try {
       if (exploreTarget.scripts.detail) {
@@ -1249,7 +1270,7 @@
     const profile = local.book.profile;
     exploreDetail = {
       name: local.book.title, cover: local.book.cover, author: profile?.author || '',
-      description: profile?.description || '', url: local.book.url, detail_type: 'novel',
+      description: profile?.description || '', url: local.book.url, detail_type: local.book.contentType,
       host: '', detail_html: '', detail_text: '', format: '', ongoing: null,
       genres: [], genre_sources: [], suggestions: [], reviews: [], comments: [],
     };
@@ -1274,7 +1295,7 @@
   async function submitDownload(event: SubmitEvent) {
     event.preventDefault();
     downloadDialog.close();
-    if (downloadMode === 'export') await exportRange(exportMode);
+    if (downloadMode === 'export') await exportRange(isComicBook ? 'zip' : exportMode);
     else await downloadRange();
   }
 
@@ -1323,8 +1344,8 @@
     }
     if (action === 'detail') return;
     if (action) {
-      if (canExportText && titleRows.length) openDownload(action);
-      else toast('info', 'Tải và xuất hiện hỗ trợ truyện chữ có mục lục.');
+      if (canDownload && titleRows.length) openDownload(action);
+      else toast('info', 'Tải và xuất hỗ trợ truyện chữ và truyện tranh có mục lục.');
       return;
     }
     if (chapterUrl === visit.chapterUrl && readerPage === 'chapter') return;
@@ -1422,35 +1443,18 @@
   }
 
   async function downloadRange() {
-    if (!exploreTarget || batchBusy || exploreBusy) return;
+    if (!exploreTarget || batchBusy || exploreBusy || !canDownload) return;
     const items = selectedRangeItems();
-    if (!items.length) return;
-    batchBusy = true;
-    exploreError = '';
-    batchNotice = '';
-    batchResult = null;
-    batchProgress = null;
+    const entry = onlineEntry();
+    if (!items.length || !entry) return;
     try {
-      const entry = onlineEntry();
-      if (!entry) return;
       const saved = await addOnlineBook(entry, currentBookManifest());
       if (!saved) return;
-      batchProgress = {
-        completed: 0,
-        total: items.length,
-        succeeded: 0,
-        failed: 0,
-        current_title: items[0].title,
-        cancelled: false,
-      };
-      const res = await vbookDownloadOffline(saved, items, $readerBehavior);
-      batchResult = res;
-      offlineBook = await vbookOfflineBook(entry.extension, entry.url);
-      batchNotice = `Đã tải ${res.succeeded}/${res.total} chương để đọc ngoại tuyến.`;
+      const id = await vbookQueueAdd(saved, items, $readerBehavior, $readerBehavior.parallelBooks);
+      queuedBooks.set(id, saved);
+      toast('success', 'Đã thêm truyện vào hàng đợi tải.');
     } catch (cause) {
-      exploreError = String(cause);
-    } finally {
-      batchBusy = false;
+      toast('error', String(cause));
     }
   }
 
@@ -1613,7 +1617,7 @@
     }
   }
 
-  async function openExploreChap(entry: VBookTocItem, contentType?: string, refresh = false, scroll = 0) {
+  async function openExploreChap(entry: VBookTocItem, contentType?: string, refresh = false, scroll = 0, autoplay = false) {
     if (!exploreTarget || exploreBusy || batchBusy || !entry.url || entry.item_type === 'section' || entry.pay) return;
     flushReadingScroll();
     restoringScroll = true;
@@ -1621,7 +1625,8 @@
     chapterError = '';
     chapterEdited = false;
     readProgress = 0;
-    exploreChap = null;
+    if (!autoplay || exploreChap?.kind !== 'media_tracks') exploreChap = null;
+    mediaAutoplay = autoplay;
     quickText = null;
     quickPending = false;
     quickVisible = false;
@@ -1632,8 +1637,9 @@
     chapterUrl = entry.url;
     openedChapter = entry.index;
     resolvedTrack = null;
-    playerUrl = '';
-    playerFailed = false;
+    selectedTrack = null;
+    playerSource = null;
+    playerWebview = null;
     commentSource = null;
     showReaderPage('chapter');
     try {
@@ -1657,7 +1663,14 @@
         readProgress = readingPercent(readingBody);
       }
       exploreBusy = false;
-      queueNeighborChapters(entry, hint);
+      if (exploreChap.kind === 'media_tracks') {
+        const initial = exploreChap.tracks[0] ?? (exploreChap.media_kind === 'audio' ? {
+          title: 'Nguồn mặc định', data: entry.url, quality: '', track_type: 'auto', subtitles: [], raw: null,
+        } : null);
+        if (initial) void tick().then(() => { if (chapterUrl === entry.url) void runResolveTrack(initial, autoplay); });
+      } else {
+        queueNeighborChapters(entry, hint);
+      }
     } catch (cause) {
       chapterError = String(cause);
     } finally {
@@ -1666,34 +1679,99 @@
     }
   }
 
-  async function runResolveTrack(track: VBookTrackEntry) {
+  function trackHost(track: unknown, fallback: string) {
+    const host = track && typeof track === 'object' && 'host' in track ? track.host : null;
+    return typeof host === 'string' ? mediaUrl(host, fallback) || fallback : fallback;
+  }
+
+  function trackAudios(raw: unknown) {
+    if (!raw || typeof raw !== 'object') return [];
+    if ('audios' in raw && Array.isArray(raw.audios) && raw.audios.length) return raw.audios;
+    return 'audio' in raw && typeof raw.audio === 'string' && raw.audio.trim() ? [raw.audio] : [];
+  }
+
+  const mediaHeaders = $derived(subtitleHeaders(selectedTrack?.raw, resolvedTrack?.headers));
+  const mediaAudios = $derived.by(() => {
+    const raw = resolvedTrack?.audios?.length ? resolvedTrack.audios : trackAudios(resolvedTrack?.raw ?? selectedTrack?.raw);
+    return declaredAudio(raw, trackHost(resolvedTrack?.raw ?? selectedTrack?.raw, playerSource?.url || chapterUrl), mediaHeaders);
+  });
+
+  async function runResolveTrack(track: VBookTrackEntry, autoplay = true) {
     if (!exploreTarget || exploreBusy) return;
     exploreBusy = true;
     chapterError = '';
     resolvedTrack = null;
-    playerUrl = '';
-    playerFailed = false;
-    commentSource = null;
+    playerSource = null;
+    playerWebview = null;
     selectedTrack = track;
+    mediaAutoplay = autoplay;
     try {
-      if (exploreTarget.scripts.track) {
-        resolvedTrack = await vbookResolveTrack(exploreTarget.id, track.data);
-        if (!Object.keys(resolvedTrack.headers).length && resolvedTrack.track_type.toLowerCase() !== 'webview') {
-          playerUrl = mediaUrl(resolvedTrack.data, chapterUrl);
-        }
+      const result = exploreTarget.scripts.track ? await vbookResolveTrack(exploreTarget.id, track.data) : null;
+      resolvedTrack = result;
+      const data = result?.data ?? track.data;
+      const type = (result?.track_type || track.track_type || 'auto').toLowerCase();
+      const mime = result?.mime_type || '';
+      const host = trackHost(result?.raw ?? track.raw, chapterUrl);
+      const headers = subtitleHeaders(track.raw, result?.headers);
+      if (type === 'webview') {
+        const page = webviewPayload(data, host);
+        if (page.url || page.html) playerWebview = page;
+        else throw Error('Nguồn chưa cung cấp địa chỉ phát trong WebView.');
+        return;
+      }
+      const choice = exploreChap?.kind === 'media_tracks' && exploreChap.media_kind === 'audio'
+        ? declaredAudio(result?.audios?.length ? result.audios : trackAudios(result?.raw ?? track.raw), host, headers)[0]?.src
+        : undefined;
+      const direct = choice ?? makePlayable(data, host, headers, mime, type);
+      const obvious = direct && (choice || direct.playlist
+        || isHls(direct.url, '', type) || /\.(?:mp4|m4[av]|mp3|aac|ogg|opus|oga|wav|webm|mov|flac|mkv)(?:[?#]|$)/i.test(direct.url));
+      if (type === 'auto' && !obvious && direct) {
+        const stream = await vbookAutoMedia(direct.url);
+        playerSource = makePlayable(stream, direct.url, { referer: direct.url, ...headers }, mime);
       } else {
-        playerUrl = mediaUrl(track.data, chapterUrl);
+        playerSource = direct;
       }
-      if (resolvedTrack?.track_type.toLowerCase() === 'webview') {
-        await vbookOpenWebsite(exploreTarget.id, resolvedTrack.data);
-      } else if (!playerUrl) {
-        chapterError = 'Nguồn này cần trình phát hoặc thông tin truy cập riêng.';
-      }
+      if (!playerSource) throw Error('Nguồn chưa cung cấp luồng phát hợp lệ.');
     } catch (cause) {
-      chapterError = String(cause);
+      chapterError = cause instanceof Error ? cause.message : String(cause);
     } finally {
       exploreBusy = false;
     }
+  }
+
+  async function startWebviewPlayback() {
+    if (!exploreTarget || !playerWebview) return;
+    try {
+      if (playerWebview.url) await vbookOpenWebsite(exploreTarget.id, playerWebview.url);
+      else await vbookWebviewPlayer(chapterTitle, playerWebview.html, playerWebview.host);
+    } catch (cause) {
+      chapterError = String(cause);
+    }
+  }
+
+  function playEpisode(entry?: VBookTocItem) {
+    if (entry) void openExploreChap(entry, undefined, false, 0, true);
+  }
+
+  function episodeEnded(mode: 'next' | 'all' | 'shuffle' | 'shuffle_all') {
+    if (chapterPosition < 0 || !readable.length) return;
+    if (mode === 'shuffle' || mode === 'shuffle_all') {
+      shuffledEpisodes.add(chapterPosition);
+      let candidates = readable.filter((_, index) => !shuffledEpisodes.has(index));
+      if (!candidates.length && mode === 'shuffle_all') {
+        shuffledEpisodes.clear();
+        shuffledEpisodes.add(chapterPosition);
+        candidates = readable.filter((_, index) => index !== chapterPosition);
+        if (!candidates.length && selectedTrack) void runResolveTrack(selectedTrack, true);
+      }
+      playEpisode(candidates[Math.floor(Math.random() * candidates.length)]);
+      return;
+    }
+    shuffledEpisodes.clear();
+    const next = mode === 'all' ? (chapterPosition + 1) % readable.length : chapterPosition + 1;
+    if (next === chapterPosition) {
+      if (selectedTrack) void runResolveTrack(selectedTrack, true);
+    } else playEpisode(readable[next]);
   }
 
   async function openEngineDialog(ext: InstalledExtension) {
@@ -1815,7 +1893,6 @@
   observeToast("error", () => exploreError);
   observeToast("success", () => copyNotice);
   observeToast("success", () => batchNotice);
-  observeToast("error", () => playerFailed ? "Không phát được nguồn này trên máy." : null);
   observeToast("error", () => engineError);
 </script>
 
@@ -2517,7 +2594,7 @@
       <li>
         <button type="button" class="explore-item-btn" aria-current={openedChapter === chapter.index ? 'true' : undefined}
           disabled={chapter.pay || chapter.item_type === 'section' || !chapter.url}
-          onclick={() => { chapterToc.close(); void openExploreChap(chapter); }}>
+          onclick={() => { chapterToc.close(); if (exploreChap?.kind === 'media_tracks') playEpisode(chapter); else void openExploreChap(chapter); }}>
           {#if titlePositions.has(chapter.index)}<small>{titlePositions.get(chapter.index)}</small>{/if}
           <span>{chapter.name}</span>
           {#if chapter.pay}<small>Cần quyền truy cập</small>{/if}
@@ -2547,7 +2624,9 @@
       <label>Từ chương <input type="number" min="1" max={titleRows.length} bind:value={firstTitle} required /></label>
       <label>Đến chương <input type="number" min="1" max={titleRows.length} bind:value={lastTitle} required /></label>
     </fieldset>
-    {#if downloadMode === 'export'}
+    {#if downloadMode === 'export' && isComicBook}
+      <p class="muted-hint">Xuất các chương tranh đã tải thành tệp CBZ.</p>
+    {:else if downloadMode === 'export'}
       <label class="download-format">Định dạng tệp
         <select bind:value={exportMode}>
           <option value="zip">Tệp ZIP</option>
@@ -2557,7 +2636,7 @@
     {/if}
     <div class="dialog-actions">
       <button type="button" class="button" onclick={() => downloadDialog.close()}>Hủy</button>
-      <button type="submit" class="button primary" disabled={!selectedRangeItems().length || batchBusy}>{downloadMode === 'export' ? 'Xuất tệp' : 'Tải xuống'}</button>
+      <button type="submit" class="button primary" disabled={!selectedRangeItems().length || batchBusy}>{downloadMode === 'export' ? 'Xuất tệp' : 'Thêm vào hàng đợi'}</button>
     </div>
   </form>
 </dialog>
@@ -2801,7 +2880,7 @@
           onclick={() => savedOnline ? unsaveDialog.showModal() : changeOnlineShelf()}>
           {savedOnline ? '✓ Đã thêm vào thư viện' : '+ Thêm vào thư viện'}
         </button>
-        {#if canExportText && titleRows.length}
+        {#if canDownload && titleRows.length}
           {#if batchBusy}
             <button class="button" type="button" onclick={cancelBatchDownload}>Hủy tải</button>
           {:else}
@@ -2864,7 +2943,7 @@
         bind:this={readingBody} onscroll={trackReadingScroll} onclick={fullscreen.tap}>
         {#if exploreBusy && !exploreChap}
           <ReaderLoading />
-        {:else if chapterIssue}
+        {:else if chapterIssue && exploreChap?.kind !== 'media_tracks'}
           <div class="chapter-unavailable" role="alert">
             <StudioIcon name="warning" size={27} />
             <h2>Không mở được chương</h2>
@@ -2878,7 +2957,7 @@
           </div>
         {/if}
 
-        {#if exploreChap && (!chapterIssue || exploreChap.kind === 'media_tracks' && exploreChap.tracks.length)}
+        {#if exploreChap && (!chapterIssue || exploreChap.kind === 'media_tracks')}
           {#if exploreChap.kind === 'novel'}
             <article class="chapter-prose reader-prose" aria-busy={quickPending}>
               <ReaderParagraphs text={(quickVisible ? quickText : exploreChap.text) ?? ''} />
@@ -2900,31 +2979,16 @@
               </div>
             {/key}
           {:else if exploreChap.kind === 'media_tracks'}
-            <p class="muted-hint">Chọn nguồn phát.</p>
-            <div class="track-list">
-              {#each exploreChap.tracks as tr (tr.data)}
-                <div class="track-row">
-                  <span>{tr.title} {#if tr.quality}({tr.quality}){/if}</span>
-                  <button
-                    class="button primary mini-action"
-                    type="button"
-                    onclick={() => runResolveTrack(tr)}
-                    disabled={exploreBusy}
-                  >
-                    Mở nguồn
-                  </button>
-                </div>
-              {/each}
-            </div>
-            {#if playerUrl}
-              {#key playerUrl}
-                <VBookPlayback url={playerUrl} kind={exploreChap.media_kind}
-                  mimeType={resolvedTrack?.mime_type || ''} type={resolvedTrack?.track_type || selectedTrack?.track_type || ''}
-                  subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
-                  headers={subtitleHeaders(selectedTrack?.raw, resolvedTrack?.headers)}
-                  onError={() => playerFailed = true} />
-              {/key}
-            {/if}
+            <VBookPlayback source={playerSource} kind={exploreChap.media_kind} title={chapterTitle}
+              album={exploreDetail?.name} cover={imageUrl(exploreDetail?.cover || '')}
+              subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
+              audios={mediaAudios} servers={exploreChap.tracks} selected={selectedTrack}
+              busy={exploreBusy} error={chapterIssue} webview={!!playerWebview} autoplay={mediaAutoplay}
+              hasPrevious={chapterPosition > 0} hasNext={chapterPosition >= 0 && chapterPosition + 1 < readable.length}
+              hasPlaylist={!!exploreToc.length} onServer={track => runResolveTrack(track)}
+              onWebview={startWebviewPlayback} onPrevious={() => playEpisode(readable[chapterPosition - 1])}
+              onNext={() => playEpisode(readable[chapterPosition + 1])} onPlaylist={openChapterToc}
+              onEnded={episodeEnded} onError={message => { chapterError = message; }} />
           {/if}
         {/if}
         {#if commentSource && (!fullscreen.enabled || fullscreen.controls)}
@@ -3645,6 +3709,7 @@
     position: fixed; height: auto; border: 0; border-radius: 0;
   }
   .online-reading-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
+  .online-reading-body:has(:global(.studio-player)) { padding: clamp(6px, 1.5vw, 16px); }
   .online-reading-body:focus { outline: none; }
   .online-reading-body:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -1px; }
   .chapter-toolbar {
@@ -3842,24 +3907,6 @@
     line-height: 1.5;
     max-height: 180px;
     overflow: auto;
-  }
-
-  .track-list {
-    display: grid;
-    gap: 6px;
-  }
-
-  .track-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 8px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
-    background: var(--inset);
-    font-size: 12.5px;
   }
 
   @media (max-width: 720px) {

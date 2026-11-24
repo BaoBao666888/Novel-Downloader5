@@ -1575,6 +1575,25 @@ export type VBookOfflineResult = Pick<VBookBatchDownloadResult, 'total' | 'succe
 export type VBookOfflineBook = { book: OnlineVisit; chapters: VBookDownloadItem[] };
 export const vbookOfflineBook = (extension: string, url: string) =>
   invoke<VBookOfflineBook | null>('vbook_offline_book', { extension, url });
+export type VBookQueueJob = {
+  id: number; title: string; source: string; total: number; completed: number;
+  succeeded: number; failed: number; status: 'waiting' | 'running' | 'finished' | 'failed' | 'cancelled';
+  error: string | null;
+};
+export const vbookQueueAdd = (book: OnlineVisit, items: VBookDownloadItem[], preferences: DownloadPreferences, parallelBooks: number) =>
+  invoke<number>('vbook_queue_add', { book, items, preferences, parallelBooks });
+export const vbookQueueList = () => invoke<VBookQueueJob[]>('vbook_queue_list');
+export const vbookQueueCancel = (id: number) => invoke<void>('vbook_queue_cancel', { id });
+export const vbookQueueLimit = (limit: number) => invoke<void>('vbook_queue_limit', { limit });
+export const vbookAutoMedia = (url: string) => invoke<string>('vbook_auto_media', { url });
+export const vbookWebviewPlayer = (title: string, html: string, base: string) =>
+  invoke<void>('vbook_webview_player', { title, html, base });
+export const vbookRegisterMedia = (url: string, mime: string, headers: Record<string, string>) =>
+  invoke<[string, string]>('vbook_register_media', { url, mime, headers });
+export const vbookReleaseMedia = (key: string) => invoke<void>('vbook_release_media', { key });
+export const vbookFetchMediaResource = (url: string, origin: string, headers: Record<string, string>, range?: [number, number]) =>
+  invoke<ArrayBuffer>('vbook_fetch_media_resource', { url, origin, headers, range });
+
 export const vbookDownloadOffline = (book: OnlineVisit, items: VBookDownloadItem[], preferences?: DownloadPreferences) =>
   invoke<VBookOfflineResult>('vbook_download_offline', { book, items, preferences });
 

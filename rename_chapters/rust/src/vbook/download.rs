@@ -100,6 +100,7 @@ pub struct DownloadPreferences {
     pub workers: usize,
     pub delay_min_ms: u64,
     pub delay_max_ms: u64,
+    #[serde(alias = "reuseReadCache")]
     pub use_read_cache: bool,
 }
 
@@ -223,6 +224,23 @@ impl DownloadPolicy {
         let width = u128::from(self.delay_max - self.delay_min) + 1;
         Duration::from_millis(self.delay_min + (nanos % width) as u64)
     }
+}
+
+pub fn download_turn_size(
+    extension: &super::model::InstalledExtension,
+    preferences: DownloadPreferences,
+) -> usize {
+    let policy = DownloadPolicy::new(
+        &extension.config_schema,
+        &extension.user_config,
+        preferences,
+    );
+    let workers = if super::store::is_bundled_fanqie(&extension.id) && policy.batch_size > 1 {
+        1
+    } else {
+        policy.workers.min((30 / policy.batch_size).max(1))
+    };
+    workers * policy.batch_size
 }
 
 pub fn next_request_delay(

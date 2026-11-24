@@ -17,7 +17,7 @@ const MAX_WAIT_MS: u64 = 60_000;
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(8);
 
 pub struct VBookBrowserBridgeState {
-    server: Mutex<Option<VBookBrowserBridgeServer>>,
+    server: Mutex<Option<(VBookBrowserBridgeServer, Arc<DesktopVBookBrowserBackend>)>>,
 }
 
 impl Default for VBookBrowserBridgeState {
@@ -39,8 +39,9 @@ impl VBookBrowserBridgeState {
         }
         let backend =
             Arc::new(DesktopVBookBrowserBackend::new(app).map_err(|err| err.to_string())?);
-        let server = VBookBrowserBridgeServer::start(backend).map_err(|err| err.to_string())?;
-        *guard = Some(server);
+        let server =
+            VBookBrowserBridgeServer::start(backend.clone()).map_err(|err| err.to_string())?;
+        *guard = Some((server, backend));
         Ok(())
     }
 
@@ -49,12 +50,21 @@ impl VBookBrowserBridgeState {
             return (None, None);
         };
         match guard.as_ref() {
-            Some(srv) => (
+            Some((srv, _)) => (
                 Some(srv.endpoint_url().to_owned()),
                 Some(srv.token().to_owned()),
             ),
             None => (None, None),
         }
+    }
+
+    fn backend(&self) -> Result<Arc<DesktopVBookBrowserBackend>, String> {
+        self.server
+            .lock()
+            .map_err(|_| "Trình duyệt đang bận.")?
+            .as_ref()
+            .map(|(_, backend)| backend.clone())
+            .ok_or_else(|| "Trình duyệt chưa sẵn sàng.".into())
     }
 
     pub fn is_ready(&self) -> bool {
@@ -137,6 +147,51 @@ impl DesktopVBookBrowserBackend {
             cb_stop,
             cb_join: Some(cb_join),
         })
+    }
+
+    fn find_playable(&self, location: &str) -> Result<String, CoreError> {
+        let page = crate::shared_browser::parse_web_url(location)?;
+        let id = self.create_session()?;
+        let result = (|| {
+            let (window, _, _) = self.ensure_window(&id, page.clone())?;
+            let deadline = Instant::now() + Duration::from_secs(9);
+            let script = r#"JSON.stringify({
+                base: location.href,
+                media: [...document.querySelectorAll('video, audio, video source, audio source')]
+                    .map(el => el.currentSrc || el.src || '').filter(Boolean).slice(0, 24),
+                hls: [...(window.__nsVbookUrls || []), ...performance.getEntriesByType('resource').slice(-200).map(entry => entry.name)]
+                    .filter(url => typeof url === 'string' && /\.m3u8(?:[?#]|$)/i.test(url)).slice(-24)
+            })"#;
+            #[derive(serde::Deserialize)]
+            struct Found {
+                base: String,
+                media: Vec<String>,
+                hls: Vec<String>,
+            }
+            loop {
+                thread::sleep(Duration::from_millis(220));
+                if let Ok(raw) = self.eval_and_collect(&window, script)
+                    && let Ok(found) = ::serde_json::from_str::<Found>(&raw)
+                {
+                    let base = Url::parse(&found.base).unwrap_or_else(|_| page.clone());
+                    if let Some(url) = found
+                        .hls
+                        .iter()
+                        .rev()
+                        .chain(found.media.iter())
+                        .filter_map(|raw| base.join(raw).ok())
+                        .find(|url| crate::shared_browser::parse_web_url(url.as_str()).is_ok())
+                    {
+                        return Ok(url.to_string());
+                    }
+                }
+                if Instant::now() >= deadline {
+                    return Err("Không tìm thấy luồng phát trên trang này.".into());
+                }
+            }
+        })();
+        let _ = self.close_session(&id);
+        result
     }
 
     fn ensure_window(
@@ -656,4 +711,90 @@ pub fn open_visible_page(
     player: bool,
 ) -> Result<(), String> {
     crate::shared_browser::show_in_shared_browser(app, location, Some(title), player).map(|_| ())
+}
+
+#[tauri::command]
+pub async fn vbook_auto_media(app: AppHandle, url: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<VBookBrowserBridgeState>()
+            .backend()?
+            .find_playable(&url)
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+static PLAYER_NUMBER: AtomicU64 = AtomicU64::new(1);
+
+#[tauri::command]
+pub async fn vbook_webview_player(
+    app: AppHandle,
+    title: String,
+    html: String,
+    base: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if html.len() > 500_000 || html.trim().is_empty() {
+            return Err("Trang phát trống hoặc quá dài.".into());
+        }
+        let root = if base.trim().is_empty() {
+            String::new()
+        } else {
+            let url = crate::shared_browser::parse_web_url(&base)?;
+            let escaped = url
+                .as_str()
+                .replace('&', "&amp;")
+                .replace('"', "&quot;")
+                .replace('<', "&lt;");
+            format!("<base href=\"{escaped}\">")
+        };
+        let title: String = title.chars().take(150).collect();
+        let source =
+            serde_json::to_string(&format!("{root}{html}")).map_err(|err| err.to_string())?;
+        let script = format!(
+            r#"
+            (() => {{
+              const mountPlayer = () => {{
+                if (document.querySelector('iframe[data-studio-player]')) return;
+                const player = document.createElement('iframe');
+                player.title = 'Trình phát vBook';
+                player.dataset.studioPlayer = '';
+                player.setAttribute('sandbox', 'allow-scripts');
+                player.setAttribute('allow', 'fullscreen; autoplay');
+                player.setAttribute('allowfullscreen', '');
+                player.style.cssText = 'width:100vw;height:100vh;border:0';
+                player.srcdoc = {source};
+                document.body.style.cssText = 'margin:0;background:#101216;overflow:hidden';
+                document.body.replaceChildren(player);
+              }};
+              if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountPlayer, {{ once: true }});
+              else mountPlayer();
+            }})();
+        "#
+        );
+        let label = format!(
+            "vbook-player-{}",
+            PLAYER_NUMBER.fetch_add(1, Ordering::Relaxed)
+        );
+        let blank = Url::parse("about:blank").map_err(|err| err.to_string())?;
+        let window = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(blank))
+            .title(title)
+            .inner_size(950.0, 605.0)
+            .data_directory(crate::shared_browser::shared_browser_webview_dir(&app)?)
+            .initialization_script(&script)
+            .on_navigation(|url| {
+                url.as_str() == "about:blank"
+                    || url.as_str() == "about:srcdoc"
+                    || crate::shared_browser::parse_web_url(url.as_str()).is_ok()
+            })
+            .on_new_window(|_, _| NewWindowResponse::Deny)
+            .build()
+            .map_err(|err| err.to_string())?;
+        window.eval(&script).map_err(|err| err.to_string())?;
+        let _ = window.set_focus();
+        Ok(())
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
