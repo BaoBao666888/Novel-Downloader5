@@ -637,10 +637,10 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
             let mut guard = self.sessions.lock().map_err(|_| "Session lock poisoned")?;
             guard.remove(session_id)
         };
-        if let Some(sess) = removed {
-            if let Some(win) = self.app.get_webview_window(&sess.label) {
-                let _ = win.destroy();
-            }
+        if let Some(sess) = removed
+            && let Some(win) = self.app.get_webview_window(&sess.label)
+        {
+            let _ = win.destroy();
         }
         Ok(())
     }

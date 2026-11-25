@@ -30,6 +30,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "wiki-works",
     "wiki-browser",
     "shared-browser",
+    "text-ops",
     "private",
     "EBWebView",
     "webkitgtk",

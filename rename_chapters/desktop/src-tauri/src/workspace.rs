@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -122,6 +122,12 @@ pub struct LineResult {
     changed: Vec<first_line::Change>,
     failure: Option<first_line::Failure>,
     undo_revision: Option<u32>,
+}
+
+#[derive(Serialize)]
+pub struct CombinedRenameOutcome {
+    pub rename: Option<rename_apply::Outcome>,
+    pub first_line: Option<LineResult>,
 }
 
 struct Reviewed {
@@ -418,19 +424,24 @@ impl Workspace {
         toc_regex: String,
         main_regex: String,
         mode: text_tools::TocMode,
+        toc_content: Option<String>,
     ) -> Result<TextPreview, String> {
         self.text_plan = None;
         let main_file = self
             .text_main_file
             .as_ref()
             .ok_or("Hãy chọn tệp truyện chính (.txt) trước.")?;
-        let toc_file = self
-            .text_toc_file
-            .as_ref()
-            .ok_or("Hãy chọn tệp mục lục (.txt) trước.")?;
-        let plan = text_tools::preview_apply_toc(
+        let override_ref = toc_content
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if override_ref.is_none() && self.text_toc_file.is_none() {
+            return Err("Hãy chọn tệp mục lục (.txt) hoặc dán nội dung mục lục.".into());
+        }
+        let plan = text_tools::preview_apply_toc_with_text(
             main_file,
-            toc_file,
+            self.text_toc_file.as_deref(),
+            override_ref,
             &toc_regex,
             &main_regex,
             mode,
@@ -949,6 +960,121 @@ impl Workspace {
         .map_err(|err| err.to_string())
     }
 
+    pub fn apply_rename_with_first_line(
+        &mut self,
+        scan_revision: u32,
+        rename_selection: Vec<String>,
+        line_revision: Option<u32>,
+    ) -> Result<CombinedRenameOutcome, String> {
+        if rename_selection.is_empty() && line_revision.is_none() {
+            return Err("Không có thay đổi nào để áp dụng.".into());
+        }
+        let folder = self.folder.clone().ok_or("Hãy chọn thư mục trước.")?;
+
+        let mut operations = Vec::new();
+        if !rename_selection.is_empty() {
+            let prepared = self
+                .prepared
+                .as_ref()
+                .filter(|plan| plan.revision == scan_revision)
+                .ok_or("Bản xem trước đã hết hiệu lực. Hãy xem trước lại.")?;
+            let selected: HashSet<_> = rename_selection.iter().map(String::as_str).collect();
+            let reviewed: Vec<_> = prepared
+                .choices
+                .iter()
+                .filter(|item| selected.contains(item.operation.source.as_str()))
+                .collect();
+            if reviewed.is_empty() || reviewed.len() != rename_selection.len() {
+                return Err("Chỉ có thể đổi các file hợp lệ trong bản xem trước.".into());
+            }
+            for entry in &reviewed {
+                if FileStamp::read(&folder.join(&entry.operation.source)).as_ref()
+                    != Some(&entry.snapshot)
+                {
+                    return Err(format!(
+                        "{} đã thay đổi. Hãy xem trước lại.",
+                        entry.operation.source
+                    ));
+                }
+                operations.push(entry.operation.clone());
+            }
+        }
+
+        let line_plan = match line_revision {
+            Some(rev) => Some(
+                self.line_plan
+                    .take_if(|(id, _)| *id == rev)
+                    .map(|(_, plan)| plan)
+                    .ok_or("Bản đối chiếu dòng đầu đã hết hiệu lực. Hãy đối chiếu lại.")?,
+            ),
+            None => {
+                self.line_plan = None;
+                None
+            }
+        };
+
+        let mut first_line_result = None;
+        let mut line_undo_plan = None;
+        if let Some(plan) = line_plan {
+            let outcome = first_line::apply(plan).map_err(|err| err.to_string())?;
+            let had_failure = outcome.failure.is_some();
+            if !outcome.undo.is_empty() {
+                line_undo_plan = Some(outcome.undo);
+            }
+            let undo_revision = if had_failure {
+                if let Some(undo) = line_undo_plan.take() {
+                    let rev = self.next_revision();
+                    self.line_undo = Some((rev, undo));
+                    Some(rev)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            first_line_result = Some(LineResult {
+                changed: outcome.changed,
+                failure: outcome.failure,
+                undo_revision,
+            });
+            if had_failure {
+                self.prepared = None;
+                return Ok(CombinedRenameOutcome {
+                    rename: None,
+                    first_line: first_line_result,
+                });
+            }
+        }
+
+        self.prepared = None;
+        let mut rename_result = None;
+        let mut renamed_map = HashMap::new();
+        if !operations.is_empty() {
+            let outcome = rename_apply::apply(rename_apply::Request { folder, operations })
+                .map_err(|err| err.to_string())?;
+            for op in outcome.renamed() {
+                renamed_map.insert(op.source.clone(), op.target.clone());
+            }
+            rename_result = Some(outcome);
+        }
+
+        if let Some(mut undo) = line_undo_plan {
+            if !renamed_map.is_empty() {
+                undo.remap_filenames(&renamed_map);
+            }
+            let undo_rev = self.next_revision();
+            self.line_undo = Some((undo_rev, undo));
+            if let Some(res) = first_line_result.as_mut() {
+                res.undo_revision = Some(undo_rev);
+            }
+        }
+
+        Ok(CombinedRenameOutcome {
+            rename: rename_result,
+            first_line: first_line_result,
+        })
+    }
+
     pub fn preview_lines(
         &mut self,
         scan_revision: u32,
@@ -1251,5 +1377,66 @@ mod tests {
             .unwrap();
         assert_eq!(outcome.written, vec!["chuong_1.txt", "chuong_2.txt"]);
         assert!(outcome.failure.is_none());
+    }
+
+    #[test]
+    fn combined_rename_and_first_line_remaps_undo_to_new_names() {
+        let folder = tempfile::tempdir().unwrap();
+        let f1 = folder.path().join("001.txt");
+        let f2 = folder.path().join("002.txt");
+        fs::write(&f1, "Old 1\nBody 1\n").unwrap();
+        fs::write(&f2, "Old 2\nBody 2\n").unwrap();
+
+        let mut workspace = Workspace::default();
+        workspace.select(folder.path().to_owned()).unwrap();
+        let choices = [("001.txt", "Chuong 1.txt"), ("002.txt", "Chuong 2.txt")]
+            .into_iter()
+            .map(|(source, target)| Reviewed {
+                operation: rename_apply::Operation {
+                    source: source.into(),
+                    target: target.into(),
+                },
+                snapshot: FileStamp::read(&folder.path().join(source)).unwrap(),
+            })
+            .collect();
+        let scan_rev = workspace.next_revision();
+        workspace.prepared = Some(Prepared {
+            revision: scan_rev,
+            choices,
+            files: ["001.txt".into(), "002.txt".into()].into(),
+        });
+
+        let line_preview = workspace
+            .preview_lines(
+                scan_rev,
+                vec![line("001.txt", "Chương 1"), line("002.txt", "Chương 2")],
+            )
+            .unwrap();
+        let outcome = workspace
+            .apply_rename_with_first_line(
+                scan_rev,
+                vec!["001.txt".into(), "002.txt".into()],
+                Some(line_preview.revision),
+            )
+            .unwrap();
+
+        assert_eq!(outcome.rename.as_ref().unwrap().renamed().len(), 2);
+        let undo_rev = outcome.first_line.as_ref().unwrap().undo_revision.unwrap();
+        assert!(!f1.exists());
+        assert_eq!(
+            fs::read_to_string(folder.path().join("Chuong 1.txt")).unwrap(),
+            "Chương 1\nBody 1\n"
+        );
+        assert_eq!(
+            fs::read_to_string(folder.path().join("Chuong 2.txt")).unwrap(),
+            "Chương 2\nBody 2\n"
+        );
+
+        let undone = workspace.undo_lines(undo_rev).unwrap();
+        assert_eq!(undone.changed.len(), 2);
+        assert_eq!(
+            fs::read_to_string(folder.path().join("Chuong 1.txt")).unwrap(),
+            "Old 1\nBody 1\n"
+        );
     }
 }

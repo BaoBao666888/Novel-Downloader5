@@ -9,8 +9,9 @@ use tauri::{Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use workspace::{
-    ArchivePreview, CreditPreview, CreditResult, LinePreview, LineResult, MergePreview, Preview,
-    SplitOptions, SplitPreview, SplitSelection, TextPreview, TextResult, Workspace,
+    ArchivePreview, CombinedRenameOutcome, CreditPreview, CreditResult, LinePreview, LineResult,
+    MergePreview, Preview, SplitOptions, SplitPreview, SplitSelection, TextPreview, TextResult,
+    Workspace,
 };
 
 mod app_storage;
@@ -22,6 +23,7 @@ mod reader_web;
 mod secret_store;
 mod shared_browser;
 mod storage_inventory;
+mod text_ops_commands;
 mod translate_commands;
 mod upload_commands;
 mod upload_runtime;
@@ -104,6 +106,25 @@ async fn apply_rename(
     tauri::async_runtime::spawn_blocking(move || {
         let workspace = app.state::<Mutex<Workspace>>();
         state(&workspace)?.apply(revision, selection)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn apply_rename_with_first_line(
+    app: tauri::AppHandle,
+    scan_revision: u32,
+    rename_selection: Vec<String>,
+    line_revision: Option<u32>,
+) -> Result<CombinedRenameOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = app.state::<Mutex<Workspace>>();
+        state(&workspace)?.apply_rename_with_first_line(
+            scan_revision,
+            rename_selection,
+            line_revision,
+        )
     })
     .await
     .map_err(|err| err.to_string())?
@@ -420,10 +441,11 @@ async fn preview_apply_toc(
     toc_regex: String,
     main_regex: String,
     mode: text_tools::TocMode,
+    toc_content: Option<String>,
 ) -> Result<TextPreview, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let workspace = app.state::<Mutex<Workspace>>();
-        state(&workspace)?.preview_apply_toc(toc_regex, main_regex, mode)
+        state(&workspace)?.preview_apply_toc(toc_regex, main_regex, mode, toc_content)
     })
     .await
     .map_err(|err| err.to_string())?
@@ -716,6 +738,7 @@ fn main() {
             app.manage(vbook_commands::VBookDownloadState::default());
             app.manage(vbook_queue::VBookQueue::default());
             app.manage(quick_translate::QuickTranslation::default());
+            app.manage(text_ops_commands::TextOpsLock::default());
             let bridge_state = vbook_browser::VBookBrowserBridgeState::default();
             let _ = bridge_state.init(app.handle().clone());
             app.manage(bridge_state);
@@ -748,6 +771,7 @@ fn main() {
             choose_python,
             preview_rename,
             apply_rename,
+            apply_rename_with_first_line,
             preview_first_line,
             apply_first_line,
             undo_first_line,
@@ -770,6 +794,27 @@ fn main() {
             preview_replace,
             apply_text_edit,
             undo_text_edit,
+            text_ops_commands::text_ops_get_state,
+            text_ops_commands::text_ops_choose_files,
+            text_ops_commands::text_ops_choose_single_text_file,
+            text_ops_commands::text_ops_open_file,
+            text_ops_commands::text_ops_preview_encoding,
+            text_ops_commands::text_ops_save_file,
+            text_ops_commands::text_ops_save_file_as,
+            text_ops_commands::text_ops_save_autosave,
+            text_ops_commands::text_ops_remove_autosave,
+            text_ops_commands::text_ops_remove_history_files,
+            text_ops_commands::text_ops_add_history,
+            text_ops_commands::text_ops_toggle_pin,
+            text_ops_commands::text_ops_update_prefs,
+            text_ops_commands::text_ops_find_in_content,
+            text_ops_commands::text_ops_replace_in_content,
+            text_ops_commands::text_ops_renumber_in_content,
+            text_ops_commands::text_ops_apply_toc_in_content,
+            text_ops_commands::text_ops_split_in_content,
+            text_ops_commands::text_ops_search_split_chunks,
+            text_ops_commands::text_ops_choose_split_dir,
+            text_ops_commands::text_ops_execute_split_chunks,
             choose_credit_folder,
             preview_credit,
             sample_credit,

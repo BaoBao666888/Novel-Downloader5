@@ -29,14 +29,13 @@ pub fn vbook_register_media(
     }
     let state = app.state::<TrackMedia>();
     let mut assets = state.0.lock().map_err(|_| "Trình phát đang bận.")?;
-    if assets.len() >= 24 {
-        if let Some(old) = assets
+    if assets.len() >= 24
+        && let Some(old) = assets
             .iter()
             .min_by_key(|(_, track)| track.used)
             .map(|(key, _)| key.clone())
-        {
-            assets.remove(&old);
-        }
+    {
+        assets.remove(&old);
     }
     let mut token = [0u8; 24];
     getrandom::fill(&mut token).map_err(|_| "Không mở được phiên phát.")?;

@@ -1134,6 +1134,7 @@ pub async fn vbook_cancel_download(app: AppHandle) -> Result<(), String> {
 const OFFLINE_IMAGE: &str = "studio-offline-page";
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn vbook_read_image(
     app: AppHandle,
     installed_id: String,
