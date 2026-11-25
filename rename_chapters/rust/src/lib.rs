@@ -13,6 +13,7 @@ pub mod rename_apply;
 pub mod split;
 mod split_session;
 pub mod text_encoding;
+pub mod text_ops_state;
 pub mod text_tools;
 pub mod translate;
 pub mod upload;

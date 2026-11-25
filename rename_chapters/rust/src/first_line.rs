@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -56,6 +56,14 @@ impl Plan {
 
     pub fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) {
         self.edits.retain(|entry| keep(&entry.edit.file));
+    }
+
+    pub fn remap_filenames(&mut self, renamed: &HashMap<String, String>) {
+        for entry in &mut self.edits {
+            if let Some(target) = renamed.get(&entry.edit.file) {
+                entry.edit.file = target.clone();
+            }
+        }
     }
 }
 
@@ -378,4 +386,39 @@ fn replace_with_backup(_original: &Path, _replacement: &Path, _backup: &Path) ->
         io::ErrorKind::Unsupported,
         "Chưa hỗ trợ lưu trên hệ điều hành này",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remap_filenames_updates_undo_targets_after_rename() {
+        let dir = tempfile::tempdir().unwrap();
+        let old_path = dir.path().join("001.txt");
+        let new_path = dir.path().join("Chuong 1.txt");
+        fs::write(&old_path, "Old line\nBody\n").unwrap();
+
+        let plan = preview(PreviewRequest {
+            folder: dir.path().to_owned(),
+            edits: vec![Edit {
+                file: "001.txt".into(),
+                replacement: "New line".into(),
+            }],
+        })
+        .unwrap();
+        let mut outcome = apply(plan).unwrap();
+        assert_eq!(outcome.changed.len(), 1);
+        assert_eq!(fs::read_to_string(&old_path).unwrap(), "New line\nBody\n");
+
+        fs::rename(&old_path, &new_path).unwrap();
+        let mut renamed = HashMap::new();
+        renamed.insert("001.txt".to_owned(), "Chuong 1.txt".to_owned());
+        outcome.undo.remap_filenames(&renamed);
+
+        let undo_outcome = apply(outcome.undo).unwrap();
+        assert_eq!(undo_outcome.changed.len(), 1);
+        assert_eq!(undo_outcome.changed[0].file, "Chuong 1.txt");
+        assert_eq!(fs::read_to_string(&new_path).unwrap(), "Old line\nBody\n");
+    }
 }

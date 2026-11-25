@@ -14,7 +14,7 @@ pub struct Request {
     pub operations: Vec<Operation>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Operation {
     pub source: String,
     pub target: String,
@@ -24,6 +24,12 @@ pub struct Operation {
 pub struct Outcome {
     renamed: Vec<Operation>,
     pub failure: Option<Failure>,
+}
+
+impl Outcome {
+    pub fn renamed(&self) -> &[Operation] {
+        &self.renamed
+    }
 }
 
 #[derive(Serialize)]
