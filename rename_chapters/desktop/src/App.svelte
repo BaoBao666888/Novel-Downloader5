@@ -25,7 +25,7 @@
   import VBookExtensionsWorkbench from './VBookExtensionsWorkbench.svelte';
   import WikiWorkspace from './WikiWorkspace.svelte';
   import {
-    applyFirstLine, applyRename, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
+    applyFirstLine, applyRename, applyRenameWithFirstLine, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
     studioWebviewVersion, undoFirstLine, vbookGetRuntimeConfig, vbookInstallJava, vbookPickCustomJavaPath, vbookRunnerStatus, vbookSetCustomJavaPath,
     type LinePreview, type LineResult, type Outcome, type Preview, type Row, type VBookRunnerStatus,
   } from './studio';
@@ -46,7 +46,6 @@
   ] as const;
   const editTools = [
     { id: 'rename', labelKey: 'subnav.rename' as I18nKey },
-    { id: 'line', labelKey: 'subnav.line' as I18nKey },
     { id: 'split', labelKey: 'subnav.split' as I18nKey },
     { id: 'text', labelKey: 'subnav.text' as I18nKey },
     { id: 'translate', labelKey: 'subnav.translate' as I18nKey },
@@ -88,8 +87,9 @@
     area === 'edit' ? editTool : area === 'files' ? fileTool : area === 'library' ? libraryTool : area,
   );
   let visited = $state(new Set<Mode>());
-  let lastRenameTool: 'rename' | 'line' = 'rename';
   let python = $state('');
+  let editFirstLine = $state(false);
+  let forceEditFirstLine = $state(false);
   let nameFormat = $state(defaultFormat);
   let strategy = $state('content_first');
   let sortBy = $state('content');
@@ -104,8 +104,10 @@
   let outcome = $state<Outcome | null>(null);
   let drafts = $state(new Map<string, string>());
   let lineReview = $state<LinePreview | null>(null);
+  let confirmedRenameTargets = $state<string[]>([]);
   let lineOutcome = $state<{ result: LineResult; undone: boolean } | null>(null);
   let undoRevision = $state<number | null>(null);
+  let textWorkbench = $state<ReturnType<typeof TextToolsWorkbench>>();
   let busy = $state<'folder' | 'python' | 'preview' | 'apply' | 'review' | 'save' | 'undo' | null>(null);
   let error = $state('');
   let needsPreview = $state(false);
@@ -132,17 +134,27 @@
   const t = (key: I18nKey, params?: Record<string, string | number>) =>
     translate(uiPrefs.locale, key, params);
 
-  const eligible = $derived(new Set(mode === 'line' ? preview?.rows.map((row) => row.filename) : preview?.eligible));
+  const renameEligibleSet = $derived(new Set(preview?.eligible ?? []));
+  const eligible = $derived.by(() => {
+    if (!editFirstLine) return renameEligibleSet;
+    const set = new Set<string>(preview?.eligible ?? []);
+    for (const row of preview?.rows ?? []) {
+      if (!row.error && (row.first_line !== undefined || forceEditFirstLine || drafts.has(row.filename))) {
+        set.add(row.filename);
+      }
+    }
+    return set;
+  });
   const search = $derived(query.trim().toLowerCase());
   const visible = $derived((preview?.rows ?? []).filter((row) =>
-    row.filename.toLowerCase().includes(search) || (mode === 'rename' && row.proposed_name?.toLowerCase().includes(search))
+    row.filename.toLowerCase().includes(search) || Boolean(row.proposed_name?.toLowerCase().includes(search))
   ));
   const eligibleVisible = $derived(visible.filter((row) => eligible.has(row.filename)));
   const checkedVisible = $derived(eligibleVisible.length > 0 && eligibleVisible.every((row) => selected.has(row.filename)));
   const selectedRows = $derived((preview?.rows ?? []).filter((row) => selected.has(row.filename)));
   const reviewedChanges = $derived(lineReview?.rows.filter((row) => row.current_line !== row.replacement) ?? []);
   const warnings = $derived((preview?.rows ?? []).filter((row) =>
-    row.issues.length > 0 || row.status === 'missing_number' || (row.status === 'proposed' && !eligible.has(row.filename))
+    row.issues.length > 0 || row.status === 'missing_number' || (row.status === 'proposed' && !renameEligibleSet.has(row.filename))
   ).length);
 
   $effect(() => {
@@ -243,6 +255,7 @@
     selected = new Set();
     drafts = new Map();
     lineReview = null;
+    confirmedRenameTargets = [];
     query = '';
   }
 
@@ -285,11 +298,6 @@
     editTool = next;
     if (next === 'text' || next === 'split' || next === 'translate') {
       visited = new Set(visited).add(next);
-    } else if (next !== lastRenameTool) {
-      lastRenameTool = next;
-      clearPreview();
-      error = '';
-      needsPreview = false;
     }
     window.scrollTo(0, 0);
   }
@@ -310,6 +318,28 @@
     changedRules();
     void tick().then(() => document.getElementById('custom-titles')?.focus());
     return true;
+  }
+
+  function sendOnlineTitlesToTextOps(titles: string[]) {
+    if (busy || !titles.length) return false;
+    changeArea('edit');
+    changeEditTool('text');
+    void tick().then(() => textWorkbench?.openQuickToc(titles));
+    return true;
+  }
+
+  function joinFolderFile(dir: string, filename: string): string {
+    const sep = dir.includes('\\') ? '\\' : '/';
+    return dir.endsWith('\\') || dir.endsWith('/') ? `${dir}${filename}` : `${dir}${sep}${filename}`;
+  }
+
+  async function openFileInTextOps(filename: string) {
+    if (!folder || busy) return;
+    const fullPath = joinFolderFile(folder, filename);
+    changeArea('edit');
+    changeEditTool('text');
+    await tick();
+    await textWorkbench?.openFile(fullPath);
   }
 
   function insertToken(token: string) {
@@ -376,11 +406,19 @@
         filename_regexes: filenameRegexes.split('\n').filter((item) => item.trim()),
         content_regexes: contentRegexes.split('\n').filter((item) => item.trim()),
         custom_titles: customTitles.trim() ? customTitles.trim().split('\n') : null,
-        include_first_line: mode === 'line',
+        include_first_line: editFirstLine,
       });
-      selected = new Set(mode === 'line'
-        ? preview.rows.filter((row) => row.first_line !== undefined && !row.error).map((row) => row.filename)
-        : preview.eligible);
+      if (editFirstLine) {
+        const next = new Set<string>(preview.eligible);
+        for (const row of preview.rows) {
+          if (!row.error && (row.first_line !== undefined || forceEditFirstLine)) {
+            next.add(row.filename);
+          }
+        }
+        selected = next;
+      } else {
+        selected = new Set(preview.eligible);
+      }
       needsPreview = false;
     } catch (cause) {
       error = String(cause);
@@ -390,22 +428,80 @@
   }
 
   function draftFor(row: Row) {
-    return drafts.get(row.filename) ?? row.first_line ?? '';
+    const existing = drafts.get(row.filename);
+    if (existing !== undefined) return existing;
+    if (row.first_line !== undefined) return row.first_line;
+    if (forceEditFirstLine && row.proposed_name) {
+      return row.proposed_name.replace(/\.txt$/i, '');
+    }
+    return '';
   }
 
   function editDraft(file: string, replacement: string) {
     drafts = new Map(drafts).set(file, replacement);
   }
 
-  async function reviewLines() {
+  function rowHasFirstLineTarget(row: Row): boolean {
+    if (row.error) return false;
+    if (row.first_line !== undefined) return true;
+    if (drafts.has(row.filename)) return true;
+    return forceEditFirstLine && Boolean(row.proposed_name);
+  }
+
+  function toggleEditFirstLine(checked: boolean) {
+    editFirstLine = checked;
+    if (!checked) forceEditFirstLine = false;
+    if (folder) void scan();
+  }
+
+  function toggleForceFirstLine(checked: boolean) {
+    forceEditFirstLine = checked;
+    if (!preview) return;
+    const next = new Set(selected);
+    if (checked) {
+      for (const row of preview.rows) {
+        if (rowHasFirstLineTarget(row)) next.add(row.filename);
+      }
+    } else {
+      for (const row of preview.rows) {
+        if (row.first_line === undefined && !drafts.has(row.filename) && !renameEligibleSet.has(row.filename)) {
+          next.delete(row.filename);
+        }
+      }
+    }
+    selected = next;
+  }
+
+  async function reviewLinesOrRename() {
     if (!preview || !selectedRows.length || busy) return;
+    const renameTargets = selectedRows
+      .filter((row) => renameEligibleSet.has(row.filename))
+      .map((row) => row.filename);
+
+    if (!editFirstLine) {
+      confirmedRenameTargets = renameTargets;
+      confirmation?.showModal();
+      return;
+    }
+
+    const lineCandidates = selectedRows.filter(rowHasFirstLineTarget);
+    if (!lineCandidates.length && renameTargets.length > 0) {
+      confirmedRenameTargets = renameTargets;
+      confirmation?.showModal();
+      return;
+    }
+
     error = '';
     busy = 'review';
     try {
-      lineReview = await previewFirstLine(preview.revision, selectedRows.map((row) => ({
-        file: row.filename,
-        replacement: draftFor(row),
-      })));
+      confirmedRenameTargets = renameTargets;
+      lineReview = await previewFirstLine(
+        preview.revision,
+        lineCandidates.map((row) => ({
+          file: row.filename,
+          replacement: draftFor(row),
+        })),
+      );
       await tick();
       lineConfirmation?.showModal();
     } catch (cause) {
@@ -415,20 +511,44 @@
     }
   }
 
-  async function saveLines() {
-    if (!lineReview || !reviewedChanges.length || busy) return;
-    const revision = lineReview.revision;
+  async function applyCombined(applyLine: boolean, applyRenameFlag: boolean) {
+    if (!preview || busy) return;
+    const scanRevision = preview.revision;
+    const lineRev = applyLine && reviewedChanges.length ? (lineReview?.revision ?? null) : null;
+    const renameTargets = applyRenameFlag ? [...confirmedRenameTargets] : [];
     lineConfirmation?.close();
-    await writeLines('save', revision);
+    if (!lineRev && !renameTargets.length) return;
+
+    busy = 'save';
+    error = '';
+    outcome = null;
+    try {
+      if (lineRev !== null) {
+        const res = await applyRenameWithFirstLine(scanRevision, renameTargets, lineRev);
+        if (res.rename) outcome = res.rename;
+        if (res.first_line) {
+          lineOutcome = { result: res.first_line, undone: false };
+          undoRevision = res.first_line.undo_revision;
+        }
+      } else if (renameTargets.length > 0) {
+        outcome = await applyRename(scanRevision, renameTargets);
+      }
+    } catch (cause) {
+      error = String(cause);
+    } finally {
+      clearPreview();
+      needsPreview = true;
+      busy = null;
+    }
   }
 
-  async function writeLines(action: 'save' | 'undo', revision: number) {
+  async function writeLines(action: 'undo', revision: number) {
     if (busy) return;
     busy = action;
     error = '';
     try {
-      const result = await (action === 'save' ? applyFirstLine(revision) : undoFirstLine(revision));
-      lineOutcome = { result, undone: action === 'undo' };
+      const result = await undoFirstLine(revision);
+      lineOutcome = { result, undone: true };
       undoRevision = result.undo_revision;
     } catch (cause) {
       error = String(cause);
@@ -452,7 +572,7 @@
     confirmation?.close();
     if (!preview || !selected.size || busy) return;
     const revision = preview.revision;
-    const selection = Array.from(selected);
+    const selection = confirmedRenameTargets.length ? confirmedRenameTargets : Array.from(selected);
     busy = 'apply';
     error = '';
     outcome = null;
@@ -526,7 +646,7 @@
   {/if}
   {#if visited.has('vbook')}
     <div hidden={mode !== 'vbook'}>
-      <VBookExtensionsWorkbench active={mode === 'vbook'} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} />
+      <VBookExtensionsWorkbench active={mode === 'vbook'} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} onSendTitlesToTextOps={sendOnlineTitlesToTextOps} />
     </div>
   {/if}
   {#if mode === 'storage'}
@@ -536,7 +656,7 @@
     <div hidden={mode !== 'split'}><SplitWorkbench {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
   {/if}
   {#if visited.has('text')}
-    <div hidden={mode !== 'text'}><TextToolsWorkbench {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
+    <div hidden={mode !== 'text'}><TextToolsWorkbench bind:this={textWorkbench} active={mode === 'text'} {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
   {/if}
   {#if visited.has('translate')}
     <div hidden={mode !== 'translate'}>
@@ -775,10 +895,10 @@
   </div>
 </section>
   {/if}
-  {#if mode === 'rename' || mode === 'line'}
+  {#if mode === 'rename'}
   <section class="heading rename-heading">
     <div>
-      <h1>{mode === 'rename' ? 'Đổi tên chương' : 'Sửa dòng đầu'}</h1>
+      <h1>Đổi tên chương</h1>
     </div>
     <button class="button primary icon-label" type="button" onclick={pickFolder} disabled={busy !== null}>
       <StudioIcon name="files" size={18} />{busy === 'folder' ? 'Đang mở…' : folder ? 'Đổi thư mục' : 'Chọn thư mục'}
@@ -790,8 +910,8 @@
       <StudioIcon name="files" size={17} />
       <span class="folder-path" title={folder}>{folder || 'Chưa chọn thư mục'}</span>
     </div>
-    <button class="studio-icon-btn" type="button" aria-label={mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'}
-      title={mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'} aria-expanded={rulesOpen} aria-controls="rename-rules"
+    <button class="studio-icon-btn" type="button" aria-label="Quy tắc đặt tên"
+      title="Quy tắc đặt tên" aria-expanded={rulesOpen} aria-controls="rename-rules"
       onclick={() => { rulesOpen = !rulesOpen; }}>
       <StudioIcon name="sliders" />
     </button>
@@ -800,16 +920,41 @@
     </button>
   </div>
 
+  <div class="rename-line-bar">
+    <label>
+      <input
+        id="rename-edit-first-line"
+        type="checkbox"
+        checked={editFirstLine}
+        disabled={busy !== null}
+        onchange={(e) => toggleEditFirstLine(e.currentTarget.checked)}
+      />
+      <span>Sửa dòng đầu của file</span>
+    </label>
+    {#if editFirstLine}
+      <label>
+        <input
+          id="rename-force-first-line"
+          type="checkbox"
+          checked={forceEditFirstLine}
+          disabled={busy !== null}
+          onchange={(e) => toggleForceFirstLine(e.currentTarget.checked)}
+        />
+        <span>Bắt buộc sửa (kể cả khi lỗi)</span>
+      </label>
+    {/if}
+  </div>
+
   <div class="workspace" class:rules-open={rulesOpen}>
-    <aside id="rename-rules" hidden={!rulesOpen} aria-label={mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'}>
+    <aside id="rename-rules" hidden={!rulesOpen} aria-label="Quy tắc đặt tên">
       <div class="rules-heading">
-        <h2>{mode === 'rename' ? 'Quy tắc đặt tên' : 'Quy tắc gợi ý'}</h2>
+        <h2>Quy tắc đặt tên</h2>
         <button class="studio-icon-btn" type="button" aria-label="Ẩn quy tắc" title="Ẩn quy tắc" onclick={() => { rulesOpen = false; }}>
           <StudioIcon name="close" size={16} />
         </button>
       </div>
       <fieldset disabled={busy !== null}>
-        <label for="name-format">{mode === 'rename' ? 'Mẫu tên mới' : 'Mẫu gợi ý dòng đầu'}</label>
+        <label for="name-format">{editFirstLine ? 'Mẫu tên mới & dòng đầu' : 'Mẫu tên mới'}</label>
         <input id="name-format" class="format" bind:this={formatInput} bind:value={nameFormat} oninput={changedRules} />
         <div class="tokens" aria-label="Chèn biến vào mẫu tên">
           <button type="button" onclick={() => insertToken('{num}')}>{'{num}'}</button>
@@ -854,7 +999,7 @@
         <div>
           <h2>Bản xem trước</h2>
           {#if preview}
-            <p class="summary">{preview.rows.length} file{mode === 'rename' ? ` · ${preview.eligible.length} có thể đổi${warnings ? ` · ${warnings} cần xem lại` : ''}` : ''}</p>
+            <p class="summary">{preview.rows.length} file · {preview.eligible.length} có thể đổi{warnings ? ` · ${warnings} cần xem lại` : ''}</p>
           {/if}
         </div>
         {#if preview?.rows.length}
@@ -862,13 +1007,12 @@
         {/if}
       </div>
 
-                  {#if mode === 'line' && lineOutcome}
+      {#if lineOutcome}
         {@const { result, undone } = lineOutcome}
-
         <div>
           {#if result.changed.length}
             <details class="backups">
-              <summary>Bản sao trước khi {undone ? 'hoàn tác' : 'lưu'}</summary>
+              <summary>Bản sao dòng đầu trước khi {undone ? 'hoàn tác' : 'lưu'}</summary>
               <ul>
                 {#each result.changed as change (change.file)}
                   <li>{change.file} · {change.backup}</li>
@@ -889,9 +1033,12 @@
                     disabled={!eligibleVisible.length || busy !== null}
                     onchange={(event) => check(eligibleVisible.map((row) => row.filename), event.currentTarget.checked)} />
                 </th>
-                <th scope="col">{mode === 'rename' ? 'Tên hiện tại' : 'File'}</th>
-                {#if mode === 'rename'}<th class="direction" scope="col" aria-label="Đổi thành">→</th>{/if}
-                <th scope="col">{mode === 'rename' ? 'Tên sau khi đổi' : 'Dòng đầu thay thế'}</th>
+                <th scope="col">Tên hiện tại</th>
+                <th class="direction" scope="col" aria-label="Đổi thành">→</th>
+                <th scope="col">Tên sau khi đổi</th>
+                {#if editFirstLine}
+                  <th scope="col">Dòng đầu thay thế</th>
+                {/if}
               </tr>
             </thead>
             <tbody>
@@ -903,18 +1050,25 @@
                       disabled={!available || busy !== null}
                       onchange={(event) => check([row.filename], event.currentTarget.checked)} />
                   </td>
-                  <td><span class="filename">{row.filename}</span>
+                  <td>
+                    <span class="filename">{row.filename}</span>
                     {#if row.error}<small class="row-error" title={row.error}>Không đọc được nội dung</small>{/if}
+                    <div>
+                      <button type="button" class="mini-btn row-open-btn" disabled={busy !== null}
+                        onclick={() => void openFileInTextOps(row.filename)}>Mở sửa</button>
+                    </div>
                   </td>
-                  {#if mode === 'rename'}
-                    <td class="direction" aria-hidden="true">→</td>
-                    <td><span class="filename next-name">{row.proposed_name ?? '—'}</span>
-                      <small class:row-error={row.issues.length > 0}>{rowStatus(row, available)}</small>
+                  <td class="direction" aria-hidden="true">→</td>
+                  <td>
+                    <span class="filename next-name">{row.proposed_name ?? '—'}</span>
+                    <small class:row-error={row.issues.length > 0}>{rowStatus(row, renameEligibleSet.has(row.filename))}</small>
+                  </td>
+                  {#if editFirstLine}
+                    <td>
+                      <input type="text" aria-label={`Dòng đầu thay thế cho ${row.filename}`} value={draftFor(row)}
+                        placeholder={row.first_line === undefined ? 'Nhập dòng thay thế' : undefined} disabled={busy !== null}
+                        oninput={(event) => editDraft(row.filename, event.currentTarget.value)} />
                     </td>
-                  {:else}
-                    <td><input type="text" aria-label={`Dòng đầu thay thế cho ${row.filename}`} value={draftFor(row)}
-                      placeholder={row.first_line === undefined ? 'Nhập dòng thay thế' : undefined} disabled={busy !== null}
-                      oninput={(event) => editDraft(row.filename, event.currentTarget.value)} /></td>
                   {/if}
                 </tr>
               {/each}
@@ -923,11 +1077,7 @@
         {:else}
           <div class="empty">
             <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
-            {#if busy === 'preview'}
-              <Skeleton />
-            {:else if busy === 'apply'}
-              <Skeleton />
-            {:else if busy === 'save' || busy === 'undo'}
+            {#if busy === 'preview' || busy === 'apply' || busy === 'save' || busy === 'undo'}
               <Skeleton />
             {:else if !folder}
               <h3>Chọn thư mục chứa chương</h3>
@@ -938,7 +1088,7 @@
               <h3>Không tìm thấy tên phù hợp</h3>
             {:else}
               <h3>{needsPreview ? 'Xem trước lại để tiếp tục' : 'Sẵn sàng xem trước'}</h3>
-              <p>Chỉnh {mode === 'rename' ? 'mẫu tên' : 'mẫu gợi ý'} bên trái rồi bấm Xem trước.</p>
+              <p>Chỉnh mẫu tên bên trái rồi bấm Xem trước.</p>
             {/if}
           </div>
         {/if}
@@ -946,19 +1096,20 @@
 
       <footer class="proof-footer">
         <span aria-live="polite">{selected.size ? `${selected.size} file đã chọn` : 'Chưa chọn file'}</span>
-        {#if mode === 'rename'}
+        <div class="proof-actions">
+          {#if undoRevision !== null}
+            <button class="button" type="button" disabled={busy !== null}
+              onclick={() => undoRevision !== null && writeLines('undo', undoRevision)}>Hoàn tác dòng đầu</button>
+          {/if}
           <button class="button primary" type="button" disabled={busy !== null || !selected.size}
-            onclick={() => confirmation?.showModal()}>Đổi tên{selected.size ? ` ${selected.size} file` : ''}</button>
-        {:else}
-          <div class="proof-actions">
-            {#if undoRevision !== null}
-              <button class="button" type="button" disabled={busy !== null}
-                onclick={() => undoRevision !== null && writeLines('undo', undoRevision)}>Hoàn tác lần sửa</button>
-            {/if}
-            <button class="button primary" type="button" disabled={busy !== null || !selected.size}
-              onclick={reviewLines}>{busy === 'review' ? 'Đang đối chiếu…' : 'Đối chiếu dòng đầu'}</button>
-          </div>
-        {/if}
+            onclick={reviewLinesOrRename}>
+            {busy === 'review'
+              ? 'Đang đối chiếu…'
+              : editFirstLine
+                ? 'Đối chiếu & áp dụng'
+                : `Đổi tên${selected.size ? ` ${selected.size} file` : ''}`}
+          </button>
+        </div>
       </footer>
     </section>
   </div>
@@ -968,14 +1119,14 @@
 <ToastHost />
 
 <dialog bind:this={confirmation} aria-labelledby="confirm-title">
-  <h2 id="confirm-title">Đổi tên {selected.size} file?</h2>
+  <h2 id="confirm-title">Đổi tên {confirmedRenameTargets.length || selected.size} file?</h2>
   <p title={folder}>{folder}</p>
   <ul>
-    {#each selectedRows.slice(0, 5) as row (row.filename)}
+    {#each selectedRows.filter((r) => renameEligibleSet.has(r.filename)).slice(0, 5) as row (row.filename)}
       <li><span>{row.filename}</span><strong>{row.proposed_name}</strong></li>
     {/each}
   </ul>
-  {#if selected.size > 5}<p>Và {selected.size - 5} file khác trong danh sách đã chọn.</p>{/if}
+  {#if confirmedRenameTargets.length > 5}<p>Và {confirmedRenameTargets.length - 5} file khác trong danh sách đã chọn.</p>{/if}
   <div class="dialog-actions">
     <button type="button" class="button" onclick={() => confirmation?.close()}>Hủy</button>
     <button type="button" class="button primary" onclick={confirmApply}>Xác nhận đổi tên</button>
@@ -983,9 +1134,9 @@
 </dialog>
 
 <dialog class="line-confirmation" bind:this={lineConfirmation} aria-labelledby="line-confirm-title">
-  <h2 id="line-confirm-title">Đối chiếu dòng đầu</h2>
+  <h2 id="line-confirm-title">Đối chiếu dòng đầu &amp; đổi tên</h2>
   {#if reviewedChanges.length}
-    <p>{reviewedChanges.length} file sẽ đổi dòng đầu. Bản gốc được lưu cạnh từng file.</p>
+    <p>{reviewedChanges.length} file sẽ đổi dòng đầu. Bản gốc được lưu sao lưu cạnh từng file.</p>
     <ul>
       {#each reviewedChanges as row (row.file)}
         <li>
@@ -1003,10 +1154,28 @@
   {:else}
     <p>Dòng đầu của các file đã chọn đều khớp.</p>
   {/if}
+  {#if confirmedRenameTargets.length > 0}
+    <h3 class="line-section-title">Tên tệp sẽ đổi ({confirmedRenameTargets.length} file)</h3>
+    <ul>
+      {#each selectedRows.filter((r) => confirmedRenameTargets.includes(r.filename)).slice(0, 5) as row (row.filename)}
+        <li><span>{row.filename}</span><strong>{row.proposed_name}</strong></li>
+      {/each}
+    </ul>
+    {#if confirmedRenameTargets.length > 5}
+      <p>Và {confirmedRenameTargets.length - 5} tệp khác.</p>
+    {/if}
+  {/if}
   <div class="dialog-actions">
-    <button type="button" class="button" onclick={() => lineConfirmation?.close()}>{reviewedChanges.length ? 'Hủy' : 'Đóng'}</button>
-    {#if reviewedChanges.length}
-      <button type="button" class="button primary" onclick={saveLines}>Lưu dòng đầu</button>
+    <button type="button" class="button" onclick={() => lineConfirmation?.close()}>
+      {reviewedChanges.length || confirmedRenameTargets.length ? 'Hủy' : 'Đóng'}
+    </button>
+    {#if reviewedChanges.length && confirmedRenameTargets.length}
+      <button type="button" class="button" onclick={() => void applyCombined(true, false)}>Chỉ sửa dòng đầu</button>
+      <button type="button" class="button primary" onclick={() => void applyCombined(true, true)}>Sửa dòng đầu &amp; Đổi tên</button>
+    {:else if reviewedChanges.length}
+      <button type="button" class="button primary" onclick={() => void applyCombined(true, false)}>Lưu dòng đầu</button>
+    {:else if confirmedRenameTargets.length}
+      <button type="button" class="button primary" onclick={() => void applyCombined(false, true)}>Đổi tên {confirmedRenameTargets.length} file</button>
     {/if}
   </div>
 </dialog>

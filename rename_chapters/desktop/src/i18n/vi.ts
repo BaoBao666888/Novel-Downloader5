@@ -15,7 +15,6 @@ export const vi = {
 
   'subnav.edit_aria': 'Công cụ biên tập',
   'subnav.rename': 'Đổi tên chương',
-  'subnav.line': 'Sửa dòng đầu',
   'subnav.split': 'Chia chương',
   'subnav.text': 'Xử lý văn bản',
   'subnav.translate': 'Dịch văn bản',

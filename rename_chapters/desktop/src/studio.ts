@@ -546,6 +546,11 @@ export type LineResult = {
   undo_revision: number | null;
 };
 
+export type CombinedRenameOutcome = {
+  rename: Outcome | null;
+  first_line: LineResult | null;
+};
+
 export type PrefaceMode = 'separate' | 'merge' | 'remove';
 
 export type SplitSelection = {
@@ -704,6 +709,16 @@ export const choosePython = () => invoke<string | null>('choose_python');
 export const previewRename = (options: Options) => invoke<Preview>('preview_rename', { options });
 export const applyRename = (revision: number, selection: string[]) =>
   invoke<Outcome>('apply_rename', { revision, selection });
+export const applyRenameWithFirstLine = (
+  scanRevision: number,
+  renameSelection: string[],
+  lineRevision: number | null,
+) =>
+  invoke<CombinedRenameOutcome>('apply_rename_with_first_line', {
+    scanRevision,
+    renameSelection,
+    lineRevision,
+  });
 export const previewFirstLine = (scanRevision: number, edits: LineEdit[]) =>
   invoke<LinePreview>('preview_first_line', { scanRevision, edits });
 export const applyFirstLine = (revision: number) => invoke<LineResult>('apply_first_line', { revision });
@@ -758,8 +773,12 @@ export const chooseTextFile = () => invoke<string | null>('choose_text_file');
 export const chooseTocFile = () => invoke<string | null>('choose_toc_file');
 export const previewRenumber = (findRegex: string, replaceFormat: string, startNum: number) =>
   invoke<TextPreview>('preview_renumber', { findRegex, replaceFormat, startNum });
-export const previewApplyToc = (tocRegex: string, mainRegex: string, mode: TocMode) =>
-  invoke<TextPreview>('preview_apply_toc', { tocRegex, mainRegex, mode });
+export const previewApplyToc = (
+  tocRegex: string,
+  mainRegex: string,
+  mode: TocMode,
+  tocContent?: string | null,
+) => invoke<TextPreview>('preview_apply_toc', { tocRegex, mainRegex, mode, tocContent: tocContent ?? null });
 export const previewReplace = (options: {
   search: string;
   replacement: string;
@@ -770,6 +789,299 @@ export const previewReplace = (options: {
 export const applyTextEdit = (revision: number, selectedIndices?: number[]) =>
   invoke<TextResult>('apply_text_edit', { revision, selectedIndices: selectedIndices ?? null });
 export const undoTextEdit = (revision: number) => invoke<TextResult>('undo_text_edit', { revision });
+
+export type EncodingOption = {
+  id: string;
+  label: string;
+};
+
+export type TextOpsFont = {
+  family: string;
+  size: number;
+  weight: string;
+};
+
+export type FileHistoryEntry = {
+  path: string;
+  first_opened_at: string;
+  last_opened_at: string;
+  open_count: number;
+};
+
+export type TextOpsPins = {
+  find: string[];
+  replace: string[];
+  split: string[];
+  quick_regex: string[];
+};
+
+export type AutosaveMeta = {
+  id: string;
+  path: string;
+  title: string;
+  encoding: string;
+  save_encoding: string;
+  content_file: string;
+  modified: boolean;
+  updated_at: string;
+  content_length: number;
+};
+
+export type AutosaveDoc = AutosaveMeta & {
+  content: string;
+};
+
+export type TextOpsState = {
+  recent_files: string[];
+  history_files: FileHistoryEntry[];
+  find_history: string[];
+  replace_find_history: string[];
+  replace_history: string[];
+  split_regex_history: string[];
+  split_format_history: string[];
+  quick_regex_history: string[];
+  pins: TextOpsPins;
+  font: TextOpsFont;
+  toolbar_visible: boolean;
+  word_wrap: boolean;
+  autosave_docs: AutosaveMeta[];
+};
+
+export type TextOpsStateSnapshot = {
+  state: TextOpsState;
+  autosave_docs: AutosaveDoc[];
+  read_encodings: EncodingOption[];
+  save_encodings: EncodingOption[];
+};
+
+export type OpenedTextFile = {
+  path: string;
+  title: string;
+  content: string;
+  baseline_content: string;
+  encoding: string;
+  save_encoding: string;
+  score: number;
+  needs_picker: boolean;
+  restored_autosave: boolean;
+  autosave_id: string;
+  state: TextOpsState;
+};
+
+export type EncodingPreviewResult = {
+  encoding: string;
+  preview: string;
+  error: string | null;
+};
+
+export type SaveTextFileResult = {
+  path: string;
+  title: string;
+  encoding: string;
+  backup: string | null;
+  state: TextOpsState;
+};
+
+export type FindOptions = {
+  search: string;
+  use_regex: boolean;
+  whole_word: boolean;
+  match_case: boolean;
+  search_up: boolean;
+  cursor_utf16: number;
+  selection_start_utf16: number | null;
+  selection_end_utf16: number | null;
+};
+
+export type FindMatch = {
+  found: boolean;
+  start_utf16: number;
+  end_utf16: number;
+  line_number: number;
+  matched_text: string;
+  wrapped: boolean;
+};
+
+export type ContentChange = {
+  index: number;
+  line_number: number;
+  matched: string;
+  before: string;
+  after: string;
+};
+
+export type ContentTransformResult = {
+  new_content: string;
+  match_count: number;
+  changed_count: number;
+  toc_entries: number | null;
+  truncated: boolean;
+  changes: ContentChange[];
+};
+
+export type EditorSplitChunk = {
+  index: number;
+  name: string;
+  preview: string;
+  char_len: number;
+  start_utf16: number;
+  end_utf16: number;
+  content: string;
+};
+
+export type EditorSplitResult = {
+  chunks: EditorSplitChunk[];
+};
+
+export type ChunkSearchHit = {
+  index: number;
+  chunk_index: number;
+  line_number: number;
+  snippet: string;
+};
+
+export type ChunkSearchResult = {
+  total: number;
+  hits: ChunkSearchHit[];
+};
+
+export type SplitChunksSaveResult = {
+  output_dir: string;
+  count: number;
+};
+
+export const textOpsGetState = () => invoke<TextOpsStateSnapshot>('text_ops_get_state');
+export const textOpsChooseFiles = () => invoke<string[]>('text_ops_choose_files');
+export const textOpsChooseSingleTextFile = (title?: string) =>
+  invoke<[string, string] | null>('text_ops_choose_single_text_file', { title: title ?? null });
+export const textOpsOpenFile = (path: string, encoding?: string | null) =>
+  invoke<OpenedTextFile>('text_ops_open_file', { path, encoding: encoding ?? null });
+export const textOpsPreviewEncoding = (path: string, encoding: string) =>
+  invoke<EncodingPreviewResult>('text_ops_preview_encoding', { path, encoding });
+export const textOpsSaveFile = (
+  path: string,
+  content: string,
+  encoding: string,
+  createBackup: boolean,
+  autosaveId?: string | null,
+) =>
+  invoke<SaveTextFileResult>('text_ops_save_file', {
+    path,
+    content,
+    encoding,
+    createBackup,
+    autosaveId: autosaveId ?? null,
+  });
+export const textOpsSaveFileAs = (
+  defaultName: string,
+  content: string,
+  encoding: string,
+  autosaveId?: string | null,
+) =>
+  invoke<SaveTextFileResult | null>('text_ops_save_file_as', {
+    defaultName,
+    content,
+    encoding,
+    autosaveId: autosaveId ?? null,
+  });
+export const textOpsSaveAutosave = (params: {
+  id: string;
+  path: string;
+  title: string;
+  encoding: string;
+  saveEncoding: string;
+  content: string;
+  modified: boolean;
+}) => invoke<void>('text_ops_save_autosave', params);
+export const textOpsRemoveAutosave = (id: string) =>
+  invoke<void>('text_ops_remove_autosave', { id });
+export const textOpsRemoveHistoryFiles = (paths: string[]) =>
+  invoke<TextOpsState>('text_ops_remove_history_files', { paths });
+export const textOpsAddHistory = (key: string, value: string) =>
+  invoke<TextOpsState>('text_ops_add_history', { key, value });
+export const textOpsTogglePin = (pinKey: string, value: string) =>
+  invoke<TextOpsState>('text_ops_toggle_pin', { pinKey, value });
+export const textOpsUpdatePrefs = (prefs: {
+  font?: TextOpsFont | null;
+  toolbarVisible?: boolean | null;
+  wordWrap?: boolean | null;
+}) =>
+  invoke<TextOpsState>('text_ops_update_prefs', {
+    font: prefs.font ?? null,
+    toolbarVisible: prefs.toolbarVisible ?? null,
+    wordWrap: prefs.wordWrap ?? null,
+  });
+export const textOpsFindInContent = (content: string, options: FindOptions) =>
+  invoke<FindMatch>('text_ops_find_in_content', { content, options });
+export const textOpsReplaceInContent = (
+  content: string,
+  options: {
+    search: string;
+    replacement: string;
+    use_regex: boolean;
+    whole_word: boolean;
+    match_case: boolean;
+  },
+  limit?: number | null,
+) =>
+  invoke<ContentTransformResult>('text_ops_replace_in_content', {
+    content,
+    options,
+    limit: limit ?? null,
+  });
+export const textOpsRenumberInContent = (
+  content: string,
+  findRegex: string,
+  replaceFormat: string,
+  startNum: number,
+) =>
+  invoke<ContentTransformResult>('text_ops_renumber_in_content', {
+    content,
+    findRegex,
+    replaceFormat,
+    startNum,
+  });
+export const textOpsApplyTocInContent = (
+  mainContent: string,
+  tocContent: string,
+  tocRegex: string,
+  mainRegex: string,
+  mode: TocMode,
+) =>
+  invoke<ContentTransformResult>('text_ops_apply_toc_in_content', {
+    mainContent,
+    tocContent,
+    tocRegex,
+    mainRegex,
+    mode,
+  });
+export const textOpsSplitInContent = (
+  content: string,
+  regex: string,
+  position: 'before' | 'after',
+  nameFormat: string,
+) =>
+  invoke<EditorSplitResult>('text_ops_split_in_content', {
+    content,
+    regex,
+    position,
+    nameFormat,
+  });
+export const textOpsSearchSplitChunks = (chunks: string[], query: string, useRegex: boolean) =>
+  invoke<ChunkSearchResult>('text_ops_search_split_chunks', { chunks, query, useRegex });
+export const textOpsChooseSplitDir = () => invoke<string | null>('text_ops_choose_split_dir');
+export const textOpsExecuteSplitChunks = (
+  basePath: string | null,
+  outputDir: string | null,
+  chunks: Array<[string, string]>,
+  overwrite: boolean,
+) =>
+  invoke<SplitChunksSaveResult>('text_ops_execute_split_chunks', {
+    basePath,
+    outputDir,
+    chunks,
+    overwrite,
+  });
 
 export const chooseArchiveFile = () => invoke<SplitSelection | null>('choose_archive_file');
 export const chooseArchiveOutputDir = () => invoke<string | null>('choose_archive_output_dir');

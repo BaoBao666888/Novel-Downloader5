@@ -17,7 +17,6 @@ export const en: Record<I18nKey, string> = {
 
   'subnav.edit_aria': 'Editor tools',
   'subnav.rename': 'Rename Chapters',
-  'subnav.line': 'First Line',
   'subnav.split': 'Split File',
   'subnav.text': 'Text Processing',
   'subnav.translate': 'Translate Text',

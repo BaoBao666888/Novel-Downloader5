@@ -105,13 +105,22 @@
     onStorage: () => void;
     onBackToLibrary: () => void;
     onUseTitles?: (titles: string[]) => boolean;
+    onSendTitlesToTextOps?: (titles: string[]) => boolean;
   };
 
   type TabId = 'updates' | 'installed' | 'catalog';
 
   const CATALOG_PAGE_SIZE = 40;
 
-  let { parentBusy = false, onUseTitles, onStorage, onBackToLibrary, active, onFullscreenChange }: Props = $props();
+  let {
+    parentBusy = false,
+    onUseTitles,
+    onSendTitlesToTextOps,
+    onStorage,
+    onBackToLibrary,
+    active,
+    onFullscreenChange,
+  }: Props = $props();
 
   let snapshot = $state<VBookWorkspaceSnapshot | null>(null);
   let runnerStatus = $state<VBookRunnerStatus | null>(null);
@@ -1426,6 +1435,12 @@
     if (!canUseTitles || firstTitle === undefined || lastTitle === undefined) return;
     const titles = titleRows.slice(firstTitle - 1, lastTitle).map((item) => item.title);
     onUseTitles?.(titles);
+  }
+
+  function sendTitlesToTextOps() {
+    if (!canUseTitles || firstTitle === undefined || lastTitle === undefined) return;
+    const titles = titleRows.slice(firstTitle - 1, lastTitle).map((item) => item.title);
+    onSendTitlesToTextOps?.(titles);
   }
 
   async function copyChapterTitles() {
@@ -2822,6 +2837,17 @@
               {#if onUseTitles}
                 <button class="mini-btn" type="submit" disabled={!canUseTitles || parentBusy || exploreBusy || batchBusy}>
                   Sang Đổi tên
+                </button>
+              {/if}
+              {#if onSendTitlesToTextOps}
+                <button
+                  id="vbook-textops-titles-btn"
+                  class="mini-btn"
+                  type="button"
+                  onclick={sendTitlesToTextOps}
+                  disabled={!canUseTitles || parentBusy || exploreBusy || batchBusy}
+                >
+                  Sang Xử lý văn bản
                 </button>
               {/if}
               <button
