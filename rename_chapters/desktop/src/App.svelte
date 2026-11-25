@@ -608,7 +608,7 @@
     {/each}
   </nav>
   <button type="button" class="rail-theme" aria-label={dark ? t('topbar.theme_to_light') : t('topbar.theme_to_dark')} onclick={toggleTheme}>
-    <StudioIcon name={dark ? 'sun' : 'moon'} /><span class="rail-label">{dark ? t('topbar.theme_light') : t('topbar.theme_dark')}</span>
+    <span class="rail-glyph"><StudioIcon name={dark ? 'sun' : 'moon'} /></span><span class="rail-label">{dark ? t('topbar.theme_light') : t('topbar.theme_dark')}</span>
   </button>
 </header>
 

@@ -160,7 +160,7 @@ impl DesktopVBookBrowserBackend {
                 media: [...document.querySelectorAll('video, audio, video source, audio source')]
                     .map(el => el.currentSrc || el.src || '').filter(Boolean).slice(0, 24),
                 hls: [...(window.__nsVbookUrls || []), ...performance.getEntriesByType('resource').slice(-200).map(entry => entry.name)]
-                    .filter(url => typeof url === 'string' && /\.m3u8(?:[?#]|$)/i.test(url)).slice(-24)
+                    .filter(url => typeof url === 'string' && /\.(?:m3u8|mpd|mp4|m4v|webm|mkv|mov|mp3|m4a|aac|flac|ogg|opus|wav)(?:[?#]|$)/i.test(url)).slice(-24)
             })"#;
             #[derive(serde::Deserialize)]
             struct Found {
@@ -174,13 +174,22 @@ impl DesktopVBookBrowserBackend {
                     && let Ok(found) = ::serde_json::from_str::<Found>(&raw)
                 {
                     let base = Url::parse(&found.base).unwrap_or_else(|_| page.clone());
-                    if let Some(url) = found
+                    let is_manifest = |url: &Url| {
+                        let p = url.path().to_ascii_lowercase();
+                        p.ends_with(".m3u8") || p.ends_with(".mpd")
+                    };
+                    let candidates: Vec<Url> = found
                         .hls
                         .iter()
                         .rev()
                         .chain(found.media.iter())
                         .filter_map(|raw| base.join(raw).ok())
-                        .find(|url| crate::shared_browser::parse_web_url(url.as_str()).is_ok())
+                        .filter(|url| crate::shared_browser::parse_web_url(url.as_str()).is_ok())
+                        .collect();
+                    if let Some(url) = candidates
+                        .iter()
+                        .find(|u| is_manifest(u))
+                        .or_else(|| candidates.first())
                     {
                         return Ok(url.to_string());
                     }

@@ -1179,38 +1179,40 @@
 
 <svelte:window onkeydown={onReaderKeydown} />
 
-<section class="heading" hidden={fullscreen.enabled} inert={fullscreen.enabled}>
+<section class="heading" hidden={Boolean(current) || fullscreen.enabled} inert={Boolean(current) || fullscreen.enabled}>
   <h1>Thư viện</h1>
   <div class="heading-actions">
     <button
       id="library-stats-btn"
-      class="button"
+      class="button subtle icon-label"
       type="button"
+      title={t('stats.btn')}
       disabled={pending !== null}
       onclick={onStorage}
     >
-      {t('stats.btn')}
+      <StudioIcon name="layers" size={16} /><span class="hide-xs">Bộ nhớ</span>
     </button>
     <button
       id="library-legacy-import-btn"
-      class="button"
+      class="button subtle icon-label"
       type="button"
+      title="Nhập dữ liệu Reader cũ (SQLite)"
       disabled={pending !== null}
       onclick={openLegacyImportModal}
     >
-      Nhập Reader cũ…
+      <StudioIcon name="download" size={16} /><span class="hide-xs">Nhập cũ</span>
     </button>
-    {#if !current}
-      <button class="button subtle" type="button" disabled={pending !== null} onclick={openNameManager}>Từ điển</button>
-    {/if}
-    <button class="button primary" type="button" disabled={pending !== null} onclick={addBooks}>
-      {pending === 'import' ? 'Đang mở…' : 'Thêm truyện…'}
+    <button class="button subtle icon-label" type="button" title="Quản lý Từ điển / Name riêng" disabled={pending !== null} onclick={openNameManager}>
+      <StudioIcon name="text" size={16} /><span class="hide-xs">Từ điển</span>
+    </button>
+    <button class="button primary icon-label" type="button" disabled={pending !== null} onclick={addBooks}>
+      <StudioIcon name="plus" size={16} /><span>{pending === 'import' ? 'Đang mở…' : 'Thêm truyện'}</span>
     </button>
   </div>
 </section>
 
-<div class="workspace" class:shelf-view={!current}>
-  <aside class="shelf" aria-label="Truyện đã lưu" hidden={fullscreen.enabled} inert={fullscreen.enabled}>
+<div class="workspace" class:shelf-view={!current} class:reading-view={Boolean(current)}>
+  <aside class="shelf" aria-label="Truyện đã lưu" hidden={Boolean(current) || fullscreen.enabled} inert={Boolean(current) || fullscreen.enabled}>
     <div class="shelf-head">
       <h2>Truyện đã lưu</h2>
       {#if shelfBooks.length}
@@ -1299,10 +1301,22 @@
           <h2 title={chapter ? displayedChapterTitle : current.title}>{chapter ? displayedChapterTitle : current.title}</h2>
         </div>
         <div class="proof-actions">
+          {#if readMode === 'chapter' && chapter}
+            <div class="lang-segmented reader-lang-switch" role="group" aria-label="Chế độ hiển thị">
+              <button type="button" class="seg-btn" class:active={viewLang === 'raw'} aria-pressed={viewLang === 'raw'}
+                disabled={pending !== null} onclick={() => void switchViewLang('raw')}>Gốc</button>
+              <button type="button" class="seg-btn" class:active={viewLang === 'trans'} aria-pressed={viewLang === 'trans'}
+                disabled={pending !== null} onclick={() => void switchViewLang('trans')}>Dịch</button>
+              <button type="button" class="seg-btn" class:active={viewLang === 'quick'} aria-pressed={viewLang === 'quick'}
+                disabled={pending !== null} onclick={() => void switchViewLang('quick')}>QT</button>
+            </div>
+          {/if}
           {#if hasChapters}
             <button class="studio-icon-btn" type="button" aria-expanded={tocOpen} title="Mục lục" aria-label="Mục lục"
-              disabled={pending !== null} onclick={() => (tocOpen = !tocOpen)}><StudioIcon name="text" size={18} /></button>
+              disabled={pending !== null} onclick={() => (tocOpen = !tocOpen)}><StudioIcon name="list" size={18} /></button>
           {/if}
+          <button class="studio-icon-btn" type="button" title="Dấu trang & Ghi chú" aria-label="Dấu trang"
+            disabled={pending !== null} onclick={() => void openBookmarksModal()}><StudioIcon name="bookmark" size={18} /></button>
           <button class="studio-icon-btn" type="button" title="Tùy chọn đọc" aria-label="Tùy chọn đọc" onclick={() => readingOptions.showModal()}>
             <StudioIcon name="sliders" size={18} />
           </button>
@@ -1425,27 +1439,25 @@
 
     {#if readMode === 'chapter' && chapter}
       <footer class="proof-footer reader-footer" hidden={fullscreen.enabled && !fullscreen.controls} inert={fullscreen.enabled && !fullscreen.controls}>
-        <span class="num-stat" aria-live="polite">
-          Chương {chapter.index + 1} / {chapter.total_chapters}
+        <button
+          class="button subtle icon-label"
+          type="button"
+          disabled={pending !== null || chapter.index <= 0}
+          onclick={() => chapter && openChapter(chapter.index - 1)}
+        >
+          <StudioIcon name="back" size={16} /><span>Trước</span>
+        </button>
+        <span class="reader-footer-status num-stat" aria-live="polite">
+          Ch.{chapter.index + 1}/{chapter.total_chapters} · {readProgress}%
         </span>
-        <div class="proof-actions">
-          <button
-            class="button"
-            type="button"
-            disabled={pending !== null || chapter.index <= 0}
-            onclick={() => chapter && openChapter(chapter.index - 1)}
-          >
-            Chương trước
-          </button>
-          <button
-            class="button primary"
-            type="button"
-            disabled={pending !== null || chapter.index + 1 >= chapter.total_chapters}
-            onclick={() => chapter && openChapter(chapter.index + 1)}
-          >
-            Chương sau
-          </button>
-        </div>
+        <button
+          class="button primary icon-label"
+          type="button"
+          disabled={pending !== null || chapter.index + 1 >= chapter.total_chapters}
+          onclick={() => chapter && openChapter(chapter.index + 1)}
+        >
+          <span>Sau</span><StudioIcon name="forward_nav" size={16} />
+        </button>
       </footer>
     {:else if readMode === 'page' && page}
       <footer class="proof-footer reader-footer" hidden={fullscreen.enabled && !fullscreen.controls} inert={fullscreen.enabled && !fullscreen.controls}>
@@ -2155,7 +2167,8 @@
 
 <style>
   .heading[hidden], .shelf[hidden] { display: none; }
-  .heading-actions { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; flex-shrink: 0; }
+  .heading-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+  .workspace.reading-view { grid-template-columns: minmax(0, 1fr); }
   .shelf { min-width: 0; padding: 0; overflow: hidden; }
   .shelf-head { display: grid; gap: 12px; padding: 16px; }
   .shelf-items { margin: 0; padding: 0; list-style: none; max-height: 46vh; overflow: auto; }
@@ -2280,12 +2293,19 @@
   .toc-idx { color: var(--muted); font-size: 12px; }
   .toc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .reader-header { min-height: 58px; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; background: var(--reader-page); }
-  .reader-header h2 { margin: 0; font: 650 clamp(.95rem, 2vw, 1.18rem)/1.25 var(--reader-font); }
-  .reader-header .proof-actions { margin-left: auto; flex-wrap: nowrap; gap: 2px; }
+  .reader-header { min-height: 54px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px clamp(10px, 2.2vw, 22px); background: var(--reader-page); border-bottom: 1px solid var(--reader-rule); }
+  .reader-header h2 { margin: 0; font: 650 clamp(.94rem, 2vw, 1.15rem)/1.25 var(--reader-font); }
+  .reader-title-group { flex: 1 1 180px; min-width: 0; }
+  .reader-header .proof-actions { margin-left: auto; display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; }
+  .reader-lang-switch { margin-inline-end: 4px; }
   .reader-title-group h2, .reader-title-group small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .reader-title-group small { opacity: .73; font-size: .73rem; }
   .reader-header[hidden], .reader-footer[hidden], .reader-file-error[hidden] { display: none; }
+  .reader-footer {
+    min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px clamp(10px, 2.5vw, 24px); background: var(--reader-page); border-top: 1px solid var(--reader-rule);
+  }
+  .reader-footer-status { font-size: .85rem; color: var(--reader-ink); opacity: .78; text-align: center; }
   .reader.reader-immersive {
     display: flex; flex-direction: column; background: var(--reader-page);
   }
@@ -2302,8 +2322,15 @@
   .reader-immersive .reading-page { padding-block-start: max(44px, 5vh); padding-block-end: 70px; }
   .reading-body {
     color: var(--reader-ink); background: var(--reader-page);
-    min-height: clamp(320px, 60dvh, 760px);
-    max-height: max(320px, calc(100dvh - var(--studio-dock, 0px) - 205px));
+    min-height: clamp(340px, 68dvh, 860px);
+    max-height: max(360px, calc(100dvh - var(--studio-dock, 0px) - 142px));
+  }
+  @media (max-width: 560px) {
+    .hide-xs { display: none; }
+    .reader-lang-switch { display: none; }
+    .reader-header { padding-inline: 8px; gap: 4px; }
+    .reading-body { min-height: 240px; max-height: max(240px, calc(100dvh - var(--studio-dock, 0px) - 210px)); }
+    .reading-page { padding: 14px 12px 24px; }
   }
   .reader-tools { width: min(360px, calc(100% - 20px)); }
   .reader-tools > button { display: flex; justify-content: start; width: 100%; margin-block: 8px; }

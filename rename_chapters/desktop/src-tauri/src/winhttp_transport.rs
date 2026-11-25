@@ -223,14 +223,16 @@ pub fn read_vbook_subtitle(
 ) -> Result<String, CoreError> {
     #[cfg(windows)]
     {
+        let url = crate::shared_browser::parse_web_url(_url)?;
         let headers = validated_media_headers(_headers)?;
         let bytes = win_impl::WinHttpVBookTransport::new()?.fetch_bytes(
-            _url,
+            url.as_str(),
             20,
             4_000_000,
             Some(&headers),
         )?;
-        String::from_utf8(bytes).map_err(|_| "Phụ đề không dùng chữ UTF-8.".into())
+        let text = String::from_utf8(bytes).map_err(|_| "Phụ đề không dùng chữ UTF-8.")?;
+        Ok(text.strip_prefix('\u{FEFF}').unwrap_or(&text).to_owned())
     }
     #[cfg(not(windows))]
     Err("Phụ đề cần thông tin truy cập riêng hiện dùng trên Windows.".into())
@@ -988,12 +990,6 @@ mod win_impl {
             for _ in 0..=MAX_REDIRECTS {
                 let send_media_headers = if let Some(initial) = &media_url {
                     let target = crate::shared_browser::parse_web_url(&current)?;
-                    let local_bridge = initial.scheme() == "http"
-                        && initial.host_str() == Some("127.0.0.1")
-                        && target.host_str() == Some("127.0.0.1");
-                    if target.scheme() != "https" && !local_bridge {
-                        return Err("Địa chỉ ảnh hoặc phụ đề không hợp lệ.".into());
-                    }
                     target.origin() == initial.origin()
                 } else {
                     false
@@ -1054,20 +1050,21 @@ mod win_impl {
                     )
                 };
 
-                if send_media_headers {
-                    for (name, value) in media_headers.unwrap_or_default() {
-                        let pair = to_wide_null(&format!("{name}: {value}\r\n"));
-                        if unsafe {
-                            WinHttpAddRequestHeaders(
-                                req.0,
-                                pair.as_ptr(),
-                                u32::MAX,
-                                WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE,
-                            )
-                        } == 0
-                        {
-                            return Err("Không gửi được thông tin truy cập ảnh hoặc phụ đề.".into());
-                        }
+                for (name, value) in media_headers.unwrap_or_default() {
+                    if !send_media_headers && !name.eq_ignore_ascii_case("range") {
+                        continue;
+                    }
+                    let pair = to_wide_null(&format!("{name}: {value}\r\n"));
+                    if unsafe {
+                        WinHttpAddRequestHeaders(
+                            req.0,
+                            pair.as_ptr(),
+                            u32::MAX,
+                            WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE,
+                        )
+                    } == 0
+                    {
+                        return Err("Không gửi được thông tin truy cập ảnh hoặc phụ đề.".into());
                     }
                 }
 

@@ -293,6 +293,7 @@
   let batchResult = $state<VBookOfflineResult | null>(null);
   let batchBusy = $state(false);
   let resolvedTrack = $state<VBookResolvedTrack | null>(null);
+  let playerInitialRatio = $state(0);
   let exploreError = $state('');
   let exploreBusy = $state(false);
 
@@ -1403,6 +1404,16 @@
     void tick().then(() => chapterToc.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }));
   }
 
+  function saveMediaProgress(permille: number) {
+    if (readerPage !== 'chapter' || !chapterUrl || !exploreChap) return;
+    const entry = onlineEntry(chapterUrl, exploreChapTitle, exploreChap.kind === 'media_tracks' ? exploreChap.media_kind : undefined);
+    if (!entry) return;
+    const clamped = Math.round(Math.max(0, Math.min(1000, permille)));
+    pendingScroll = { entry, scroll: clamped };
+    clearTimeout(readingScrollTimer);
+    readingScrollTimer = setTimeout(flushReadingScroll, 900);
+  }
+
   function flushReadingScroll() {
     clearTimeout(readingScrollTimer);
     const position = pendingScroll;
@@ -1652,6 +1663,7 @@
     chapterUrl = entry.url;
     openedChapter = entry.index;
     resolvedTrack = null;
+    playerInitialRatio = scroll;
     selectedTrack = null;
     playerSource = null;
     playerWebview = null;
@@ -1739,7 +1751,12 @@
         : undefined;
       const direct = choice ?? makePlayable(data, host, headers, mime, type);
       const obvious = direct && (choice || direct.playlist
-        || isHls(direct.url, '', type) || /\.(?:mp4|m4[av]|mp3|aac|ogg|opus|oga|wav|webm|mov|flac|mkv)(?:[?#]|$)/i.test(direct.url));
+        || /^data:(?:audio|video)\//i.test(direct.url)
+        || mime.toLowerCase().startsWith('video/')
+        || mime.toLowerCase().startsWith('audio/')
+        || isHls(direct.url, mime, type)
+        || /\.mpd(?:[?#]|$)/i.test(direct.url)
+        || /\.(?:mp4|m4[av]|mp3|aac|ogg|opus|oga|ogv|wav|webm|weba|mov|flac|mkv|flv)(?:[?#]|$)/i.test(direct.url));
       if (type === 'auto' && !obvious && direct) {
         const stream = await vbookAutoMedia(direct.url);
         playerSource = makePlayable(stream, direct.url, { referer: direct.url, ...headers }, mime);
@@ -2752,13 +2769,33 @@
       {:else if exploreDetail}
           {@const description = [exploreDetail.description, exploreDetail.detail_text]
             .filter((text, index, parts) => text && parts.indexOf(text) === index).join('\n\n')}
-        <div class="detail-box">
+          <div class="detail-box">
           <div class="detail-cover"><BookCover title={exploreDetail.name} url={exploreDetail.cover} /></div>
           <div class="detail-body">
           <div class="ext-meta">
             {#if exploreDetail.author}<span>{exploreDetail.author}</span>{/if}
             {#if exploreDetail.genres.length > 0}<span>· {exploreDetail.genres.join(', ')}</span>{/if}
           </div>
+          {#if exploreDetail || exploreToc.length || exploreBusy}
+            <div class="book-actions-inline" role="group" aria-label="Thao tác truyện">
+              <button class="button primary icon-label" type="button" disabled={shelfBusy || exploreBusy}
+                onclick={() => savedOnline ? unsaveDialog.showModal() : changeOnlineShelf()}>
+                <StudioIcon name={savedOnline ? 'check' : 'plus'} size={16} />
+                <span>{savedOnline ? 'Đã lưu' : 'Thêm thư viện'}</span>
+              </button>
+              {#if canDownload && titleRows.length}
+                {#if batchBusy}
+                  <button class="button icon-label" type="button" onclick={cancelBatchDownload}>
+                    <StudioIcon name="close" size={16} /><span>Hủy tải</span>
+                  </button>
+                {:else}
+                  <button class="button icon-label" type="button" disabled={exploreBusy || !readable.length} onclick={() => openDownload()}>
+                    <StudioIcon name="download" size={16} /><span>Tải xuống</span>
+                  </button>
+                {/if}
+              {/if}
+            </div>
+          {/if}
           {#if description}
             <p id="vbook-description" class="ext-desc book-description"
               class:description-preview={description.length > 420 && !descriptionExpanded}
@@ -2899,22 +2936,6 @@
       {/if}
       </div>
     </div>
-    {#if exploreDetail || exploreToc.length || exploreBusy}
-      <div class="book-actions-spacer"></div>
-      <div class="book-actions" role="group" aria-label="Thao tác truyện">
-        <button class="button primary" type="button" disabled={shelfBusy || exploreBusy}
-          onclick={() => savedOnline ? unsaveDialog.showModal() : changeOnlineShelf()}>
-          {savedOnline ? '✓ Đã thêm vào thư viện' : '+ Thêm vào thư viện'}
-        </button>
-        {#if canDownload && titleRows.length}
-          {#if batchBusy}
-            <button class="button" type="button" onclick={cancelBatchDownload}>Hủy tải</button>
-          {:else}
-            <button class="button" type="button" disabled={exploreBusy || !readable.length} onclick={() => openDownload()}>↓ Tải xuống</button>
-          {/if}
-        {/if}
-      </div>
-    {/if}
   {:else}
     {@const canFullscreen = exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic'}
     <div class="online-reader reader-paper" class:reader-immersive={fullscreen.enabled}
@@ -2945,7 +2966,7 @@
           </button>
           {#if exploreToc.length}
             <button class="studio-icon-btn" type="button" title="Mục lục" aria-label="Mục lục" disabled={exploreBusy} onclick={openChapterToc}>
-              <StudioIcon name="text" size={18} />
+              <StudioIcon name="list" size={18} />
             </button>
           {/if}
           {#if canFullscreen || fullscreen.enabled}
@@ -3008,13 +3029,15 @@
             <VBookPlayback source={playerSource} kind={exploreChap.media_kind} title={chapterTitle}
               album={exploreDetail?.name} cover={imageUrl(exploreDetail?.cover || '')}
               subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
-              audios={mediaAudios} servers={exploreChap.tracks} selected={selectedTrack}
+              audios={mediaAudios} lyrics={resolvedTrack?.lyrics ?? []} timeSkips={resolvedTrack?.time_skip ?? []}
+              servers={exploreChap.tracks} selected={selectedTrack}
               busy={exploreBusy} error={chapterIssue} webview={!!playerWebview} autoplay={mediaAutoplay}
+              initialRatio={playerInitialRatio}
               hasPrevious={chapterPosition > 0} hasNext={chapterPosition >= 0 && chapterPosition + 1 < readable.length}
               hasPlaylist={!!exploreToc.length} onServer={track => runResolveTrack(track)}
               onWebview={startWebviewPlayback} onPrevious={() => playEpisode(readable[chapterPosition - 1])}
               onNext={() => playEpisode(readable[chapterPosition + 1])} onPlaylist={openChapterToc}
-              onEnded={episodeEnded} onError={message => { chapterError = message; }} />
+              onEnded={episodeEnded} onProgress={saveMediaProgress} onError={message => { chapterError = message; }} />
           {/if}
         {/if}
         {#if commentSource && (!fullscreen.enabled || fullscreen.controls)}
@@ -3023,6 +3046,22 @@
           {/key}
         {/if}
       </section>
+
+      {#if (exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic') && readable.length > 0 && (!fullscreen.enabled || fullscreen.controls)}
+        <footer class="chapter-footer">
+          <button class="button subtle icon-label" type="button" disabled={exploreBusy || chapterPosition <= 0}
+            onclick={() => openExploreChap(readable[chapterPosition - 1])}>
+            <StudioIcon name="back" size={16} /><span>Trước</span>
+          </button>
+          <span class="chapter-footer-stat num">
+            {#if chapterPosition >= 0}{chapterPosition + 1}/{readable.length} · {/if}{readProgress}%
+          </span>
+          <button class="button primary icon-label" type="button" disabled={exploreBusy || chapterPosition < 0 || chapterPosition + 1 >= readable.length}
+            onclick={() => openExploreChap(readable[chapterPosition + 1])}>
+            <span>Sau</span><StudioIcon name="forward_nav" size={16} />
+          </button>
+        </footer>
+      {/if}
     </div>
   {/if}
 </section>
@@ -3728,35 +3767,44 @@
   .toc-page-controls { justify-content: center; }
   .online-reader {
     position: relative; display: flex; flex-direction: column; min-width: 0;
-    height: max(360px, calc(100dvh - var(--studio-dock, 0px) - 112px));
+    height: max(380px, calc(100dvh - var(--studio-dock, 0px) - 54px));
     border: 1px solid var(--reader-rule); border-radius: var(--radius-md); overflow: hidden;
   }
   .online-reader.reader-immersive {
     position: fixed; height: auto; border: 0; border-radius: 0;
   }
   .online-reading-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
-  .online-reading-body:has(:global(.studio-player)) { padding: clamp(6px, 1.5vw, 16px); }
+  .online-reading-body:has(:global(.studio-player)) { padding: 0; overflow-y: auto; }
   .online-reading-body:focus { outline: none; }
   .online-reading-body:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -1px; }
   .chapter-toolbar {
-    display: flex; flex-shrink: 0; align-items: center; gap: 10px; min-height: 60px; z-index: 3;
-    padding: 6px clamp(6px, 1.8vw, 24px);
+    display: flex; flex-shrink: 0; align-items: center; gap: 10px; min-height: 54px; z-index: 3;
+    padding: 6px clamp(8px, 1.8vw, 22px);
     border-bottom: 1px solid var(--reader-rule); background: var(--reader-page);
   }
   .chapter-toolbar[hidden] { display: none; }
+  .chapter-footer {
+    display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 48px; padding: 6px clamp(10px, 2vw, 22px);
+    border-top: 1px solid var(--reader-rule); background: var(--reader-page);
+  }
+  .chapter-footer-stat { font-size: .84rem; color: var(--reader-ink); opacity: .78; text-align: center; }
   .reader-immersive .chapter-toolbar {
     position: absolute; inset: env(safe-area-inset-top) 0 auto;
     box-shadow: 0 6px 25px color-mix(in srgb, var(--reader-ink) 13%, transparent);
   }
+  .reader-immersive .chapter-footer {
+    position: absolute; z-index: 3; inset: auto 0 env(safe-area-inset-bottom);
+  }
   .chapter-identity { flex: 1; min-width: 0; }
   .chapter-identity h1, .chapter-identity small { display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chapter-identity h1 { font: 650 clamp(.95rem, 2vw, 1.25rem)/1.24 var(--reader-font); }
+  .chapter-identity h1 { font: 650 clamp(.95rem, 2vw, 1.2rem)/1.24 var(--reader-font); }
   .chapter-identity h1:focus { outline: none; }
   .chapter-identity small { font-size: .74rem; opacity: .72; }
-  .chapter-buttons { display: flex; gap: 2px; flex: none; }
+  .chapter-buttons { display: flex; align-items: center; gap: 2px; flex: none; }
   .chapter-prev :global(svg) { transform: rotate(180deg); }
-  .chapter-prose { max-width: var(--reader-width); box-sizing: content-box; margin-inline: auto; padding: clamp(24px, 4vh, 42px) clamp(18px, 4vw, 42px) 82px; }
-  .reader-immersive .chapter-prose { padding-block-start: max(46px, 5vh); }
+  .chapter-prose { max-width: var(--reader-width); box-sizing: content-box; margin-inline: auto; padding: clamp(20px, 3.5vh, 36px) clamp(14px, 3vw, 34px) 56px; }
+  .reader-immersive .chapter-prose { padding-block-start: max(54px, 6vh); }
   .chapter-unavailable {
     width: min(100%, 36rem); margin-inline: auto; min-height: 100%;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -3770,10 +3818,11 @@
   .chapter-tools > button { width: 100%; justify-content: flex-start; margin-block: 4px; }
   .online-reader-settings { width: min(585px, calc(100% - 20px)); }
   @media (max-width: 620px) {
-    .chapter-toolbar { flex-wrap: wrap; gap: 3px 7px; }
+    .chapter-toolbar { flex-wrap: wrap; gap: 3px 6px; padding-inline: 6px; }
     .chapter-buttons { justify-content: space-between; min-width: 100%; }
-    .chapter-buttons button { width: 40px; height: 40px; }
-    .online-reader { height: max(340px, calc(100dvh - var(--studio-dock, 0px) - 93px)); }
+    .chapter-buttons button { width: 38px; min-height: 38px; }
+    .online-reader { height: max(300px, calc(100dvh - var(--studio-dock, 0px) - 82px)); border-radius: var(--radius-sm); }
+    .comic-pages { width: 100% !important; }
   }
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
   .book-layout { display: grid; gap: clamp(14px, 2vw, 24px); align-items: start; }
@@ -3799,21 +3848,16 @@
     border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sheet-elevated);
   }
   .source-actions .button { margin: 0 5px 5px 0; }
-  .book-actions-spacer { min-height: 5rem; }
-  .book-actions {
-    position: fixed; z-index: 8; inset-block-end: 18px; inset-inline-start: 50%; translate: -50% 0;
-    display: flex; justify-content: center; gap: 8px; width: max-content; max-width: calc(100% - 24px);
-    padding: 8px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--sheet-elevated);
-    box-shadow: var(--shadow-md);
+  .book-actions-inline {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-block: 10px 6px;
   }
-  .book-actions button { min-height: 46px; padding-inline: clamp(10px, 2vw, 22px); }
+  .book-actions-inline button { min-height: 38px; padding-inline: 14px; }
   .download-book-form { display: grid; gap: 12px; }
   .download-format { display: grid; gap: 4px; }
   @media (min-width: 880px) {
     .book-layout.paired { grid-template-columns: minmax(305px, 0.7fr) minmax(0, 1fr); }
-    .paired .detail-box { position: sticky; top: 72px; }
+    .paired .detail-box { position: sticky; top: 18px; }
   }
-  @media (max-width: 420px) { .book-actions button { font-size: .86rem; } }
   :global([data-reader-layout='text']) .detail-cover { display: none; }
   .url-dialog { width: min(94vw, 520px); }
   .url-dialog .reader-url { margin: 0; padding: 0; border: 0; background: transparent; }

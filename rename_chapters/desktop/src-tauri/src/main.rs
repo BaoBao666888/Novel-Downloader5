@@ -736,7 +736,9 @@ fn main() {
             app.manage(wikidich::works::WikiWorksRuntime::default());
             app.manage(shared_browser::SharedBrowserState::default());
             app.manage(vbook_commands::VBookDownloadState::default());
-            app.manage(vbook_queue::VBookQueue::default());
+            let vbook_queue = vbook_queue::VBookQueue::default();
+            let _ = vbook_queue.load_from_app(app.handle());
+            app.manage(vbook_queue);
             app.manage(quick_translate::QuickTranslation::default());
             app.manage(text_ops_commands::TextOpsLock::default());
             let bridge_state = vbook_browser::VBookBrowserBridgeState::default();
@@ -977,6 +979,8 @@ fn main() {
             vbook_queue::vbook_queue_list,
             vbook_queue::vbook_queue_limit,
             vbook_queue::vbook_queue_cancel,
+            vbook_queue::vbook_queue_remove,
+            vbook_queue::vbook_queue_clear_history,
             vbook_commands::vbook_offline_book,
             vbook_commands::vbook_cancel_download,
             vbook_commands::vbook_source_screen,

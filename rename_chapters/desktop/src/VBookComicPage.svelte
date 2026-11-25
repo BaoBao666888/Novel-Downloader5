@@ -30,7 +30,7 @@
         observer.disconnect();
         void load();
       }
-    }, { rootMargin: '480px 0px' });
+    }, { rootMargin: '560px 0px' });
     observer.observe(container);
     return () => { active = false; observer.disconnect(); };
   });
@@ -58,11 +58,13 @@
   }
 </script>
 
-
 <div class="comic-page" bind:this={container} class:page-ready={shown}>
   {#if src}
     <img {src} alt={`Trang ${page}`} decoding="async" onload={() => shown = true}
       onerror={() => { src = ''; failure = 'Không hiển thị được ảnh.'; }} />
+    {#if shown && controls}
+      <span class="page-badge" aria-hidden="true">{page}</span>
+    {/if}
   {/if}
   {#if !shown}
     <div class="page-placeholder" class:page-failed={failure} aria-label={`Trang ${page}`} aria-busy={!failure}>
@@ -83,12 +85,19 @@
 <style>
   .comic-page {
     width: 100%; position: relative;
-    background: color-mix(in srgb, var(--reader-ink) 5%, var(--reader-page));
+    background: color-mix(in srgb, var(--reader-ink) 4%, var(--reader-page));
   }
   .comic-page img { width: 100%; height: auto; display: block; }
   .comic-page:not(.page-ready) img { position: absolute; inset: 0; visibility: hidden; }
+  .page-badge {
+    position: absolute; inset-block-end: 8px; inset-inline-end: 8px;
+    padding: 2px 7px; border-radius: 999px;
+    background: rgb(0 0 0 / 0.56); color: #fff;
+    font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+    pointer-events: none; opacity: 0.72;
+  }
   .page-placeholder {
-    aspect-ratio: 2 / 3; min-height: 210px; display: grid; place-items: center; position: relative;
+    aspect-ratio: 2 / 3; min-height: 220px; display: grid; place-items: center; position: relative;
     overflow: clip; color: var(--reader-ink); border-block: 1px solid var(--reader-rule);
   }
   .page-placeholder:not(.page-failed)::before {
@@ -100,9 +109,9 @@
     position: sticky; top: 64px; align-self: start; margin-block-start: min(16vh, 112px);
     display: grid; place-items: center; gap: 4px; z-index: 1; text-align: center; padding: 12px;
   }
-  .page-number span { opacity: .7; font-size: .73rem; }
+  .page-number span { opacity: .68; font-size: .73rem; text-transform: uppercase; letter-spacing: .06em; }
   .page-number strong { font: 650 clamp(24px, 5vw, 42px)/1 var(--reader-font); font-variant-numeric: tabular-nums; }
-  .page-number small { max-width: 38ch; overflow-wrap: anywhere; }
+  .page-number small { max-width: 38ch; overflow-wrap: anywhere; opacity: .82; }
   .page-number button { margin-top: 8px; }
   @keyframes page-loading { to { transform: translateX(100%); } }
   :global([data-motion='none']) .page-placeholder::before { animation: none; }

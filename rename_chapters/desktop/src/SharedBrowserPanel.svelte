@@ -256,29 +256,38 @@
             aria-current={!fresh && activeTab?.id === tab.id ? 'page' : undefined}
             disabled={busy} onclick={() => openTab(tab.id)}>{tab.title || 'Trang web'}</button>
           <button class="tab-close" type="button" aria-label={`Đóng tab ${tab.title}`}
-            title="Đóng tab" disabled={busy} onclick={() => run(() => sharedBrowserCloseTab(tab.id))}>×</button>
+            title="Đóng tab" disabled={busy} onclick={() => run(() => sharedBrowserCloseTab(tab.id))}>
+            <StudioIcon name="close" size={14} />
+          </button>
         </div>
       {/each}
       {#if !tabs.length || fresh}<span class="page-tab current draft-tab">Trang mới</span>{/if}
       <button class="icon-button add-tab" type="button" aria-label="Tab mới" title="Tab mới" disabled={busy || tabsFull}
-        onclick={newPage}>+</button>
+        onclick={newPage}><StudioIcon name="plus" size={17} /></button>
     </nav>
 
     <div class="browser-bar">
       <div class="browser-travel" role="group" aria-label="Điều hướng trang">
-        <button class="icon-button" type="button" aria-label="Quay lại" title="Quay lại" disabled={busy || !showingPage} onclick={() => control('back')}><StudioIcon name="back" /></button>
-        <button class="icon-button forward" type="button" aria-label="Tiến tới" title="Tiến tới" disabled={busy || !showingPage} onclick={() => control('forward')}>→</button>
-        <button class="icon-button reload" type="button" aria-label="Tải lại" title="Tải lại" disabled={busy || !showingPage} onclick={() => control('reload')}>↻</button>
+        <button class="icon-button" type="button" aria-label="Quay lại" title="Quay lại" disabled={busy || !showingPage} onclick={() => control('back')}><StudioIcon name="back" size={18} /></button>
+        <button class="icon-button forward" type="button" aria-label="Tiến tới" title="Tiến tới" disabled={busy || !showingPage} onclick={() => control('forward')}><StudioIcon name="forward_nav" size={18} /></button>
+        <button class="icon-button reload" type="button" aria-label="Tải lại" title="Tải lại" disabled={busy || !showingPage} onclick={() => control('reload')}><StudioIcon name="refresh" size={18} /></button>
       </div>
       <form class="address" onsubmit={event => { event.preventDefault(); void openAddress(); }}>
         <input id="shared-browser-url" type="text" aria-label="Tìm kiếm hoặc nhập địa chỉ" placeholder="Địa chỉ hoặc từ khóa"
           bind:this={addressField} bind:value={address} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
-        <button id="shared-browser-open-btn" type="submit" class="address-go" aria-label="Mở địa chỉ" title="Mở địa chỉ" disabled={busy || !address.trim()}>↵</button>
+        <button id="shared-browser-open-btn" type="submit" class="address-go" aria-label="Mở địa chỉ" title="Mở địa chỉ" disabled={busy || !address.trim()}>
+          <StudioIcon name="search" size={17} />
+        </button>
       </form>
+      {#if showingPage}
+        <button class="icon-button" type="button" aria-label="Lưu dấu trang" title="Lưu dấu trang" disabled={busy || !activeTab} onclick={saveBookmark}>
+          <StudioIcon name="bookmark" size={18} />
+        </button>
+      {/if}
       <button class="icon-button tab-count" type="button" aria-label={`Tab đang mở (${tabs.length})`}
         title="Tab đang mở" onclick={() => openPanel('tabs')}><span>{tabs.length}</span></button>
       <button class="icon-button tools-button" type="button" aria-label="Tùy chọn trình duyệt" title="Tùy chọn trình duyệt"
-        onclick={() => openPanel('tools')}><StudioIcon name="more" /></button>
+        onclick={() => openPanel('tools')}><StudioIcon name="more" size={18} /></button>
     </div>
   </header>
 
@@ -334,7 +343,9 @@
 <dialog bind:this={dialog} class="browser-dialog" aria-labelledby="browser-panel-title" oncancel={event => { event.preventDefault(); closePanel(); }}>
     <header class="dialog-head">
       <h2 id="browser-panel-title">{panelTitle[panel]}</h2>
-      <button class="icon-button" type="button" aria-label="Đóng bảng trình duyệt" title="Đóng" onclick={closePanel}>×</button>
+      <button class="icon-button" type="button" aria-label="Đóng bảng trình duyệt" title="Đóng" onclick={closePanel}>
+        <StudioIcon name="close" size={18} />
+      </button>
     </header>
     {#if panel === 'tabs'}
       <ul class="browser-entries">
@@ -342,7 +353,7 @@
           <li class:entry-selected={activeTab?.id === tab.id && !fresh}>
             <button class="entry" type="button" disabled={busy} onclick={() => openTab(tab.id)}><strong>{tab.title}</strong><small>{tab.url}</small></button>
             <button class="icon-button" type="button" aria-label={`Đóng tab ${tab.title}`} disabled={busy}
-              onclick={() => run(() => sharedBrowserCloseTab(tab.id))}>×</button>
+              onclick={() => run(() => sharedBrowserCloseTab(tab.id))}><StudioIcon name="close" size={16} /></button>
           </li>
         {:else}<li class="panel-empty">Chưa có tab nào.</li>{/each}
       </ul>
@@ -352,16 +363,16 @@
       </footer>
     {:else if panel === 'tools'}
       <div class="panel-tools">
-        <button class="button" type="button" disabled={busy || !activeTab} onclick={saveBookmark}>Lưu dấu trang</button>
-        <button class="button icon-label" type="button" onclick={() => openPanel('bookmarks')}><StudioIcon name="bookmark" size={17} />Dấu trang</button>
-        <button class="button icon-label" type="button" onclick={() => openPanel('history')}><StudioIcon name="history" size={17} />Lịch sử</button>
-        <button class="button" type="button" disabled={busy || !activeTab || tabsFull} onclick={translatePage}>Dịch trang</button>
+        <button class="button icon-label" type="button" disabled={busy || !activeTab} onclick={saveBookmark}><StudioIcon name="bookmark" size={16} />Lưu dấu trang</button>
+        <button class="button icon-label" type="button" onclick={() => openPanel('bookmarks')}><StudioIcon name="bookmark" size={16} />Dấu trang</button>
+        <button class="button icon-label" type="button" onclick={() => openPanel('history')}><StudioIcon name="history" size={16} />Lịch sử</button>
+        <button class="button icon-label" type="button" disabled={busy || !activeTab || tabsFull} onclick={translatePage}><StudioIcon name="globe" size={16} />Dịch trang</button>
         <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('forward'); closePanel(); }}>Tiến tới</button>
         <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('reload'); closePanel(); }}>Tải lại</button>
         <div class="zoom-controls" aria-label="Thu phóng">
-          <button class="button" type="button" aria-label="Thu nhỏ" disabled={busy || !activeTab} onclick={() => zoom(-0.15)}>−</button>
+          <button class="button icon-btn" type="button" aria-label="Thu nhỏ" disabled={busy || !activeTab} onclick={() => zoom(-0.15)}><StudioIcon name="minus" size={16} /></button>
           <button class="button" type="button" aria-label="Đặt lại thu phóng" disabled={busy || !activeTab} onclick={() => zoom(0)}>{Math.round((activeTab?.zoom ?? 1) * 100)}%</button>
-          <button class="button" type="button" aria-label="Phóng to" disabled={busy || !activeTab} onclick={() => zoom(0.15)}>+</button>
+          <button class="button icon-btn" type="button" aria-label="Phóng to" disabled={busy || !activeTab} onclick={() => zoom(0.15)}><StudioIcon name="plus" size={16} /></button>
         </div>
         <label for="shared-browser-engine">Máy tìm kiếm</label>
         <select id="shared-browser-engine" value={snapshot?.search_engine ?? 'google'} disabled={busy} onchange={event => {
@@ -391,7 +402,9 @@
               <strong>{item.title || item.url}</strong><small>{item.url}</small>
             </button>
             <button class="icon-button" type="button" aria-label={`Xóa ${item.title || item.url}`}
-              title="Xóa" disabled={busy} onclick={() => run(() => 'id' in item ? sharedBrowserRemoveBookmark(item.id) : sharedBrowserDeleteHistoryEntry(item.url))}>×</button>
+              title="Xóa" disabled={busy} onclick={() => run(() => 'id' in item ? sharedBrowserRemoveBookmark(item.id) : sharedBrowserDeleteHistoryEntry(item.url))}>
+              <StudioIcon name="close" size={16} />
+            </button>
           </li>
         {:else}<li class="panel-empty">{panel === 'bookmarks' ? 'Chưa có dấu trang.' : 'Không có kết quả.'}</li>{/each}
       </ul>
@@ -422,17 +435,24 @@
   .page-tab.current { border-color: var(--line); border-bottom-color: var(--sheet); background: var(--sheet); box-shadow: inset 0 2px var(--accent); }
   .tab-label { flex: 1; text-align: left; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 575; min-width: 0; }
   .tab-label, .tab-close { border: 0; background: transparent; min-height: 37px; }
-  .tab-close { flex: none; width: 36px; padding: 0; color: var(--muted); font-size: 20px; }
+  .tab-close { display: inline-grid; place-items: center; line-height: 1; flex: none; width: 32px; padding: 0; color: var(--muted); }
   .tab-close:hover, .icon-button:hover { color: var(--accent); background: var(--accent-soft); }
   .draft-tab { padding-inline: 12px; font-weight: 600; white-space: nowrap; }
-  .browser-bar { min-width: 0; display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
-  .browser-travel { display: flex; gap: 2px; }
-  .icon-button { width: 42px; min-height: 42px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: 21px; line-height: 1; flex: none; }
+  .browser-bar { min-width: 0; display: flex; align-items: center; gap: 6px; padding: 7px 10px; }
+  .browser-travel { display: flex; align-items: center; gap: 2px; }
+  .icon-button {
+    display: inline-grid; place-items: center; width: 38px; min-height: 38px; padding: 0;
+    border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink);
+    line-height: 1; flex: none;
+  }
   .add-tab { margin-inline-end: auto; }
-  .address { min-width: 0; flex: 1; display: flex; padding: 0 4px 0 0; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
+  .address { min-width: 0; flex: 1; display: flex; align-items: center; padding: 0 3px 0 0; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
   .address:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .address input { min-width: 0; width: 100%; border: 0; border-radius: inherit; min-height: 41px; padding-inline: 13px; background: transparent; outline: none; color: var(--ink); font-size: max(16px, 1rem); }
-  .address-go { border: 0; padding: 0; width: 42px; flex: none; background: transparent; font-size: 19px; color: var(--accent); }
+  .address input { min-width: 0; width: 100%; border: 0; border-radius: inherit; min-height: 39px; padding-inline: 12px; background: transparent; outline: none; color: var(--ink); font-size: max(15px, 0.96rem); }
+  .address-go {
+    display: inline-grid; place-items: center; border: 0; padding: 0; width: 38px; min-height: 38px;
+    flex: none; background: transparent; color: var(--accent); line-height: 1; border-radius: var(--radius-sm);
+  }
   .tab-count > span { display: inline-grid; place-items: center; min-width: 21px; height: 21px; border: 1.5px solid currentColor; border-radius: 5px; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 700; }
   .tools-button { font-size: 18px; }
   .browser-page { min-height: 0; background: var(--paper); }

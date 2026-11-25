@@ -1522,10 +1522,21 @@ export type VBookBatchUpdateResult = {
 
 export type StorageLocation = { root: string; pending: string | null; notice: string | null };
 export type StorageItem = { kind: string; id?: string | number };
+export type StorageNode = {
+  id: string;
+  category: 'books' | 'images' | 'cache' | 'history' | 'extensions' | 'other';
+  kind: 'book' | 'chapter' | 'image' | 'cache' | 'history' | 'extension' | 'folder' | 'item';
+  name: string;
+  detail: string;
+  bytes: number;
+  count: number;
+  selection: StorageItem | null;
+  children: StorageNode[];
+};
 export type StorageInventory = {
   total_bytes: number;
   folders: { name: string; bytes: number }[];
-  rows: { selection: StorageItem | null; category: string; name: string; detail: string; bytes: number }[];
+  groups: StorageNode[];
 };
 export const storageLocation = () => invoke<StorageLocation>('storage_location');
 export const chooseStorageLocation = () => invoke<StorageLocation | null>('choose_storage_location');
@@ -1888,14 +1899,27 @@ export type VBookOfflineBook = { book: OnlineVisit; chapters: VBookDownloadItem[
 export const vbookOfflineBook = (extension: string, url: string) =>
   invoke<VBookOfflineBook | null>('vbook_offline_book', { extension, url });
 export type VBookQueueJob = {
-  id: number; title: string; source: string; total: number; completed: number;
-  succeeded: number; failed: number; status: 'waiting' | 'running' | 'finished' | 'failed' | 'cancelled';
+  id: number;
+  extension: string;
+  url: string;
+  title: string;
+  source: string;
+  cover: string;
+  content_type: string;
+  total: number;
+  completed: number;
+  succeeded: number;
+  failed: number;
+  status: 'waiting' | 'running' | 'finished' | 'failed' | 'cancelled';
   error: string | null;
+  updated_at: number;
 };
 export const vbookQueueAdd = (book: OnlineVisit, items: VBookDownloadItem[], preferences: DownloadPreferences, parallelBooks: number) =>
   invoke<number>('vbook_queue_add', { book, items, preferences, parallelBooks });
 export const vbookQueueList = () => invoke<VBookQueueJob[]>('vbook_queue_list');
 export const vbookQueueCancel = (id: number) => invoke<void>('vbook_queue_cancel', { id });
+export const vbookQueueRemove = (id: number) => invoke<VBookQueueJob[]>('vbook_queue_remove', { id });
+export const vbookQueueClearHistory = () => invoke<VBookQueueJob[]>('vbook_queue_clear_history');
 export const vbookQueueLimit = (limit: number) => invoke<void>('vbook_queue_limit', { limit });
 export const vbookAutoMedia = (url: string) => invoke<string>('vbook_auto_media', { url });
 export const vbookWebviewPlayer = (title: string, html: string, base: string) =>

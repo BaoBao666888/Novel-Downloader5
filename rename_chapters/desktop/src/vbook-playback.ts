@@ -2,20 +2,98 @@ import type { Loader, LoaderContext } from 'hls.js';
 import { vbookFetchMediaResource } from './studio';
 
 export function mediaUrl(value: string, base?: string): string {
+  const raw = value.trim();
+  if (/^data:(?:audio|video)\/[a-z0-9.+-]+(?:;[^,]*)?,/i.test(raw)) {
+    return raw.length <= 16_000_000 ? raw : '';
+  }
   try {
-    const url = new URL(value, base);
-    if (!(url.protocol === 'https:' || url.protocol === 'http:' && url.hostname === '127.0.0.1') || url.username || url.password) return '';
+    const url = new URL(raw, base);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return '';
     return url.href;
   } catch {
     return '';
   }
 }
 
+export function needsMediaProxy(url: string, headers: Record<string, string>) {
+  if (url.startsWith('data:')) return false;
+  if (Object.keys(headers).length > 0) return true;
+  return url.startsWith('http://');
+}
+
+function assTimeToVtt(raw: string): string | null {
+  const m = raw.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})[.:](\d{1,3})$/);
+  if (!m) return null;
+  const hh = m[1].padStart(2, '0');
+  const mm = m[2];
+  const ss = m[3];
+  const ms = (m[4].length === 2 ? m[4] + '0' : m[4].padEnd(3, '0')).slice(0, 3);
+  return `${hh}:${mm}:${ss}.${ms}`;
+}
+
+function cleanAssDialogue(text: string): string {
+  return text
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/\\N|\\n/g, '\n')
+    .replace(/\\h/g, ' ')
+    .trim();
+}
+
+export function assToWebVtt(source: string): string | null {
+  const lines = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  let inEvents = false;
+  let formatCols = ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text'];
+  const cues: string[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('[')) {
+      inEvents = /^\[events\]$/i.test(line);
+      continue;
+    }
+    if (!inEvents && !/^Dialogue:/i.test(line)) continue;
+    if (/^Format:/i.test(line)) {
+      formatCols = line
+        .slice(7)
+        .split(',')
+        .map(col => col.trim().toLowerCase());
+      continue;
+    }
+    if (/^Dialogue:/i.test(line)) {
+      const rest = line.slice(9).trimStart();
+      const parts: string[] = [];
+      let cursor = 0;
+      for (let i = 0; i < formatCols.length - 1; i += 1) {
+        const comma = rest.indexOf(',', cursor);
+        if (comma < 0) break;
+        parts.push(rest.slice(cursor, comma).trim());
+        cursor = comma + 1;
+      }
+      parts.push(rest.slice(cursor));
+      const startIdx = formatCols.indexOf('start');
+      const endIdx = formatCols.indexOf('end');
+      const textIdx = formatCols.indexOf('text');
+      const start = assTimeToVtt(parts[startIdx] ?? '');
+      const end = assTimeToVtt(parts[endIdx] ?? '');
+      const body = cleanAssDialogue(parts[textIdx] ?? '');
+      if (start && end && body) {
+        cues.push(`${start} --> ${end}\n${body}`);
+      }
+    }
+  }
+  return cues.length ? 'WEBVTT\n\n' + cues.join('\n\n') + '\n' : null;
+}
+
 export function toWebVtt(source: string) {
   const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   if (text.length > 4_000_000) return null;
   if (/^WEBVTT(?:\s|$)/.test(text)) return text;
-  const time = /^\d{2,}:\d{2}:\d{2}[,.]\d{3} *--> *\d{2,}:\d{2}:\d{2}[,.]\d{3}/;
+  if (/\[Script Info\]/i.test(text) || /^Dialogue:/m.test(text)) {
+    const converted = assToWebVtt(text);
+    if (converted) return converted;
+  }
+  const time = /^(\d{1,2}:)?\d{2}:\d{2}[,.]\d{3}\s*-->\s*(\d{1,2}:)?\d{2}:\d{2}[,.]\d{3}/;
   const cues = text.trim().split(/\n\s*\n/).flatMap(block => {
     const lines = block.split('\n');
     if (/^\d+$/.test(lines[0]?.trim())) lines.shift();
@@ -48,7 +126,7 @@ function scopedDefaults(defaults: Record<string, string>, source: string, target
   }
 }
 
-function inlineSubtitle(data: string): string | null {
+function inlineTextPayload(data: string): string | null {
   if (!/^data:/i.test(data)) return data;
   const comma = data.indexOf(',');
   if (comma < 0) return null;
@@ -56,7 +134,7 @@ function inlineSubtitle(data: string): string | null {
     const metadata = data.slice(5, comma);
     const payload = decodeURIComponent(data.slice(comma + 1));
     if (!/;base64$/i.test(metadata)) return payload;
-    return new TextDecoder('utf-8', { fatal: true }).decode(
+    return new TextDecoder('utf-8', { fatal: false }).decode(
       Uint8Array.from(atob(payload), byte => byte.charCodeAt(0)),
     );
   } catch {
@@ -72,14 +150,8 @@ export function vbookSubtitles(items: unknown[], source: string, defaults: Recor
     const data = 'data' in row ? row.data : 'url' in row ? row.url : null;
     if (typeof data !== 'string' || !data.trim() || data.length > 4_000_000) continue;
     const inline = /^data:/i.test(data) || data.includes('\n') || data.trim() === 'WEBVTT';
-    const text = inline ? inlineSubtitle(data.trim()) : null;
-    let url = inline ? '' : mediaUrl(data, source);
-    if (!inline && !url) {
-      try {
-        const local = new URL(data, source);
-        if (local.protocol === 'http:' && local.hostname === '127.0.0.1' && !local.username && !local.password) url = local.href;
-      } catch { /* Ignore invalid links. */ }
-    }
+    const text = inline ? inlineTextPayload(data.trim()) : null;
+    const url = inline ? '' : mediaUrl(data, source);
     if (!url && text === null) continue;
     const key = url || data;
     if (tracks.has(key)) continue;
@@ -92,17 +164,149 @@ export function vbookSubtitles(items: unknown[], source: string, defaults: Recor
   return [...tracks.values()];
 }
 
+export type LyricLine = {
+  time: number | null;
+  text: string;
+};
+
+export function parseLrcLyrics(source: string): LyricLine[] {
+  const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  let offsetSec = 0;
+  const timed: LyricLine[] = [];
+  const plain: LyricLine[] = [];
+
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const offsetMatch = line.match(/^\[offset:\s*([+-]?\d+)\s*\]$/i);
+    if (offsetMatch) {
+      offsetSec = Number(offsetMatch[1]) / 1000;
+      continue;
+    }
+    const tags = [...line.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+    if (tags.length > 0) {
+      const content = line.replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g, '').trim();
+      if (!content) continue;
+      for (const m of tags) {
+        const min = Number(m[1]);
+        const sec = Number(m[2]);
+        const fracRaw = m[3] ?? '0';
+        const frac = Number(fracRaw) / (fracRaw.length === 3 ? 1000 : fracRaw.length === 2 ? 100 : 10);
+        const time = Math.max(0, min * 60 + sec + frac - offsetSec);
+        timed.push({ time, text: content });
+      }
+    } else if (!/^\[(ti|ar|al|by|re|ve):/i.test(line)) {
+      plain.push({ time: null, text: line });
+    }
+  }
+
+  if (timed.length > 0) {
+    timed.sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
+    return timed;
+  }
+  return plain;
+}
+
+export function extractLyricSources(items: unknown[], source: string, defaults: Record<string, string>) {
+  const out: { text: string | null; url: string; label: string; headers: Record<string, string> }[] = [];
+  for (const item of items.slice(0, 8)) {
+    const row = typeof item === 'string' ? { data: item } : item;
+    if (!row || typeof row !== 'object') continue;
+    const raw = 'data' in row && typeof row.data === 'string' ? row.data
+      : 'url' in row && typeof row.url === 'string' ? row.url
+      : 'lyric' in row && typeof row.lyric === 'string' ? row.lyric
+      : '';
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const inline = /^data:/i.test(trimmed) || trimmed.includes('\n') || /^\[\d{1,3}:\d{2}/.test(trimmed) || !/^https?:\/\//i.test(trimmed) && !trimmed.startsWith('/');
+    const text = inline ? inlineTextPayload(trimmed) : null;
+    const url = inline ? '' : mediaUrl(trimmed, source);
+    if (!url && text === null) continue;
+    const label = 'label' in row && typeof row.label === 'string' && row.label.trim() ? row.label : 'Lời bài hát';
+    const headers = { ...scopedDefaults(defaults, source, url), ...httpHeaders('headers' in row ? row.headers : null) };
+    out.push({ text, url, label, headers });
+  }
+  return out;
+}
+
+export type TimeSkipSegment = {
+  start: number;
+  end: number;
+  label: string;
+};
+
+function parseTimestampValue(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+    return raw > 86_400 ? raw / 1000 : raw;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) return Number(trimmed);
+    const parts = trimmed.split(':').map(Number);
+    if (parts.length === 2 && parts.every(Number.isFinite)) return parts[0] * 60 + parts[1];
+    if (parts.length === 3 && parts.every(Number.isFinite)) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  return null;
+}
+
+export function parseTimeSkips(items: unknown[]): TimeSkipSegment[] {
+  const segments: TimeSkipSegment[] = [];
+  for (const [index, entry] of items.entries()) {
+    if (Array.isArray(entry) && entry.length >= 2) {
+      const start = parseTimestampValue(entry[0]);
+      const end = parseTimestampValue(entry[1]);
+      if (start !== null && end !== null && end > start) {
+        segments.push({ start, end, label: typeof entry[2] === 'string' && entry[2].trim() ? entry[2].trim() : index === 0 ? 'Bỏ qua mở đầu' : 'Bỏ qua đoạn này' });
+      }
+      continue;
+    }
+    if (entry && typeof entry === 'object') {
+      const obj = entry as Record<string, unknown>;
+      const start = parseTimestampValue(obj.start ?? obj.from ?? obj.begin ?? obj.startTime);
+      const end = parseTimestampValue(obj.end ?? obj.to ?? obj.finish ?? obj.endTime);
+      if (start !== null && end !== null && end > start) {
+        const rawLabel = obj.label ?? obj.title ?? obj.name;
+        segments.push({
+          start,
+          end,
+          label: typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : start < 120 ? 'Bỏ qua mở đầu' : 'Bỏ qua kết thúc',
+        });
+      }
+    }
+  }
+  return segments;
+}
+
 export function isHls(url: string, mimeType: string, type: string) {
   if (mimeType.toLowerCase().includes('mpegurl') || type.toLowerCase() === 'hls') return true;
   try { return new URL(url).pathname.toLowerCase().endsWith('.m3u8'); }
   catch { return false; }
 }
 
+export function isDash(url: string, mimeType: string, type: string) {
+  const m = mimeType.toLowerCase();
+  const t = type.toLowerCase();
+  if (m.includes('dash+xml') || t === 'dash' || t === 'mpd') return true;
+  try { return new URL(url).pathname.toLowerCase().endsWith('.mpd'); }
+  catch { return false; }
+}
+
+export function inferMediaFormatBadge(url: string, mimeType: string, type: string, hasPlaylist = false): string {
+  if (hasPlaylist || isHls(url, mimeType, type)) return 'HLS';
+  if (isDash(url, mimeType, type)) return 'DASH';
+  if (mimeType.includes('/')) return mimeType.split('/')[1].split(';')[0].toUpperCase();
+  try {
+    const match = new URL(url).pathname.match(/\.([a-z0-9]{2,5})$/i);
+    if (match) return match[1].toUpperCase();
+  } catch { /* ignore */ }
+  return type && type !== 'auto' && type !== 'native' ? type.toUpperCase() : 'STREAM';
+}
+
 export function inlineHls(source: string, base: string) {
   const value = source.trim();
   if (value.length > 2_000_000) return '';
   const playlist = /^data:[^,]*mpegurl[^,]*,/i.test(value) || value.startsWith('#EXTM3U')
-    ? inlineSubtitle(value) : null;
+    ? inlineTextPayload(value) : null;
   if (!playlist?.trimStart().startsWith('#EXTM3U')) return '';
   const absolute = (url: string) => {
     const result = mediaUrl(url.trim(), base);
@@ -114,6 +318,58 @@ export function inlineHls(source: string, base: string) {
     if (line.trimStart().startsWith('#')) return line.replace(/\bURI="([^"]+)"/g, (_, url: string) => `URI="${absolute(url)}"`);
     return absolute(line);
   }).join('\n');
+}
+
+export type DashParsedStream = {
+  videoUrl: string;
+  videoMime: string;
+  audioUrl?: string;
+  audioMime?: string;
+  qualities: { label: string; url: string; mime: string }[];
+};
+
+export function parseDashMpd(xml: string, manifestUrl: string): DashParsedStream | null {
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.querySelector('parsererror')) return null;
+    const sets = [...doc.querySelectorAll('AdaptationSet')];
+    const videos: { label: string; url: string; mime: string; height: number }[] = [];
+    const audios: { url: string; mime: string }[] = [];
+
+    for (const set of sets) {
+      const setMime = (set.getAttribute('mimeType') || '').toLowerCase();
+      const setBase = set.querySelector(':scope > BaseURL')?.textContent?.trim() ?? '';
+      for (const rep of set.querySelectorAll('Representation')) {
+        const mime = (rep.getAttribute('mimeType') || setMime || '').toLowerCase();
+        const repBase = rep.querySelector(':scope > BaseURL')?.textContent?.trim() ?? setBase;
+        if (!repBase) continue;
+        const resolved = mediaUrl(repBase, manifestUrl);
+        if (!resolved) continue;
+        if (mime.startsWith('audio/') || set.getAttribute('contentType') === 'audio') {
+          audios.push({ url: resolved, mime: mime || 'audio/mp4' });
+        } else {
+          const height = Number(rep.getAttribute('height') || 0);
+          const bandwidth = Number(rep.getAttribute('bandwidth') || 0);
+          const label = height ? `${height}p` : bandwidth ? `${Math.round(bandwidth / 1000)}k` : `Video ${videos.length + 1}`;
+          videos.push({ label, url: resolved, mime: mime || 'video/mp4', height });
+        }
+      }
+    }
+    videos.sort((a, b) => b.height - a.height);
+    if (!videos.length && audios.length) {
+      return { videoUrl: audios[0].url, videoMime: audios[0].mime, qualities: [] };
+    }
+    if (!videos.length) return null;
+    return {
+      videoUrl: videos[0].url,
+      videoMime: videos[0].mime,
+      audioUrl: audios[0]?.url,
+      audioMime: audios[0]?.mime,
+      qualities: videos.map(({ label, url, mime }) => ({ label, url, mime })),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export type Playable = {

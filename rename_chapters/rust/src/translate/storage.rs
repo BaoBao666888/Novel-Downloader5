@@ -722,6 +722,27 @@ impl TranslationStore {
         Ok(groups)
     }
 
+    pub fn chapter_cache_entries(&self) -> Result<Vec<(String, String, String, u64)>, CoreError> {
+        let _guard = self.lock()?;
+        let cache = self.load_chapters_file()?;
+        let mut out = Vec::with_capacity(cache.latest_by_chapter_mode.len());
+        for (key, entry) in &cache.latest_by_chapter_mode {
+            let group = chapter_cache_group(key);
+            let bytes = serde_json::to_vec(entry)?.len() as u64;
+            out.push((group, key.clone(), entry.chapter_id.clone(), bytes));
+        }
+        Ok(out)
+    }
+
+    pub fn remove_chapter_cache_entry(&self, key: &str) -> Result<(), CoreError> {
+        let _guard = self.lock()?;
+        let mut cache = self.load_chapters_file()?;
+        if cache.latest_by_chapter_mode.remove(key).is_some() {
+            self.save_chapters_file(&cache)?;
+        }
+        Ok(())
+    }
+
     pub fn clear_chapter_cache_group(&self, group: &str) -> Result<(), CoreError> {
         let _guard = self.lock()?;
         let mut cache = self.load_chapters_file()?;
