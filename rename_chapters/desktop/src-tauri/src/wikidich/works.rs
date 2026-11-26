@@ -4,7 +4,7 @@ use std::time::Duration;
 use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
-use novel_studio_core::wiki_works::{WorksStore, WorksView};
+use novel_studio_core::wiki_works::{WorksBatchKind, WorksStore, WorksView};
 use tauri::{AppHandle, Emitter, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
@@ -109,6 +109,7 @@ pub async fn run_wiki_detail_batch(
     app: AppHandle,
     account: String,
     ids: Option<Vec<String>>,
+    kind: Option<WorksBatchKind>,
 ) -> Result<WorksView, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let runtime = app.state::<WikiWorksRuntime>();
@@ -125,7 +126,7 @@ pub async fn run_wiki_detail_batch(
         store(&app)?
             .detail_batch(
                 &account,
-                ids,
+                ids.map(|ids| (kind.unwrap_or_default(), ids)),
                 &mut TransportReadAdapter(&mut transport),
                 &cancel,
                 Duration::from_millis(1500),
@@ -133,6 +134,27 @@ pub async fn run_wiki_detail_batch(
                     let _ = app.emit("wiki-detail-batch", progress);
                 },
             )
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn apply_wiki_checked_count(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    count: usize,
+) -> Result<WorksView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<WikiWorksRuntime>();
+        let _guard = runtime
+            .write
+            .try_lock()
+            .map_err(|_| "Đang xử lý danh sách Wikidich.")?;
+        store(&app)?
+            .apply_checked_count(&account, &book_id, count)
             .map_err(|err| err.to_string())
     })
     .await

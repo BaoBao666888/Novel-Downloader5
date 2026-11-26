@@ -100,6 +100,7 @@ export type WikiWork = {
   title: string;
   url: string | null;
   chapter_count: number | null;
+  checked_chapters: number | null;
   local_only: boolean;
   author: string;
   status: string;
@@ -114,9 +115,11 @@ export type WikiWork = {
   new_chapters: number | null;
   summary: string;
   volumes: string[];
+  volumes_checked: boolean;
 };
+export type WikiBatchKind = 'detail' | 'count' | 'volumes';
 export type WikiDetailProgress = {
-  account: string; total: number; remaining: number; failed: number; current_title: string | null;
+  account: string; kind: WikiBatchKind; total: number; remaining: number; failed: number; current_title: string | null;
 };
 export type WikiWorks = {
   account: string; server_count: number | null; rows: WikiWork[]; detail_batch: WikiDetailProgress | null;
@@ -125,8 +128,10 @@ export const loadWikiWorks = (account: string) => invoke<WikiWorks>('load_wiki_w
 export const importWikiWorks = () => invoke<WikiWorks | null>('import_wiki_works');
 export const syncWikiWorks = (account: string) => invoke<WikiWorks>('sync_wiki_works', { account });
 export const cancelWikiSync = () => invoke<void>('cancel_wiki_sync');
-export const runWikiDetailBatch = (account: string, ids?: string[]) =>
-  invoke<WikiWorks>('run_wiki_detail_batch', { account, ids });
+export const runWikiDetailBatch = (account: string, ids?: string[], kind?: WikiBatchKind) =>
+  invoke<WikiWorks>('run_wiki_detail_batch', { account, ids, kind });
+export const applyWikiCheckedCount = (account: string, bookId: string, count: number) =>
+  invoke<WikiWorks>('apply_wiki_checked_count', { account, bookId, count });
 export const discardWikiDetailBatch = (account: string) =>
   invoke<WikiWorks>('discard_wiki_detail_batch', { account });
 export const removeLocalWikiWorks = (account: string, ids: string[]) =>

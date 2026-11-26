@@ -10,7 +10,8 @@ use serde_json::{Map, Value};
 use crate::CoreError;
 use crate::upload::html::{
     WIKI_BROWSER_VERIFICATION, WIKI_SESSION_EXPIRED, parse_current_account, parse_wiki_book_detail,
-    parse_works_catalog_page, percent_encode_component,
+    parse_works_catalog_page, parse_works_page, percent_encode_component, wiki_detail_count,
+    wiki_edit_volume_names,
 };
 use crate::upload::protocol::{DEFAULT_WIKI_HOST, canonical_wiki_book_path};
 use crate::upload::verifier::{ReadCancellation, ReadHttp};
@@ -21,6 +22,7 @@ pub struct WorkRow {
     pub title: String,
     pub url: Option<String>,
     pub chapter_count: Option<usize>,
+    pub checked_chapters: Option<usize>,
     pub local_only: bool,
     pub author: String,
     pub status: String,
@@ -35,6 +37,7 @@ pub struct WorkRow {
     pub new_chapters: Option<usize>,
     pub summary: String,
     pub volumes: Vec<String>,
+    pub volumes_checked: bool,
 }
 
 #[derive(Serialize)]
@@ -45,9 +48,19 @@ pub struct WorksView {
     pub detail_batch: Option<DetailBatchProgress>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorksBatchKind {
+    #[default]
+    Detail,
+    Count,
+    Volumes,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DetailBatchProgress {
     pub account: String,
+    pub kind: WorksBatchKind,
     pub total: usize,
     pub remaining: usize,
     pub failed: usize,
@@ -56,6 +69,8 @@ pub struct DetailBatchProgress {
 
 #[derive(Deserialize, Serialize)]
 struct DetailBatch {
+    #[serde(default)]
+    kind: WorksBatchKind,
     total: usize,
     remaining: VecDeque<String>,
     failed: BTreeSet<String>,
@@ -65,6 +80,7 @@ impl DetailBatch {
     fn progress(&self, account: &str, current_title: Option<String>) -> DetailBatchProgress {
         DetailBatchProgress {
             account: account.to_owned(),
+            kind: self.kind,
             total: self.total,
             remaining: self.remaining.len(),
             failed: self.failed.len(),
@@ -168,6 +184,8 @@ impl Catalog {
                     chapter_count: field("chapters")
                         .and_then(Value::as_u64)
                         .and_then(|n| usize::try_from(n).ok()),
+                    checked_chapters: stats_u64("checked_chapters")
+                        .and_then(|n| usize::try_from(n).ok()),
                     local_only: self
                         .full_works_ids
                         .as_ref()
@@ -183,6 +201,9 @@ impl Catalog {
                     extra_links,
                     cover_url,
                     summary: str_field("summary"),
+                    volumes_checked: field("volumes_checked")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
                     volumes: field("volume_names")
                         .and_then(Value::as_array)
                         .into_iter()
@@ -360,16 +381,7 @@ impl WorksStore {
                 book.insert("url".into(), Value::String(url));
             }
             if let Some(count) = row.chapter_count {
-                let prev = book
-                    .get("chapters")
-                    .and_then(Value::as_u64)
-                    .and_then(|n| usize::try_from(n).ok());
-                if let Some(prev_count) = prev
-                    && count > prev_count
-                {
-                    book.insert("new_chapters".into(), Value::from(count - prev_count));
-                }
-                book.insert("chapters".into(), Value::from(count));
+                observe_chapters(book, count, true);
             }
             if !row.author.is_empty() {
                 book.insert("author".into(), Value::String(row.author));
@@ -464,16 +476,16 @@ impl WorksStore {
     pub fn detail_batch(
         &self,
         account: &str,
-        new_ids: Option<Vec<String>>,
+        new_batch: Option<(WorksBatchKind, Vec<String>)>,
         http: &mut impl ReadHttp,
         cancel: &ReadCancellation,
         delay: Duration,
         mut on_progress: impl FnMut(DetailBatchProgress),
     ) -> Result<WorksView, CoreError> {
         let mut catalog = self.load(account)?;
-        if let Some(ids) = new_ids {
+        if let Some((kind, ids)) = new_batch {
             if catalog.detail_batch.is_some() {
-                return Err("Hãy tiếp tục hoặc bỏ lượt tải chi tiết đang dở.".into());
+                return Err("Hãy tiếp tục hoặc bỏ lượt đang dở.".into());
             }
             let mut ids: BTreeSet<_> = ids.into_iter().collect();
             let remaining: VecDeque<_> = catalog
@@ -485,9 +497,10 @@ impl WorksStore {
                 .cloned()
                 .collect();
             if remaining.is_empty() {
-                return Err("Không có tác phẩm có liên kết để tải chi tiết.".into());
+                return Err("Không có tác phẩm có liên kết để xử lý.".into());
             }
             catalog.detail_batch = Some(DetailBatch {
+                kind,
                 total: remaining.len(),
                 remaining,
                 failed: BTreeSet::new(),
@@ -498,6 +511,7 @@ impl WorksStore {
             .detail_batch
             .as_ref()
             .ok_or("Không có lượt tải chi tiết để tiếp tục.")?;
+        let kind = batch.kind;
         let attempts = batch.remaining.len();
         on_progress(batch.progress(account, None));
         if cancel.is_canceled() {
@@ -529,8 +543,14 @@ impl WorksStore {
                 .and_then(Value::as_str)
                 .unwrap_or(&id)
                 .to_owned();
-            on_progress(batch.progress(account, Some(title)));
-            let result = Self::refresh_detail(&mut catalog, &id, http, cancel);
+            on_progress(batch.progress(account, Some(title.clone())));
+            let result = match kind {
+                WorksBatchKind::Detail => Self::refresh_detail(&mut catalog, &id, http, cancel),
+                WorksBatchKind::Count => {
+                    Self::check_chapters(&mut catalog, &id, &title, &works_url, http, cancel, delay)
+                }
+                WorksBatchKind::Volumes => Self::scan_volumes(&mut catalog, &id, http, cancel),
+            };
             if let Err(error) = &result {
                 if cancel.is_canceled() {
                     break;
@@ -567,6 +587,84 @@ impl WorksStore {
         self.save(catalog)
     }
 
+    pub fn apply_checked_count(
+        &self,
+        account: &str,
+        id: &str,
+        expected_online: usize,
+    ) -> Result<WorksView, CoreError> {
+        let mut catalog = self.load(account)?;
+        let book = catalog
+            .books
+            .get_mut(id)
+            .ok_or("Không tìm thấy tác phẩm.")?;
+        let checked = chapter_field(book, "checked_chapters")
+            .filter(|n| *n == expected_online)
+            .ok_or("Số chương đã kiểm tra vừa đổi. Hãy mở lại chi tiết.")?;
+        save_chapter_count(book, checked);
+        self.save(catalog)
+    }
+
+    fn check_chapters(
+        catalog: &mut Catalog,
+        id: &str,
+        title: &str,
+        works_url: &str,
+        http: &mut impl ReadHttp,
+        cancel: &ReadCancellation,
+        delay: Duration,
+    ) -> Result<(), CoreError> {
+        let book = catalog
+            .books
+            .get_mut(id)
+            .ok_or("Không tìm thấy tác phẩm.")?;
+        let escaped = percent_encode_component(title);
+        let works = http.get_html(&format!("{works_url}&q={escaped}"), cancel)?;
+        cancel.check()?;
+        if parse_current_account(&works, DEFAULT_WIKI_HOST) != catalog.username {
+            return Err(WIKI_SESSION_EXPIRED.into());
+        }
+        let found = parse_works_page(&works, id, 0, DEFAULT_WIKI_HOST)?.matched;
+        let count = if let Some(count) = found.as_ref().and_then(|item| item.count.as_ref()) {
+            count.count
+        } else {
+            let path = found
+                .as_ref()
+                .and_then(|item| item.url.as_deref())
+                .and_then(|url| canonical_wiki_book_path(url, DEFAULT_WIKI_HOST).ok())
+                .or_else(|| Self::book_path(book))
+                .ok_or("Tác phẩm chưa có liên kết trên Wikidich.")?;
+            wait_between_requests(delay, cancel)?;
+            let html = http.get_html(&format!("https://{DEFAULT_WIKI_HOST}{path}"), cancel)?;
+            cancel.check()?;
+            wiki_detail_count(&html, id)?
+        };
+        observe_chapters(book, count, false);
+        Ok(())
+    }
+
+    fn scan_volumes(
+        catalog: &mut Catalog,
+        id: &str,
+        http: &mut impl ReadHttp,
+        cancel: &ReadCancellation,
+    ) -> Result<(), CoreError> {
+        let book = catalog
+            .books
+            .get_mut(id)
+            .ok_or("Không tìm thấy tác phẩm.")?;
+        let path = Self::book_path(book).ok_or("Tác phẩm chưa có liên kết trên Wikidich.")?;
+        let html = http.get_html(
+            &format!("https://{DEFAULT_WIKI_HOST}{path}/chinh-sua"),
+            cancel,
+        )?;
+        cancel.check()?;
+        let names = wiki_edit_volume_names(&html, id)?;
+        book.insert("volume_names".into(), Value::from(names));
+        book.insert("volumes_checked".into(), Value::Bool(true));
+        Ok(())
+    }
+
     fn book_path(book: &Map<String, Value>) -> Option<String> {
         canonical_wiki_book_path(book.get("url")?.as_str()?, DEFAULT_WIKI_HOST).ok()
     }
@@ -600,17 +698,7 @@ impl WorksStore {
             book.insert("status".into(), Value::String(detail.status));
         }
         if let Some(next_count) = detail.chapter_count {
-            let prev = book
-                .get("chapters")
-                .and_then(Value::as_u64)
-                .and_then(|n| usize::try_from(n).ok());
-            if let Some(previous) = prev.filter(|previous| *previous != next_count) {
-                book.insert(
-                    "new_chapters".into(),
-                    Value::from(next_count.saturating_sub(previous)),
-                );
-            }
-            book.insert("chapters".into(), Value::from(next_count));
+            observe_chapters(book, next_count, true);
         }
         if let Some(views) = detail.views {
             book.insert("views".into(), Value::from(views));
@@ -636,7 +724,9 @@ impl WorksStore {
         if let Some(summary) = detail.summary {
             book.insert("summary".into(), Value::String(summary));
         }
-        if !detail.volumes.is_empty() {
+        if !detail.volumes.is_empty()
+            && book.get("volumes_checked").and_then(Value::as_bool) != Some(true)
+        {
             book.insert("volume_names".into(), Value::from(detail.volumes));
         }
         Ok(())
@@ -668,6 +758,32 @@ impl WorksStore {
             }
         }
         self.save(catalog)
+    }
+}
+
+fn chapter_field(book: &Map<String, Value>, key: &str) -> Option<usize> {
+    book.get(key)
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+}
+
+fn save_chapter_count(book: &mut Map<String, Value>, count: usize) {
+    if let Some(previous) = chapter_field(book, "chapters").filter(|previous| *previous != count) {
+        book.insert(
+            "new_chapters".into(),
+            Value::from(count.saturating_sub(previous)),
+        );
+    }
+    book.insert("chapters".into(), Value::from(count));
+    book.remove("checked_chapters");
+}
+
+fn observe_chapters(book: &mut Map<String, Value>, count: usize, update_if_higher: bool) {
+    let previous = chapter_field(book, "chapters");
+    if update_if_higher && previous.is_none_or(|prev| count >= prev) {
+        save_chapter_count(book, count);
+    } else {
+        book.insert("checked_chapters".into(), Value::from(count));
     }
 }
 
@@ -988,12 +1104,10 @@ mod tests {
         let view = store
             .detail_batch(
                 "beta",
-                Some(vec![
-                    "b2".into(),
-                    "b1".into(),
-                    "b2".into(),
-                    "unknown".into(),
-                ]),
+                Some((
+                    WorksBatchKind::Detail,
+                    vec!["b2".into(), "b1".into(), "b2".into(), "unknown".into()],
+                )),
                 &mut first,
                 &cancel,
                 Duration::ZERO,
@@ -1095,7 +1209,7 @@ mod tests {
         let view = store
             .detail_batch(
                 "beta",
-                Some(vec!["b1".into(), "b2".into()]),
+                Some((WorksBatchKind::Detail, vec!["b1".into(), "b2".into()])),
                 &mut http,
                 &ReadCancellation::new(),
                 Duration::ZERO,
@@ -1135,5 +1249,110 @@ mod tests {
         let discarded = store.discard_detail_batch("beta").unwrap();
         assert!(discarded.detail_batch.is_none());
         assert!(!discarded.rows[1].summary.is_empty());
+    }
+
+    #[test]
+    fn checks_count_from_works_without_writing_a_lower_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = WorksStore::new(dir.path().join("wiki"));
+        let mk = |count: usize| {
+            page("beta", 1, &["b1"]).replace(
+                "</a></div>",
+                &format!("</a><span class='book-chapter-count'>{count} chương</span></div>"),
+            )
+        };
+        let mut initial = MockPages(VecDeque::from([(0, mk(12))]));
+        store
+            .sync(
+                "beta",
+                &mut initial,
+                &ReadCancellation::new(),
+                Duration::ZERO,
+            )
+            .unwrap();
+
+        let mut http = DetailSequence {
+            responses: VecDeque::from([
+                ("/user/beta/works?start=0".into(), Ok(mk(12))),
+                (
+                    format!(
+                        "/user/beta/works?start=0&q={}",
+                        percent_encode_component("Truyện b1")
+                    ),
+                    Ok(mk(8)),
+                ),
+            ]),
+        };
+        let view = store
+            .detail_batch(
+                "beta",
+                Some((WorksBatchKind::Count, vec!["b1".into()])),
+                &mut http,
+                &ReadCancellation::new(),
+                Duration::ZERO,
+                |_| {},
+            )
+            .unwrap();
+        assert!(http.responses.is_empty());
+        assert_eq!(view.rows[0].chapter_count, Some(12));
+        assert_eq!(view.rows[0].checked_chapters, Some(8));
+        assert!(store.apply_checked_count("beta", "b1", 9).is_err());
+
+        let mut sync = MockPages(VecDeque::from([(0, mk(8))]));
+        let view = store
+            .sync("beta", &mut sync, &ReadCancellation::new(), Duration::ZERO)
+            .unwrap();
+        assert_eq!(view.rows[0].chapter_count, Some(12));
+        let view = store.apply_checked_count("beta", "b1", 8).unwrap();
+        assert_eq!(view.rows[0].chapter_count, Some(8));
+        assert_eq!(view.rows[0].checked_chapters, None);
+    }
+
+    #[test]
+    fn volume_scan_reads_the_edit_page_and_keeps_its_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = WorksStore::new(dir.path().join("wiki"));
+        let mut initial = MockPages(VecDeque::from([(0, page("beta", 1, &["b1"]))]));
+        store
+            .sync(
+                "beta",
+                &mut initial,
+                &ReadCancellation::new(),
+                Duration::ZERO,
+            )
+            .unwrap();
+        let edit = r#"
+          <input name="bookId" value="b1">
+          <div class="volume-info-wrapper"><input name="nameCn" value="Quyển II &amp; ngoại truyện"></div>
+          <div class="volume-info-wrapper"><input name="nameCn" value="Quyển I"></div>
+          <div class="volume-info-wrapper"><input name="nameCn" value="Quyển I"></div>
+        "#;
+        assert!(wiki_edit_volume_names(edit, "b2").is_err());
+        let mut http = DetailSequence {
+            responses: VecDeque::from([
+                (
+                    "/user/beta/works?start=0".into(),
+                    Ok(page("beta", 1, &["b1"])),
+                ),
+                ("/truyen/test-b1/chinh-sua".into(), Ok(edit.into())),
+            ]),
+        };
+        let view = store
+            .detail_batch(
+                "beta",
+                Some((WorksBatchKind::Volumes, vec!["b1".into()])),
+                &mut http,
+                &ReadCancellation::new(),
+                Duration::ZERO,
+                |_| {},
+            )
+            .unwrap();
+        assert!(http.responses.is_empty());
+        assert!(view.rows[0].volumes_checked);
+        assert_eq!(view.rows[0].volumes, ["Quyển II & ngoại truyện", "Quyển I"]);
+
+        let old: DetailBatch =
+            serde_json::from_str(r#"{"total":1,"remaining":["b1"],"failed":[]}"#).unwrap();
+        assert_eq!(old.kind, WorksBatchKind::Detail);
     }
 }

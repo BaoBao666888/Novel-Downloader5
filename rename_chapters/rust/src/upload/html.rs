@@ -888,6 +888,7 @@ pub(crate) fn parse_works_catalog_page(
                 title: title.text(),
                 url: Some(url),
                 chapter_count,
+                checked_chapters: None,
                 local_only: false,
                 author: meta.author,
                 status: meta.status,
@@ -902,6 +903,7 @@ pub(crate) fn parse_works_catalog_page(
                 new_chapters: None,
                 summary: String::new(),
                 volumes: Vec::new(),
+                volumes_checked: false,
             })
         })
         .collect::<Result<_, CoreError>>()?;
@@ -1054,18 +1056,19 @@ fn parse_fuzzy_sign_rotate(html: &str) -> Result<usize, CoreError> {
     Ok(0)
 }
 
+fn detail_id(root: &ElementNode, html: &str) -> String {
+    root.find_first(&|el| el.tag == "input" && el.attr("name") == Some("bookId"))
+        .and_then(|el| el.attr("value"))
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| parse_js_string_var(html, "bookId"))
+}
+
 fn detail_identity(root: &ElementNode, html: &str) -> (String, String, Option<usize>) {
     let info = root
         .find_first(&|el| el.has_class("cover-info"))
         .unwrap_or(root);
-
-    let id = root
-        .find_first(&|el| el.tag == "input" && el.attr("name") == Some("bookId"))
-        .and_then(|el| el.attr("value"))
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| parse_js_string_var(html, "bookId"));
-
+    let id = detail_id(root, html);
     let title = info
         .find_first(&|el| el.tag == "h2")
         .map(ElementNode::text)
@@ -1176,6 +1179,38 @@ pub fn parse_wiki_book_detail(html: &str, host: &str) -> Result<WikiBookDetail, 
             .find_first(&|el| el.has_class("book-desc-detail"))
             .map(|el| el.paragraphs().chars().take(32_000).collect()),
     })
+}
+
+pub(crate) fn wiki_detail_count(html: &str, book_id: &str) -> Result<usize, CoreError> {
+    let (id, _, count) = detail_identity(&parse_html(html), html);
+    if id != book_id {
+        return Err("Trang Wikidich trả về tác phẩm khác.".into());
+    }
+    count.ok_or_else(|| "Wikidich chưa hiển thị số chương của tác phẩm.".into())
+}
+
+pub(crate) fn wiki_edit_volume_names(html: &str, book_id: &str) -> Result<Vec<String>, CoreError> {
+    let root = parse_html(html);
+    if detail_id(&root, html) != book_id {
+        return Err("Trang chỉnh sửa không khớp tác phẩm đang chọn.".into());
+    }
+    let mut wrappers = Vec::new();
+    root.find_all(&|el| el.has_class("volume-info-wrapper"), &mut wrappers);
+    if wrappers.is_empty() {
+        return Err("Wikidich chưa trả danh sách quyển trên trang chỉnh sửa.".into());
+    }
+    let mut names = Vec::new();
+    for wrapper in wrappers {
+        let name = wrapper
+            .find_first(&|el| el.tag == "input" && el.attr("name") == Some("nameCn"))
+            .and_then(|input| input.attr("value"))
+            .unwrap_or_default();
+        let name = name.trim();
+        if !name.is_empty() && !names.iter().any(|previous| previous == name) {
+            names.push(name.to_owned());
+        }
+    }
+    Ok(names)
 }
 
 pub fn parse_index_page(html: &str, start: usize) -> (usize, usize) {
