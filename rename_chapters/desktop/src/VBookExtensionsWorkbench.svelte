@@ -250,11 +250,31 @@
       .filter((item) => item.title)
   );
   const titlePositions = $derived(new Map(titleRows.map((item, index) => [item.index, index + 1])));
+  function tocGroups(entries: VBookTocItem[]) {
+    const groups: { section?: VBookTocItem; chapters: VBookTocItem[] }[] = [];
+    let group: (typeof groups)[number] = { chapters: [] };
+    for (const entry of entries) {
+      if (entry.item_type === 'section') {
+        if (group.section || group.chapters.length) groups.push(group);
+        group = { section: entry, chapters: [] };
+      } else {
+        group.chapters.push(entry);
+      }
+    }
+    if (group.section || group.chapters.length) groups.push(group);
+    return groups;
+  }
+
+  const volumes = $derived(tocGroups(exploreToc));
   const chapterChoices = $derived.by(() => {
     const query = tocSearch.trim().toLocaleLowerCase('vi');
-    if (!query) return exploreToc;
-    return exploreToc.filter(chapter => chapter.name.toLocaleLowerCase('vi').includes(query)
-      || String(titlePositions.get(chapter.index) ?? '').includes(query));
+    return volumes.flatMap(({ section, chapters }) => {
+      const matchingVolume = section?.name.toLocaleLowerCase('vi').includes(query);
+      return chapters.filter(chapter => !query || matchingVolume
+        || chapter.name.toLocaleLowerCase('vi').includes(query)
+        || String(titlePositions.get(chapter.index) ?? '').includes(query))
+        .map(chapter => ({ chapter, section }));
+    });
   });
   const tocPageCount = $derived(Math.max(1, Math.ceil(chapterChoices.length / tocPageSize)));
   const tocWindow = $derived(chapterChoices.slice(tocPage * tocPageSize, (tocPage + 1) * tocPageSize));
@@ -1398,7 +1418,7 @@
 
   function openChapterToc() {
     tocSearch = '';
-    const selected = exploreToc.findIndex(chapter => chapter.index === openedChapter);
+    const selected = chapterChoices.findIndex(({ chapter }) => chapter.index === openedChapter);
     tocPage = Math.max(0, Math.floor(selected / tocPageSize));
     chapterToc.showModal();
     void tick().then(() => chapterToc.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }));
@@ -2615,17 +2635,20 @@
 
 <dialog class="reader-toc-dialog" bind:this={chapterToc} aria-labelledby="online-toc-title">
   <header class="toc-title">
-    <h2 id="online-toc-title">Mục lục <span class="num">{exploreToc.length}</span></h2>
+    <h2 id="online-toc-title">Mục lục <span class="num">{chapterChoices.length}</span></h2>
     <button class="studio-icon-btn" type="button" aria-label="Đóng mục lục" title="Đóng mục lục"
       onclick={() => chapterToc.close()}><StudioIcon name="close" size={19} /></button>
   </header>
   <input type="search" aria-label="Tìm chương" placeholder="Tìm tên hoặc số chương…"
     bind:value={tocSearch} oninput={() => { tocPage = 0; }} />
   <ul class="online-toc-rows">
-    {#each tocWindow as chapter (chapter.index)}
+    {#each tocWindow as { chapter, section }, index (chapter.index)}
+      {#if section && (index === 0 || tocWindow[index - 1].section?.index !== section.index)}
+        <li class="toc-volume-label"><strong>{section.name}</strong></li>
+      {/if}
       <li>
         <button type="button" class="explore-item-btn" aria-current={openedChapter === chapter.index ? 'true' : undefined}
-          disabled={chapter.pay || chapter.item_type === 'section' || !chapter.url}
+          disabled={chapter.pay || !chapter.url}
           onclick={() => { chapterToc.close(); if (exploreChap?.kind === 'media_tracks') playEpisode(chapter); else void openExploreChap(chapter); }}>
           {#if titlePositions.has(chapter.index)}<small>{titlePositions.get(chapter.index)}</small>{/if}
           <span>{chapter.name}</span>
@@ -2727,6 +2750,63 @@
   <div class="dialog-actions"><button class="button" type="button" onclick={() => chapterTools.close()}>Đóng</button></div>
 </dialog>
 
+{#snippet bookText(title: string, text: string, id: string)}
+  <section class="book-info">
+    <h2>{title}</h2>
+    {#if text.length > 420 && id === 'vbook-detail-text'}
+      <details class="long-book-detail">
+        <summary>Xem chi tiết</summary>
+        <p class="book-description">{text}</p>
+      </details>
+    {:else}
+      <p {id} class="book-description"
+        class:description-preview={text.length > 420 && !descriptionExpanded}>{text}</p>
+      {#if text.length > 420}
+        <button type="button" class="mini-btn" aria-expanded={descriptionExpanded}
+          aria-controls={id} onclick={() => { descriptionExpanded = !descriptionExpanded; }}>
+          {descriptionExpanded ? 'Thu gọn' : 'Đọc tiếp'}
+        </button>
+      {/if}
+    {/if}
+  </section>
+{/snippet}
+
+{#snippet relatedGroup(title: string, sources: VBookListSource[])}
+  {#if sources.length}
+    <section class="book-info">
+      <h2>{title}</h2>
+      <div class="detail-links">
+        {#each sources as source}
+          <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || title}</button>
+        {/each}
+      </div>
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet bookChapters(chapters: VBookTocItem[])}
+  <ul class="explore-list">
+          {#each chapters as ch (ch.index)}
+            <li>
+              <button
+                type="button"
+                class="explore-item-btn"
+                onclick={() => openExploreChap(ch)}
+                disabled={exploreBusy || batchBusy || ch.pay || !ch.url}
+              >
+                <strong>
+                  {#if titlePositions.has(ch.index)}
+                    <small class="toc-position">{titlePositions.get(ch.index)}.</small>
+                  {/if}
+                  {ch.name}
+                </strong>
+                {#if ch.pay}<span>Cần quyền truy cập</span>{/if}
+              </button>
+            </li>
+          {/each}
+        </ul>
+{/snippet}
+
 {#if (readerPage === 'extension' || readerPage === 'book' || readerPage === 'chapter') && exploreTarget}
 <section class="vbook-reader-page">
   {#if readerPage !== 'chapter'}
@@ -2760,24 +2840,8 @@
       </button>
     {/if}
   {:else if readerPage === 'book'}
-    <div class="book-layout" class:paired={Boolean((exploreDetail || detailPending) && (exploreTarget.scripts.toc || commentSource))}>
-      {#if detailPending}
-        <div class="detail-box detail-placeholder" aria-busy="true">
-          <div class="detail-cover"><div class="skeleton-block cover-placeholder" aria-hidden="true"></div></div>
-          <div class="detail-body"><Skeleton count={5} /></div>
-        </div>
-      {:else if exploreDetail}
-          {@const description = [exploreDetail.description, exploreDetail.detail_text]
-            .filter((text, index, parts) => text && parts.indexOf(text) === index).join('\n\n')}
-          <div class="detail-box">
-          <div class="detail-cover"><BookCover title={exploreDetail.name} url={exploreDetail.cover} /></div>
-          <div class="detail-body">
-          <div class="ext-meta">
-            {#if exploreDetail.author}<span>{exploreDetail.author}</span>{/if}
-            {#if exploreDetail.genres.length > 0}<span>· {exploreDetail.genres.join(', ')}</span>{/if}
-          </div>
-          {#if exploreDetail || exploreToc.length || exploreBusy}
-            <div class="book-actions-inline" role="group" aria-label="Thao tác truyện">
+    {#if exploreDetail || exploreToc.length}
+            <div class="book-actions" role="group" aria-label="Thao tác truyện">
               <button class="button primary icon-label" type="button" disabled={shelfBusy || exploreBusy}
                 onclick={() => savedOnline ? unsaveDialog.showModal() : changeOnlineShelf()}>
                 <StudioIcon name={savedOnline ? 'check' : 'plus'} size={16} />
@@ -2795,33 +2859,64 @@
                 {/if}
               {/if}
             </div>
-          {/if}
-          {#if description}
-            <p id="vbook-description" class="ext-desc book-description"
-              class:description-preview={description.length > 420 && !descriptionExpanded}
-              class:description-full={descriptionExpanded}>{description}</p>
-            {#if description.length > 420}
-              <button type="button" class="mini-btn" aria-expanded={descriptionExpanded}
-                aria-controls="vbook-description" onclick={() => { descriptionExpanded = !descriptionExpanded; }}>
-                {descriptionExpanded ? 'Thu gọn giới thiệu' : 'Đọc thêm giới thiệu'}
-              </button>
-            {/if}
-          {/if}
-          <div class="detail-links">
-            {#each exploreDetail.genre_sources as source}
-              <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || 'Thể loại'}</button>
-            {/each}
-            {#each exploreDetail.suggestions as source}
-              <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || 'Truyện gợi ý'}</button>
-            {/each}
-            {#each exploreDetail.reviews as source}
-              <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || 'Đánh giá'}</button>
-            {/each}
-            {#each exploreDetail.comments as source}
-              <button class="mini-btn" type="button" onclick={() => openComments(source)}>{source.title || 'Bình luận'}</button>
-            {/each}
+    {/if}
+    <div class="book-layout" class:paired={Boolean((exploreDetail || detailPending) && exploreTarget.scripts.toc)}>
+      {#if detailPending}
+        <div class="detail-box detail-placeholder" aria-busy="true">
+          <div class="detail-hero">
+            <div class="detail-cover"><div class="skeleton-block cover-placeholder" aria-hidden="true"></div></div>
+            <div class="detail-meta"><Skeleton count={4} /></div>
           </div>
+        </div>
+      {:else if exploreDetail}
+        {@const book = exploreDetail}
+        <div class="detail-box">
+          <div class="detail-hero">
+            <div class="detail-cover"><BookCover title={book.name} url={book.cover} /></div>
+            <dl class="detail-meta">
+              {#if book.author}<div><dt>Tác giả</dt><dd>{book.author}</dd></div>{/if}
+              {#if book.format}<div><dt>Định dạng</dt><dd>{book.format}</dd></div>{/if}
+              {#if book.ongoing !== null}<div><dt>Trạng thái</dt><dd>{book.ongoing ? 'Đang cập nhật' : 'Đã hoàn thành'}</dd></div>{/if}
+              <div><dt>Nguồn</dt><dd>{exploreTarget.name}</dd></div>
+            </dl>
           </div>
+          {#if book.description.trim()}
+            {@render bookText('Giới thiệu', book.description, 'vbook-description')}
+          {/if}
+          {#if book.detail_text.trim() && book.detail_text.trim() !== book.description.trim()}
+            {@render bookText('Thông tin chi tiết', book.detail_text, 'vbook-detail-text')}
+          {/if}
+          {#if book.genre_sources.length || book.genres.length}
+            <section class="book-info">
+              <h2>Thể loại</h2>
+              <div class="detail-links">
+                {#each book.genre_sources as source}
+                  <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || 'Thể loại'}</button>
+                {/each}
+                {#each book.genres.filter(genre => !book.genre_sources.some(source => source.title === genre)) as genre}
+                  <span class="genre-tag">{genre}</span>
+                {/each}
+              </div>
+            </section>
+          {/if}
+          {@render relatedGroup('Truyện gợi ý', book.suggestions)}
+          {@render relatedGroup('Đánh giá', book.reviews)}
+          {#if book.comments.length || commentSource}
+            <section class="book-info">
+              <h2>Bình luận</h2>
+              <div class="detail-links">
+                {#each book.comments as source}
+                  <button class="mini-btn" type="button" aria-pressed={commentSource === source}
+                    onclick={() => openComments(source)}>{source.title || 'Xem bình luận'}</button>
+                {/each}
+              </div>
+              {#if commentSource}
+                {#key commentSource}
+                  <VBookComments extensionId={exploreTarget.id} source={commentSource} onClose={() => commentSource = null} />
+                {/key}
+              {/if}
+            </section>
+          {/if}
         </div>
       {/if}
 
@@ -2833,15 +2928,9 @@
               onclick={() => loadExploreBookByUrl(bookAddress)}>Mở mục lục online</button>{/if}
           </div>
         {/if}
-      {#if commentSource && exploreTarget}
-        {#key commentSource}
-          <VBookComments extensionId={exploreTarget.id} source={commentSource} onClose={() => commentSource = null} />
-        {/key}
-      {/if}
-
       {#if exploreTarget?.scripts.toc}
       <div class="toc-title">
-        <h2>Mục lục {#if !tocPending}<span class="num">{exploreToc.length}</span>{/if}</h2>
+        <h2>Mục lục {#if !tocPending}<span class="num">{volumes.reduce((total, group) => total + group.chapters.length, 0)}</span>{/if}</h2>
         <button class="studio-icon-btn" type="button" aria-label="Cập nhật mục lục" title="Cập nhật mục lục"
           disabled={exploreBusy || batchBusy} onclick={refreshBookToc}><StudioIcon name="refresh" size={18} /></button>
       </div>
@@ -2911,26 +3000,16 @@
                         {#if batchResult && batchResult.failed > 0}
               <p class="muted-hint">Có {batchResult.failed} chương không tải được.</p>
             {/if}
-        <ul class="explore-list">
-          {#each exploreToc as ch (ch.index)}
-            <li>
-              <button
-                type="button"
-                class="explore-item-btn"
-                onclick={() => openExploreChap(ch)}
-                disabled={exploreBusy || batchBusy || ch.item_type === 'section' || ch.pay || !ch.url}
-              >
-                <strong>
-                  {#if titlePositions.has(ch.index)}
-                    <small class="toc-position">{titlePositions.get(ch.index)}.</small>
-                  {/if}
-                  {ch.name}
-                </strong>
-                {#if ch.pay}<span>Cần quyền truy cập</span>{/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
+        {#each volumes as { section, chapters } (section?.index ?? -1)}
+          {#if section}
+            <details class="toc-volume" open>
+              <summary><strong>{section.name}</strong><small class="num">{chapters.length}</small></summary>
+              {@render bookChapters(chapters)}
+            </details>
+          {:else}
+            {@render bookChapters(chapters)}
+          {/if}
+        {/each}
       {/if}
 
       {/if}
@@ -3832,15 +3911,28 @@
   .book-sections h2 { display: flex; gap: 9px; align-items: center; font-size: 1.2rem; margin: 0 0 5px; }
   .book-sections h2 span { color: var(--muted); font-size: .85em; font-weight: 500; }
   .detail-box {
-    display: flex; align-items: flex-start; gap: clamp(12px, 2vw, 22px); min-width: 0;
-    padding: clamp(12px, 2vw, 20px); border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--sheet);
+    display: grid; gap: 18px; min-width: 0;
+    padding: clamp(14px, 2vw, 23px); border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--sheet);
   }
-  .detail-cover { width: clamp(105px, 36%, 168px); flex-shrink: 0; }
-  .detail-body { flex: 1; min-width: 0; max-width: 78ch; }
-  .detail-body .ext-desc { line-height: 1.52; margin-block: 8px; overflow-wrap: anywhere; }
-  .book-description { white-space: pre-wrap; }
-  .description-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
-  .description-full { max-height: 32vh; overflow: auto; padding-inline-end: 7px; }
+  .detail-hero {
+    display: flex; align-items: start; gap: clamp(12px, 2vw, 24px); min-width: 0;
+  }
+  .detail-cover { width: clamp(116px, 49%, 244px); flex-shrink: 0; }
+  .detail-meta { display: grid; flex: 1; min-width: 0; gap: 10px; margin: 0; padding-block: 3px; overflow-wrap: anywhere; }
+  .detail-meta dt { color: var(--muted); font-size: .8rem; }
+  .detail-meta dd { margin: 2px 0 0; font-size: clamp(.88rem, 1.25vw, 1.02rem); font-weight: 650; }
+  .book-info { border-block-start: 1px solid var(--line); padding-block-start: 13px; min-width: 0; }
+  .book-info h2 { font-size: clamp(1rem, 1.5vw, 1.16rem); margin: 0 0 6px; }
+  .book-description { font-size: clamp(.94rem, 1.35vw, 1.06rem); line-height: 1.57; margin: 0 0 7px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .description-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
+  .long-book-detail summary { color: var(--accent); }
+  .long-book-detail .book-description { margin-top: 8px; }
+  .genre-tag { padding: 5px 9px; border-radius: 20px; background: var(--sheet-elevated); color: var(--muted); font-size: .83rem; }
+  .toc-volume { border: 1px solid var(--line); border-radius: var(--radius-sm); padding-inline: 8px; min-width: 0; }
+  .toc-volume summary, .toc-volume-label { color: var(--ink); padding: 9px 6px; }
+  .toc-volume summary { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+  .toc-volume summary strong { margin-inline-end: auto; }
+  .toc-volume-label { font-size: .92rem; border-block-end: 1px solid var(--line); }
   .cover-placeholder { width: 100%; aspect-ratio: 2 / 3; height: auto; }
   .toc-placeholder { display: grid; gap: 6px; }
   .toc-placeholder-row {
@@ -3848,15 +3940,14 @@
     border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sheet-elevated);
   }
   .source-actions .button { margin: 0 5px 5px 0; }
-  .book-actions-inline {
-    display: flex; flex-wrap: wrap; gap: 8px; margin-block: 10px 6px;
+  .book-actions {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-block: 2px;
   }
-  .book-actions-inline button { min-height: 38px; padding-inline: 14px; }
+  .book-actions button { min-height: 38px; padding-inline: 14px; }
   .download-book-form { display: grid; gap: 12px; }
   .download-format { display: grid; gap: 4px; }
   @media (min-width: 880px) {
-    .book-layout.paired { grid-template-columns: minmax(305px, 0.7fr) minmax(0, 1fr); }
-    .paired .detail-box { position: sticky; top: 18px; }
+    .book-layout.paired { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   }
   :global([data-reader-layout='text']) .detail-cover { display: none; }
   .url-dialog { width: min(94vw, 520px); }

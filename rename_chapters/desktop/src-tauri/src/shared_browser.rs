@@ -120,6 +120,8 @@ pub struct SharedBrowserState {
     user_agent: std::sync::OnceLock<String>,
     cookie_targets: Mutex<std::collections::BTreeMap<String, Url>>,
     checkpoint_pending: std::sync::atomic::AtomicBool,
+    #[cfg(windows)]
+    closing: std::sync::atomic::AtomicU8,
     viewport: Mutex<BrowserViewport>,
     tabs: Mutex<TabRegistry>,
 }
@@ -152,13 +154,15 @@ impl TabRegistry {
     fn saved_entries(&self) -> Vec<SavedTabEntry> {
         self.tabs
             .iter()
-            .filter(|tab| !tab.url.trim().is_empty())
-            .take(MAX_OPEN_TABS)
-            .map(|tab| SavedTabEntry {
-                title: tab.title.clone(),
-                url: tab.url.clone(),
-                zoom: tab.zoom,
+            .filter_map(|tab| {
+                let url = Url::parse(&tab.url).ok()?;
+                should_record_history(&url).then(|| SavedTabEntry {
+                    title: tab.title.clone(),
+                    url: history_url_without_fragment(&url),
+                    zoom: tab.zoom,
+                })
             })
+            .take(MAX_OPEN_TABS)
             .collect()
     }
 }
@@ -174,6 +178,8 @@ impl Default for SharedBrowserState {
             user_agent: std::sync::OnceLock::new(),
             cookie_targets: Mutex::default(),
             checkpoint_pending: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(windows)]
+            closing: std::sync::atomic::AtomicU8::new(0),
             viewport: Mutex::default(),
             tabs: Mutex::new(TabRegistry::default()),
         }
@@ -307,6 +313,12 @@ pub fn should_record_history(url: &Url) -> bool {
         )
     });
     !sensitive
+        && !url.query_pairs().any(|(key, _)| {
+            matches!(
+                key.to_ascii_lowercase().as_str(),
+                "access_token" | "id_token" | "refresh_token" | "oauth_token" | "api_key" | "client_secret"
+            )
+        })
 }
 
 fn history_url_without_fragment(url: &Url) -> String {
@@ -917,6 +929,49 @@ pub(crate) fn save_session_cookies(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn sync_live_browser_urls(app: &AppHandle) {
+    let tabs = app.state::<SharedBrowserState>().tabs.lock()
+        .map(|registry| registry.tabs.clone())
+        .unwrap_or_default();
+    for tab in tabs {
+        let Some(view) = app.get_webview(&tab.label) else { continue; };
+        if let Ok(url) = view.url()
+            && is_allowed_web_url(&url)
+            && url.as_str() != tab.url
+        {
+            update_tab_page(app, tab.id, Some(&url), None);
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn before_close(window: &tauri::Window, api: &tauri::CloseRequestApi) {
+    let app = window.app_handle();
+    if window.label() != "main" || app.get_webview(COOKIE_VIEW_LABEL).is_none() {
+        return;
+    }
+    let state = app.state::<SharedBrowserState>();
+    match state.closing.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire) {
+        Err(2) => return,
+        Err(_) => { api.prevent_close(); return; }
+        Ok(_) => api.prevent_close(),
+    }
+    let app = app.clone();
+    let window = window.clone();
+    let (finished, wait) = std::sync::mpsc::sync_channel(1);
+    let check_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        sync_live_browser_urls(&check_app);
+        let _ = save_session_cookies(&check_app);
+        let _ = finished.send(());
+    });
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = wait.recv_timeout(std::time::Duration::from_secs(2));
+        app.state::<SharedBrowserState>().closing.store(2, Ordering::Release);
+        let _ = window.close();
+    });
+}
+
 pub fn schedule_cookie_checkpoint(app: &AppHandle) {
     if !cfg!(windows) {
         return;
@@ -939,8 +994,11 @@ pub fn schedule_cookie_checkpoint(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn shared_browser_checkpoint(app: AppHandle) {
-    schedule_cookie_checkpoint(&app);
+pub async fn shared_browser_checkpoint(app: AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        sync_live_browser_urls(&app);
+        schedule_cookie_checkpoint(&app);
+    }).await;
 }
 
 pub fn webview_user_agent(app: &AppHandle) -> Option<String> {
@@ -1544,6 +1602,9 @@ pub async fn shared_browser_restore_session(
             load_persisted_from(&root)?.saved_tabs
         };
         for item in saved {
+            if !Url::parse(&item.url).is_ok_and(|url| should_record_history(&url)) {
+                continue;
+            }
             if let Ok(snapshot) = open_in_shared_browser(&app, &item.url, Some(&item.title), true)
                 && let Some(last) = snapshot.tabs.last()
                 && (item.zoom - 1.0).abs() > 0.01

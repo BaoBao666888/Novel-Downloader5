@@ -5,7 +5,7 @@
     files: 'M3 19V5h7l2 3h9v11z',
     browser: 'M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0z M3 12h18 M12 3a15 15 0 0 0 0 18 15 15 0 0 0 0-18z',
     wikidich: 'M4 4h12a2 2 0 0 1 2 2v12H6a2 2 0 0 0 0 4h13 M4 4v16 M8 8h6 M8 12h4',
-    settings: 'M10 3h4l1 3 3 1 3 1v4l-2 2v3l-3 3-3-1-3 2-4-2v-3l-3-2V9l3-1 1-3z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    settings: 'M10 3h4l.7 2.5 2 .9 2.3-1.2 2 3.5-1.8 1.8v3l1.8 1.8-2 3.5-2.3-1.2-2 .9L14 21h-4l-.7-2.5-2-.9L5 18.8l-2-3.5 1.8-1.8v-3L3 8.7l2-3.5 2.3 1.2 2-.9z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     sun: 'M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z',
     moon: 'M20 15a8.5 8.5 0 0 1-11-11 8.5 8.5 0 1 0 11 11z',
     history: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
@@ -35,11 +35,11 @@
     minus: 'M5 12h14',
     check: 'm5 12 4 4L19 6',
     eye: 'M2 12s3-6 10-6 10 6 10 6-3 6-10 6-10-6-10-6z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
-    more: 'M12 5v.1 M12 12v.1 M12 19v.1',
+    more: '',
     back: 'M20 12H4 M11 5l-7 7 7 7',
     forward_nav: 'M4 12h16 M13 5l7 7-7 7',
     chevron: 'm9 6 6 6-6 6',
-    refresh: 'M20 7v5h-5 M4 17v-5h5 M4.5 9a8 8 0 0 1 13-4l2.5 3 M19.5 15a8 8 0 0 1-13 4L4 16',
+    refresh: 'M20 5v5h-5 M4 19v-5h5 M4.8 8a8 8 0 0 1 13.4-1.5L20 10 M19.2 16a8 8 0 0 1-13.4 1.5L4 14',
     bookmark: 'M6 3h12v18l-6-4-6 4z',
     pause: 'M9 5H6v14h3z M18 5h-3v14h3z',
     volume: 'M3 9v6h4l5 4V5L7 9z M15 8a5 5 0 0 1 0 8 M18 5a9 9 0 0 1 0 14',
@@ -74,8 +74,14 @@
 </script>
 
 <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none"
-  stroke="currentColor" stroke-width={name === 'more' ? 3 : 1.75} stroke-linecap="round" stroke-linejoin="round">
-  <path d={paths[name]} />
+  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  {#if name === 'more'}
+    <circle cx="12" cy="5" r="1.55" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.55" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="19" r="1.55" fill="currentColor" stroke="none" />
+  {:else}
+    <path d={paths[name]} />
+  {/if}
 </svg>
 
 <style>

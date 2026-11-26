@@ -618,6 +618,61 @@ select:focus {
   border-color: var(--accent);
   background: var(--sheet-elevated);
 }
+
+input.studio-range[type="range"] {
+  --range-size: 14px;
+  appearance: none;
+  display: var(--range-display, block);
+  inline-size: var(--range-width, 100%);
+  min-block-size: 28px;
+  block-size: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+input.studio-range[type="range"]:focus-visible {
+  outline: 2px solid var(--range-accent, var(--accent));
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+input.studio-range[type="range"]:disabled { cursor: default; opacity: .55; }
+.studio-range::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--range-track, linear-gradient(90deg,
+    var(--range-accent, var(--accent)) var(--range-fill, 0%),
+    var(--range-idle, var(--line)) var(--range-fill, 0%)));
+}
+.studio-range::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--range-size);
+  height: var(--range-size);
+  margin-top: calc((5px - var(--range-size)) / 2);
+  border-radius: 50%;
+  background: var(--range-accent, var(--accent));
+  box-shadow: 0 0 0 2px var(--player-surface, var(--sheet));
+}
+.studio-range::-moz-range-track {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--range-idle, var(--line));
+}
+.studio-range:not(.seek-range)::-moz-range-progress {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--range-accent, var(--accent));
+}
+.studio-range::-moz-range-thumb {
+  width: var(--range-size);
+  height: var(--range-size);
+  border: 0;
+  border-radius: 50%;
+  background: var(--range-accent, var(--accent));
+}
+
 textarea { resize: vertical; }
 .format, .tokens button, code {
   font-family: "Cascadia Mono", Consolas, monospace;

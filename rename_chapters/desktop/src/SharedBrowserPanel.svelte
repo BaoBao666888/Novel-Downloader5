@@ -53,10 +53,17 @@
     }
   }
 
+  let openedBrowser = false;
+
   function refresh() {
     const request = ++requestedSnapshot;
     return getSharedBrowserState().then(next => {
-      if (request === requestedSnapshot && active && !busy) applySnapshot(next);
+      if (request !== requestedSnapshot || !active || busy) return;
+      applySnapshot(next);
+      if (!openedBrowser) {
+        openedBrowser = true;
+        if (!next.tabs.length && next.saved_tabs.length) void restore();
+      }
     }).catch(cause => {
       if (request === requestedSnapshot && active && !snapshot) toast('error', String(cause));
     });

@@ -712,6 +712,12 @@ fn main() {
     }
 
     tauri::Builder::default()
+        .on_window_event(|_window, _event| {
+            #[cfg(windows)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = _event {
+                shared_browser::before_close(_window, api);
+            }
+        })
         .manage(vbook_media::TrackMedia::default())
         .register_asynchronous_uri_scheme_protocol("studio-media", vbook_media::handle)
         .setup(|app| {

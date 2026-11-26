@@ -1,6 +1,7 @@
 <script lang="ts">
   import type Hls from 'hls.js';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { writable } from 'svelte/store';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import {
@@ -137,6 +138,9 @@
   let media = $state<HTMLMediaElement>();
   let dub = $state<HTMLAudioElement>();
   let expanded = $state(false);
+  let nativeFullscreen = false;
+  let changingFullscreen = false;
+  let destroyed = false;
   let mainHls = $state<Hls>();
   let hlsLevels = $state<{ index: number; label: string }[]>([]);
   let selectedHlsLevel = $state(-1);
@@ -463,8 +467,35 @@
     else if (audio.paused) void audio.play().catch(() => {});
   }
 
+  function centerCaptions() {
+    if (audioOnly || !media || caption === 'off') return;
+    const line = expanded && controlsVisible ? -4 : -2;
+    for (const track of Array.from(media.textTracks)) {
+      if (track.mode !== 'showing') continue;
+      for (const cue of Array.from(track.activeCues ?? [])) {
+        if (!(cue instanceof VTTCue)) continue;
+        if (cue.align !== 'center' || cue.position !== 50 || cue.positionAlign !== 'center'
+          || cue.size !== 90 || cue.line !== line || cue.lineAlign !== 'end'
+          || !cue.snapToLines || cue.vertical || cue.region) {
+          cue.vertical = '';
+          cue.region = null;
+          cue.align = 'center';
+          cue.positionAlign = 'center';
+          cue.position = 50;
+          cue.size = 90;
+          cue.snapToLines = true;
+          cue.lineAlign = 'end';
+          cue.line = line;
+        }
+      }
+    }
+  }
+
+  $effect(centerCaptions);
+
   function updateTimeline() {
     if (!media) return;
+    centerCaptions();
     current = media.currentTime;
     duration = Number.isFinite(media.duration) ? media.duration : 0;
     const ranges = media.buffered;
@@ -531,20 +562,50 @@
   }
 
   async function expand() {
-    if (document.fullscreenElement === panel) {
-      await document.exitFullscreen();
-      return;
-    }
-    if (expanded) {
-      expanded = false;
-      return;
-    }
+    if (changingFullscreen || !panel) return;
+    changingFullscreen = true;
+    const target = panel;
     try {
-      await panel?.requestFullscreen();
-    } catch {
-      expanded = true;
+      if (nativeFullscreen) {
+        await getCurrentWindow().setFullscreen(false);
+        nativeFullscreen = false;
+        expanded = false;
+      } else if (document.fullscreenElement === target) {
+        await document.exitFullscreen();
+      } else if (expanded) {
+        expanded = false;
+      } else {
+        try {
+          await getCurrentWindow().setFullscreen(true);
+          if (destroyed) {
+            await getCurrentWindow().setFullscreen(false);
+            return;
+          }
+          nativeFullscreen = true;
+          expanded = true;
+        } catch {
+          try {
+            await target.requestFullscreen();
+          } catch {
+            if (!destroyed) expanded = true;
+          }
+        }
+      }
+      showControlsTemporarily();
+    } catch (cause) {
+      toast('error', 'Không đổi được chế độ toàn màn hình: ' + String(cause));
+    } finally {
+      changingFullscreen = false;
     }
   }
+
+  onDestroy(() => {
+    destroyed = true;
+    clearTimeout(hideTimer);
+    if (nativeFullscreen && !changingFullscreen) {
+      void getCurrentWindow().setFullscreen(false).catch(() => {});
+    }
+  });
 
   async function togglePip() {
     if (!(media instanceof HTMLVideoElement) || !document.pictureInPictureEnabled) return;
@@ -557,15 +618,18 @@
   }
 
   function fullscreenChanged() {
-    expanded = document.fullscreenElement === panel;
+    if (!nativeFullscreen) expanded = document.fullscreenElement === panel;
   }
 
   function keydown(event: KeyboardEvent) {
-    if (document.querySelector('dialog[open]') || (event.target as Element | null)?.closest('input,select,textarea')) return;
-    if (event.key === 'Escape' && expanded && !settings?.open && document.fullscreenElement !== panel) {
-      expanded = false;
+    if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (event.key === 'Escape' && expanded && document.fullscreenElement !== panel) {
+      event.preventDefault();
+      void expand();
       return;
     }
+    if (expanded && event.key === 'Tab') showControlsTemporarily();
+    if ((event.target as Element | null)?.closest('input,select,textarea')) return;
     if (!source) return;
     if (event.key === ' ' || event.key.toLowerCase() === 'k') {
       event.preventDefault();
@@ -587,8 +651,9 @@
       muted = !muted;
     } else if (event.key.toLowerCase() === 'c' && !audioOnly && anyCaptions) {
       toggleCaptions();
-    } else if (event.key.toLowerCase() === 'f' && !audioOnly) {
-      void expand();
+    } else if ((event.key.toLowerCase() === 'f' || event.key === 'F11') && !audioOnly) {
+      event.preventDefault();
+      if (!event.repeat) void expand();
     }
   }
 
@@ -687,7 +752,7 @@
   class="studio-player"
   class:audio-only={audioOnly}
   class:expanded
-  class:controls-hidden={!audioOnly && playing && !controlsVisible}
+  class:controls-hidden={!audioOnly && playing && !controlsVisible && expanded}
   bind:this={panel}
   aria-label={audioOnly ? 'Trình phát âm thanh' : 'Trình phát video'}
   onpointermove={showControlsTemporarily}
@@ -786,7 +851,8 @@
       aria-busy={busy || (loading && !!source)}
       onclick={event => {
         if ((event.target as Element).closest('button,input,select')) return;
-        toggle();
+        if (expanded && !controlsVisible) showControlsTemporarily();
+        else toggle();
       }}
     >
       <!-- svelte-ignore a11y_media_has_caption (Subtitles are attached dynamically from resolved tracks.) -->
@@ -832,7 +898,7 @@
         <audio bind:this={dub} preload="auto" oncanplay={() => syncDub(true)} onerror={resetDub}></audio>
       {/if}
 
-      <div class="stage-top-bar">
+      <div class="stage-top-bar" inert={expanded && playing && !controlsVisible}>
         <div class="stage-meta">
           <strong title={title}>{title}</strong>
           {#if formatBadge}<span class="format-pill">{formatBadge}</span>{/if}
@@ -846,6 +912,7 @@
           {#if document.pictureInPictureEnabled && source}
             {@render control('pip', 'Hình trong hình (PiP)', () => void togglePip(), busy)}
           {/if}
+          {@render control(expanded ? 'shrink' : 'fullscreen', expanded ? 'Thoát toàn màn hình (Esc)' : 'Toàn màn hình (F)', () => void expand())}
         </div>
       </div>
 
@@ -885,7 +952,7 @@
     </div>
   {/if}
 
-  <div class="media-deck">
+  <div class="media-deck" inert={expanded && playing && !controlsVisible}>
     <div class="media-timeline">
       <span class="num">{mediaTime(current)}</span>
       <div class="scrubber-wrap">
@@ -893,6 +960,7 @@
         <progress class="scrubber-played" value={current} max={duration || 1} aria-hidden="true"></progress>
         <input
           type="range"
+          class="studio-range seek-range"
           aria-label="Vị trí phát"
           min="0"
           max={duration || 1}
@@ -952,7 +1020,8 @@
         {/if}
         {@render control(muted ? 'mute' : 'volume', muted ? 'Bật tiếng' : 'Tắt tiếng', () => (muted = !muted))}
         <input
-          class="media-volume"
+          class="media-volume studio-range"
+          style:--range-fill={($prefs.volume * 100) + '%'}
           type="range"
           min="0"
           max="1"
@@ -962,9 +1031,6 @@
           oninput={() => (muted = false)}
         />
         {@render control('settings', 'Cài đặt phát', () => settings?.showModal())}
-        {#if !audioOnly}
-          {@render control(expanded ? 'shrink' : 'fullscreen', expanded ? 'Thu nhỏ' : 'Toàn màn hình (F)', () => void expand())}
-        {/if}
       </div>
     </div>
   </div>
@@ -1026,6 +1092,7 @@
           max="1"
           step=".02"
           aria-label="Âm lượng trong cài đặt"
+          class="studio-range" style:--range-fill={($prefs.volume * 100) + '%'}
           bind:value={$prefs.volume}
           oninput={() => (muted = false)}
         />
@@ -1108,6 +1175,8 @@
     --player-ink: #f1f5fc;
     --player-muted: #98abc4;
     --player-accent: #7cb7ff;
+    --range-accent: var(--player-accent);
+    --range-idle: rgba(255, 255, 255, .19);
     --player-border: rgba(255, 255, 255, 0.1);
     width: 100%;
     height: 100%;
@@ -1126,7 +1195,7 @@
   .studio-player.expanded,
   .studio-player:fullscreen {
     position: fixed;
-    z-index: 42;
+    z-index: 110;
     inset: 0;
     border-radius: 0;
     width: 100%;
@@ -1150,10 +1219,15 @@
     max-height: min(68dvh, 760px);
     object-fit: contain;
   }
-  .expanded video,
-  .studio-player:fullscreen video {
-    max-height: 100%;
+  .expanded .media-stage { min-height: 0; height: 100%; }
+  .expanded video { position: absolute; inset: 0; max-height: 100%; }
+  .expanded .media-deck {
+    position: absolute; inset: auto 0 0; z-index: 2;
+    background: linear-gradient(transparent, rgba(6, 9, 15, .94) 30%);
+    border: 0; padding-block-start: 18px;
+    transition: opacity 200ms ease, transform 200ms ease;
   }
+  .controls-hidden .media-deck { opacity: 0; transform: translateY(12px); pointer-events: none; }
   video[data-caption-size='sm']::cue { font-size: 0.92rem; }
   video[data-caption-size='md']::cue { font-size: 1.15rem; }
   video[data-caption-size='lg']::cue { font-size: 1.45rem; }
@@ -1397,7 +1471,8 @@
   .scrubber-wrap {
     position: relative;
     flex: 1;
-    height: 18px;
+    height: 28px;
+    min-width: 0;
     display: grid;
     align-items: center;
   }
@@ -1429,17 +1504,7 @@
   .scrubber-played::-webkit-progress-value {
     background: var(--player-accent);
   }
-  .scrubber-wrap input[type='range'] {
-    position: relative;
-    width: 100%;
-    min-height: 18px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    accent-color: var(--player-accent);
-    cursor: pointer;
-  }
+  .seek-range { position: relative; --range-idle: transparent; --range-track: transparent; }
   .media-control-row,
   .media-actions {
     display: flex;
@@ -1450,13 +1515,11 @@
     justify-content: space-between;
     flex-wrap: wrap;
   }
-  .media-volume {
-    width: clamp(50px, 8vw, 96px);
-    min-height: 20px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    accent-color: var(--player-accent);
+  .media-volume { --range-width: clamp(44px, 8vw, 96px); }
+  @media (max-width: 480px) {
+    .media-control-row { gap: 1px 4px; }
+    .media-actions { gap: 2px; }
+    .media-volume { --range-display: none; }
   }
   .media-icon,
   .media-start {

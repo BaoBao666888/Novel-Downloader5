@@ -12,7 +12,7 @@
       </select>
     </label>
     <label class="settings-field">Khoảng cách ảnh · {$readerPrefs.comicGap} px
-      <input type="range" min="0" max="20" bind:value={$readerPrefs.comicGap} />
+      <input type="range" min="0" max="20" class="studio-range" style:--range-fill={((($readerPrefs.comicGap - 0) / (20 - 0)) * 100) + '%'} bind:value={$readerPrefs.comicGap} />
     </label>
   {:else}
     <label class="settings-field">Kiểu chữ
@@ -22,16 +22,16 @@
       <select bind:value={$readerPrefs.align}><option value="start">Trái</option><option value="justify">Đều hai bên</option><option value="center">Giữa</option></select>
     </label>
     <label class="settings-field">Cỡ chữ · {$readerPrefs.size}
-      <input type="range" min="15" max="36" bind:value={$readerPrefs.size} />
+      <input type="range" min="15" max="36" class="studio-range" style:--range-fill={((($readerPrefs.size - 15) / (36 - 15)) * 100) + '%'} bind:value={$readerPrefs.size} />
     </label>
     <label class="settings-field">Giãn dòng · {$readerPrefs.line}
-      <input type="range" min="1.2" max="2.6" step=".05" bind:value={$readerPrefs.line} />
+      <input type="range" min="1.2" max="2.6" step=".05" class="studio-range" style:--range-fill={((($readerPrefs.line - 1.2) / (2.6 - 1.2)) * 100) + '%'} bind:value={$readerPrefs.line} />
     </label>
     <label class="settings-field">Giãn đoạn · {$readerPrefs.paragraph}
-      <input type="range" min="0" max="2.2" step=".05" bind:value={$readerPrefs.paragraph} />
+      <input type="range" min="0" max="2.2" step=".05" class="studio-range" style:--range-fill={((($readerPrefs.paragraph - 0) / (2.2 - 0)) * 100) + '%'} bind:value={$readerPrefs.paragraph} />
     </label>
     <label class="settings-field">Thụt đầu dòng · {$readerPrefs.indent}
-      <input type="range" min="0" max="3" step=".1" bind:value={$readerPrefs.indent} />
+      <input type="range" min="0" max="3" step=".1" class="studio-range" style:--range-fill={((($readerPrefs.indent - 0) / (3 - 0)) * 100) + '%'} bind:value={$readerPrefs.indent} />
     </label>
     <label class="settings-field">Khổ đọc
       <select bind:value={$readerPrefs.width}><option value="narrow">Hẹp</option><option value="normal">Vừa</option><option value="wide">Rộng</option></select>

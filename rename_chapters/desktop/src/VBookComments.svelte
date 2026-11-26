@@ -59,6 +59,15 @@
       history = history.slice(0, -1);
     } else onClose();
   }
+  function avatarUrl(raw: string) {
+    try {
+      const parsed = new URL(raw);
+      return ['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password ? parsed.href : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   observeToast("error", () => error);
 </script>
 
@@ -76,6 +85,16 @@
   {#if busy}<Skeleton />{/if}
   {#each current.rows as row}
     <article class="comment">
+      <div class="comment-avatar" aria-hidden="true">
+        <span>{row.name.trim().slice(0, 1).toLocaleUpperCase('vi') || '?'}</span>
+        {#if avatarUrl(row.avatar)}
+          {#key row.avatar}
+            <img src={avatarUrl(row.avatar)} alt="" loading="lazy" referrerpolicy="no-referrer"
+              onerror={event => { event.currentTarget.setAttribute("hidden", ""); }} />
+          {/key}
+        {/if}
+      </div>
+      <div class="comment-body">
       <strong>{row.name || 'Ẩn danh'}</strong>
       {#if row.description}<small>{row.description}</small>{/if}
       <p>{row.content}</p>
@@ -84,6 +103,7 @@
           {Math.max(row.reply_count, row.replies.length) || ''} phản hồi
         </button>
       {/if}
+      </div>
     </article>
   {/each}
   {#if current.next && !error}
@@ -94,7 +114,14 @@
 <style>
   .comments-pane { display: grid; gap: 8px; margin-block: 12px; }
   .comment-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .comment { border-block-start: 1px solid var(--line); padding-block: 8px; }
+  .comment { display: flex; gap: 10px; align-items: start; border-block-start: 1px solid var(--line); padding-block: 10px; }
+  .comment-body { min-width: 0; overflow-wrap: anywhere; }
+  .comment-avatar {
+    position: relative; display: grid; place-items: center; flex: none; width: 38px; aspect-ratio: 1;
+    border-radius: 50%; overflow: hidden; background: var(--sheet-elevated); color: var(--muted);
+    font-weight: 650;
+  }
+  .comment-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .comment small { color: var(--muted); margin-inline-start: 8px; }
   .comment p { white-space: pre-wrap; margin-block: 4px 8px; overflow-wrap: anywhere; }
   .comment-heading h4, .comments-pane > p { margin: 0; }
