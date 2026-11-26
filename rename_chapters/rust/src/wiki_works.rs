@@ -1,3 +1,7 @@
+mod chapter_edit;
+
+pub use chapter_edit::{WikiChapterEdit, WikiChapterSave};
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, ErrorKind, Read, Write};

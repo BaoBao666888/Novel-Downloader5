@@ -125,6 +125,25 @@ pub fn resolve_wiki_url(raw: &str, allowed_host: &str) -> Result<String, CoreErr
     Ok(parsed.canonical_href())
 }
 
+pub(crate) fn is_wiki_chapter_edit_path(path: &str) -> bool {
+    let mut segments = path.split('/');
+    let valid = |slug: &str| {
+        !slug.is_empty()
+            && slug
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
+    };
+    segments.next() == Some("")
+        && segments.next() == Some("truyen")
+        && segments.next().is_some_and(valid)
+        && segments
+            .next()
+            .and_then(|slug| slug.strip_prefix("chuong-"))
+            .is_some_and(valid)
+        && segments.next() == Some("chinh-sua")
+        && segments.next().is_none()
+}
+
 /// Kiểm tra và chuẩn hóa đường dẫn truyện `/truyen/<slug>` thuộc đúng host WikiCV.
 pub fn canonical_wiki_book_path(raw: &str, allowed_host: &str) -> Result<String, CoreError> {
     let parsed = parse_https_url(raw).map_err(|_| "Link truyện chưa hợp lệ.")?;

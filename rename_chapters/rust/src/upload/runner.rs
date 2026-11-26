@@ -28,6 +28,9 @@ pub const MAX_MULTIPART_PAYLOAD_BYTES: u64 = 8 * 1024 * 1024;
 pub trait UploadHttpTransport {
     fn get_html(&mut self, url: &str, cancel: &ReadCancellation) -> Result<String, VerifierError>;
     fn post_form(&mut self, req: &FormRequest) -> Result<TransportReply, CoreError>;
+    fn put_chapter_form(&mut self, _req: &FormRequest) -> Result<TransportReply, CoreError> {
+        Err("Nền tảng này chưa hỗ trợ lưu chương Wikidich.".into())
+    }
     fn post_multipart(
         &mut self,
         url: &str,

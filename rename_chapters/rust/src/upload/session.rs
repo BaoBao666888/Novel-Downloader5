@@ -183,12 +183,18 @@ impl SessionExchange {
         allowed_host: &str,
     ) -> Result<ParsedHttpsUrl, CoreError> {
         let upper = method.to_ascii_uppercase();
-        if !matches!(upper.as_str(), "GET" | "HEAD" | "POST") {
+        if !matches!(upper.as_str(), "GET" | "HEAD" | "POST" | "PUT") {
             return Err("HTTP method không được hỗ trợ.".into());
         }
         let parsed = parse_https_url(url)?;
         if parsed.port.is_some() || !parsed.host.eq_ignore_ascii_case(allowed_host) {
             return Err(format!("Domain chưa được hỗ trợ: {}", parsed.host).into());
+        }
+        if upper == "PUT"
+            && (!parsed.suffix.is_empty()
+                || !crate::upload::protocol::is_wiki_chapter_edit_path(&parsed.path))
+        {
+            return Err("Đường dẫn lưu chương Wikidich không hợp lệ.".into());
         }
         Ok(parsed)
     }
@@ -238,6 +244,16 @@ impl SessionExchange {
         }
 
         Ok(headers)
+    }
+
+    pub fn verify_chapter_form_url(original: &str, final_url: &str) -> Result<(), CoreError> {
+        let before = parse_https_url(original)?;
+        if crate::upload::protocol::is_wiki_chapter_edit_path(&before.path)
+            && before != parse_https_url(final_url)?
+        {
+            return Err("Wikidich đã chuyển sang trang chỉnh sửa khác.".into());
+        }
+        Ok(())
     }
 
     pub fn validate_redirect(
@@ -499,6 +515,59 @@ fn read_http_response(
     })
 }
 
+pub fn encode_wiki_form(req: &FormRequest) -> Result<Vec<u8>, CoreError> {
+    let mut encoded = String::new();
+    for (key, value) in &req.fields {
+        if !encoded.is_empty() {
+            encoded.push('&');
+        }
+        encoded.push_str(&percent_encode_component(key));
+        encoded.push('=');
+        encoded.push_str(&percent_encode_component(value));
+        if encoded.len() > MAX_FORM_BODY_BYTES {
+            return Err("Request quá lớn.".into());
+        }
+    }
+    Ok(encoded.into_bytes())
+}
+
+pub fn wiki_form_headers(req: &FormRequest, method: &str) -> Vec<(String, String)> {
+    let mut headers = vec![(
+        "Content-Type".to_owned(),
+        "application/x-www-form-urlencoded; charset=UTF-8".to_owned(),
+    )];
+    if method == "PUT" {
+        headers.push(("X-Requested-With".to_owned(), "XMLHttpRequest".to_owned()));
+        headers.push(("Referer".to_owned(), req.url.clone()));
+    }
+    headers
+}
+
+impl LoopbackHttpTransport {
+    fn send_urlencoded(
+        &mut self,
+        req: &FormRequest,
+        method: &str,
+    ) -> Result<TransportReply, CoreError> {
+        let bytes = encode_wiki_form(req)?;
+        let (status, _, body) = self.execute_with_extra(
+            &req.url,
+            method,
+            &wiki_form_headers(req, method),
+            &[("Content-Length".to_owned(), bytes.len().to_string())],
+            None,
+            &mut |writer| {
+                writer.write_all(&bytes)?;
+                Ok(())
+            },
+        )?;
+        Ok(TransportReply {
+            status,
+            body: String::from_utf8_lossy(&body).into_owned(),
+        })
+    }
+}
+
 impl UploadHttpTransport for LoopbackHttpTransport {
     fn get_html(&mut self, url: &str, cancel: &ReadCancellation) -> Result<String, VerifierError> {
         let supplied = vec![
@@ -513,47 +582,17 @@ impl UploadHttpTransport for LoopbackHttpTransport {
             .map_err(|err| VerifierError::Failed(err.to_string()))?;
         cancel.check()?;
         let html = String::from_utf8_lossy(&body).into_owned();
-        guard_read_html(status, &final_url, &html)
-            .map_err(|err| VerifierError::Failed(err.to_string()))?;
+        guard_read_html(status, &final_url, &html)?;
+        SessionExchange::verify_chapter_form_url(url, &final_url)?;
         Ok(html)
     }
 
     fn post_form(&mut self, req: &FormRequest) -> Result<TransportReply, CoreError> {
-        let encoded = req
-            .fields
-            .iter()
-            .map(|(k, v)| {
-                format!(
-                    "{}={}",
-                    percent_encode_component(k),
-                    percent_encode_component(v)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("&");
-        let bytes = encoded.into_bytes();
-        if bytes.len() > MAX_FORM_BODY_BYTES {
-            return Err("Request quá lớn.".into());
-        }
-        let safe_supplied = [(
-            "Content-Type".to_owned(),
-            "application/x-www-form-urlencoded; charset=UTF-8".to_owned(),
-        )];
-        let (status, _, body) = self.execute_with_extra(
-            &req.url,
-            "POST",
-            &safe_supplied,
-            &[("Content-Length".to_owned(), bytes.len().to_string())],
-            None,
-            &mut |writer| {
-                writer.write_all(&bytes)?;
-                Ok(())
-            },
-        )?;
-        Ok(TransportReply {
-            status,
-            body: String::from_utf8_lossy(&body).into_owned(),
-        })
+        self.send_urlencoded(req, "POST")
+    }
+
+    fn put_chapter_form(&mut self, req: &FormRequest) -> Result<TransportReply, CoreError> {
+        self.send_urlencoded(req, "PUT")
     }
 
     fn post_multipart(

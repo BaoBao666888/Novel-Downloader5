@@ -3,6 +3,7 @@
   import { listen } from '@tauri-apps/api/event';
   import { extensionsForUrl } from "./vbook-url";
   import BackButton from './BackButton.svelte';
+  import WikiChapterEditor from './WikiChapterEditor.svelte';
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -70,6 +71,7 @@
   let menuRow = $state<WikiWork | null>(null);
   let compareDialog: HTMLDialogElement;
   let chaptersDialog: HTMLDialogElement;
+  let chapterEditor: ReturnType<typeof WikiChapterEditor>;
   let chapterContent: HTMLDivElement;
   let requestedStart = 0;
   let chapterListScroll = 0;
@@ -453,7 +455,7 @@
   async function readChapter(item: WikiChapterLink) {
     const book = chapterBook;
     if (!book || chapterPending) return;
-    chapterListScroll = chapterContent.scrollTop;
+    if (wikiChapter?.url !== item.url) chapterListScroll = chapterContent.scrollTop;
     chapterContent.scrollTop = 0;
     wikiChapter = item;
     chapterPreview = undefined;
@@ -854,6 +856,9 @@
   {/if}
 </dialog>
 
+<WikiChapterEditor bind:this={chapterEditor} onSaved={() => {
+  if (wikiChapter) void readChapter(wikiChapter);
+}} />
 <dialog bind:this={chaptersDialog} class="wiki-chapters" aria-labelledby="wiki-chapter-title"
   oncancel={event => { if (chapterPending) event.preventDefault(); }}>
   <header class="comparison-header">
@@ -913,9 +918,11 @@
       <StudioIcon name="external" size={16} /> Mở trang
     </button>
     {#if wikiChapter}
-      <button type="button" class="button icon-label primary" disabled={chapterPending} onclick={() => openFromChapterList(true)}>
-        <StudioIcon name="edit" size={16} /> Sửa trên Wikidich
-      </button>
+      <button type="button" class="studio-icon-btn" title="Mở form sửa trên Wikidich" aria-label="Mở form sửa trên Wikidich"
+        disabled={chapterPending} onclick={() => openFromChapterList(true)}><StudioIcon name="external" size={17} /></button>
+      <button type="button" class="button icon-label primary" disabled={chapterPending} onclick={() => {
+        if (chapterBook && wikiChapter) chapterEditor.open(account.trim(), chapterBook, wikiChapter);
+      }}><StudioIcon name="edit" size={16} /> Sửa chương</button>
     {/if}
   </footer>
 </dialog>

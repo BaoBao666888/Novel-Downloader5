@@ -4,12 +4,14 @@ use std::time::Duration;
 use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
-use novel_studio_core::wiki_works::{WorksBatchKind, WorksStore, WorksView};
+use novel_studio_core::wiki_works::{
+    WikiChapterEdit, WikiChapterSave, WorksBatchKind, WorksStore, WorksView,
+};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::secret_store::SessionSecretStore;
 use crate::upload_commands::upload_workspace_dir;
-use crate::winhttp_transport::open_desktop_transport;
+use crate::winhttp_transport::{DesktopUploadTransport, open_desktop_transport};
 
 #[derive(Default)]
 pub struct WikiWorksRuntime {
@@ -249,11 +251,11 @@ pub async fn refresh_wiki_book_detail(
     .map_err(|err| err.to_string())?
 }
 
-fn read_wiki_chapters<T>(
+fn with_wiki_chapter_session<T>(
     app: &AppHandle,
     operation: impl FnOnce(
         &WorksStore,
-        &mut TransportReadAdapter<'_>,
+        &mut DesktopUploadTransport,
         &ReadCancellation,
     ) -> Result<T, novel_studio_core::CoreError>,
 ) -> Result<T, String> {
@@ -268,12 +270,7 @@ fn read_wiki_chapters<T>(
     let mut transport =
         open_desktop_transport(DEFAULT_WIKI_HOST, Some(&cookie)).map_err(|err| err.to_string())?;
     let (cancel, _run) = runtime.begin_sync()?;
-    operation(
-        &store(app)?,
-        &mut TransportReadAdapter(&mut transport),
-        &cancel,
-    )
-    .map_err(|err| err.to_string())
+    operation(&store(app)?, &mut transport, &cancel).map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -284,8 +281,14 @@ pub async fn list_wiki_chapters(
     start: usize,
 ) -> Result<novel_studio_core::upload::html::WikiChapterPage, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        read_wiki_chapters(&app, |store, http, cancel| {
-            store.chapter_page(&account, &book_id, start, http, cancel)
+        with_wiki_chapter_session(&app, |store, http, cancel| {
+            store.chapter_page(
+                &account,
+                &book_id,
+                start,
+                &mut TransportReadAdapter(http),
+                cancel,
+            )
         })
     })
     .await
@@ -300,8 +303,41 @@ pub async fn preview_wiki_chapter(
     chapter_url: String,
 ) -> Result<novel_studio_core::upload::html::WikiChapterPreview, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        read_wiki_chapters(&app, |store, http, cancel| {
-            store.chapter_preview(&account, &book_id, &chapter_url, http, cancel)
+        with_wiki_chapter_session(&app, |store, http, cancel| {
+            store.chapter_preview(
+                &account,
+                &book_id,
+                &chapter_url,
+                &mut TransportReadAdapter(http),
+                cancel,
+            )
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn load_wiki_chapter_edit(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    chapter_url: String,
+) -> Result<WikiChapterEdit, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_wiki_chapter_session(&app, |store, http, cancel| {
+            store.load_chapter_edit(&account, &book_id, &chapter_url, http, cancel)
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn save_wiki_chapter_edit(app: AppHandle, draft: WikiChapterSave) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_wiki_chapter_session(&app, |store, http, cancel| {
+            store.save_chapter_edit(draft, http, cancel)
         })
     })
     .await

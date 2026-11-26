@@ -116,6 +116,14 @@ impl UploadHttpTransport for DesktopUploadTransport {
         }
     }
 
+    fn put_chapter_form(&mut self, req: &FormRequest) -> Result<TransportReply, CoreError> {
+        match self {
+            Self::Loopback(inner) => inner.put_chapter_form(req),
+            #[cfg(windows)]
+            Self::WinHttp(inner) => inner.put_chapter_form(req),
+        }
+    }
+
     fn post_multipart(
         &mut self,
         url: &str,
@@ -338,12 +346,12 @@ mod win_impl {
         DEFAULT_DICHNGAY_REFERER, TranslationHttpTransport,
     };
     use novel_studio_core::upload::engine::{FormRequest, TransportReply};
-    use novel_studio_core::upload::html::{guard_read_html, percent_encode_component};
+    use novel_studio_core::upload::html::guard_read_html;
     use novel_studio_core::upload::multipart::{MultipartPart, write_multipart};
     use novel_studio_core::upload::protocol::parse_https_url;
     use novel_studio_core::upload::runner::UploadHttpTransport;
     use novel_studio_core::upload::session::{
-        DEFAULT_USER_AGENT, MAX_FORM_BODY_BYTES, MAX_RESPONSE_BYTES, SessionCookieJar,
+        DEFAULT_USER_AGENT, MAX_RESPONSE_BYTES, SessionCookieJar, encode_wiki_form, wiki_form_headers,
         SessionExchange,
     };
     use novel_studio_core::upload::verifier::{ReadCancellation, VerifierError};
@@ -694,6 +702,21 @@ mod win_impl {
         }
     }
 
+    impl WinHttpTransport {
+        fn send_urlencoded(&mut self, req: &FormRequest, method: &str) -> Result<TransportReply, CoreError> {
+            let bytes = encode_wiki_form(req)?;
+            let total = u32::try_from(bytes.len()).map_err(|_| "Request quá lớn.")?;
+            let (status, _, body) = self.execute_request(&req.url, method, &wiki_form_headers(req, method), None, total, &mut |handle| {
+                WinHttpBodyWriter { req: handle }.write_all(&bytes)?;
+                Ok(())
+            })?;
+            Ok(TransportReply {
+                status,
+                body: String::from_utf8_lossy(&body).into_owned(),
+            })
+        }
+    }
+
     impl UploadHttpTransport for WinHttpTransport {
         fn get_html(
             &mut self,
@@ -712,43 +735,17 @@ mod win_impl {
                 .map_err(|err| VerifierError::Failed(err.to_string()))?;
             cancel.check()?;
             let html = String::from_utf8_lossy(&body).into_owned();
-            guard_read_html(status, &final_url, &html)
-                .map_err(|err| VerifierError::Failed(err.to_string()))?;
+            guard_read_html(status, &final_url, &html)?;
+            SessionExchange::verify_chapter_form_url(url, &final_url)?;
             Ok(html)
         }
 
         fn post_form(&mut self, req: &FormRequest) -> Result<TransportReply, CoreError> {
-            let encoded = req
-                .fields
-                .iter()
-                .map(|(k, v)| {
-                    format!(
-                        "{}={}",
-                        percent_encode_component(k),
-                        percent_encode_component(v)
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("&");
-            let bytes = encoded.into_bytes();
-            if bytes.len() > MAX_FORM_BODY_BYTES {
-                return Err("Request quá lớn.".into());
-            }
-            let total = u32::try_from(bytes.len()).map_err(|_| "Request quá lớn.")?;
-            let supplied = [(
-                "Content-Type".to_owned(),
-                "application/x-www-form-urlencoded; charset=UTF-8".to_owned(),
-            )];
-            let (status, _, body) =
-                self.execute_request(&req.url, "POST", &supplied, None, total, &mut |handle| {
-                    let mut writer = WinHttpBodyWriter { req: handle };
-                    writer.write_all(&bytes)?;
-                    Ok(())
-                })?;
-            Ok(TransportReply {
-                status,
-                body: String::from_utf8_lossy(&body).into_owned(),
-            })
+            self.send_urlencoded(req, "POST")
+        }
+
+        fn put_chapter_form(&mut self, req: &FormRequest) -> Result<TransportReply, CoreError> {
+            self.send_urlencoded(req, "PUT")
         }
 
         fn post_multipart(

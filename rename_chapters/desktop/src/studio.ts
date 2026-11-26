@@ -160,6 +160,11 @@ export const listWikiChapters = (account: string, bookId: string, start: number)
   invoke<WikiChapterPage>('list_wiki_chapters', { account, bookId, start });
 export const previewWikiChapter = (account: string, bookId: string, chapterUrl: string) =>
   invoke<WikiChapterPreview>('preview_wiki_chapter', { account, bookId, chapterUrl });
+export type WikiChapterEdit = { title: string; content: string; revision: string };
+export const loadWikiChapterEdit = (account: string, bookId: string, chapterUrl: string) =>
+  invoke<WikiChapterEdit>('load_wiki_chapter_edit', { account, bookId, chapterUrl });
+export const saveWikiChapterEdit = (draft: WikiChapterEdit & { account: string; book_id: string; chapter_url: string }) =>
+  invoke<void>('save_wiki_chapter_edit', { draft });
 export const refreshWikiBookDetail = (account: string, bookId: string) =>
   invoke<WikiWorks>('refresh_wiki_book_detail', { account, bookId });
 

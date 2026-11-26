@@ -407,6 +407,31 @@ fn parse_html(html: &str) -> ElementNode {
             continue;
         }
 
+        if tag == "textarea" && !self_closing {
+            let Some(close) = find_ci_substr(html, pos, "</textarea") else {
+                break;
+            };
+            let Some(end) = find_tag_end(html, close + "</textarea".len()) else {
+                break;
+            };
+            let value = &html[pos..close];
+            let value = value
+                .strip_prefix("\r\n")
+                .or_else(|| value.strip_prefix(['\r', '\n']))
+                .unwrap_or(value);
+            stack
+                .last_mut()
+                .expect("root")
+                .children
+                .push(HtmlNode::Element(ElementNode {
+                    tag,
+                    attrs,
+                    children: vec![HtmlNode::Text(value.to_owned())],
+                }));
+            pos = end + 1;
+            continue;
+        }
+
         let el = ElementNode {
             tag,
             attrs,
@@ -1335,6 +1360,49 @@ pub(crate) fn wiki_chapter_page(
         page_size: crate::upload::protocol::BOOK_INDEX_PAGE_SIZE,
         rows,
     })
+}
+
+pub(crate) struct WikiChapterFields {
+    pub title: String,
+    pub content: String,
+}
+
+pub(crate) fn wiki_chapter_fields(
+    html: &str,
+    account: &str,
+    host: &str,
+) -> Result<WikiChapterFields, CoreError> {
+    if parse_current_account(html, host) != account {
+        return Err(WIKI_SESSION_EXPIRED.into());
+    }
+    let root = parse_html(html);
+    let enabled = |element: &ElementNode| {
+        element.attr("disabled").is_none() && element.attr("readonly").is_none()
+    };
+    let form = root.find_first(&|el| {
+        el.tag == "form"
+            && el.find_first(&|input| input.has_id("txtNameCn")).is_some()
+            && el
+                .find_first(&|input| input.has_id("txtContentCn"))
+                .is_some()
+    });
+    let read = || {
+        let form = form?;
+        let title =
+            form.find_first(&|el| el.tag == "input" && el.has_id("txtNameCn") && enabled(el))?;
+        let content = form
+            .find_first(&|el| el.tag == "textarea" && el.has_id("txtContentCn") && enabled(el))?;
+        let [HtmlNode::Text(raw)] = content.children.as_slice() else {
+            return None;
+        };
+        Some(WikiChapterFields {
+            title: title.attr("value").unwrap_or_default().to_owned(),
+            content: decode_html_entities(&raw.replace("&nbsp;", "&#160;"))
+                .replace("\r\n", "\n")
+                .replace('\r', "\n"),
+        })
+    };
+    read().ok_or_else(|| "Trang Wikidich này không có form sửa chương.".into())
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]

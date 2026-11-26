@@ -880,6 +880,8 @@ fn main() {
             wikidich::works::refresh_wiki_book_detail,
             wikidich::works::list_wiki_chapters,
             wikidich::works::preview_wiki_chapter,
+            wikidich::works::load_wiki_chapter_edit,
+            wikidich::works::save_wiki_chapter_edit,
             shared_browser::shared_browser_state,
             shared_browser::shared_browser_checkpoint,
             shared_browser::shared_browser_set_viewport,
