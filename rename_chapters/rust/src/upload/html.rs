@@ -1213,45 +1213,153 @@ pub(crate) fn wiki_edit_volume_names(html: &str, book_id: &str) -> Result<Vec<St
     Ok(names)
 }
 
-pub fn parse_index_page(html: &str, start: usize) -> (usize, usize) {
-    let root = parse_html(html);
-
-    let count_anchors = |container_pred: &dyn Fn(&ElementNode) -> bool| -> usize {
-        let mut containers = Vec::new();
-        root.find_all(container_pred, &mut containers);
-        let mut total = 0usize;
-        for c in containers {
-            let mut links = Vec::new();
-            c.find_all(&|el| el.tag == "a", &mut links);
-            total += links.len();
-        }
-        total
-    };
-
-    let mut count = count_anchors(&|el| el.tag == "li" && el.has_class("chapter-name"));
-    if count == 0 {
+fn index_links(root: &ElementNode) -> Vec<&ElementNode> {
+    let mut containers = Vec::new();
+    root.find_all(
+        &|el| el.tag == "li" && el.has_class("chapter-name"),
+        &mut containers,
+    );
+    let mut links = Vec::new();
+    for item in containers {
+        item.find_all(&|el| el.tag == "a", &mut links);
+    }
+    if links.is_empty() {
         let mut lists = Vec::new();
         root.find_all(&|el| el.tag == "ul" && el.has_id("chapters"), &mut lists);
-        for ul in lists {
+        for list in lists {
             let mut items = Vec::new();
-            ul.find_all(&|el| el.tag == "li", &mut items);
-            for li in items {
-                let mut links = Vec::new();
-                li.find_all(&|el| el.tag == "a", &mut links);
-                count += links.len();
+            list.find_all(&|el| el.tag == "li", &mut items);
+            for item in items {
+                item.find_all(&|el| el.tag == "a", &mut links);
             }
         }
     }
-    if count == 0 {
-        count = count_anchors(&|el| el.has_class("chapter-name"));
+    if links.is_empty() {
+        let mut fallback = Vec::new();
+        root.find_all(&|el| el.has_class("chapter-name"), &mut fallback);
+        for item in fallback {
+            item.find_all(&|el| el.tag == "a", &mut links);
+        }
     }
+    links
+}
 
-    let last = find_pagination_starts(&root)
+fn index_last(root: &ElementNode, start: usize) -> usize {
+    find_pagination_starts(root)
         .into_iter()
         .max()
-        .unwrap_or(start);
+        .map_or(start, |last| start.max(last))
+}
 
-    (count, start.max(last))
+pub fn parse_index_page(html: &str, start: usize) -> (usize, usize) {
+    let root = parse_html(html);
+    (index_links(&root).len(), index_last(&root, start))
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct WikiChapterLink {
+    pub number: usize,
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct WikiChapterPage {
+    pub start: usize,
+    pub last: usize,
+    pub page_size: usize,
+    pub rows: Vec<WikiChapterLink>,
+}
+
+pub(crate) fn wiki_chapter_url(
+    raw: &str,
+    book_path: &str,
+    host: &str,
+) -> Result<String, CoreError> {
+    let url = resolve_wiki_url(raw, host)?;
+    let parsed = crate::upload::protocol::parse_https_url(&url)?;
+    let prefix = format!("{book_path}/chuong-");
+    let slug = parsed
+        .path
+        .trim_end_matches('/')
+        .strip_prefix(&prefix)
+        .unwrap_or_default();
+    if slug.is_empty()
+        || !slug
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
+    {
+        return Err("Liên kết chương không thuộc tác phẩm đang chọn.".into());
+    }
+    Ok(format!("https://{host}{prefix}{slug}"))
+}
+
+pub(crate) fn wiki_chapter_page(
+    html: &str,
+    start: usize,
+    book_path: &str,
+    host: &str,
+) -> Result<WikiChapterPage, CoreError> {
+    let root = parse_html(html);
+    let last = index_last(&root, start);
+    let links = index_links(&root);
+    if links.is_empty()
+        && (start != 0 || last != 0 || root.find_first(&|el| el.has_id("chapters")).is_none())
+    {
+        return Err("Wikidich chưa trả danh sách chương.".into());
+    }
+    let had_links = !links.is_empty();
+    let mut seen = std::collections::HashSet::new();
+    let mut rows = Vec::new();
+    for link in links {
+        let Some(href) = link.attr("href") else {
+            continue;
+        };
+        let Ok(url) = wiki_chapter_url(href, book_path, host) else {
+            continue;
+        };
+        if seen.insert(url.clone()) {
+            rows.push(WikiChapterLink {
+                number: start + rows.len() + 1,
+                title: link.text(),
+                url,
+            });
+        }
+    }
+    if rows.is_empty() && had_links {
+        return Err("Wikidich không trả liên kết chương thuộc tác phẩm này.".into());
+    }
+    Ok(WikiChapterPage {
+        start,
+        last,
+        page_size: crate::upload::protocol::BOOK_INDEX_PAGE_SIZE,
+        rows,
+    })
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct WikiChapterPreview {
+    pub text: String,
+    pub partial: bool,
+}
+
+pub(crate) fn wiki_chapter_preview(html: &str) -> Result<WikiChapterPreview, CoreError> {
+    let root = parse_html(html);
+    let body = root
+        .find_first(&|el| el.has_id("bookContentBody") || el.has_class("book-content-body"))
+        .ok_or("Wikidich chưa hiển thị nội dung chương.")?;
+    let full = body.paragraphs();
+    let mut parts = Vec::new();
+    root.find_all(&|el| el.has_class("chapter-part"), &mut parts);
+    let mut chars = full.chars();
+    let text: String = chars.by_ref().take(80_000).collect();
+    if text.trim().is_empty() {
+        return Err("Wikidich chưa hiển thị nội dung chương.".into());
+    }
+    Ok(WikiChapterPreview {
+        text,
+        partial: parts.len() > 1 || chars.next().is_some(),
+    })
 }
 
 #[cfg(test)]

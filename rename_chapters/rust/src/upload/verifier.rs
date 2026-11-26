@@ -74,6 +74,19 @@ pub trait ReadHttp {
     fn get_html(&mut self, url: &str, cancel: &ReadCancellation) -> Result<String, VerifierError>;
 }
 
+pub(crate) fn wiki_index_url(
+    base: &str,
+    detail: &crate::upload::html::CountDetail,
+    start: usize,
+) -> String {
+    let sign = sign_book_index(&detail.key, start, BOOK_INDEX_PAGE_SIZE, detail.rotate);
+    format!(
+        "{base}/book/index?bookId={}&signKey={}&sign={sign}&start={start}&size={BOOK_INDEX_PAGE_SIZE}",
+        percent_encode_component(&detail.id),
+        percent_encode_component(&detail.key),
+    )
+}
+
 pub struct VerificationReader<'a, H: ReadHttp> {
     http: &'a mut H,
     allowed_host: String,
@@ -266,12 +279,7 @@ impl<'a, H: ReadHttp> VerificationReader<'a, H> {
         let mut start = 0usize;
         for _ in 0..6 {
             cancel.check()?;
-            let sign = sign_book_index(&detail.key, start, BOOK_INDEX_PAGE_SIZE, detail.rotate);
-            let index_url = format!(
-                "{base}/book/index?bookId={}&signKey={}&sign={sign}&start={start}&size={BOOK_INDEX_PAGE_SIZE}",
-                percent_encode_component(&book_id),
-                percent_encode_component(&detail.key),
-            );
+            let index_url = wiki_index_url(&base, &detail, start);
             let html = self.http.get_html(&index_url, cancel)?;
             cancel.check()?;
             let (n, last) = parse_index_page(&html, start);

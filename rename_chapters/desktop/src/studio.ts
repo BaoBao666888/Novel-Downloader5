@@ -153,6 +153,13 @@ export const updateWikiBookMeta = (
   notes: string,
   extraLinks: string[],
 ) => invoke<WikiWorks>('update_wiki_book_meta', { account, bookId, notes, extraLinks });
+export type WikiChapterLink = { number: number; title: string; url: string };
+export type WikiChapterPage = { start: number; last: number; page_size: number; rows: WikiChapterLink[] };
+export type WikiChapterPreview = { text: string; partial: boolean };
+export const listWikiChapters = (account: string, bookId: string, start: number) =>
+  invoke<WikiChapterPage>('list_wiki_chapters', { account, bookId, start });
+export const previewWikiChapter = (account: string, bookId: string, chapterUrl: string) =>
+  invoke<WikiChapterPreview>('preview_wiki_chapter', { account, bookId, chapterUrl });
 export const refreshWikiBookDetail = (account: string, bookId: string) =>
   invoke<WikiWorks>('refresh_wiki_book_detail', { account, bookId });
 

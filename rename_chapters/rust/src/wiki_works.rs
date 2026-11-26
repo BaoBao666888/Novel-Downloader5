@@ -9,12 +9,13 @@ use serde_json::{Map, Value};
 
 use crate::CoreError;
 use crate::upload::html::{
-    WIKI_BROWSER_VERIFICATION, WIKI_SESSION_EXPIRED, parse_current_account, parse_wiki_book_detail,
-    parse_works_catalog_page, parse_works_page, percent_encode_component, wiki_detail_count,
-    wiki_edit_volume_names,
+    WIKI_BROWSER_VERIFICATION, WIKI_SESSION_EXPIRED, WikiChapterPage, WikiChapterPreview,
+    parse_current_account, parse_detail_page, parse_wiki_book_detail, parse_works_catalog_page,
+    parse_works_page, percent_encode_component, wiki_chapter_page, wiki_chapter_preview,
+    wiki_chapter_url, wiki_detail_count, wiki_edit_volume_names,
 };
-use crate::upload::protocol::{DEFAULT_WIKI_HOST, canonical_wiki_book_path};
-use crate::upload::verifier::{ReadCancellation, ReadHttp};
+use crate::upload::protocol::{BOOK_INDEX_PAGE_SIZE, DEFAULT_WIKI_HOST, canonical_wiki_book_path};
+use crate::upload::verifier::{ReadCancellation, ReadHttp, wiki_index_url};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WorkRow {
@@ -493,6 +494,63 @@ impl WorksStore {
         let mut catalog = self.load(account)?;
         Self::refresh_detail(&mut catalog, book_id.trim(), http, cancel)?;
         self.save(catalog)
+    }
+
+    fn saved_book_path(&self, account: &str, book_id: &str) -> Result<String, CoreError> {
+        let catalog = self.load(account)?;
+        catalog
+            .books
+            .get(book_id)
+            .and_then(Self::book_path)
+            .ok_or_else(|| "Truyện chưa có liên kết Wikidich hợp lệ.".into())
+    }
+
+    pub fn chapter_page(
+        &self,
+        account: &str,
+        book_id: &str,
+        start: usize,
+        http: &mut impl ReadHttp,
+        cancel: &ReadCancellation,
+    ) -> Result<WikiChapterPage, CoreError> {
+        if start > 1_000_000 || !start.is_multiple_of(BOOK_INDEX_PAGE_SIZE) {
+            return Err("Trang mục lục không hợp lệ.".into());
+        }
+        let path = self.saved_book_path(account, book_id)?;
+        let base = format!("https://{DEFAULT_WIKI_HOST}");
+        let html = http.get_html(&format!("{base}{path}"), cancel)?;
+        if parse_current_account(&html, DEFAULT_WIKI_HOST) != account {
+            return Err(WIKI_SESSION_EXPIRED.into());
+        }
+        let detail = parse_detail_page(&html)?;
+        if detail.id != book_id {
+            return Err("Trang Wikidich trả về tác phẩm khác.".into());
+        }
+        if detail.key.is_empty() {
+            return Err("Wikidich chưa mở mục lục của tác phẩm.".into());
+        }
+        cancel.check()?;
+        let html = http.get_html(&wiki_index_url(&base, &detail, start), cancel)?;
+        cancel.check()?;
+        wiki_chapter_page(&html, start, &path, DEFAULT_WIKI_HOST)
+    }
+
+    pub fn chapter_preview(
+        &self,
+        account: &str,
+        book_id: &str,
+        chapter_url: &str,
+        http: &mut impl ReadHttp,
+        cancel: &ReadCancellation,
+    ) -> Result<WikiChapterPreview, CoreError> {
+        let path = self.saved_book_path(account, book_id)?;
+        let url = wiki_chapter_url(chapter_url, &path, DEFAULT_WIKI_HOST)?;
+        let html = http.get_html(&url, cancel)?;
+        cancel.check()?;
+        if parse_current_account(&html, DEFAULT_WIKI_HOST) != account {
+            return Err(WIKI_SESSION_EXPIRED.into());
+        }
+        wiki_chapter_preview(&html)
     }
 
     pub fn detail_batch(
@@ -1328,6 +1386,72 @@ mod tests {
         let view = store.apply_checked_count("beta", "b1", 8).unwrap();
         assert_eq!(view.rows[0].chapter_count, Some(8));
         assert_eq!(view.rows[0].checked_chapters, None);
+    }
+
+    #[test]
+    fn reads_wiki_chapters_in_server_order_and_scopes_preview_to_the_saved_book() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = WorksStore::new(dir.path().join("wiki"));
+        let works = page("beta", 1, &["b1"]);
+        store
+            .sync(
+                "beta",
+                &mut MockPages(VecDeque::from([(0, works.clone())])),
+                &ReadCancellation::new(),
+                Duration::ZERO,
+            )
+            .unwrap();
+        // Reuse the verified account markup from the Works fixture.
+        let detail = format!(
+            "{works}<script>var signKey='abc';function fuzzySign(text){{return text.substring(1)+text.substring(0,1)}}</script>"
+        );
+        let index = r#"
+            <ul id="chapters">
+              <li class="chapter-name"><a href="/truyen/test-b1/chuong-502-z">Chương số 10 &amp; ngoại truyện</a></li>
+              <li class="chapter-name"><a href="/truyen/test-b2/chuong-1">Truyện khác</a></li>
+              <li class="chapter-name"><a href="/truyen/test-b1/chuong-503-a?src=listing">第二章</a></li>
+              <li class="chapter-name"><a href="/truyen/test-b1/chuong-503-a">Trùng liên kết</a></li>
+            </ul>
+            <ul class="pagination"><li><a data-start="1002">3</a></li></ul>
+        "#;
+        let preview = format!(
+            "{works}<div id='bookContentBody'><p>Đoạn 1</p><script>skip()</script><p>原文</p></div><a class='chapter-part'></a><a class='chapter-part'></a>"
+        );
+        let index_url = wiki_index_url("", &parse_detail_page(&detail).unwrap(), 501);
+        let mut http = DetailSequence {
+            responses: VecDeque::from([
+                ("/truyen/test-b1".into(), Ok(detail)),
+                (index_url, Ok(index.into())),
+                ("/truyen/test-b1/chuong-503-a".into(), Ok(preview)),
+            ]),
+        };
+        let cancel = ReadCancellation::new();
+        let chapter_page = store
+            .chapter_page("beta", "b1", 501, &mut http, &cancel)
+            .unwrap();
+        assert_eq!(chapter_page.last, 1002);
+        assert_eq!(chapter_page.rows.len(), 2);
+        assert_eq!(chapter_page.rows[0].number, 502);
+        assert_eq!(chapter_page.rows[0].title, "Chương số 10 & ngoại truyện");
+        assert_eq!(chapter_page.rows[1].title, "第二章");
+        for outside in [
+            "/truyen/test-b2/chuong-1",
+            "https://example.com/truyen/test-b1/chuong-1",
+            "/truyen/test-b1/chuong-1/../private",
+        ] {
+            assert!(
+                store
+                    .chapter_preview("beta", "b1", outside, &mut http, &cancel)
+                    .is_err()
+            );
+        }
+        let shown = store
+            .chapter_preview("beta", "b1", &chapter_page.rows[1].url, &mut http, &cancel)
+            .unwrap();
+        assert!(shown.partial);
+        assert!(shown.text.contains("Đoạn 1") && shown.text.contains("原文"));
+        assert!(!shown.text.contains("skip()"));
+        assert!(http.responses.is_empty());
     }
 
     #[test]

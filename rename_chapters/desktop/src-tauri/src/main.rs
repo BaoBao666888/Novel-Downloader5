@@ -878,6 +878,8 @@ fn main() {
             wikidich::works::remove_local_wiki_works,
             wikidich::works::update_wiki_book_meta,
             wikidich::works::refresh_wiki_book_detail,
+            wikidich::works::list_wiki_chapters,
+            wikidich::works::preview_wiki_chapter,
             shared_browser::shared_browser_state,
             shared_browser::shared_browser_checkpoint,
             shared_browser::shared_browser_set_viewport,

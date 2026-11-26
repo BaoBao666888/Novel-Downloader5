@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
   import { extensionsForUrl } from "./vbook-url";
+  import BackButton from './BackButton.svelte';
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -11,7 +12,8 @@
     cancelWikiSync,
     discardWikiDetailBatch,
     getUploadRuntimeStatus, getUploadSessionStatus, checkUploadSession,
-    loadWikiWorks,
+    loadWikiWorks, listWikiChapters, previewWikiChapter,
+    type WikiChapterLink, type WikiChapterPage, type WikiChapterPreview,
     refreshWikiBookDetail,
     removeLocalWikiWorks,
     runWikiDetailBatch,
@@ -67,6 +69,22 @@
   let menu: HTMLDivElement;
   let menuRow = $state<WikiWork | null>(null);
   let compareDialog: HTMLDialogElement;
+  let chaptersDialog: HTMLDialogElement;
+  let chapterContent: HTMLDivElement;
+  let requestedStart = 0;
+  let chapterListScroll = 0;
+  let chapterBook = $state.raw<WikiWork>();
+  let chapters = $state.raw<WikiChapterPage>();
+  let wikiChapter = $state.raw<WikiChapterLink>();
+  let chapterPreview = $state.raw<WikiChapterPreview>();
+  let chapterQuery = $state('');
+  let chapterPending = $state(false);
+  let chapterError = $state('');
+  const wikiChapterRows = $derived.by(() => {
+    const search = chapterQuery.trim().toLocaleLowerCase('vi');
+    return chapters?.rows.filter(item => !search || item.title.toLocaleLowerCase('vi').includes(search)
+      || String(item.number) === search) ?? [];
+  });
   let sourceChoices = $state<{ url: string; ext: InstalledExtension }[]>([]);
   let sourceChoice = $state(0);
   let sourceResult = $state<{ count: number; from: number; excerpt: VBookTocItem[] }>();
@@ -404,6 +422,59 @@
       view = await updateWikiBookMeta(account.trim(), id, draftNotes, links);
       notice = 'Đã lưu ghi chú và link nguồn.';
     });
+  }
+
+  function openChapters(book: WikiWork) {
+    chapterBook = book;
+    chapters = undefined;
+    wikiChapter = undefined;
+    chapterQuery = '';
+    chaptersDialog.showModal();
+    void readChapters(0);
+  }
+
+  async function readChapters(start: number) {
+    const book = chapterBook;
+    if (!book || chapterPending) return;
+    requestedStart = start;
+    chapterListScroll = 0;
+    chapterContent.scrollTop = 0;
+    chapterError = '';
+    chapterPending = true;
+    try {
+      chapters = await listWikiChapters(account.trim(), book.id, start);
+    } catch (cause) {
+      chapterError = String(cause);
+    } finally {
+      chapterPending = false;
+    }
+  }
+
+  async function readChapter(item: WikiChapterLink) {
+    const book = chapterBook;
+    if (!book || chapterPending) return;
+    chapterListScroll = chapterContent.scrollTop;
+    chapterContent.scrollTop = 0;
+    wikiChapter = item;
+    chapterPreview = undefined;
+    chapterError = '';
+    chapterPending = true;
+    try {
+      chapterPreview = await previewWikiChapter(account.trim(), book.id, item.url);
+    } catch (cause) {
+      chapterError = String(cause);
+    } finally {
+      chapterPending = false;
+    }
+  }
+
+  function openFromChapterList(edit = false) {
+    const book = chapterBook;
+    const item = wikiChapter;
+    const url = item?.url ?? book?.url;
+    if (!url) return;
+    chaptersDialog.close();
+    void openInBrowser(edit ? url + '/chinh-sua' : url, item?.title || book?.title);
   }
 
   function openSourceComparison() {
@@ -783,6 +854,72 @@
   {/if}
 </dialog>
 
+<dialog bind:this={chaptersDialog} class="wiki-chapters" aria-labelledby="wiki-chapter-title"
+  oncancel={event => { if (chapterPending) event.preventDefault(); }}>
+  <header class="comparison-header">
+    {#if wikiChapter}
+      <BackButton label="Về danh sách chương" disabled={chapterPending} onclick={() => {
+        wikiChapter = undefined;
+        chapterError = '';
+        void tick().then(() => { chapterContent.scrollTop = chapterListScroll; });
+      }} />
+    {/if}
+    <div>
+      <h2 id="wiki-chapter-title">{wikiChapter?.title || (wikiChapter ? 'Chương ' + wikiChapter.number : 'Danh sách chương')}</h2>
+      <small>{chapterBook?.title}</small>
+    </div>
+    <button type="button" class="studio-icon-btn" title="Đóng" aria-label="Đóng" disabled={chapterPending}
+      onclick={() => chaptersDialog.close()}><StudioIcon name="close" size={18} /></button>
+  </header>
+  {#if !wikiChapter && chapters}
+    <input type="search" placeholder="Tìm tên hoặc số chương trên trang này…" aria-label="Tìm chương trên trang này" bind:value={chapterQuery} />
+  {/if}
+  <div class="wiki-chapter-content reader-scrollbar" bind:this={chapterContent}>
+    {#if chapterPending}
+      <Skeleton variant="lines" count={8} />
+    {:else if chapterError}
+      <p class="notice error" role="alert">{chapterError}</p>
+    {:else if wikiChapter && chapterPreview}
+      {#if chapterPreview.partial}<small>Mở trang để đọc toàn bộ chương.</small>{/if}
+      <p class="wiki-chapter-text">{chapterPreview.text}</p>
+    {:else}
+      <ul class="wiki-chapter-list">
+        {#each wikiChapterRows as item (item.url)}
+          <li><button type="button" onclick={() => void readChapter(item)}>
+            <small>{item.number}</small><span title={item.title}>{item.title || 'Chương ' + item.number}</span>
+            <StudioIcon name="chevron" size={16} />
+          </button></li>
+        {:else}
+          <li class="field-help">{chapterQuery ? 'Chưa tìm thấy chương phù hợp.' : 'Chưa có chương.'}</li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+  <footer class="dialog-actions">
+    {#if !wikiChapter && chapters}
+      <BackButton label="Trang trước" disabled={chapterPending || chapters.start === 0}
+        onclick={() => chapters && void readChapters(Math.max(0, chapters.start - chapters.page_size))} />
+      <small>Trang {Math.floor(chapters.start / chapters.page_size) + 1} / {Math.floor(chapters.last / chapters.page_size) + 1}</small>
+      <button type="button" class="studio-icon-btn" aria-label="Trang tiếp" title="Trang tiếp"
+        disabled={chapterPending || chapters.start >= chapters.last}
+        onclick={() => chapters && void readChapters(chapters.start + chapters.page_size)}><StudioIcon name="chevron" size={18} /></button>
+    {/if}
+    {#if chapterError}
+      <button type="button" class="button icon-label" onclick={() => wikiChapter ? readChapter(wikiChapter) : readChapters(requestedStart)}>
+        <StudioIcon name="refresh" size={16} /> Thử lại
+      </button>
+    {/if}
+    <button type="button" class="button icon-label" disabled={chapterPending} onclick={() => openFromChapterList()}>
+      <StudioIcon name="external" size={16} /> Mở trang
+    </button>
+    {#if wikiChapter}
+      <button type="button" class="button icon-label primary" disabled={chapterPending} onclick={() => openFromChapterList(true)}>
+        <StudioIcon name="edit" size={16} /> Sửa trên Wikidich
+      </button>
+    {/if}
+  </footer>
+</dialog>
+
 <dialog bind:this={countDialog} aria-labelledby="wiki-count-title">
   <h2 id="wiki-count-title">Đổi số chương trên máy?</h2>
   {#if detailRow && detailRow.checked_chapters !== null}
@@ -873,6 +1010,9 @@
     </div>
     <footer class="dialog-actions wiki-detail-actions">
       {#if detailRow.url}
+        <button class="button icon-label" type="button" disabled={busy !== null} onclick={() => detailRow && openChapters(detailRow)}>
+          <StudioIcon name="list" size={17} /> Danh sách chương
+        </button>
         <button id="wiki-detail-refresh-btn" class="button icon-label" type="button"
           disabled={busy !== null} onclick={refreshDetail}>
           <StudioIcon name="refresh" size={17} /> {busy === 'detail' ? 'Đang tải…' : 'Làm mới'}
@@ -897,6 +1037,23 @@
 </dialog>
 
 <style>
+  .wiki-chapters { width: min(94vw, 680px); }
+  .wiki-chapters .comparison-header { justify-content: start; align-items: center; }
+  .wiki-chapters .comparison-header > div { flex: 1; min-width: 0; }
+  .wiki-chapters .comparison-header h2 { overflow-wrap: anywhere; }
+  .wiki-chapters input { width: 100%; margin-block: 10px; }
+  .wiki-chapter-content { height: min(54dvh, 480px); overflow: auto; overscroll-behavior: contain; }
+  .wiki-chapter-list { list-style: none; padding: 0; margin: 0; }
+  .wiki-chapter-list button {
+    width: 100%; min-height: 44px; display: grid; grid-template-columns: minmax(26px, auto) minmax(0, 1fr) 18px;
+    align-items: center; gap: 9px; padding: 5px 8px; border: 0; border-bottom: 1px solid var(--line);
+    background: transparent; color: var(--ink); text-align: left;
+  }
+  .wiki-chapter-list button:hover { background: var(--selection); }
+  .wiki-chapter-list span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .wiki-chapter-list small, .wiki-chapter-content small { color: var(--muted); }
+  .wiki-chapter-text { font-size: 1rem; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline: 2px 10px; }
+  .wiki-chapters .dialog-actions { flex-wrap: wrap; }
   .wiki-source-comparison { width: min(94vw, 560px); }
   .comparison-header { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
   .comparison-header small, .comparison-counters small { color: var(--muted); }

@@ -248,3 +248,62 @@ pub async fn refresh_wiki_book_detail(
     .await
     .map_err(|err| err.to_string())?
 }
+
+fn read_wiki_chapters<T>(
+    app: &AppHandle,
+    operation: impl FnOnce(
+        &WorksStore,
+        &mut TransportReadAdapter<'_>,
+        &ReadCancellation,
+    ) -> Result<T, novel_studio_core::CoreError>,
+) -> Result<T, String> {
+    let runtime = app.state::<WikiWorksRuntime>();
+    let _guard = runtime
+        .write
+        .try_lock()
+        .map_err(|_| "Đang xử lý danh sách Wikidich.")?;
+    let cookie = SessionSecretStore::new(upload_workspace_dir(app)?)
+        .load()?
+        .ok_or("Hãy lưu phiên Wikidich trong Cài đặt → Tài khoản.")?;
+    let mut transport =
+        open_desktop_transport(DEFAULT_WIKI_HOST, Some(&cookie)).map_err(|err| err.to_string())?;
+    let (cancel, _run) = runtime.begin_sync()?;
+    operation(
+        &store(app)?,
+        &mut TransportReadAdapter(&mut transport),
+        &cancel,
+    )
+    .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn list_wiki_chapters(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    start: usize,
+) -> Result<novel_studio_core::upload::html::WikiChapterPage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        read_wiki_chapters(&app, |store, http, cancel| {
+            store.chapter_page(&account, &book_id, start, http, cancel)
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn preview_wiki_chapter(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    chapter_url: String,
+) -> Result<novel_studio_core::upload::html::WikiChapterPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        read_wiki_chapters(&app, |store, http, cancel| {
+            store.chapter_preview(&account, &book_id, &chapter_url, http, cancel)
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
