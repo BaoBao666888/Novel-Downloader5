@@ -155,6 +155,13 @@ export const updateWikiBookMeta = (
 ) => invoke<WikiWorks>('update_wiki_book_meta', { account, bookId, notes, extraLinks });
 export type WikiChapterLink = { number: number; title: string; url: string };
 export type WikiChapterPage = { start: number; last: number; page_size: number; rows: WikiChapterLink[] };
+export type ChapterTitle = { number: number; title: string };
+export type WikiTitleComparison = {
+  wiki_count: number; source_count: number; matched: number;
+  differences: { wiki: ChapterTitle | null; source: ChapterTitle | null }[];
+};
+export const compareWikiChapterTitles = (account: string, bookId: string, source: string[]) =>
+  invoke<WikiTitleComparison>('compare_wiki_chapter_titles', { account, bookId, source });
 export type WikiChapterPreview = { text: string; partial: boolean };
 export const listWikiChapters = (account: string, bookId: string, start: number) =>
   invoke<WikiChapterPage>('list_wiki_chapters', { account, bookId, start });

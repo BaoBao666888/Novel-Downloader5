@@ -1293,6 +1293,8 @@ pub struct WikiChapterPage {
     pub start: usize,
     pub last: usize,
     pub page_size: usize,
+    #[serde(skip)]
+    pub(crate) link_count: usize,
     pub rows: Vec<WikiChapterLink>,
 }
 
@@ -1333,7 +1335,7 @@ pub(crate) fn wiki_chapter_page(
     {
         return Err("Wikidich chưa trả danh sách chương.".into());
     }
-    let had_links = !links.is_empty();
+    let link_count = links.len();
     let mut seen = std::collections::HashSet::new();
     let mut rows = Vec::new();
     for link in links {
@@ -1351,13 +1353,14 @@ pub(crate) fn wiki_chapter_page(
             });
         }
     }
-    if rows.is_empty() && had_links {
+    if rows.is_empty() && link_count != 0 {
         return Err("Wikidich không trả liên kết chương thuộc tác phẩm này.".into());
     }
     Ok(WikiChapterPage {
         start,
         last,
         page_size: crate::upload::protocol::BOOK_INDEX_PAGE_SIZE,
+        link_count,
         rows,
     })
 }

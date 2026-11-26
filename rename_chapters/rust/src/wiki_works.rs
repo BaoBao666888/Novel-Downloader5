@@ -1,6 +1,8 @@
 mod chapter_edit;
+mod title_compare;
 
 pub use chapter_edit::{WikiChapterEdit, WikiChapterSave};
+pub use title_compare::ChapterTitleComparison;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs::{self, File};
@@ -13,10 +15,10 @@ use serde_json::{Map, Value};
 
 use crate::CoreError;
 use crate::upload::html::{
-    WIKI_BROWSER_VERIFICATION, WIKI_SESSION_EXPIRED, WikiChapterPage, WikiChapterPreview,
-    parse_current_account, parse_detail_page, parse_wiki_book_detail, parse_works_catalog_page,
-    parse_works_page, percent_encode_component, wiki_chapter_page, wiki_chapter_preview,
-    wiki_chapter_url, wiki_detail_count, wiki_edit_volume_names,
+    CountDetail, WIKI_BROWSER_VERIFICATION, WIKI_SESSION_EXPIRED, WikiChapterPage,
+    WikiChapterPreview, parse_current_account, parse_detail_page, parse_wiki_book_detail,
+    parse_works_catalog_page, parse_works_page, percent_encode_component, wiki_chapter_page,
+    wiki_chapter_preview, wiki_chapter_url, wiki_detail_count, wiki_edit_volume_names,
 };
 use crate::upload::protocol::{BOOK_INDEX_PAGE_SIZE, DEFAULT_WIKI_HOST, canonical_wiki_book_path};
 use crate::upload::verifier::{ReadCancellation, ReadHttp, wiki_index_url};
@@ -520,9 +522,20 @@ impl WorksStore {
         if start > 1_000_000 || !start.is_multiple_of(BOOK_INDEX_PAGE_SIZE) {
             return Err("Trang mục lục không hợp lệ.".into());
         }
+        let (path, detail) = self.chapter_index(account, book_id, http, cancel)?;
+        Self::read_chapter_index(&path, &detail, start, http, cancel)
+    }
+
+    fn chapter_index(
+        &self,
+        account: &str,
+        book_id: &str,
+        http: &mut impl ReadHttp,
+        cancel: &ReadCancellation,
+    ) -> Result<(String, CountDetail), CoreError> {
         let path = self.saved_book_path(account, book_id)?;
-        let base = format!("https://{DEFAULT_WIKI_HOST}");
-        let html = http.get_html(&format!("{base}{path}"), cancel)?;
+        let html = http.get_html(&format!("https://{DEFAULT_WIKI_HOST}{path}"), cancel)?;
+        cancel.check()?;
         if parse_current_account(&html, DEFAULT_WIKI_HOST) != account {
             return Err(WIKI_SESSION_EXPIRED.into());
         }
@@ -533,10 +546,21 @@ impl WorksStore {
         if detail.key.is_empty() {
             return Err("Wikidich chưa mở mục lục của tác phẩm.".into());
         }
+        Ok((path, detail))
+    }
+
+    fn read_chapter_index(
+        path: &str,
+        detail: &CountDetail,
+        start: usize,
+        http: &mut impl ReadHttp,
+        cancel: &ReadCancellation,
+    ) -> Result<WikiChapterPage, CoreError> {
+        let base = format!("https://{DEFAULT_WIKI_HOST}");
         cancel.check()?;
-        let html = http.get_html(&wiki_index_url(&base, &detail, start), cancel)?;
+        let html = http.get_html(&wiki_index_url(&base, detail, start), cancel)?;
         cancel.check()?;
-        wiki_chapter_page(&html, start, &path, DEFAULT_WIKI_HOST)
+        wiki_chapter_page(&html, start, path, DEFAULT_WIKI_HOST)
     }
 
     pub fn chapter_preview(

@@ -343,3 +343,26 @@ pub async fn save_wiki_chapter_edit(app: AppHandle, draft: WikiChapterSave) -> R
     .await
     .map_err(|err| err.to_string())?
 }
+
+#[tauri::command]
+pub async fn compare_wiki_chapter_titles(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    source: Vec<String>,
+) -> Result<novel_studio_core::wiki_works::ChapterTitleComparison, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_wiki_chapter_session(&app, |store, http, cancel| {
+            store.compare_chapter_titles(
+                &account,
+                &book_id,
+                source,
+                &mut TransportReadAdapter(http),
+                cancel,
+                Duration::from_millis(500),
+            )
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
