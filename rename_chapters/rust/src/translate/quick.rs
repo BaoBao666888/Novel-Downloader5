@@ -1,11 +1,14 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::path::Path;
+
+use serde::Serialize;
 
 use crate::{CoreError, text_encoding::decode_txt_bytes};
 
 use super::{
     quick_rules::{BUILTIN_RULES, Rule, is_number_start},
-    simplified::simplify,
+    simplified::{original_range, simplify},
 };
 
 const MAX_DICTIONARY_BYTES: u64 = 384 * 1024 * 1024;
@@ -356,48 +359,168 @@ impl QuickDictionary {
         self.render(text, policy, scope, None)
     }
 
-    /// Find exact dictionary matches within the paragraph that supplied the selection.
-    pub fn matching_originals(
+    pub fn selection_match(
         &self,
         paragraph: &str,
-        selected: &str,
+        displayed: &str,
+        range: Range<usize>,
         policy: QuickPolicy,
         scope: Option<&Self>,
-    ) -> Result<Vec<String>, CoreError> {
-        let key = |text: &str| {
-            text.split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase()
+    ) -> Result<Option<QuickSelection>, CoreError> {
+        let characters: Vec<_> = displayed.chars().collect();
+        let marks: Vec<_> = characters
+            .iter()
+            .copied()
+            .enumerate()
+            .filter_map(|(index, ch)| significant(ch).then_some(index))
+            .collect();
+        let mut start = marks.partition_point(|&index| index < range.start);
+        let mut end = marks.partition_point(|&index| index < range.end);
+        if start == end {
+            return Ok(None);
+        }
+        // A mouse drag may start or end in the middle of a Vietnamese syllable.
+        // Expand to its word boundary before choosing the smallest dictionary range.
+        let letters = |left: usize, right: usize| {
+            marks[left] + 1 == marks[right]
+                && [characters[marks[left]], characters[marks[right]]].into_iter().all(|ch| {
+                    !matches!(ch as u32, 0x3400..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af)
+                })
         };
-        let needle = key(selected);
+        while start > 0 && letters(start - 1, start) {
+            start -= 1;
+        }
+        while end < marks.len() && letters(end - 1, end) {
+            end += 1;
+        }
         let mut trace = Vec::new();
-        self.render(paragraph, policy, scope, Some(&mut trace))?;
-        let mut candidates = Vec::new();
-        for start in 0..trace.len() {
-            let mut source = String::new();
-            let mut translation = String::new();
-            for (original, meaning) in trace.iter().skip(start).take(12) {
-                if meaning.trim().is_empty() {
-                    break;
-                }
-                source.push_str(original);
-                if !translation.is_empty() {
-                    translation.push(' ');
-                }
-                translation.push_str(meaning);
-                if key(&super::text::normalize_qt_display_text(&translation)) == needle
-                    && source.chars().count() <= 80
-                    && !candidates.contains(&source)
+        let translated = self.render(paragraph, policy, scope, Some(&mut trace))?;
+        if key(&translated) != key(displayed)
+            || trace.last().map_or(0, |part| part.target.end) != marks.len()
+        {
+            return Ok(None);
+        }
+        let mut covered = trace
+            .iter()
+            .filter(|part| part.target.start < end && part.target.end > start);
+        let Some(first) = covered.next() else {
+            return Ok(None);
+        };
+        let last = covered.next_back().unwrap_or(first);
+        let normalized = super::text::normalize_newlines(paragraph);
+        let working = if policy.simplify {
+            simplify(&normalized)
+        } else {
+            normalized.as_str().into()
+        };
+        let mut source = first.source.start..last.source.end;
+        let mut target = first.target.start..last.target.end;
+        // Refine either end only if its parts agree with the full dictionary meaning.
+        let left = start..end.min(first.target.end);
+        if left != first.target
+            && let Some(part) = self.narrow_match(
+                &working[first.source.clone()],
+                displayed,
+                &marks,
+                first.target.clone(),
+                left.clone(),
+                policy,
+                scope,
+            )?
+        {
+            source.start = first.source.start + part.start;
+            target.start = left.start;
+            if std::ptr::eq(first, last) {
+                source.end = first.source.start + part.end;
+                target.end = left.end;
+            }
+        }
+        let right = start.max(last.target.start)..end;
+        if !std::ptr::eq(first, last)
+            && right != last.target
+            && let Some(part) = self.narrow_match(
+                &working[last.source.clone()],
+                displayed,
+                &marks,
+                last.target.clone(),
+                right.clone(),
+                policy,
+                scope,
+            )?
+        {
+            source.end = last.source.start + part.end;
+            target.end = right.end;
+        }
+        let source = if policy.simplify {
+            original_range(&normalized, source)
+        } else {
+            Some(source)
+        };
+        let Some(source) = source else {
+            return Ok(None);
+        };
+        let leading = normalized[..source.start].chars().count();
+        let trailing = normalized[..source.end].chars().count();
+        if trailing - leading > 80 {
+            return Ok(None);
+        }
+        Ok(Some(QuickSelection {
+            source_start: leading,
+            source_end: trailing,
+            target_start: marks[target.start],
+            target_end: marks[target.end - 1] + 1,
+        }))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn narrow_match(
+        &self,
+        original: &str,
+        displayed: &str,
+        marks: &[usize],
+        bounds: Range<usize>,
+        selection: Range<usize>,
+        policy: QuickPolicy,
+        scope: Option<&Self>,
+    ) -> Result<Option<Range<usize>>, CoreError> {
+        let mut offsets: Vec<_> = original.char_indices().map(|(offset, _)| offset).collect();
+        if offsets.len() < 2 || offsets.len() > 16 {
+            return Ok(None);
+        }
+        offsets.push(original.len());
+        let term = key(displayed);
+        let target: Vec<_> = term.chars().collect();
+        if target.len() != marks.len() {
+            return Ok(None);
+        }
+        let expected = |range: Range<usize>| target[range].iter().collect::<String>();
+        let before = expected(bounds.start..selection.start);
+        let chosen = expected(selection.clone());
+        let after = expected(selection.end..bounds.end);
+        let compare = |text: &str| {
+            self.translate_scoped(
+                text,
+                QuickPolicy {
+                    use_rules: false,
+                    ..policy
+                },
+                scope,
+            )
+            .map(|result| key(&result))
+        };
+        for size in 1..offsets.len() - 1 {
+            for parts in offsets.windows(size + 1) {
+                let start = parts[0];
+                let end = parts[size];
+                if compare(&original[start..end])? == chosen
+                    && compare(&original[..start])? == before
+                    && compare(&original[end..])? == after
                 {
-                    candidates.push(source.clone());
-                    if candidates.len() == 8 {
-                        return Ok(candidates);
-                    }
+                    return Ok(Some(start..end));
                 }
             }
         }
-        Ok(candidates)
+        Ok(None)
     }
 
     fn render(
@@ -405,7 +528,7 @@ impl QuickDictionary {
         text: &str,
         policy: QuickPolicy,
         scope: Option<&Self>,
-        trace: Option<&mut Vec<(String, String)>>,
+        trace: Option<&mut Vec<TracePart>>,
     ) -> Result<String, CoreError> {
         let normalized = if text.contains('\r') {
             super::text::normalize_newlines(text).into()
@@ -431,6 +554,8 @@ impl QuickDictionary {
         let mut render = Output {
             text: String::with_capacity(input.len()),
             translated: false,
+            source_base: input.as_ptr() as usize,
+            significant_len: 0,
             trace,
         };
         let matches = Matcher {
@@ -468,7 +593,7 @@ impl QuickDictionary {
             let fragment = &line[start..];
             if let Some(paragraph) = fragment.strip_suffix('\n') {
                 matches.render(paragraph, &mut render, policy.use_rules.then_some(rules))?;
-                render.raw("\n")?;
+                render.raw(&fragment[paragraph.len()..])?;
             } else {
                 matches.render(fragment, &mut render, policy.use_rules.then_some(rules))?;
             }
@@ -567,10 +692,36 @@ impl Matcher<'_> {
 
 type WordTablesPart<'a> = [[Option<&'a Words>; 2]];
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct QuickSelection {
+    pub source_start: usize,
+    pub source_end: usize,
+    pub target_start: usize,
+    pub target_end: usize,
+}
+
+struct TracePart {
+    source: Range<usize>,
+    target: Range<usize>,
+}
+
+fn significant(ch: char) -> bool {
+    ch.is_alphanumeric() || ('\u{0300}'..='\u{036f}').contains(&ch)
+}
+
+fn key(text: &str) -> String {
+    text.chars()
+        .filter(|&ch| significant(ch))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 struct Output<'a> {
     text: String,
     translated: bool,
-    trace: Option<&'a mut Vec<(String, String)>>,
+    source_base: usize,
+    significant_len: usize,
+    trace: Option<&'a mut Vec<TracePart>>,
 }
 
 impl Output<'_> {
@@ -581,10 +732,24 @@ impl Output<'_> {
         Ok(())
     }
 
-    fn emit(&mut self, original: &str, piece: &str) -> Result<(), CoreError> {
+    fn record(&mut self, original: &str, piece: &str) {
         if let Some(trace) = self.trace.as_mut() {
-            trace.push((original.to_owned(), piece.to_owned()));
+            let length = piece.chars().filter(|&ch| significant(ch)).count();
+            if length == 0 {
+                return;
+            }
+            let source = original.as_ptr() as usize - self.source_base;
+            let start = self.significant_len;
+            self.significant_len += length;
+            trace.push(TracePart {
+                source: source..source + original.len(),
+                target: start..self.significant_len,
+            });
         }
+    }
+
+    fn emit(&mut self, original: &str, piece: &str) -> Result<(), CoreError> {
+        self.record(original, piece);
         if !piece.is_empty() {
             if self.translated || self.text.ends_with(|ch: char| ch.is_ascii_alphanumeric()) {
                 self.text.push(' ');
@@ -596,10 +761,11 @@ impl Output<'_> {
     }
 
     fn raw(&mut self, piece: &str) -> Result<(), CoreError> {
-        if !piece.trim().is_empty()
-            && let Some(trace) = self.trace.as_mut()
-        {
-            trace.push((String::new(), String::new()));
+        if self.trace.is_some() {
+            for (offset, ch) in piece.char_indices() {
+                let text = &piece[offset..offset + ch.len_utf8()];
+                self.record(text, text);
+            }
         }
         if !piece.is_empty() {
             if self.translated && piece.starts_with(|ch: char| ch.is_ascii_alphanumeric()) {
@@ -666,33 +832,46 @@ mod tests {
     }
 
     #[test]
-    fn selection_lists_matching_originals_without_guessing_between_homonyms() {
-        let dictionary = words(
-            WordKind::Phrase,
-            "萧炎=Tiêu Viêm\n小炎=Tiêu Viêm\n少爷=thiếu gia",
-        );
-        let policy = QuickPolicy {
-            use_rules: false,
-            ..QuickPolicy::default()
-        };
+    fn selection_uses_position_and_refines_a_composable_han_viet_name() {
+        let mut dict = words(WordKind::Phrase, "蕭炎=Tiêu Viêm\n小炎=Tiêu Viêm");
+        for (source, target) in [("萧", "tiêu"), ("炎", "viêm")] {
+            dict.add_entry(WordKind::HanViet, source, target, true, true)
+                .unwrap();
+        }
+        let policy = QuickPolicy::default();
+        let raw = "蕭炎。小炎";
+        let shown = "Tiêu Viêm. Tiêu Viêm";
+        let first = dict
+            .selection_match(raw, shown, 6..8, policy, None)
+            .unwrap()
+            .unwrap();
         assert_eq!(
-            dictionary
-                .matching_originals("萧炎。小炎少爷", "Tiêu Viêm", policy, None)
-                .unwrap(),
-            ["萧炎", "小炎"]
+            first,
+            QuickSelection {
+                source_start: 1,
+                source_end: 2,
+                target_start: 5,
+                target_end: 9
+            }
         );
+        let second = dict
+            .selection_match(raw, shown, 11..20, policy, None)
+            .unwrap()
+            .unwrap();
         assert_eq!(
-            dictionary
-                .matching_originals("萧炎。小炎少爷", "Tiêu Viêm thiếu gia", policy, None)
-                .unwrap(),
-            ["小炎少爷"]
+            second,
+            QuickSelection {
+                source_start: 3,
+                source_end: 5,
+                target_start: 11,
+                target_end: 20
+            }
         );
-        assert!(
-            dictionary
-                .matching_originals("萧炎", "Viêm", policy, None)
-                .unwrap()
-                .is_empty()
-        );
+        let traditional = dict
+            .selection_match(raw, shown, 0..4, policy, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(traditional.source_start..traditional.source_end, 0..1);
     }
 
     fn words(kind: WordKind, entries: &str) -> QuickDictionary {

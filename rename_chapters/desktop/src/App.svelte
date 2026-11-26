@@ -14,6 +14,7 @@
   import type { ShelfAction } from './LibraryBookActions.svelte';
   import MergeWorkbench from './MergeWorkbench.svelte';
   import ReaderStorageWorkbench from './ReaderStorageWorkbench.svelte';
+  import ReaderListeningPlayer from "./ReaderListeningPlayer.svelte";
   import SharedBrowserPanel from './SharedBrowserPanel.svelte';
   import StorageLocationSettings from './StorageLocationSettings.svelte';
   import ReaderWebSettings from './ReaderWebSettings.svelte';
@@ -616,6 +617,8 @@
     <span class="rail-glyph"><StudioIcon name={railHidden ? 'pin' : 'panel'} /></span>
   </button>
 </header>
+
+<ReaderListeningPlayer inBrowser={mode === 'browser'} />
 
 <LegacyRecoveryDialog bind:this={recovery} onRestored={result => {
   if (result.reader) void library?.reload();

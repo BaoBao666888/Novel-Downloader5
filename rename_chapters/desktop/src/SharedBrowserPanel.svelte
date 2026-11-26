@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listeningWindow } from "./reader-listening";
   import BackButton from './BackButton.svelte';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
@@ -137,7 +138,8 @@
 
   $effect(() => {
     const element = surface;
-    if (!active || !showingPage || panelActive || !element) {
+    const listener = $listeningWindow;
+    if (!active || !showingPage || panelActive || listener.expanded || !element) {
       void queueViewport(null);
       return;
     }
@@ -151,7 +153,7 @@
         const x = Math.max(0, Math.ceil(rect.left));
         const y = Math.max(0, Math.ceil(rect.top));
         const width = Math.floor(Math.min(innerWidth, rect.right)) - x;
-        const height = Math.floor(Math.min(bottom, rect.bottom)) - y;
+        const height = Math.floor(Math.min(bottom - (listener.active ? 64 : 0), rect.bottom)) - y;
         void queueViewport(width >= 1 && height >= 1 ? { x, y, width, height } : null);
       });
     }

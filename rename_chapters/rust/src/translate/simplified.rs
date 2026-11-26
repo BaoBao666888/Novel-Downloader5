@@ -37,6 +37,31 @@ fn conversion() -> &'static Conversion {
 }
 
 pub(super) fn simplify(text: &str) -> Cow<'_, str> {
+    convert(text, |_, _, _| {})
+}
+
+pub(super) fn original_range(
+    text: &str,
+    converted: std::ops::Range<usize>,
+) -> Option<std::ops::Range<usize>> {
+    let mut offset = 0;
+    let mut range = None::<std::ops::Range<usize>>;
+    convert(text, |start, source, converted_part| {
+        let end = offset + converted_part.len();
+        if end > converted.start && offset < converted.end {
+            let source_end = start + source.len();
+            if let Some(range) = &mut range {
+                range.end = source_end;
+            } else {
+                range = Some(start..source_end);
+            }
+        }
+        offset = end;
+    });
+    range
+}
+
+fn convert(text: &str, mut span: impl FnMut(usize, &str, &str)) -> Cow<'_, str> {
     let map = conversion();
     let mut rest = text;
     let mut copied = 0;
@@ -51,6 +76,7 @@ pub(super) fn simplify(text: &str) -> Cow<'_, str> {
             Some((source, target)) => (source.len(), Some(*target)),
             None => (ch.len_utf8(), map.chars.get(&ch).copied()),
         };
+        span(start, &rest[..len], converted.unwrap_or(&rest[..len]));
         if let Some(converted) = converted.filter(|converted| *converted != &rest[..len]) {
             output.push_str(&text[copied..start]);
             output.push_str(converted);

@@ -121,6 +121,20 @@ fn chapter_key(book_id: u32, chapter_index: usize) -> String {
     format!("lib_{book_id}_ch_{chapter_index}")
 }
 
+fn reader_chapter_key(
+    book_id: u32,
+    index: usize,
+    chapter: &crate::library_commands::ReaderChapter,
+) -> String {
+    let key = chapter_key(book_id, index);
+    if chapter.unfiltered_text.is_some() {
+        let digest =
+            novel_studio_core::vbook::package::content_key(chapter.content.text.as_bytes());
+        return format!("{key}_clean_{digest}");
+    }
+    key
+}
+
 async fn run_translate<T: Send + 'static>(
     app: AppHandle,
     action: impl FnOnce(TranslationStore, library::Library, Option<PathBuf>) -> Result<T, CoreError>
@@ -338,7 +352,7 @@ pub async fn translate_library_chapter(
 ) -> Result<TranslatedChapterView, String> {
     let app_handle = app.clone();
     run_translate(app, move |store, library, interpreter| {
-        let ch = crate::library_commands::read_chapter_edited(
+        let ch = crate::library_commands::read_chapter_for_reader(
             &app_handle,
             &library,
             interpreter.as_deref(),
@@ -346,7 +360,8 @@ pub async fn translate_library_chapter(
             chapter_index,
         )?;
         let bkey = format!("lib_{book_id}");
-        let ckey = chapter_key(book_id, chapter_index);
+        let ckey = reader_chapter_key(book_id, chapter_index, &ch);
+        let ch = ch.content;
         let mode = translation_mode.as_deref().unwrap_or("server");
         let cfg = store.get_server_config()?;
         let mut transport = open_desktop_translate_transport(&cfg.server_url).ok();
@@ -411,7 +426,7 @@ pub async fn map_reader_selection_to_name(
 ) -> Result<SelectionNameMapResult, String> {
     let app_handle = app.clone();
     run_translate(app, move |store, library, interpreter| {
-        let ch = crate::library_commands::read_chapter_edited(
+        let ch = crate::library_commands::read_chapter_for_reader(
             &app_handle,
             &library,
             interpreter.as_deref(),
@@ -419,7 +434,8 @@ pub async fn map_reader_selection_to_name(
             request.chapter_index,
         )?;
         let bkey = format!("lib_{}", request.book_id);
-        let ckey = chapter_key(request.book_id, request.chapter_index);
+        let ckey = reader_chapter_key(request.book_id, request.chapter_index, &ch);
+        let ch = ch.content;
         let mode = if request.translation_mode.trim().is_empty() {
             "server"
         } else {
@@ -454,14 +470,15 @@ pub async fn map_reader_selection_to_source(
 ) -> Result<SelectionSourceSegmentResult, String> {
     let app_handle = app.clone();
     run_translate(app, move |store, library, interpreter| {
-        let ch = crate::library_commands::read_chapter_edited(
+        let ch = crate::library_commands::read_chapter_for_reader(
             &app_handle,
             &library,
             interpreter.as_deref(),
             request.book_id,
             request.chapter_index,
         )?;
-        let ckey = chapter_key(request.book_id, request.chapter_index);
+        let ckey = reader_chapter_key(request.book_id, request.chapter_index, &ch);
+        let ch = ch.content;
         let mode = if request.translation_mode.trim().is_empty() {
             "server"
         } else {

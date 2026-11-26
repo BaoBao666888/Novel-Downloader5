@@ -18,6 +18,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "library-covers",
     "legacy-reader-books",
     crate::reader_edits::DIRECTORY,
+    crate::reader_cleanup::DIRECTORY,
     "vbook-saved",
     "vbook-reading.json",
     "vbook-reading-books",

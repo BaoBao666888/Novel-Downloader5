@@ -137,6 +137,7 @@ pub(crate) fn purge_library_book(
         &crate::reader_edits::local_folder(&directory, id),
     )?;
     crate::quick_translate::purge_book(app, &format!("local:{id}"))?;
+    crate::reader_cleanup::purge(app, &format!("local:{id}"))?;
     library::Library::new(directory).remove_storage_book(id)?;
     if let Ok(mut cache) = app.state::<Mutex<library::ReadCache>>().lock() {
         cache.invalidate(id);
@@ -220,15 +221,41 @@ fn read_chapter_original(
     library.read_chapter_cached(id, chapter_index, &mut cache, interpreter)
 }
 
+#[derive(serde::Serialize)]
+pub struct ReaderChapter {
+    #[serde(flatten)]
+    pub content: library::ChapterContent,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unfiltered_text: Option<String>,
+}
+
+pub(crate) fn read_chapter_for_reader(
+    app: &AppHandle,
+    library: &library::Library,
+    interpreter: Option<&std::path::Path>,
+    id: u32,
+    chapter_index: usize,
+) -> Result<ReaderChapter, CoreError> {
+    let mut content = read_chapter_edited(app, library, interpreter, id, chapter_index)?;
+    let filtered =
+        crate::reader_cleanup::for_book(app, &format!("local:{id}"), content.text.clone())?;
+    let unfiltered_text =
+        (filtered != content.text).then(|| std::mem::replace(&mut content.text, filtered));
+    Ok(ReaderChapter {
+        content,
+        unfiltered_text,
+    })
+}
+
 #[tauri::command]
 pub async fn read_library_chapter(
     app: AppHandle,
     id: u32,
     chapter_index: usize,
-) -> Result<library::ChapterContent, String> {
+) -> Result<ReaderChapter, String> {
     let handle = app.clone();
     run(app, move |library, interpreter| {
-        read_chapter_edited(&handle, &library, interpreter.as_deref(), id, chapter_index)
+        read_chapter_for_reader(&handle, &library, interpreter.as_deref(), id, chapter_index)
     })
     .await
 }

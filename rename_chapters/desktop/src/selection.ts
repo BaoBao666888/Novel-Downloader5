@@ -1,9 +1,12 @@
+import { quickSelectionMatch } from './studio';
+
 export type ReaderSelection = {
   text: string;
   range: Range;
   start: number;
   end: number;
   paragraph: number;
+  within?: { shown: string; start: number; end: number };
 };
 
 function prefixLength(container: HTMLElement, node: Node, offset: number) {
@@ -26,8 +29,15 @@ export function readerSelection(container?: HTMLElement | null): ReaderSelection
   const first = element?.closest('.reader-paragraph');
   const paragraph = first?.contains(range.endContainer)
     ? [...container.querySelectorAll('.reader-paragraph')].indexOf(first) : -1;
+  let within: ReaderSelection['within'];
+  if (first instanceof HTMLElement && paragraph >= 0) {
+    const shown = first.textContent ?? '';
+    const left = prefixLength(first, anchor, range.startOffset);
+    const right = prefixLength(first, range.endContainer, range.endOffset);
+    within = { shown, start: [...shown.slice(0, left)].length, end: [...shown.slice(0, right)].length };
+  }
   return {
-    text, range: range.cloneRange(), paragraph,
+    within, text, range: range.cloneRange(), paragraph,
     start: prefixLength(container, anchor, range.startOffset),
     end: prefixLength(container, range.endContainer, range.endOffset),
   };
@@ -64,4 +74,16 @@ export function selectedParagraph(text: string, shown: string, index: number): s
   const raw = text.split(/[\r\n]+/).filter(Boolean);
   const translated = shown.split(/[\r\n]+/).filter(Boolean);
   return raw.length === translated.length ? raw[index] ?? '' : '';
+}
+
+
+export async function cleanupSelection(selection: ReaderSelection | null, raw: string, shown: string, book: string, qt: boolean) {
+  if (!selection) return '';
+  if (raw === shown) return selection.text;
+  if (!qt || !selection.within) return '';
+  const paragraph = selectedParagraph(raw, shown, selection.paragraph);
+  if (!paragraph) return '';
+  const { start, end, shown: displayed } = selection.within;
+  const match = await quickSelectionMatch(paragraph, displayed, start, end, book);
+  return match ? [...paragraph].slice(match.source_start, match.source_end).join('') : '';
 }

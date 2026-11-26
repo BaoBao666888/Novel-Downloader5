@@ -236,6 +236,7 @@ export type LibraryChapterContent = {
   total_chapters: number;
   truncated: boolean;
   edited?: boolean;
+  unfiltered_text?: string;
 };
 
 export const listLibrary = () => invoke<LibraryItem[]>('list_library');
@@ -246,6 +247,13 @@ export const removeLibrary = (id: number) => invoke<LibraryItem[]>('remove_libra
 export const readLibrary = (id: number, cursor: ReadingCursor | null) =>
   invoke<LibraryPage>('read_library', { id, cursor });
 export const listLibraryChapters = (id: number) => invoke<LibraryChapterList>('list_library_chapters', { id });
+export type ReaderCleanupRule = { id: number; source: string; replacement: string; whole_line: boolean };
+export const getReaderCleanup = (book: string) => invoke<ReaderCleanupRule[]>('get_reader_cleanup', { book });
+export const updateReaderCleanup = (book: string, rule: ReaderCleanupRule, remove = false) =>
+  invoke<ReaderCleanupRule[]>('update_reader_cleanup', { book, rule, remove });
+export const cleanReaderText = (book: string, text: string) =>
+  invoke<string>('clean_reader_text', { book, text });
+
 export type ChapterEdit = { title: string; text: string };
 export const writeLibraryChapterEdit = (id: number, chapterIndex: number, edit: ChapterEdit | null) =>
   invoke<void>('write_library_chapter_edit', { id, chapterIndex, edit });
@@ -2022,8 +2030,9 @@ export const saveQuickTranslateOptions = (options: QuickOptions) => invoke<Quick
 export const quickTranslateEntries = (kind: string, query: string) => invoke<QuickEntry[]>('quick_translate_entries', { kind, query });
 export const editQuickTranslateEntry = (kind: string, source: string, target: string | null, book?: string) =>
   invoke<QuickConfig>('quick_translate_edit', { kind, source, target, book });
-export const quickSelectionOriginals = (paragraph: string, selected: string, book: string) =>
-  invoke<string[]>('quick_selection_originals', { paragraph, selected, book });
+export type QuickSelectionMatch = { source_start: number; source_end: number; target_start: number; target_end: number };
+export const quickSelectionMatch = (paragraph: string, displayed: string, start: number, end: number, book: string) =>
+  invoke<QuickSelectionMatch | null>('quick_selection_match', { paragraph, displayed, start, end, book });
 export const quickTranslateAuthors = (names: string[]) => invoke<string[]>('quick_translate_authors', { names });
 export const quickTranslateBatch = (values: string[], book?: string) => invoke<string[]>('quick_translate_batch', { values, book });
 export const quickTranslateText = (text: string, book?: string) => invoke<string>('quick_translate_text', { text, book });

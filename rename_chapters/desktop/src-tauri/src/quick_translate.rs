@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use novel_studio_core::translate::quick::{
-    PACK_LIMIT, QuickDictionary, QuickPolicy, WordKind, WordPack, build_pack, first_meaning,
-    parse_entries, read_entries,
+    PACK_LIMIT, QuickDictionary, QuickPolicy, QuickSelection, WordKind, WordPack, build_pack,
+    first_meaning, parse_entries, read_entries,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
@@ -637,20 +637,23 @@ fn quick_context(
 }
 
 #[tauri::command]
-pub async fn quick_selection_originals(
+pub async fn quick_selection_match(
     app: AppHandle,
     paragraph: String,
-    selected: String,
+    displayed: String,
+    start: usize,
+    end: usize,
     book: String,
-) -> Result<Vec<String>, String> {
-    if paragraph.len() > 24_000 || selected.len() > 1024 || selected.trim().is_empty() {
-        return Ok(Vec::new());
+) -> Result<Option<QuickSelection>, String> {
+    if paragraph.len() > 24_000 || displayed.len() > 48_000 || end <= start {
+        return Ok(None);
     }
     tauri::async_runtime::spawn_blocking(move || {
         let (base, policy, overlay) = quick_context(&app, Some(&book))?;
-        base.matching_originals(
+        base.selection_match(
             &paragraph,
-            &selected,
+            &displayed,
+            start..end,
             policy,
             (!overlay.is_empty()).then_some(&overlay),
         )

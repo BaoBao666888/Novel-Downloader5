@@ -12,7 +12,7 @@
   const noText: string[] = [];
 
   let {
-    active = true, scopeBook = '', extension = '', sourceLanguage = '', stickyOnce = false, controlLabel = 'Dịch truyện',
+    active = true, scopeBook = '', extension = '', sourceLanguage = '', chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
     text, tocText = noText, authors = noText, kind, onResult, onAuthors, onOriginal,
   }: {
     active?: boolean;
@@ -21,13 +21,14 @@
     scopeBook?: string;
     extension?: string;
     sourceLanguage?: string;
+    chapterIdentity?: string;
     text: string[];
     tocText?: string[];
     authors?: string[];
     onAuthors?: (values: Map<string, string>) => void;
     onOriginal?: () => void;
     kind: ReaderTextKind;
-    onResult: (values: Map<string, string>, engine?: string) => void;
+    onResult: (values: Map<string, string>, engine?: string, settings?: ReaderTranslation) => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
@@ -35,14 +36,22 @@
   let engines = $state<InstalledExtension[]>([]);
   let meta = $state<VBookTranslateMeta>();
   let options = $state<ReaderTranslation>({ ...defaultTranslation });
-  let showOptions = $state(false);
+  let pickerOpen = $state(false);
+  let engineSearch = $state('');
+  let translationEnabled = $state(false);
+  const builtinEngines = [
+    { id: 'qt', name: 'QT', icon_data_url: '' },
+    { id: 'dichngay', name: 'Dịch Ngay', icon_data_url: '' },
+  ];
+  const engineList = $derived([...builtinEngines, ...engines]);
+  const selectedEngine = $derived(engineList.find(entry => entry.id === options.engine));
+  const visibleEngines = $derived(engineList.filter(entry => entry.name.toLocaleLowerCase().includes(engineSearch.trim().toLocaleLowerCase())));
   let resultContext = '';
   let lastToc = new Map<string, string>();
   let scope = $state<TranslationScope>('once');
   let busy = $state(false);
   let loadingMeta = $state(false);
-  let once = $state.raw<{ inputs: string[]; book: string; options: ReaderTranslation }>();
-  let originalInputs = $state.raw<string[]>();
+  let once = $state.raw<{ inputs: string[]; book: string; chapter: string; options: ReaderTranslation }>();
   let runId = 0;
   let metadataId = 0;
   let subtitleCache = new Map<string, string>();
@@ -58,12 +67,11 @@
     const chapters = tocText;
     const names = authors;
     const enabled = active;
-    const original = originalInputs === inputs;
-    const selection = once && (stickyOnce || once.inputs === inputs || kind === 'detail' && scopeBook && scopeBook === once.book) ? once.options : saved?.options;
+    const selection = once && (stickyOnce || once.inputs === inputs || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book) ? once.options : saved?.options;
     const trusted = $readerBehavior.trustSourceLanguage;
     const source = sourceLanguage;
     const context = kind;
-    if (selection?.engine === 'qt') {
+    if (selection?.engine === 'qt' && selection.enabled !== false) {
       if (seenQuickRevision !== $quickDictionaryChanges) {
         seenQuickRevision = $quickDictionaryChanges;
         subtitleCache.clear();
@@ -73,7 +81,7 @@
     if (selection?.engine === 'dichngay') void $dichNgayNamesChanged;
     const contextKey = JSON.stringify([scopeBook, extension, context, selection, source, trusted]);
     if (!enabled) return;
-    const raw = original || !selection || selection.engine === 'raw';
+    const raw = !selection || selection.enabled === false || selection.engine === 'raw';
     untrack(() => {
       busy = false;
       if (raw || contextKey !== resultContext) {
@@ -82,7 +90,7 @@
         onAuthors?.(new Map());
       }
       resultContext = contextKey;
-      if (original || selection?.engine === 'raw') onOriginal?.();
+      if (selection?.enabled === false || selection?.engine === 'raw') onOriginal?.();
     });
     if (raw || (!inputs.length && !chapters.length && !names.length)) return;
     const apply = setTimeout(() => {
@@ -111,16 +119,16 @@
       const result = await translateReaderValues(sourceText, selection, context, source, trust, current, scopeBook);
       if (stickyOnce && current()) {
         for (const text of sourceText) subtitleCache.set(text, result.get(text) ?? text);
-        onResult(new Map(inputs.map(text => [text, subtitleCache.get(text) ?? text])), selection.engine);
+        onResult(new Map(inputs.map(text => [text, subtitleCache.get(text) ?? text])), selection.engine, selection);
       }
-      if (current() && !stickyOnce && chapters.length) onResult(new Map([...lastToc, ...result]), selection.engine);
+      if (current() && !stickyOnce && chapters.length) onResult(new Map([...lastToc, ...result]), selection.engine, selection);
       if (current() && chapters.length) {
         const names = await translateReaderValues(chapters, selection, 'tableOfContent', source, trust, current, scopeBook);
         if (!current()) return;
         lastToc = names;
         for (const [original, local] of names) result.set(original, local);
       }
-      if (current() && !stickyOnce) onResult(result, selection.engine);
+      if (current() && !stickyOnce) onResult(result, selection.engine, selection);
     } catch (error) {
       if (request === runId) toast('error', String(error));
     } finally {
@@ -159,9 +167,13 @@
 
   async function open() {
     const saved = storedTranslation($readerTranslations, scopeBook, extension);
-    options = { ...(saved && saved.options.engine !== 'raw' ? saved.options : options) };
-    scope = saved?.scope ?? 'once';
-    showOptions = false;
+    const choice = once && (stickyOnce || once.inputs === text || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book)
+      ? once.options : saved?.options;
+    options = { ...(choice && choice.engine !== 'raw' ? choice : options) };
+    translationEnabled = choice ? choice.engine !== 'raw' && choice.enabled !== false : true;
+    scope = choice === once?.options && choice ? 'once' : saved?.scope ?? 'once';
+    pickerOpen = false;
+    engineSearch = '';
     dialog.showModal();
     void loadEngine(options.engine);
     try {
@@ -174,26 +186,15 @@
   function apply() {
     dialog.close();
     subtitleCache.clear();
-    originalInputs = undefined;
-    const selection = { ...options };
+    const selection = { ...options, enabled: translationEnabled };
     if (scope !== 'once') {
       once = undefined;
       rememberTranslation(scope, scopeBook, extension, selection);
     } else {
-      once = { inputs: text, book: scopeBook, options: selection };
+      once = { inputs: text, book: scopeBook, chapter: chapterIdentity, options: selection };
     }
   }
 
-  function original() {
-    runId += 1;
-    busy = false;
-    once = undefined;
-    originalInputs = text;
-    if (scope !== 'once') rememberTranslation(scope, scopeBook, extension, { ...defaultTranslation, engine: 'raw' });
-    onResult(new Map());
-    onOriginal?.();
-    dialog.close();
-  }
 </script>
 
 {#if active}
@@ -209,40 +210,47 @@
     <button type="button" class="studio-icon-btn" aria-label="Đóng" title="Đóng" onclick={() => dialog.close()}><StudioIcon name="close" /></button>
   </header>
   <div class="fields">
-    <div class="engine-list" role="group" aria-label="Công cụ dịch">
-      {#each [{ id: 'qt', name: 'QT', icon_data_url: '' }, { id: 'dichngay', name: 'Dịch Ngay', icon_data_url: '' }, ...engines] as engine (engine.id)}
-        <button type="button" class="engine" aria-pressed={options.engine === engine.id}
-          aria-expanded={showOptions && options.engine === engine.id}
-          onclick={() => {
-            if (options.engine === engine.id) showOptions = !showOptions;
-            else { options.engine = engine.id; showOptions = true; void loadEngine(engine.id); }
-          }}>
-          {#if engine.icon_data_url}<img src={engine.icon_data_url} alt="" />
-          {:else}<StudioIcon name={engine.id === 'qt' ? 'reader' : engine.id === 'dichngay' ? 'translate' : 'puzzle'} size={18} />{/if}
-          {engine.name}
-        </button>
-      {/each}
+    <div class="engine-toolbar">
+      <button type="button" class="engine icon-label" aria-expanded={pickerOpen} aria-label={'Công cụ dịch · ' + (selectedEngine?.name ?? options.engine)}
+        onclick={() => { pickerOpen = !pickerOpen; engineSearch = ''; }}>
+        {@render engineBadge(selectedEngine ?? { id: options.engine, icon_data_url: '' })}
+        <span>{selectedEngine?.name ?? options.engine}</span><StudioIcon name="chevron" size={15} />
+      </button>
+      <label class="translation-enabled">
+        <span>Dịch</span><input type="checkbox" role="switch" class="preference-switch" bind:checked={translationEnabled} aria-label="Bật dịch" />
+      </label>
     </div>
-    {#if showOptions}
+    {#if pickerOpen}
+      <div class="engine-picker">
+        {#if engineList.length > 6}<input type="search" bind:value={engineSearch} placeholder="Tìm công cụ dịch…" aria-label="Tìm công cụ dịch" />{/if}
+        <div class="engine-list" role="group" aria-label="Công cụ dịch">
+          {#each visibleEngines as engine (engine.id)}
+            <button type="button" class="engine-option" aria-pressed={engine.id === options.engine} onclick={() => {
+              pickerOpen = false;
+              if (engine.id !== options.engine) { options.engine = engine.id; void loadEngine(engine.id); }
+            }}>
+              {@render engineBadge(engine)}<span>{engine.name}</span>
+              {#if engine.id === options.engine}<StudioIcon name="check" size={17} />{/if}
+            </button>
+          {:else}<small>Không tìm thấy công cụ dịch.</small>{/each}
+        </div>
+      </div>
+    {/if}
     <div class="pair">
-      <label>Từ
-        <select bind:value={options.from} disabled={loadingMeta}>
-          <option value="">Tự nhận diện</option>
-          {#if builtin}<option value="zh">Tiếng Trung</option>
-          {:else}{#each fromLanguages as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}
-          {/if}
-        </select>
-      </label>
-      <label>Sang
-        <select bind:value={options.to} disabled={loadingMeta}>
-          {#if builtin}
-            <option value="vi">Tiếng Việt</option>
-            {#if options.engine === 'dichngay'}<option value="hv">Hán Việt</option>{/if}
-          {:else}
-            {#each toLanguages as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}
-          {/if}
-        </select>
-      </label>
+      <select aria-label="Ngôn ngữ gốc" bind:value={options.from} disabled={loadingMeta}>
+        <option value="">Tự nhận diện</option>
+        {#if builtin}<option value="zh">Tiếng Trung</option>
+        {:else}{#each fromLanguages as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}{/if}
+      </select>
+      <StudioIcon name="forward_nav" size={18} />
+      <select aria-label="Ngôn ngữ đích" bind:value={options.to} disabled={loadingMeta}>
+        {#if builtin}
+          <option value="vi">Tiếng Việt</option>
+          {#if options.engine === 'dichngay'}<option value="hv">Hán Việt</option>{/if}
+        {:else}
+          {#each toLanguages as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}
+        {/if}
+      </select>
     </div>
     {#if meta?.models.length}
       <label>Mô hình <select bind:value={options.model}>
@@ -254,7 +262,6 @@
         {#each meta.styles as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}
       </select></label>
     {/if}
-    {/if}
     <label>Áp dụng cho
       <select bind:value={scope}>
         <option value="once">Lần này</option>
@@ -263,29 +270,35 @@
         <option value="all">Tất cả truyện</option>
       </select>
     </label>
-    {#if sourceLanguage && $readerBehavior.trustSourceLanguage}
-      <small>Ưu tiên ngôn ngữ nguồn công bố.</small>
-    {/if}
   </div>
   <footer class="dialog-actions">
-    <button type="button" class="button" onclick={original}>Nguyên văn</button>
-    <button type="button" class="button primary icon-label" disabled={loadingMeta || !options.to || (!text.length && !tocText.length && !authors.length && scope === 'once')} onclick={apply}>
-      <StudioIcon name="translate" size={17} /> Dịch ngay
+    <button type="button" class="button primary icon-label" disabled={translationEnabled && (loadingMeta || !options.to)} onclick={apply}>
+      <StudioIcon name="save" size={17} /> Lưu
     </button>
   </footer>
 </dialog>
 
+{#snippet engineBadge(engine: { id: string; icon_data_url: string })}
+  {#if engine.icon_data_url}<img class="engine-mark" src={engine.icon_data_url} alt="" />
+  {:else}<span class="engine-mark"><StudioIcon name={engine.id === 'qt' ? 'reader' : engine.id === 'dichngay' ? 'translate' : 'puzzle'} size={19} /></span>{/if}
+{/snippet}
+
 <style>
   .reader-translate-button { color: var(--accent); }
-  .engine-list { display: flex; flex-wrap: wrap; gap: 6px; }
-  .engine { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; min-height: 38px; border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); background: var(--sheet); }
-  .engine[aria-pressed="true"] { color: var(--accent); background: var(--selection); border-color: var(--accent); }
-  .engine img { width: 18px; height: 18px; object-fit: contain; }
-  .translate-dialog { width: min(365px, calc(100% - 20px)); }
+  .engine-toolbar, .translation-enabled { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .engine, .engine-option { display: flex; align-items: center; gap: 8px; padding: 5px 8px; min-height: 42px; border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); background: var(--sheet); min-width: 0; }
+  .engine span:not(.engine-mark), .engine-option span:not(.engine-mark) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .engine-picker { min-height: 0; display: grid; gap: 7px; padding: 7px; background: var(--inset); border-radius: var(--radius-md); }
+  .engine-list { display: grid; gap: 4px; overflow-y: auto; max-height: min(245px, 30dvh); padding: 2px; }
+  .engine-option[aria-pressed="true"] { color: var(--accent); background: var(--selection); }
+  .engine-option span:not(.engine-mark) { flex: 1; text-align: start; }
+  .engine-mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; object-fit: contain; color: var(--accent); background: var(--accent-soft); flex-shrink: 0; }
+  .translate-dialog { width: min(395px, calc(100% - 20px)); }
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   h2 { margin: 0; }
-  .fields { display: grid; gap: 10px; padding-block: 10px; }
-  label { display: grid; gap: 4px; min-width: 0; }
-  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fields { display: grid; gap: 11px; padding-block: 10px; }
+  label:not(.translation-enabled) { display: grid; gap: 4px; min-width: 0; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; color: var(--accent); }
+  .pair select { min-width: 0; width: 100%; }
   small { color: var(--muted); }
 </style>

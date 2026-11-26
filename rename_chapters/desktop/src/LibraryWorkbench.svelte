@@ -1,8 +1,11 @@
 <script lang="ts">
   import { observeReadingTime } from './reading-time.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
+  import { listeningRequest } from './reader-listening';
+  import { translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
-  import { readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
+  import { cleanupSelection, readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
   import QuickTermEditor from './QuickTermEditor.svelte';
   import { quickDictionaryChanges } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
@@ -38,6 +41,7 @@
     listLibraryChapters,
     listReaderNameHistory,
     mapReaderSelectionToName,
+    mapReaderSelectionToSource,
     readLibrary,
     readLibraryChapter,
     writeLibraryChapterEdit,
@@ -106,6 +110,7 @@
   // Selection & Edit Name V3 state
   let selectionSnapshot = $state.raw<ReaderSelection | null>(null);
   let selectedEngine = $state('');
+  let selectedTranslation = $state<ReaderTranslation>();
   let translationEditRatio: number | null = null;
   let selectionTimer: ReturnType<typeof setTimeout> | undefined;
   let selectionMapped = $state<SelectionNameMapResult | null>(null);
@@ -381,7 +386,71 @@
   const nameEngine = $derived((chapter && readerTranslationText.has(chapter.text) && selectedEngine) ||
     (viewLang === 'quick' ? 'qt' : 'dichngay'));
 
+  let textTools: ReturnType<typeof ReaderTextTools>;
+
+  function listenToBook() {
+    if (!current) return;
+    const book = current;
+    const mode = viewLang;
+    const server = translateMode;
+    const option = selectedTranslation;
+    const index = chapter?.index ?? 0;
+    const chapterTitle = displayedChapterTitle || book.title;
+    const text = chapter ? displayedChapterText : page?.text ?? '';
+    if (!text.trim()) return;
+    const trust = $readerBehavior.trustSourceLanguage;
+    listeningRequest.set({
+      title: book.title, cover: book.cover_url, libraryId: book.id, index,
+      total: toc?.chapters.length || 1, current: { title: chapterTitle, text },
+      load: async next => {
+        const item = await readLibraryChapter(book.id, next);
+        const bookKey = 'local:' + book.id;
+        if (option) {
+          const result = await translateReaderValues([item.text], option, 'chapterContent', '', trust, () => true, bookKey);
+          return { title: item.title, text: result.get(item.text) ?? item.text };
+        }
+        if (mode === 'quick') return { title: item.title, text: await quickTranslateText(item.text, bookKey) };
+        if (mode === 'trans') {
+          const translation = await translateLibraryChapter(book.id, next, server, false);
+          return { title: translation.title_translated || item.title, text: translation.translated_text || item.text };
+        }
+        return item;
+      },
+    });
+  }
+
+  function openReaderTextTools(tool: 'search' | 'replace' | 'junk', useSelection = false) {
+    if (!chapter || selected === null) return;
+    const snapshot = useSelection ? readerSelection(chapterTextNode) ?? selectionSnapshot : null;
+    const id = selected;
+    const currentChapter = chapter;
+    const shown = displayedChapterText;
+    const book = 'local:' + id;
+    void textTools.open({
+      book, title: displayedChapterTitle, raw: currentChapter.unfiltered_text ?? currentChapter.text, tool,
+      guess: async () => {
+        if (!snapshot) return '';
+        if (viewLang === 'trans' && !readerTranslationText.has(currentChapter.text) && shown !== currentChapter.text) {
+          const mapped = await mapReaderSelectionToSource({
+            book_id: id, chapter_index: currentChapter.index, selected_text: snapshot.text,
+            start_offset: [...shown.slice(0, snapshot.start)].length,
+            end_offset: [...shown.slice(0, snapshot.end)].length,
+            translation_mode: translateMode, translated_text: shown,
+          });
+          return mapped.source_candidate;
+        }
+        return cleanupSelection(snapshot, currentChapter.text, shown, book, nameEngine === 'qt');
+      },
+      changed: async () => {
+        if (selected !== id || !chapter || chapter.index !== currentChapter.index) return;
+        dismissSelection();
+        await openChapter(chapter.index, currentScrollRatio());
+      },
+    });
+  }
+
   function editSelectedName() {
+    selectionSnapshot = readerSelection(chapterTextNode) ?? selectionSnapshot;
     if (!selectionSnapshot || !chapter) return;
     if (nameEngine === 'qt') openQuickTerm();
     else if (readerTranslationText.has(chapter.text)) openQuickTerm(nameEngine === 'dichngay' ? 'dichngay' : 'qt');
@@ -748,7 +817,7 @@
         const ratio = currentScrollRatio();
         void translateQuickChapter().then(() => restoreScrollRatio(ratio));
       }
-    }, translated ? context : '', mode, translated);
+    }, translated ? context : '', mode, translated, snap?.within);
   }
 
   async function openSelectionEditNameModal() {
@@ -1133,10 +1202,12 @@
 
 {#snippet libraryTranslate()}
     <ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
-      scopeBook={selected !== null ? 'local:' + selected : ''} authors={authorInputs}
+      scopeBook={selected !== null ? 'local:' + selected : ''}
+      chapterIdentity={selected !== null && chapter ? JSON.stringify([selected, chapter.index]) : ''} authors={authorInputs}
       text={readerTranslationInputs} kind={selected === null ? 'discovery' : 'chapterContent'}
-      onResult={(values, engine) => {
+      onResult={(values, engine, settings) => {
         readerTranslationText = values;
+        selectedTranslation = settings;
         selectedEngine = engine ?? '';
         if (chapter && values.has(chapter.text) && translationEditRatio !== null) {
           restoreScrollRatio(translationEditRatio);
@@ -1279,6 +1350,10 @@
                 disabled={pending !== null} onclick={() => void switchViewLang('quick')}>QT</button>
             </div>
           {/if}
+          {#if chapter || page}
+            <button type="button" class="studio-icon-btn" title="Nghe truyện" aria-label="Nghe truyện" disabled={pending !== null}
+              onclick={listenToBook}><StudioIcon name="headphones" size={19} /></button>
+          {/if}
           {#if hasChapters}
             <button class="studio-icon-btn" type="button" aria-expanded={tocOpen} title="Mục lục" aria-label="Mục lục"
               disabled={pending !== null} onclick={() => (tocOpen = !tocOpen)}><StudioIcon name="list" size={18} /></button>
@@ -1303,7 +1378,7 @@
 
     {#if active && selectionSnapshot && chapterTextNode}
       <ReaderSelectionToolbar selected={selectionSnapshot} container={chapterTextNode} onEdit={editSelectedName} onDismiss={dismissSelection}
-        engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
+        onTools={tool => openReaderTextTools(tool, true)} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
     {/if}
 
     {#if current && (!fullscreen.enabled || fullscreen.controls)}
@@ -1884,6 +1959,7 @@
 <ChapterEditDialog bind:this={chapterEditor} save={saveChapterEdit} />
 
 <QuickTermEditor bind:this={quickTermEditor} />
+<ReaderTextTools bind:this={textTools} />
 
 <dialog bind:this={readerTools} class="modal-box reader-tools" aria-labelledby="library-reader-tools-title">
   <h2 id="library-reader-tools-title">Thao tác chương</h2>
@@ -1901,9 +1977,14 @@
   <button class="button icon-label" type="button" id="library-bookmarks-btn" onclick={() => {
     readerTools.close(); void openBookmarksModal();
   }}><StudioIcon name="bookmark" size={17} /> Dấu trang{current?.bookmark_count ? ` (${current.bookmark_count})` : ''}</button>
+  {#if chapter}
+    <button class="button icon-label" type="button" onclick={() => { readerTools.close(); openReaderTextTools('search'); }}>
+      <StudioIcon name="search" size={17} /> Nguyên văn và quy tắc
+    </button>
+  {/if}
   {#if chapter && !chapter.truncated}
     <button class="button icon-label" type="button" onclick={() => {
-      readerTools.close(); if (chapter) chapterEditor.open(chapter, !!chapter.edited);
+      readerTools.close(); if (chapter) chapterEditor.open({ ...chapter, text: chapter.unfiltered_text ?? chapter.text }, !!chapter.edited);
     }}><StudioIcon name="edit" size={17} /> Sửa chương</button>
   {/if}
   <div class="dialog-actions"><button class="button" type="button" onclick={() => readerTools.close()}>Đóng</button></div>

@@ -11,8 +11,11 @@
   import { observeReadingTime } from './reading-time.svelte';
   import type { ShortList } from './vbook-shorts';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
+  import { listeningRequest } from './reader-listening';
+  import { translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
-  import { readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
+  import { cleanupSelection, readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
   import QuickTermEditor from './QuickTermEditor.svelte';
   import { quickDictionaryChanges } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
@@ -100,7 +103,7 @@
     type VBookTrackEntry,
     type VBookTranslateMeta,
     type VBookTranslateResult,
-    type VBookTtsAudio,
+    type VBookTtsAudio, cleanReaderText,
     type VBookTtsVoice,
     type VBookWorkspaceSnapshot,
   } from './studio';
@@ -234,6 +237,7 @@
   let onlineParagraphs = $state<HTMLDivElement>();
   let selectionTimer: ReturnType<typeof setTimeout> | undefined;
   let selectedEngine = $state('');
+  let selectedTranslation = $state<ReaderTranslation>();
   let translationEditRatio: number | null = null;
   let quickTermEditor: QuickTermEditor;
   let quickVisible = $state(false);
@@ -396,6 +400,7 @@
     if (exploreChap.kind === 'novel' || exploreChap.kind === 'comic') return 'read';
     if (exploreChap.kind === 'media_tracks' && mediaPlaying) return exploreChap.media_kind === 'audio' ? 'listen' : 'watch';
   });
+  let unfilteredChapter = $state('');
   const chapterOriginal = $derived(exploreChap?.kind === 'novel' ? exploreChap.text : '');
   const chapterDisplay = $derived(translatedText.get(chapterOriginal) ?? (quickVisible ? quickText : chapterOriginal) ?? '');
   const nameEngine = $derived(translatedText.has(chapterOriginal) && selectedEngine === 'dichngay' ? 'dichngay' : 'qt');
@@ -1846,10 +1851,71 @@
     onlineSelection = null;
   }
 
+  let textTools: ReturnType<typeof ReaderTextTools>;
+
+  function listenToBook() {
+    const extension = exploreTarget;
+    if (!extension || exploreChap?.kind !== 'novel' || !chapterDisplay.trim()) return;
+    const bookUrl = currentBookUrl();
+    const book = quickBookKey();
+    const title = exploreDetail?.name || extension.name;
+    const language = exploreDetail?.language ?? '';
+    const hint = exploreDetail?.detail_type || extension.ext_type;
+    const applyQT = quickVisible;
+    const option = selectedTranslation;
+    const preferences = { ...$readerBehavior };
+    const chapters = [...readable];
+    const index = Math.max(0, chapterPosition);
+    let lastRequest = performance.now();
+    listeningRequest.set({
+      title, cover: exploreDetail?.cover, index, total: chapters.length || 1,
+      current: { title: displayed(chapterTitle), text: chapterDisplay },
+      load: async next => {
+        const item = chapters[next];
+        const pause = await vbookReadDelay(extension.id, preferences);
+        const wait = pause - (performance.now() - lastRequest);
+        if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+        lastRequest = performance.now();
+        const edit = await readVBookChapterEdit(extension.id, bookUrl, item.url).catch(() => null);
+        const raw = edit ?? await vbookChap(extension.id, item.url, hint, item.name, false, title, bookUrl);
+        if (!('text' in raw)) throw new Error('Chương này không có văn bản để đọc.');
+        const text = await cleanReaderText(book, raw.text);
+        if (option) {
+          const result = await translateReaderValues([text], option, 'chapterContent', language, preferences.trustSourceLanguage, () => true, book);
+          return { title: raw.title || item.name, text: result.get(text) ?? text };
+        }
+        return { title: raw.title || item.name, text: applyQT ? await quickTranslateText(text, book) : text };
+      },
+    });
+  }
+
+  function openReaderTextTools(tool: 'search' | 'replace' | 'junk', useSelection = false) {
+    if (exploreChap?.kind !== 'novel') return;
+    const snapshot = useSelection ? readerSelection(onlineParagraphs) ?? onlineSelection : null;
+    const book = quickBookKey();
+    const raw = chapterOriginal;
+    const shown = chapterDisplay;
+    const url = chapterUrl;
+    void textTools.open({
+      book, title: chapterTitle, raw: unfilteredChapter, tool,
+      guess: () => cleanupSelection(snapshot, raw, shown, book, nameEngine === 'qt'),
+      changed: async () => {
+        if (chapterUrl !== url || exploreChap?.kind !== 'novel') return;
+        dismissSelection();
+        const ratio = readingBody ? readingPercent(readingBody) : 0;
+        exploreChap = { ...exploreChap, text: await cleanReaderText(book, unfilteredChapter) };
+        quickText = null;
+        if (quickVisible) await showQuickTranslation(exploreChap, true);
+        await tick();
+        restoreSelectionScroll(ratio);
+      },
+    });
+  }
+
   function openQuickTerm(engine: 'qt' | 'dichngay' = 'qt') {
     const chapter = exploreChap;
     if (chapter?.kind !== 'novel') return;
-    const snap = onlineSelection;
+    const snap = readerSelection(onlineParagraphs) ?? onlineSelection;
     const translated = chapterDisplay !== chapterOriginal;
     const context = snap && translated ? selectedParagraph(chapterOriginal, chapterDisplay, snap.paragraph) : '';
     quickTermEditor.open(quickBookKey(), snap?.text ?? '', () => {
@@ -1863,7 +1929,7 @@
           if (chapter === exploreChap) restoreSelectionScroll(ratio);
         });
       } else quickText = null;
-    }, context, engine, translated);
+    }, context, engine, translated, snap?.within);
   }
 
   function restoreSelectionScroll(ratio: number) {
@@ -1988,6 +2054,7 @@
     if (!autoplay || exploreChap?.kind !== 'media_tracks') exploreChap = null;
     mediaAutoplay = autoplay;
     quickText = null;
+    unfilteredChapter = '';
     translationEditRatio = null;
     onlineSelection = null;
     quickPending = false;
@@ -2018,6 +2085,10 @@
         const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, bookUrl);
         const prepared = refresh ? undefined : prefetched.get(chapterCacheKey(entry.url, hint));
         exploreChap = await (prepared ? prepared.catch(load) : load());
+      }
+      if (exploreChap.kind === 'novel') {
+        unfilteredChapter = exploreChap.text;
+        exploreChap = { ...exploreChap, text: await cleanReaderText(quickBookKey(), unfilteredChapter) };
       }
       recordOnline(entry.url, entry.name || (exploreChap.kind === 'novel' ? exploreChap.title : ''), hint);
       if ($readerBehavior.quickTranslation) void showQuickTranslation(exploreChap);
@@ -3067,19 +3138,23 @@
 </dialog>
 
 <QuickTermEditor bind:this={quickTermEditor} />
+<ReaderTextTools bind:this={textTools} />
 
 <dialog bind:this={chapterTools} class="chapter-tools" aria-labelledby="chapter-tools-title">
   <h2 id="chapter-tools-title">Thao tác chương</h2>
   {#if exploreChap?.kind === 'novel'}
     <button class="button icon-label" type="button" onclick={() => {
       chapterTools.close();
-      if (exploreChap?.kind === 'novel') chapterEditor.open({ title: chapterTitle, text: exploreChap.text }, chapterEdited);
+      if (exploreChap?.kind === 'novel') chapterEditor.open({ title: chapterTitle, text: unfilteredChapter }, chapterEdited);
     }}><StudioIcon name="edit" size={17} /> Sửa chương</button>
     <button class="button icon-label" type="button" disabled={quickPending} onclick={() => {
       chapterTools.close();
       if (quickVisible) quickVisible = false;
       else if (exploreChap?.kind === 'novel') void showQuickTranslation(exploreChap);
     }}><StudioIcon name="translate" size={17} /> {quickVisible ? 'Xem nguyên văn' : 'Dịch QT'}</button>
+    <button class="button icon-label" type="button" onclick={() => { chapterTools.close(); openReaderTextTools('search'); }}>
+      <StudioIcon name="search" size={17} /> Nguyên văn và quy tắc
+    </button>
     <button class="button icon-label" type="button" onclick={() => { chapterTools.close(); openQuickTerm(); }}>
       <StudioIcon name="edit" size={17} /> Sửa tên và từ khóa QT
     </button>
@@ -3139,10 +3214,12 @@
 {#snippet readerTranslate()}
   <ReaderTranslateButton {active} extension={exploreTarget?.id}
     scopeBook={exploreTarget && JSON.stringify([exploreTarget.id, currentBookUrl()]) || ''}
+    chapterIdentity={readerPage === 'chapter' ? chapterUrl : ''}
     sourceLanguage={exploreDetail?.language ?? ''} text={readerText} tocText={readerTocText} authors={authorText}
     kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
-    onResult={(values, engine) => {
+    onResult={(values, engine, settings) => {
       translatedText = values;
+      selectedTranslation = settings;
       selectedEngine = engine ?? '';
       if (values.has(chapterOriginal) && translationEditRatio !== null) {
         const ratio = translationEditRatio;
@@ -3460,6 +3537,10 @@
             disabled={exploreBusy || chapterPosition < 0 || chapterPosition + 1 >= readable.length} onclick={() => openExploreChap(readable[chapterPosition + 1])}>
             <StudioIcon name="chevron" size={18} />
           </button>
+          {#if exploreChap?.kind === 'novel'}
+            <button type="button" class="studio-icon-btn" title="Nghe truyện" aria-label="Nghe truyện" disabled={exploreBusy}
+              onclick={listenToBook}><StudioIcon name="headphones" size={19} /></button>
+          {/if}
           {#if exploreToc.length}
             <button class="studio-icon-btn" type="button" title="Mục lục" aria-label="Mục lục" disabled={exploreBusy} onclick={openChapterToc}>
               <StudioIcon name="list" size={18} />
@@ -3484,7 +3565,7 @@
 
       {#if active && onlineSelection && onlineParagraphs}
         <ReaderSelectionToolbar selected={onlineSelection} container={onlineParagraphs} onEdit={() => openQuickTerm(nameEngine)}
-          onDismiss={dismissSelection} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
+          onDismiss={dismissSelection} onTools={tool => openReaderTextTools(tool, true)} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
       {/if}
 
       {#if shortMode}

@@ -2089,6 +2089,7 @@ pub async fn vbook_remove_reading(
         .map_err(|err| err.to_string())?;
         let book_key = serde_json::json!([&extension, &url]).to_string();
         crate::quick_translate::purge_book(&app, &book_key)?;
+        crate::reader_cleanup::purge(&app, &book_key).map_err(|err| err.to_string())?;
         let reading =
             reading::remove_book(&root, &extension, &url, saved).map_err(|err| err.to_string())?;
         app.state::<crate::vbook_queue::VBookQueue>()

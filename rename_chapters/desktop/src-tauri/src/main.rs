@@ -19,6 +19,7 @@ mod legacy_recovery;
 mod library_commands;
 mod quick_translate;
 mod reader_cache;
+mod reader_cleanup;
 mod reader_edits;
 mod reader_web;
 mod secret_store;
@@ -853,6 +854,9 @@ fn main() {
             library_commands::write_library_chapter_edit,
             reader_edits::read_vbook_chapter_edit,
             reader_edits::write_vbook_chapter_edit,
+            reader_cleanup::clean_reader_text,
+            reader_cleanup::get_reader_cleanup,
+            reader_cleanup::update_reader_cleanup,
             library_commands::library_stats,
             library_commands::save_library_progress,
             library_commands::list_library_bookmarks,
@@ -900,7 +904,7 @@ fn main() {
             quick_translate::quick_translate_edit,
             quick_translate::quick_translate_text,
             quick_translate::quick_translate_batch,
-            quick_translate::quick_selection_originals,
+            quick_translate::quick_selection_match,
             quick_translate::quick_translate_authors,
             translate_commands::get_translate_server_config,
             translate_commands::save_translate_server_config,

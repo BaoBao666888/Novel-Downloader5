@@ -1,7 +1,7 @@
 import { writable } from 'svelte/store';
 import { quickTranslateBatch, translateFreeText, vbookTranslateText } from './studio';
 
-export type ReaderTranslation = { engine: string; from: string; to: string; model: string; style: string };
+export type ReaderTranslation = { engine: string; from: string; to: string; model: string; style: string; enabled?: boolean };
 export type TranslationScope = 'once' | 'book' | 'extension' | 'all';
 export type ReaderTextKind = 'chapterContent' | 'tableOfContent' | 'detail' | 'discovery' | 'subtitles';
 
