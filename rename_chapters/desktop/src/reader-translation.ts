@@ -1,0 +1,123 @@
+import { writable } from 'svelte/store';
+import { quickTranslateBatch, translateFreeText, vbookTranslateText } from './studio';
+
+export type ReaderTranslation = { engine: string; from: string; to: string; model: string; style: string };
+export type TranslationScope = 'once' | 'book' | 'extension' | 'all';
+export type ReaderTextKind = 'chapterContent' | 'tableOfContent' | 'detail' | 'discovery';
+
+const storageKey = 'novel-studio-reader-translation';
+export const defaultTranslation: ReaderTranslation = { engine: 'qt', from: 'zh', to: 'vi', model: '', style: '' };
+
+function load(): Record<string, ReaderTranslation> {
+  try {
+    const value = JSON.parse(localStorage.getItem(storageKey) ?? '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+export const readerTranslations = writable(load());
+
+function key(scope: TranslationScope, book: string, extension: string) {
+  if (scope === 'book' && book) return 'book:' + book;
+  if (scope === 'extension' && extension) return 'source:' + extension;
+  if (scope === 'all') return 'all';
+  return '';
+}
+
+export function storedTranslation(values: Record<string, ReaderTranslation>, book: string, extension: string) {
+  for (const scope of ['book', 'extension', 'all'] as const) {
+    const match = values[key(scope, book, extension)];
+    if (match && typeof match.engine === 'string') return { scope, options: match };
+  }
+  return undefined;
+}
+
+export function rememberTranslation(scope: TranslationScope, book: string, extension: string, value?: ReaderTranslation) {
+  const id = key(scope, book, extension);
+  if (!id) return;
+  readerTranslations.update(values => {
+    const next = { ...values };
+    delete next[id];
+    if (value) next[id] = value;
+    const retained = Object.fromEntries(Object.entries(next).slice(-400));
+    try { localStorage.setItem(storageKey, JSON.stringify(retained)); } catch { /* Keep this session usable. */ }
+    return retained;
+  });
+}
+
+export function languageCode(locale: string) {
+  const code = locale.trim().toLowerCase().split(/[-_]/)[0];
+  return /^[a-z]{2,3}$/.test(code) ? code : '';
+}
+
+export async function translateReaderValues(
+  values: string[], options: ReaderTranslation, kind: ReaderTextKind, sourceLanguage: string, trust: boolean, active: () => boolean,
+) {
+  const clean = [...new Set(values.filter(text => text.trim()))];
+  const locale = trust ? languageCode(sourceLanguage) : '';
+  const from = locale && languageCode(options.from) !== locale ? locale : options.from;
+  const to = options.to;
+  const result = new Map<string, string>();
+  if ((locale && locale === languageCode(to)) || !clean.length) return result;
+  if (options.engine === 'qt' || options.engine === 'dichngay') {
+    if (from && languageCode(from) !== 'zh') return result;
+    if (options.engine === 'qt' && to !== 'vi') return result;
+    if (options.engine === 'dichngay' && to !== 'vi' && to !== 'hv') return result;
+  }
+  const request = async (text: string) => {
+    if (options.engine === 'dichngay') {
+      return (await translateFreeText({ text, target_lang: to === 'hv' ? 'hv' : 'vi', translation_mode: 'server' })).translated_text;
+    }
+    const response = await vbookTranslateText(options.engine, text, from, to, kind, options.model, options.style);
+    return response.text || response.segments.map(segment => {
+      if (!segment || typeof segment !== 'object') return '';
+      const data = segment as Record<string, unknown>;
+      return typeof data.translated === 'string' ? data.translated : typeof data.text === 'string' ? data.text : '';
+    }).join('');
+  };
+  async function applyBatch(batch: string[]) {
+    let translated: string[];
+    if (options.engine === 'qt') translated = await quickTranslateBatch(batch);
+    else if (batch.length === 1) translated = [await request(batch[0])];
+    else {
+      const divider = '<!--NOVEL-STUDIO-TEXT-->';
+      if (batch.some(text => text.includes(divider))) {
+        translated = [];
+        for (const text of batch) {
+          if (!active()) return;
+          translated.push(await request(text));
+        }
+      } else {
+        translated = (await request(batch.join('\n' + divider + '\n'))).split(divider).map(text => text.trim());
+        if (translated.length !== batch.length) {
+          translated = [];
+          for (const text of batch) {
+            if (!active()) return;
+            translated.push(await request(text));
+          }
+        }
+      }
+    }
+    batch.forEach((text, index) => {
+      if (translated[index]?.trim() && translated[index] !== text) result.set(text, translated[index]);
+    });
+  }
+
+  const batchLimit = options.engine === 'qt' ? 256 : 24;
+  let batch: string[] = [];
+  let length = 0;
+  for (const text of clean) {
+    if (!active()) return result;
+    if (batch.length && (batch.length >= batchLimit || length + text.length > 10_000)) {
+      await applyBatch(batch);
+      batch = [];
+      length = 0;
+    }
+    batch.push(text);
+    length += text.length;
+  }
+  if (batch.length && active()) await applyBatch(batch);
+  return result;
+}

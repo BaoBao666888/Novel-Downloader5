@@ -5,10 +5,12 @@
   import { onMount } from 'svelte';
   import { vbookSourceScreen, type VBookComment, type VBookListSource } from './studio';
 
-  let { extensionId, source, onClose }: {
+  let { extensionId, source, onClose, translations = new Map(), onText }: {
     extensionId: string;
     source: VBookListSource;
     onClose: () => void;
+    translations?: Map<string, string>;
+    onText?: (text: string[]) => void;
   } = $props();
 
   type Page = { source: VBookListSource; rows: VBookComment[]; next: string | null };
@@ -68,6 +70,13 @@
     }
   }
 
+  $effect(() => {
+    const text = current.rows.flatMap(row => [row.name, row.description, row.content]).filter(Boolean);
+    onText?.(text);
+    return () => { onText?.([]); };
+  });
+  const displayed = (text: string) => translations.get(text) ?? text;
+
   observeToast("error", () => error);
 </script>
 
@@ -95,9 +104,9 @@
         {/if}
       </div>
       <div class="comment-body">
-      <strong>{row.name || 'Ẩn danh'}</strong>
-      {#if row.description}<small>{row.description}</small>{/if}
-      <p>{row.content}</p>
+      <strong>{displayed(row.name) || 'Ẩn danh'}</strong>
+      {#if row.description}<small>{displayed(row.description)}</small>{/if}
+      <p>{displayed(row.content)}</p>
       {#if row.reply || row.replies.length}
         <button class="mini-btn" type="button" onclick={() => showReplies(row)} disabled={busy}>
           {Math.max(row.reply_count, row.replies.length) || ''} phản hồi

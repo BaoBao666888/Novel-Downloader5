@@ -75,7 +75,7 @@ pub fn merge_index(
     folder: &Path,
     book: OnlineVisit,
     added: Vec<VBookDownloadItem>,
-) -> Result<(), CoreError> {
+) -> Result<usize, CoreError> {
     let mut known = load(folder).map_or_else(Vec::new, |book| book.chapters);
     let mut records: std::collections::HashMap<_, _> = known
         .drain(..)
@@ -84,7 +84,9 @@ pub fn merge_index(
         .collect();
     let mut chapters: Vec<_> = records.drain().map(|(_, item)| item).collect();
     chapters.sort_unstable_by(|a, b| a.index.cmp(&b.index).then_with(|| a.url.cmp(&b.url)));
-    super::store::write_json_atomic(&folder.join("book.json"), &OfflineBook { book, chapters })
+    let count = chapters.len();
+    super::store::write_json_atomic(&folder.join("book.json"), &OfflineBook { book, chapters })?;
+    Ok(count)
 }
 
 const MAX_PAGE_BYTES: u64 = 16 << 20;

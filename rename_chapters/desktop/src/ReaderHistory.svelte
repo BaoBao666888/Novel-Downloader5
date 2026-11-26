@@ -1,11 +1,13 @@
 <script lang="ts">
   import BackButton from './BackButton.svelte';
+  import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
   import { removeVBookReading, historyKey, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
 
-  let { onOpen, onAdd, onDownload }: {
+  let { onOpen, onAdd, onDownload, active = true }: {
+    active?: boolean;
     onOpen: (visit: OnlineVisit) => void;
     onAdd: (visit: OnlineVisit) => void;
     onDownload: (visit: OnlineVisit) => void;
@@ -17,6 +19,11 @@
   const visible = $derived(($vbookReading?.history ?? []).filter(entry =>
     [entry.title, entry.chapter, entry.source].some(text => text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   ));
+
+  let translations = $state.raw(new Map<string, string>());
+  const inputs = $derived(visible.filter(entry => !['audio', 'video'].includes(entry.contentType))
+    .flatMap(entry => [entry.title, entry.chapter]));
+  const shown = (value: string) => translations.get(value) ?? value;
 
   function showActions(entry: OnlineVisit) {
     selected = entry;
@@ -61,8 +68,8 @@
           <button class="history-card" type="button" onclick={() => onOpen(entry)} aria-label={'Mở ' + entry.title}>
             <BookCover title={entry.title} url={entry.cover} />
             <div class="history-meta">
-              <strong class="reader-card-title" title={entry.title}>{entry.title}</strong>
-              <span class="reader-card-title" title={entry.chapter}>{entry.chapter || 'Chưa đọc'}</span>
+              <strong class="reader-card-title" title={shown(entry.title)}>{shown(entry.title)}</strong>
+              <span class="reader-card-title" title={shown(entry.chapter)}>{shown(entry.chapter) || 'Chưa đọc'}</span>
               <small class="reader-card-title" title={entry.source}>{entry.source}{entry.time ? ' · ' + date.format(entry.time) : ''}</small>
             </div>
           </button>
@@ -76,6 +83,8 @@
     <p class="empty">{$vbookReading.history.length ? 'Không tìm thấy truyện.' : 'Truyện vBook đã xem sẽ hiện ở đây trong 30 ngày.'}</p>
   {/if}
 </section>
+
+<ReaderTranslateButton {active} text={inputs} kind="discovery" onResult={values => { translations = values; }} />
 
 <dialog class="history-action-dialog" bind:this={actionDialog} aria-labelledby="history-actions-title">
   <h2 id="history-actions-title">{confirmRemove ? 'Xóa truyện khỏi máy?' : selected?.title}</h2>

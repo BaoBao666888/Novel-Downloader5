@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
   import ReaderMiniHeader from './ReaderMiniHeader.svelte';
@@ -221,6 +222,12 @@
   const clampedShelfPage = $derived(Math.min(shelfPage, shelfPages - 1));
   const shelfWindow = $derived(matchedBooks.slice(clampedShelfPage * shelfPageSize, (clampedShelfPage + 1) * shelfPageSize));
 
+  let readerTranslationText = $state.raw(new Map<string, string>());
+  const readerTranslationInputs = $derived(selected === null
+    ? shelfWindow.flatMap(({ entry }) => [entry.title, entry.profile?.author ?? ''])
+    : readMode === 'chapter' && chapter ? [chapter.title, chapter.text] : [page?.text ?? '']);
+  const readerLabel = (text: string) => readerTranslationText.get(text) ?? text;
+
   function updateShelf(next: LibraryItem[]) {
     books = next;
     if (selected !== null && !next.some(book => book.id === selected)) {
@@ -254,6 +261,8 @@
   });
   const displayedChapterText = $derived.by(() => {
     if (!chapter) return '';
+    const readerTranslation = readerTranslationText.get(chapter.text);
+    if (readerTranslation) return readerTranslation;
     if (viewLang === 'quick' && quickText !== null) return quickText;
     if (viewLang === 'trans' && translatedView && translatedView.chapter_index === chapter.index) {
       return translatedView.translated_text || chapter.text;
@@ -360,7 +369,7 @@
   }
 
   function captureChapterSelection() {
-    if (!chapterTextNode || readMode !== 'chapter' || !chapter || viewLang === 'quick') {
+    if (!chapterTextNode || readMode !== 'chapter' || !chapter || viewLang === 'quick' || readerTranslationText.has(chapter.text)) {
       selectionSnapshot = null;
       return;
     }
@@ -1243,17 +1252,17 @@
               {/if}
               <div class="book-info">
                 <div class="book-row-top">
-                  <span class="book-title reader-card-title" title={item.title}>{item.title}</span>
+                  <span class="book-title reader-card-title" title={readerLabel(item.title)}>{readerLabel(item.title)}</span>
                   <span class="kind-tag" class:is-zip={book.type === 'online' || book.entry.kind === 'zip'}
                     class:is-epub={book.type === 'file' && book.entry.kind === 'epub'}
                     title={book.type === 'online' ? book.entry.source : undefined}>{book.type === 'online' ? book.entry.source || 'Truyện online' : book.entry.kind.toUpperCase()}</span>
                 </div>
                 <div class="book-row-meta">
                   {#if book.type === 'file'}
-                    <small>{book.entry.profile?.author || (selected === book.entry.id ? 'Đang mở' : book.entry.last_chapter !== undefined ? `Chương ${book.entry.last_chapter + 1}` : 'Chưa đọc')}</small>
+                    <small>{readerLabel(book.entry.profile?.author || '') || (selected === book.entry.id ? 'Đang mở' : book.entry.last_chapter !== undefined ? `Chương ${book.entry.last_chapter + 1}` : 'Chưa đọc')}</small>
                     {#if book.entry.size}<small class="num-stat">{formatSize(book.entry.size)}</small>{/if}
                   {:else}
-                    <small>{book.entry.profile?.author || book.entry.chapter || book.entry.source}</small>
+                    <small>{readerLabel(book.entry.profile?.author || '') || book.entry.chapter || book.entry.source}</small>
                   {/if}
                 </div>
               </div>
@@ -1416,7 +1425,7 @@
       {:else if readMode === 'chapter' && chapter}
         {#key `${selected}-${chapter.index}`}
         <article class="reading-page reader-prose">
-          <h3 class="chapter-heading" class:visually-hidden={titleIsFirstLine}>{displayedChapterTitle}</h3>
+          <h3 class="chapter-heading" class:visually-hidden={titleIsFirstLine}>{readerLabel(displayedChapterTitle)}</h3>
           {#if chapter.truncated}
             <p class="notice">Chương vượt quá 2 MB, đang hiển thị phần đầu.</p>
           {/if}
@@ -1424,7 +1433,7 @@
         </article>
         {/key}
       {:else if readMode === 'page' && page?.text}
-        <article class="reading-page reader-prose"><ReaderParagraphs text={page.text} /></article>
+        <article class="reading-page reader-prose"><ReaderParagraphs text={readerLabel(page.text)} /></article>
       {:else if !readError}
         <div class="empty">
           <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -1970,6 +1979,11 @@
     <button class="button primary" type="button" onclick={() => readingOptions.close()}>Xong</button>
   </div>
 </dialog>
+
+<ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
+  scopeBook={selected !== null ? 'local:' + selected : ''}
+  text={readerTranslationInputs} kind={selected === null ? 'discovery' : 'chapterContent'}
+  onResult={values => { readerTranslationText = values; }} onOriginal={() => { viewLang = 'raw'; }} />
 
 <LibraryBookActions bind:this={bookActions} {active} onUpdate={updateShelf}
   onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />

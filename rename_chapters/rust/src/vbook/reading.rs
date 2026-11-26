@@ -361,6 +361,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let entry = book("Truyện A");
         let toc = vec![VBookTocItem {
+            description: String::new(),
             name: "Chương thử".into(),
             url: "chapter-a".into(),
             host: String::new(),

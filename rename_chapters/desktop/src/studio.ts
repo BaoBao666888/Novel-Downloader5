@@ -1586,8 +1586,8 @@ export const vbookRunExtensionAction = (installedId: string, key: string) =>
   invoke<string>('vbook_run_extension_action', { installedId, key });
 export const vbookFetchSubtitle = (url: string, headers: Record<string, string>) =>
   invoke<string>('vbook_fetch_subtitle', { url, headers });
-export const vbookOpenWebsite = (installedId: string, playback?: string) =>
-  invoke<void>('vbook_open_website', { installedId, playback });
+export const vbookOpenWebsite = (installedId: string, playback?: string, page?: string) =>
+  invoke<void>('vbook_open_website', { installedId, playback, page });
 export const vbookReadDelay = (installedId: string, preferences: DownloadPreferences) =>
   invoke<number>('vbook_read_delay', { installedId, preferences });
 export const studioWebviewVersion = () => invoke<string | null>('studio_webview_version');
@@ -1660,6 +1660,7 @@ export type VBookDetail = {
   cover: string;
   host: string;
   author: string;
+  language?: string;
   description: string;
   detail_html: string;
   detail_text: string;
@@ -1676,6 +1677,7 @@ export type VBookDetail = {
 
 export type VBookTocItem = {
   name: string;
+  description?: string;
   url: string;
   host: string;
   pay: boolean;
@@ -1909,6 +1911,7 @@ export type VBookQueueJob = {
   total: number;
   completed: number;
   succeeded: number;
+  downloaded?: number | null;
   failed: number;
   status: 'waiting' | 'running' | 'finished' | 'failed' | 'cancelled';
   error: string | null;
@@ -1979,6 +1982,17 @@ export const libraryExportFile = (id: number, zipExport: boolean) =>
   invoke<boolean>('library_export_file', { id, zipExport });
 export const libraryDeleteBook = (id: number) => invoke<LibraryItem[]>('library_delete_book', { id });
 
-export const quickTranslateConfig = () => invoke<string | null>('quick_translate_config');
-export const chooseQuickTranslateDirectory = () => invoke<string | null>('choose_quick_translate_directory');
+export type QuickOptions = {
+  names_first: boolean; short: boolean; max_phrase: number; use_pronouns: boolean; use_rules: boolean;
+};
+export type QuickConfig = { files: Record<string, string[]>; options: QuickOptions };
+export type QuickEntry = { source: string; target: string };
+export const quickTranslateConfig = () => invoke<QuickConfig>('quick_translate_config');
+export const chooseQuickTranslateFile = (kind: string) => invoke<QuickConfig | null>('choose_quick_translate_file', { kind });
+export const clearQuickTranslateFile = (kind: string) => invoke<QuickConfig>('quick_translate_clear_file', { kind });
+export const saveQuickTranslateOptions = (options: QuickOptions) => invoke<QuickConfig>('quick_translate_options', { options });
+export const quickTranslateEntries = (kind: string, query: string) => invoke<QuickEntry[]>('quick_translate_entries', { kind, query });
+export const editQuickTranslateEntry = (kind: string, source: string, target: string | null) =>
+  invoke<QuickConfig>('quick_translate_edit', { kind, source, target });
+export const quickTranslateBatch = (values: string[]) => invoke<string[]>('quick_translate_batch', { values });
 export const quickTranslateText = (text: string) => invoke<string>('quick_translate_text', { text });

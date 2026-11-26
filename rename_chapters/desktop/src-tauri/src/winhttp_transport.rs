@@ -142,7 +142,7 @@ pub enum DesktopVBookTransport {
     WinHttp(win_impl::WinHttpVBookTransport),
 }
 
-pub fn open_desktop_vbook_transport(url_hint: &str) -> Result<DesktopVBookTransport, CoreError> {
+pub fn open_desktop_vbook_transport(_url_hint: &str) -> Result<DesktopVBookTransport, CoreError> {
     if let Ok(mock_url) = std::env::var(VBOOK_MOCK_BASE_URL_ENV)
         && !mock_url.trim().is_empty()
     {
@@ -150,7 +150,8 @@ pub fn open_desktop_vbook_transport(url_hint: &str) -> Result<DesktopVBookTransp
             LoopbackVBookTransport::new(Some(mock_url.trim().to_owned())),
         ));
     }
-    if url_hint.trim().starts_with("http://127.0.0.1:") {
+    #[cfg(not(windows))]
+    if _url_hint.trim().starts_with("http://127.0.0.1:") {
         return Ok(DesktopVBookTransport::Loopback(
             LoopbackVBookTransport::new(None),
         ));
@@ -164,6 +165,19 @@ pub fn open_desktop_vbook_transport(url_hint: &str) -> Result<DesktopVBookTransp
     #[cfg(not(windows))]
     {
         Err("WinHTTP vBook transport chỉ hỗ trợ trên Windows.".into())
+    }
+}
+
+impl DesktopVBookTransport {
+    pub fn with_browser_session(self, _app: &tauri::AppHandle) -> Self {
+        match self {
+            #[cfg(windows)]
+            Self::WinHttp(mut inner) => {
+                inner.set_browser_session(_app.clone());
+                Self::WinHttp(inner)
+            }
+            transport => transport,
+        }
     }
 }
 
@@ -931,6 +945,7 @@ mod win_impl {
 
     pub struct WinHttpVBookTransport {
         session: HInternet,
+        browser_session: Option<tauri::AppHandle>,
     }
 
     impl WinHttpVBookTransport {
@@ -960,7 +975,29 @@ mod win_impl {
             };
             Ok(Self {
                 session: HInternet(session),
+                browser_session: None,
             })
+        }
+
+        pub(super) fn set_browser_session(&mut self, app: tauri::AppHandle) {
+            self.browser_session = Some(app);
+        }
+
+        fn browser_headers(&self, url: &str) -> Result<Vec<(String, String)>, CoreError> {
+            let mut headers = std::collections::BTreeMap::new();
+            if let Some(app) = &self.browser_session {
+                headers.insert("Accept-Encoding".to_owned(), "identity".to_owned());
+                let target = crate::shared_browser::parse_web_url(url)?;
+                if let Some(agent) = crate::shared_browser::webview_user_agent(app) {
+                    headers.insert("User-Agent".to_owned(), agent);
+                }
+                if let Ok(cookie) = crate::shared_browser::export_cookies_for_url(app, target.as_str())
+                    && !cookie.is_empty()
+                {
+                    headers.insert("Cookie".to_owned(), cookie);
+                }
+            }
+            super::validated_media_headers(headers)
         }
 
         pub(super) fn fetch_bytes(
@@ -1050,6 +1087,15 @@ mod win_impl {
                     )
                 };
 
+                let shared_headers = self.browser_headers(&current)?;
+                for (name, value) in &shared_headers {
+                    let pair = to_wide_null(&format!("{name}: {value}\r\n"));
+                    if unsafe {
+                        WinHttpAddRequestHeaders(req.0, pair.as_ptr(), u32::MAX, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE)
+                    } == 0 {
+                        return Err("Không gửi được thông tin truy cập kho nguồn.".into());
+                    }
+                }
                 for (name, value) in media_headers.unwrap_or_default() {
                     if !send_media_headers && !name.eq_ignore_ascii_case("range") {
                         continue;

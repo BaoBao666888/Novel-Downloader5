@@ -1,6 +1,5 @@
 <script lang="ts">
   import BackButton from './BackButton.svelte';
-  import Skeleton from './Skeleton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
@@ -419,6 +418,15 @@
         </details>
       {/if}
     </div>
+  {:else if busy}
+    <div class="storage-summary-card" aria-hidden="true">
+      <div class="breakdown-bar skeleton-block"></div>
+      <div class="breakdown-legend">
+        {#each Array.from({ length: 5 }) as _, index}
+          <span class="legend-chip skeleton-block" style:inline-size={(80 + index % 3 * 22) + 'px'}></span>
+        {/each}
+      </div>
+    </div>
   {/if}
 
   <div class="storage-controls">
@@ -446,7 +454,7 @@
       {/if}
       {#if (filter === 'history' || filter === 'all') && historyTotal > 0}
         <button class="button subtle icon-label" type="button" disabled={busy} onclick={() => clearHistoryDialog?.showModal()}
-          title="Xóa hết lịch sử tải (không xóa truyện khỏi thư viện)">
+          title="Xóa hết lịch sử tải">
           <StudioIcon name="trash" size={16} /><span>Xóa hết lịch sử tải</span>
         </button>
       {/if}
@@ -456,9 +464,8 @@
     </div>
   </div>
 
-  {#if busy && !inventory}<Skeleton count={5} />{/if}
 
-  <div class="storage-tree-card">
+  <div class="storage-tree-card" aria-busy={busy}>
     <div class="tree-head">
       <label class="tree-select-all">
         <input type="checkbox" checked={allVisibleSelected} disabled={busy || !visibleLeafItems.length} onchange={toggleAllVisible} />
@@ -469,7 +476,20 @@
 
     {#if visibleNodes.length}
       {@render renderTree(visibleNodes, 0)}
-    {:else if !busy}
+    {:else if busy}
+      <ul class="tree-list root-tree" aria-label="Đang tải thống kê">
+        {#each Array.from({ length: 7 }) as _, index}
+          <li class="tree-item" aria-hidden="true">
+            <div class="tree-row tree-placeholder">
+              <span class="skeleton-block placeholder-icon"></span>
+              <span class="skeleton-block placeholder-check"></span>
+              <span class="skeleton-block placeholder-label" style:inline-size={46 + index % 4 * 9 + '%'}></span>
+              <span class="skeleton-block placeholder-bytes"></span>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {:else}
       <p class="tree-empty">Không có dữ liệu phù hợp trong nhóm này.</p>
     {/if}
   </div>
@@ -583,6 +603,12 @@
     padding: 6px 12px 6px 8px;
     transition: background-color var(--motion-fast) var(--ease-out);
   }
+  .tree-placeholder .skeleton-block { min-height: 0; height: 11px; }
+  .tree-placeholder .placeholder-icon { width: 18px; height: 18px; justify-self: center; }
+  .tree-placeholder .placeholder-check { width: 14px; height: 14px; justify-self: center; }
+  .tree-placeholder .placeholder-bytes { width: 44px; }
+  .storage-summary-card .breakdown-bar.skeleton-block { min-height: 0; }
+  .storage-summary-card .legend-chip.skeleton-block { min-height: 25px; }
   .tree-row:hover { background: color-mix(in srgb, var(--inset) 70%, transparent); }
   .tree-toggle {
     width: 28px; height: 28px; min-height: 28px; border-radius: var(--radius-sm);

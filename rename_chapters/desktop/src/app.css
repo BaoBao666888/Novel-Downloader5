@@ -1372,3 +1372,15 @@ main.reader-main {
 @keyframes reader-spin { to { transform: rotate(360deg); } }
 :root[data-motion='none'] .reader-spinner { animation: none; }
 @media (prefers-reduced-motion: reduce) { .reader-spinner { animation: none; } }
+
+.reader-source-empty {
+  min-block-size: clamp(190px, 36vh, 350px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  text-align: center;
+}
+.reader-source-empty p { margin: 0; }

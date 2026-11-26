@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import BookCover from './BookCover.svelte';
+  import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import { observeToast } from './toast-effect.svelte';
   import {
@@ -248,25 +249,33 @@
   ));
 
   observeToast("error", () => error);
+  let translations = $state.raw(new Map<string, string>());
+  const displayed = (text: string) => translations.get(text) ?? text;
+  const visibleText = $derived([
+    ...items.flatMap(item => [item.name, item.description, item.tag]),
+    ...sections.flatMap(section => [section.title, section.subtitle,
+      ...section.items.flatMap(item => [item.name, item.description, item.tag])]),
+    ...groups.map(group => group.title), list?.title ?? '',
+  ]);
 </script>
 
 {#snippet card(item: VBookSearchItem, shape = extension.ext_type === "video" ? "movie" : "book", rank = 0, chip = false)}
-  <button type="button" class="source-card" title={item.name} class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openAction(item.action, item.link, item.item_type)} disabled={blocked}>
+  <button type="button" class="source-card" title={displayed(item.name)} class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openAction(item.action, item.link, item.item_type)} disabled={blocked}>
     {#if !chip}
       <div class="source-cover">
-        <BookCover title={item.name} url={item.cover} />
+        <BookCover title={displayed(item.name)} url={item.cover} />
         {#if rank || item.tag}
           <div class="cover-labels">
             {#if rank}<small class="rank">{rank}</small>{/if}
-            {#if item.tag}<small class="cover-tag" title={item.tag}>{item.tag}</small>{/if}
+            {#if item.tag}<small class="cover-tag" title={displayed(item.tag)}>{displayed(item.tag)}</small>{/if}
           </div>
         {/if}
       </div>
     {/if}
     <span class="source-card-meta">
-      <strong class="reader-card-title" title={item.name}>{item.name}</strong>
-      <span class="source-description" title={item.description}>{item.description || '\u00a0'}</span>
-      {#if item.tag}<small class="text-tag">{item.tag}</small>{/if}
+      <strong class="reader-card-title" title={displayed(item.name)}>{displayed(item.name)}</strong>
+      <span class="source-description" title={displayed(item.description)}>{item.description || '\u00a0'}</span>
+      {#if item.tag}<small class="text-tag">{displayed(item.tag)}</small>{/if}
     </span>
   </button>
 {/snippet}
@@ -346,7 +355,7 @@
       {:else}
         {#each groups as group}
           <button type="button" class="genre" onclick={() => openList(group, true)} disabled={blocked}>
-            <span>{group.title || 'Mở danh sách'}</span><span aria-hidden="true">↗</span>
+            <span>{displayed(group.title) || 'Mở danh sách'}</span><span aria-hidden="true">↗</span>
           </button>
         {/each}
       {/if}
@@ -360,11 +369,11 @@
         <section class="source-section">
           {#if section.title || section.more}
             <div class="source-heading">
-              {#if section.title}<h4>{section.title}</h4>{/if}
+              {#if section.title}<h4>{displayed(section.title)}</h4>{/if}
               {#if section.more}<button type="button" class="mini-btn" onclick={() => openAction(section.more)} disabled={blocked}>Xem tất cả</button>{/if}
             </div>
           {/if}
-          {#if section.subtitle}<p class="source-note">{section.subtitle}</p>{/if}
+          {#if section.subtitle}<p class="source-note">{displayed(section.subtitle)}</p>{/if}
           <div class="source-list" class:horizontal={['banner', 'horizontal_list'].includes(section.layout)} class:banner={section.layout === 'banner'} class:chips={section.layout === 'chip'}>
             {#each section.items as item, index}
               {@render card(item, section.shape || (section.layout === 'banner' ? 'movie' : 'book'),
@@ -373,7 +382,8 @@
           </div>
           {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, section.shape || (section.layout === 'banner' ? 'movie' : 'book'))}{/if}
           {#if failed.includes(index)}
-            <div class="source-heading">
+            <div class="reader-source-empty">
+              <p class="source-note">Không tải được danh sách.</p>
               <button type="button" class="mini-btn" onclick={() => loadSection(index)} disabled={blocked}>Thử tải lại</button>
               {#if extension.source}<button type="button" class="mini-btn" onclick={onOpenWebsite}>Trang nguồn</button>{/if}
             </div>
@@ -383,11 +393,15 @@
     {/each}
   {/if}
   {#if !loading && (error || noResults)}
-    <div class="source-empty">
+    <div class="reader-source-empty" role="status">
       <p class="source-note">{error ? 'Không tải được dữ liệu.' : 'Chưa có kết quả.'}</p>
       {#if stopped !== null}<button type="button" class="button" onclick={() => stopped !== null && loadPage(stopped)} disabled={blocked}>Thử lại</button>{/if}
       {#if extension.source}<button type="button" class="button" onclick={onOpenWebsite}>Trang nguồn</button>{/if}
     </div>
+  {/if}
+  {#if ['novel', 'comic', ''].includes(extension.ext_type)}
+    <ReaderTranslateButton {active} extension={extension.id} sourceLanguage={extension.locale}
+      text={visibleText} kind="discovery" onResult={values => { translations = values; }} />
   {/if}
 </div>
 
@@ -439,7 +453,6 @@
   .cover-labels small { min-width: 0; border-radius: 5px; padding: 3px 6px; background: #142033ed; color: #fff; font-size: .75rem; }
   .cover-labels .rank { flex: none; font-variant-numeric: tabular-nums; }
   .cover-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .source-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-block-start: 1px solid var(--line); padding-block-start: 14px; }
   .source-card-meta { display: block; min-width: 0; padding: 3px; overflow: hidden; }
   .text-tag { display: none; max-width: 100%; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip .text-tag, :global([data-reader-layout='text']) .text-tag { display: inline-block; }

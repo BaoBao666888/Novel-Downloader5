@@ -56,6 +56,8 @@ pub struct JobStatus {
     pub total: usize,
     pub completed: usize,
     pub succeeded: usize,
+    #[serde(default)]
+    pub downloaded: Option<usize>,
     pub failed: usize,
     pub status: Status,
     pub error: Option<String>,
@@ -106,6 +108,18 @@ struct Queue {
 pub struct VBookQueue(Mutex<Queue>);
 
 impl Queue {
+    fn reuse_book_history_id(&mut self, extension: &str, url: &str) -> u64 {
+        if let Some(pos) = self
+            .jobs
+            .iter()
+            .position(|job| !job.view.is_active() && job.view.same_book(extension, url))
+        {
+            return self.jobs.remove(pos).view.id;
+        }
+        self.next_id += 1;
+        self.next_id
+    }
+
     fn next_job(
         &self,
         active: &HashSet<String>,
@@ -271,6 +285,26 @@ impl VBookQueue {
         Ok(queue.jobs.iter().map(|job| job.view.clone()).collect())
     }
 
+    pub fn remove_book_history(
+        &self,
+        extension: &str,
+        url: &str,
+        app: Option<&AppHandle>,
+    ) -> Result<(), String> {
+        let mut queue = self.0.lock().map_err(|_| "Hàng đợi đang bận.")?;
+        let count = queue.jobs.len();
+        queue
+            .jobs
+            .retain(|job| job.view.is_active() || !job.view.same_book(extension, url));
+        if queue.jobs.len() != count {
+            queue.persist();
+            if let Some(app) = app {
+                queue.publish(app);
+            }
+        }
+        Ok(())
+    }
+
     pub fn clear_finished_history(
         &self,
         app: Option<&AppHandle>,
@@ -288,11 +322,7 @@ impl VBookQueue {
     fn record_for_test(&self, book: OnlineVisit, total: usize, status: Status) -> u64 {
         let mut queue = self.0.lock().expect("queue lock");
         let target_url = book.url.trim().to_owned();
-        queue
-            .jobs
-            .retain(|job| !job.view.same_book(&book.extension, &target_url));
-        queue.next_id += 1;
-        let id = queue.next_id;
+        let id = queue.reuse_book_history_id(&book.extension, &target_url);
         let view = JobStatus {
             id,
             extension: book.extension.clone(),
@@ -304,6 +334,7 @@ impl VBookQueue {
             total,
             completed: if status == Status::Finished { total } else { 0 },
             succeeded: if status == Status::Finished { total } else { 0 },
+            downloaded: Some(total),
             failed: 0,
             status,
             error: None,
@@ -373,7 +404,7 @@ pub async fn vbook_queue_add(
         {
             return Err("Hãy chọn các chương truyện chữ hoặc truyện tranh để tải.".into());
         }
-        offline_folder(&app, &book.extension, &book.url)?;
+        let folder = offline_folder(&app, &book.extension, &book.url)?;
         let extension = Arc::new(
             open_store(&app)?
                 .get_installed(&book.extension)
@@ -401,15 +432,10 @@ pub async fn vbook_queue_add(
         if start && downloads.active.swap(true, Ordering::SeqCst) {
             return Err("Hãy chờ tác vụ xuất hoặc dọn dữ liệu hoàn tất.".into());
         }
-        // Overwrite any existing finished/failed/cancelled history entry for the exact same book.
-        queue
-            .jobs
-            .retain(|job| !job.view.same_book(&book.extension, &book.url));
-
+        let id = queue.reuse_book_history_id(&book.extension, &book.url);
+        let downloaded = offline::load(&folder).map_or(0, |book| book.chapters.len());
         queue.running = true;
         queue.limit = parallel_books.clamp(1, 6);
-        queue.next_id += 1;
-        let id = queue.next_id;
         queue.jobs.insert(
             0,
             Job {
@@ -424,6 +450,7 @@ pub async fn vbook_queue_add(
                     total: items.len(),
                     completed: 0,
                     succeeded: 0,
+                    downloaded: Some(downloaded),
                     failed: 0,
                     status: Status::Waiting,
                     error: None,
@@ -520,9 +547,12 @@ fn run_queue(app: AppHandle) {
                             .map_err(|err| err.to_string())
                         },
                     );
-                    if let Err(error) = result {
-                        job.view.status = Status::Failed;
-                        job.view.error = Some(error);
+                    match result {
+                        Ok(count) => job.view.downloaded = Some(count),
+                        Err(error) => {
+                            job.view.status = Status::Failed;
+                            job.view.error = Some(error);
+                        }
                     }
                 }
                 job.items.clear();
@@ -619,7 +649,7 @@ mod tests {
     }
 
     #[test]
-    fn persists_history_overwrites_same_book_and_removes_only_history() {
+    fn persists_one_history_row_per_library_identity() {
         let dir = tempfile::tempdir().unwrap();
         let queue = VBookQueue::default();
         queue.init_at(dir.path()).unwrap();
@@ -634,19 +664,19 @@ mod tests {
             Status::Finished,
         );
         let id2 = queue.record_for_test(
-            visit("ext-a", "https://book.test/2", "Truyện B"),
+            visit("ext-a", "https://book.test/2", "Truyện A"),
             20,
             Status::Cancelled,
         );
         assert_eq!(queue.snapshot_jobs().len(), 2);
 
-        // Downloading Truyện A again must overwrite the earlier entry cleanly.
+        // Downloading another range keeps the history ID for the same shelf entry.
         let id1_retry = queue.record_for_test(
             visit("ext-a", "https://book.test/1", "Truyện A (mới)"),
             35,
             Status::Finished,
         );
-        assert_ne!(id1_retry, id1);
+        assert_eq!(id1_retry, id1);
         let snap = queue.snapshot_jobs();
         assert_eq!(snap.len(), 2);
         assert_eq!(snap[0].id, id1_retry);
@@ -667,7 +697,9 @@ mod tests {
         assert_eq!(restored[0].status, Status::Cancelled);
 
         // Delete one history entry: only history is removed, offline book data remains untouched.
-        restarted.remove_history_entry(id1_retry, None).unwrap();
+        restarted
+            .remove_book_history("ext-a", "https://book.test/1", None)
+            .unwrap();
         assert_eq!(restarted.snapshot_jobs().len(), 1);
         assert_eq!(restarted.snapshot_jobs()[0].id, id2);
         assert_eq!(fs::read(&offline_file).unwrap(), b"keep-book");

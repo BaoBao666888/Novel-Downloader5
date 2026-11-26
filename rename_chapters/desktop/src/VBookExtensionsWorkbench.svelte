@@ -8,6 +8,7 @@
   import { readerFullscreen, readingPercent } from './reader-fullscreen.svelte';
   import { observeToast } from './toast-effect.svelte';
   import BackButton from './BackButton.svelte';
+  import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -241,7 +242,26 @@
   const shuffledEpisodes = new Set<number>();
   let selectedTrack = $state<VBookTrackEntry | null>(null);
   let exploreDetail = $state<VBookDetail | null>(null);
+  let translatedText = $state.raw(new Map<string, string>());
+  let translatedComments = $state<string[]>([]);
+  const readerText = $derived.by(() => {
+    if (readerPage === 'chapter') {
+      if (exploreChap?.kind === 'novel') return [chapterTitle, exploreChap.text ?? '', ...translatedComments];
+      return exploreChap?.kind === 'comic' ? [chapterTitle, ...translatedComments] : [];
+    }
+    if (readerPage !== 'book') return [];
+    const detail = exploreDetail;
+    return [
+      detail?.name, detail?.author, detail?.description, detail?.detail_text,
+      ...(detail?.genres ?? []), ...[...(detail?.genre_sources ?? []), ...(detail?.suggestions ?? []),
+      ...(detail?.reviews ?? []), ...(detail?.comments ?? [])].map(source => source.title),
+      ...translatedComments,
+    ].filter((text): text is string => !!text);
+  });
   let exploreToc = $state<VBookTocItem[]>([]);
+  const readerTocText = $derived(readerPage === 'book'
+    ? exploreToc.flatMap(chapter => [chapter.name, chapter.description ?? '']) : []);
+  const displayed = (text: string) => translatedText.get(text) ?? text;
   let firstTitle = $state<number | undefined>(1);
   let lastTitle = $state<number | undefined>(undefined);
   const titleRows = $derived(
@@ -266,6 +286,23 @@
   }
 
   const volumes = $derived(tocGroups(exploreToc));
+  let bookTocSearch = $state('');
+  let bookTocReversed = $state(false);
+  let bookLoadError = $state(false);
+  let tocLoadError = $state(false);
+  const displayedVolumes = $derived.by(() => {
+    const query = bookTocSearch.trim().toLocaleLowerCase('vi');
+    const groups = bookTocReversed ? [...volumes].reverse() : volumes;
+    return groups.flatMap(({ section, chapters }) => {
+      const ordered = bookTocReversed ? [...chapters].reverse() : chapters;
+      const matching = !query || section?.name.toLocaleLowerCase('vi').includes(query)
+        ? ordered : ordered.filter(chapter => displayed(chapter.name).toLocaleLowerCase('vi').includes(query)
+          || chapter.name.toLocaleLowerCase('vi').includes(query)
+          || displayed(chapter.description ?? '').toLocaleLowerCase('vi').includes(query)
+          || String(titlePositions.get(chapter.index) ?? '') === query);
+      return matching.length || !query ? [{ section, chapters: matching }] : [];
+    });
+  });
   const chapterChoices = $derived.by(() => {
     const query = tocSearch.trim().toLocaleLowerCase('vi');
     return volumes.flatMap(({ section, chapters }) => {
@@ -1005,11 +1042,17 @@
 
   function openSourceWebsite() {
     if (!exploreTarget) return;
-    void vbookOpenWebsite(exploreTarget.id).catch(cause => toast('error', String(cause)));
+    const page = readerPage === 'chapter' ? chapterUrl : readerPage === 'book' ? currentBookUrl() : '';
+    void vbookOpenWebsite(exploreTarget.id, undefined, /^https?:\/\//i.test(page) ? page : undefined)
+      .catch(cause => toast('error', String(cause)));
   }
 
   function selectSource(ext: InstalledExtension) {
     bookAddress = '';
+    bookTocSearch = '';
+    bookTocReversed = false;
+    bookLoadError = false;
+    tocLoadError = false;
     shuffledEpisodes.clear();
     savedBookUrl = '';
     tocReady = false;
@@ -1110,6 +1153,10 @@
     if (!exploreTarget || exploreBusy || batchBusy) return;
     if (bookAddress !== bookUrl) shuffledEpisodes.clear();
     bookAddress = bookUrl;
+    bookTocSearch = '';
+    bookTocReversed = false;
+    bookLoadError = false;
+    tocLoadError = false;
     offlineView = false;
     descriptionExpanded = false;
     detailPending = !!exploreTarget.scripts.detail;
@@ -1135,6 +1182,7 @@
           exploreDetail = await vbookDetail(exploreTarget.id, bookUrl);
           recordOnline();
         } catch (cause) {
+          bookLoadError = true;
           if (!exploreTarget.scripts.toc) throw cause;
           exploreError = String(cause);
         } finally {
@@ -1154,9 +1202,15 @@
       lastTitle = titleRows.length;
       offlineBook = await vbookOfflineBook(exploreTarget.id, exploreDetail?.url || bookUrl).catch(() => null);
     } catch (cause) {
+      tocLoadError = Boolean(exploreTarget?.scripts.toc);
+      exploreError = String(cause);
       const local = await vbookOfflineBook(exploreTarget.id, exploreDetail?.url || bookUrl).catch(() => null);
-      if (local) loadOffline(local);
-      else exploreError = String(cause);
+      if (local) {
+        loadOffline(local);
+        bookLoadError = false;
+        tocLoadError = false;
+        exploreError = '';
+      }
     } finally {
       detailPending = false;
       tocPending = false;
@@ -1400,6 +1454,7 @@
     if (!exploreTarget || exploreBusy || batchBusy) return;
     const entry = onlineEntry();
     exploreBusy = true;
+    tocLoadError = false;
     try {
       const toc = await vbookToc(exploreTarget.id, exploreDetail?.url || bookAddress);
       exploreToc = toc;
@@ -1410,6 +1465,7 @@
       if (entry) await refreshSavedManifest(entry, { detail: null, toc });
       toast('success', 'Đã cập nhật mục lục.');
     } catch (cause) {
+      tocLoadError = true;
       toast('error', String(cause));
     } finally {
       exploreBusy = false;
@@ -2630,7 +2686,7 @@
 
 {#if readerPage === 'history'}
   <BackButton onclick={goBack} label="Về nguồn vBook" />
-  <ReaderHistory onOpen={resumeOnline} onAdd={addHistoryBook} onDownload={entry => resumeOnline(entry, 'download')} />
+  <ReaderHistory {active} onOpen={resumeOnline} onAdd={addHistoryBook} onDownload={entry => resumeOnline(entry, 'download')} />
 {/if}
 
 <dialog class="reader-toc-dialog" bind:this={chapterToc} aria-labelledby="online-toc-title">
@@ -2777,11 +2833,23 @@
       <h2>{title}</h2>
       <div class="detail-links">
         {#each sources as source}
-          <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || title}</button>
+          <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{displayed(source.title) || title}</button>
         {/each}
       </div>
     </section>
   {/if}
+{/snippet}
+
+{#snippet bookSourceFailure(title: string)}
+  <div class="reader-source-empty" role="status">
+    <StudioIcon name="warning" size={24} />
+    <strong>{title}</strong>
+    {#if exploreTarget?.source}
+      <button type="button" class="button icon-label" onclick={openSourceWebsite}>
+        <StudioIcon name="external" size={16} /> Trang nguồn
+      </button>
+    {/if}
+  </div>
 {/snippet}
 
 {#snippet bookChapters(chapters: VBookTocItem[])}
@@ -2794,12 +2862,15 @@
                 onclick={() => openExploreChap(ch)}
                 disabled={exploreBusy || batchBusy || ch.pay || !ch.url}
               >
-                <strong>
+                <span class="toc-chapter-text">
+                <strong title={ch.name}>
                   {#if titlePositions.has(ch.index)}
                     <small class="toc-position">{titlePositions.get(ch.index)}.</small>
                   {/if}
-                  {ch.name}
+                  {displayed(ch.name)}
                 </strong>
+                {#if ch.description}<small class="toc-description" title={ch.description}>{displayed(ch.description)}</small>{/if}
+                </span>
                 {#if ch.pay}<span>Cần quyền truy cập</span>{/if}
               </button>
             </li>
@@ -2808,21 +2879,19 @@
 {/snippet}
 
 {#if (readerPage === 'extension' || readerPage === 'book' || readerPage === 'chapter') && exploreTarget}
-<section class="vbook-reader-page">
+<section class="vbook-reader-page" class:has-book-actions={readerPage === 'book' && Boolean(exploreDetail || exploreToc.length)}>
   {#if readerPage !== 'chapter'}
   <header class="reader-page-header">
     <BackButton onclick={goBack} disabled={batchBusy || exploreBusy} />
-    <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? exploreDetail?.name || exploreTarget.name : currentBrowse?.list?.title || exploreTarget.name}</h1>
+    <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? displayed(exploreDetail?.name || exploreTarget.name) : currentBrowse?.list?.title || exploreTarget.name}</h1>
     {#if readerPage === 'extension'}
       <button type="button" class="studio-icon-btn" aria-label="Cài đặt nguồn" title="Cài đặt nguồn"
         onclick={() => exploreTarget && openConfigDialog(exploreTarget)}><StudioIcon name="settings" size={19} /></button>
     {/if}
   </header>
   {/if}
-  {#if readerPage === 'book' && !exploreBusy && exploreError && exploreTarget.source}
-    <div class="detail-links">
-      <button type="button" class="button" onclick={openSourceWebsite}>Trang nguồn</button>
-    </div>
+  {#if readerPage === 'book' && !exploreDetail && (bookLoadError || tocLoadError)}
+    {@render bookSourceFailure('Không mở được truyện')}
   {/if}
 
   {#each browseFrames as frame (frame.id)}
@@ -2874,27 +2943,27 @@
           <div class="detail-hero">
             <div class="detail-cover"><BookCover title={book.name} url={book.cover} /></div>
             <dl class="detail-meta">
-              {#if book.author}<div><dt>Tác giả</dt><dd>{book.author}</dd></div>{/if}
+              {#if book.author}<div><dt>Tác giả</dt><dd>{displayed(book.author)}</dd></div>{/if}
               {#if book.format}<div><dt>Định dạng</dt><dd>{book.format}</dd></div>{/if}
               {#if book.ongoing !== null}<div><dt>Trạng thái</dt><dd>{book.ongoing ? 'Đang cập nhật' : 'Đã hoàn thành'}</dd></div>{/if}
               <div><dt>Nguồn</dt><dd>{exploreTarget.name}</dd></div>
             </dl>
           </div>
           {#if book.description.trim()}
-            {@render bookText('Giới thiệu', book.description, 'vbook-description')}
+            {@render bookText('Giới thiệu', displayed(book.description), 'vbook-description')}
           {/if}
           {#if book.detail_text.trim() && book.detail_text.trim() !== book.description.trim()}
-            {@render bookText('Thông tin chi tiết', book.detail_text, 'vbook-detail-text')}
+            {@render bookText('Thông tin chi tiết', displayed(book.detail_text), 'vbook-detail-text')}
           {/if}
           {#if book.genre_sources.length || book.genres.length}
             <section class="book-info">
               <h2>Thể loại</h2>
               <div class="detail-links">
                 {#each book.genre_sources as source}
-                  <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{source.title || 'Thể loại'}</button>
+                  <button class="mini-btn" type="button" disabled={exploreBusy || batchBusy} onclick={() => openRelated(source)}>{displayed(source.title) || 'Thể loại'}</button>
                 {/each}
                 {#each book.genres.filter(genre => !book.genre_sources.some(source => source.title === genre)) as genre}
-                  <span class="genre-tag">{genre}</span>
+                  <span class="genre-tag">{displayed(genre)}</span>
                 {/each}
               </div>
             </section>
@@ -2907,12 +2976,12 @@
               <div class="detail-links">
                 {#each book.comments as source}
                   <button class="mini-btn" type="button" aria-pressed={commentSource === source}
-                    onclick={() => openComments(source)}>{source.title || 'Xem bình luận'}</button>
+                    onclick={() => openComments(source)}>{displayed(source.title) || 'Xem bình luận'}</button>
                 {/each}
               </div>
               {#if commentSource}
                 {#key commentSource}
-                  <VBookComments extensionId={exploreTarget.id} source={commentSource} onClose={() => commentSource = null} />
+                  <VBookComments extensionId={exploreTarget.id} source={commentSource} translations={translatedText} onText={text => { translatedComments = text; }} onClose={() => commentSource = null} />
                 {/key}
               {/if}
             </section>
@@ -2943,11 +3012,18 @@
           {/each}
         </div>
       {:else if !exploreToc.length}
-        <div class="detail-links">
-          <span class="muted-hint">Nguồn chưa trả chương nào.</span>
-          {#if exploreTarget.source}<button type="button" class="button" onclick={() => openSourceWebsite()}>Trang nguồn</button>{/if}
-        </div>
+        {#if exploreDetail || (!bookLoadError && !tocLoadError)}
+          {@render bookSourceFailure(tocLoadError ? 'Không tải được mục lục' : 'Nguồn chưa có chương')}
+        {/if}
       {:else}
+        {#if tocLoadError}{@render bookSourceFailure('Không cập nhật được mục lục')}{/if}
+        <div class="toc-tools">
+          <input type="search" aria-label="Tìm trong mục lục" placeholder="Tìm tên, số hoặc mô tả chương…" bind:value={bookTocSearch} />
+          <button class="studio-icon-btn" type="button" aria-label="Đảo thứ tự mục lục" title="Đảo thứ tự mục lục"
+            aria-pressed={bookTocReversed} onclick={() => { bookTocReversed = !bookTocReversed; }}>
+            <StudioIcon name="sort" size={18} />
+          </button>
+        </div>
         {#if titleRows.length > 0}
           <details class="toc-titles">
             <summary>Chọn phạm vi chương</summary>
@@ -3000,15 +3076,17 @@
                         {#if batchResult && batchResult.failed > 0}
               <p class="muted-hint">Có {batchResult.failed} chương không tải được.</p>
             {/if}
-        {#each volumes as { section, chapters } (section?.index ?? -1)}
+        {#each displayedVolumes as { section, chapters } (section?.index ?? -1)}
           {#if section}
             <details class="toc-volume" open>
-              <summary><strong>{section.name}</strong><small class="num">{chapters.length}</small></summary>
+              <summary><strong>{displayed(section.name)}</strong><small class="num">{chapters.length}</small></summary>
               {@render bookChapters(chapters)}
             </details>
           {:else}
             {@render bookChapters(chapters)}
           {/if}
+        {:else}
+          <p class="muted-hint">Không tìm thấy chương phù hợp.</p>
         {/each}
       {/if}
 
@@ -3025,14 +3103,14 @@
       style:--reader-align={$readerPrefs.align} style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'}
       style:--reader-indent={$readerPrefs.indent + 'em'}>
       {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniHeader}
-        <ReaderMiniHeader book={exploreDetail?.name} title={chapterTitle} progress={readProgress + '%'} />
+        <ReaderMiniHeader book={exploreDetail?.name} title={displayed(chapterTitle)} progress={readProgress + '%'} />
       {/if}
       <header class="chapter-toolbar" hidden={fullscreen.enabled && !fullscreen.controls}
         inert={fullscreen.enabled && !fullscreen.controls}>
         <BackButton onclick={backFromChapter} disabled={batchBusy || exploreBusy} />
         <div class="chapter-identity">
           {#if exploreDetail?.name}<small title={exploreDetail.name}>{exploreDetail.name}</small>{/if}
-          <h1 tabindex="-1" bind:this={readerPageHeading} title={chapterTitle}>{chapterTitle}</h1>
+          <h1 tabindex="-1" bind:this={readerPageHeading} title={displayed(chapterTitle)}>{displayed(chapterTitle)}</h1>
         </div>
         <nav class="chapter-buttons" aria-label="Điều khiển chương">
           <button class="studio-icon-btn chapter-prev" type="button" title="Chương trước" aria-label="Chương trước"
@@ -3086,7 +3164,7 @@
         {#if exploreChap && (!chapterIssue || exploreChap.kind === 'media_tracks')}
           {#if exploreChap.kind === 'novel'}
             <article class="chapter-prose reader-prose" aria-busy={quickPending}>
-              <ReaderParagraphs text={(quickVisible ? quickText : exploreChap.text) ?? ''} />
+              <ReaderParagraphs text={translatedText.get(exploreChap.text ?? '') ?? (quickVisible ? quickText : exploreChap.text) ?? ''} />
               {#if chapterComments.length && (!fullscreen.enabled || fullscreen.controls)}
                 <div class="detail-links">
                   {#each chapterComments as source}
@@ -3121,7 +3199,7 @@
         {/if}
         {#if commentSource && (!fullscreen.enabled || fullscreen.controls)}
           {#key commentSource}
-            <VBookComments extensionId={exploreTarget.id} source={commentSource} onClose={() => commentSource = null} />
+            <VBookComments extensionId={exploreTarget.id} source={commentSource} translations={translatedText} onText={text => { translatedComments = text; }} onClose={() => commentSource = null} />
           {/key}
         {/if}
       </section>
@@ -3141,6 +3219,15 @@
           </button>
         </footer>
       {/if}
+    </div>
+  {/if}
+  {#if readerPage === 'book' || readerPage === 'chapter' && (exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic')}
+    <div class:translate-above-actions={readerPage === 'book' && Boolean(exploreDetail || exploreToc.length)}>
+      <ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
+        extension={exploreTarget.id} scopeBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
+        sourceLanguage={exploreDetail?.language ?? ''} text={readerText} tocText={readerTocText}
+        kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
+        onResult={values => { translatedText = values; }} onOriginal={() => { quickVisible = false; }} />
     </div>
   {/if}
 </section>
@@ -3572,6 +3659,7 @@
   .heading.sources-heading { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 5px; }
   .sources-heading .source-tools { display: flex; align-items: center; gap: 5px; margin: 0; }
   .source-overflow { position: relative; }
+  .source-overflow > summary.studio-icon-btn { display: grid; place-items: center; }
   .source-overflow > summary::before { display: none; }
   .source-menu {
     display: grid;
@@ -3940,9 +4028,21 @@
     border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sheet-elevated);
   }
   .source-actions .button { margin: 0 5px 5px 0; }
+  .translate-above-actions { --reader-translate-offset: 78px; }
+  .has-book-actions { padding-block-end: 82px; }
   .book-actions {
-    display: flex; flex-wrap: wrap; gap: 8px; margin-block: 2px;
+    position: fixed; inset-inline-end: clamp(12px, 3vw, 32px);
+    inset-block-end: calc(var(--studio-dock, 0px) + 16px);
+    z-index: 8; display: flex; align-items: center; gap: 6px;
+    max-inline-size: calc(100vw - 24px); padding: 6px;
+    border: 1px solid var(--line); border-radius: 18px; background: var(--sheet);
+    box-shadow: 0 5px 18px color-mix(in srgb, var(--ink) 14%, transparent);
   }
+  .toc-tools { display: flex; gap: 6px; align-items: center; }
+  .toc-tools input { min-width: 0; flex: 1; }
+  .toc-chapter-text { display: grid; min-width: 0; text-align: start; }
+  .toc-chapter-text strong, .toc-description { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .toc-description { color: var(--muted); margin-block-start: 3px; font-size: .8rem; }
   .book-actions button { min-height: 38px; padding-inline: 14px; }
   .download-book-form { display: grid; gap: 12px; }
   .download-format { display: grid; gap: 4px; }

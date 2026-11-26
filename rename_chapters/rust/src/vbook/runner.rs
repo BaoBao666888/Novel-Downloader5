@@ -44,6 +44,8 @@ pub struct VBookDetail {
     pub cover: String,
     pub host: String,
     pub author: String,
+    #[serde(default)]
+    pub language: String,
     pub description: String,
     pub detail_html: String,
     pub detail_text: String,
@@ -65,6 +67,8 @@ pub struct VBookDetail {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VBookTocItem {
     pub name: String,
+    #[serde(default)]
+    pub description: String,
     pub url: String,
     pub host: String,
     pub pay: bool,
@@ -755,6 +759,7 @@ impl<'a> VBookRunnerService<'a> {
             cover,
             host: host.clone(),
             author: read_str_any(obj, &["author"]),
+            language: read_str_any(obj, &["language", "lang"]),
             description: html_to_plain_text(&description),
             detail_html: detail_html.clone(),
             detail_text: html_to_plain_text(&detail_html),
@@ -836,6 +841,7 @@ impl<'a> VBookRunnerService<'a> {
                 };
                 items.push(VBookTocItem {
                     name,
+                    description: html_to_plain_text(&read_str_any(obj, &["description"])),
                     url: ch_url,
                     host,
                     pay: obj.get("pay").and_then(Value::as_bool).unwrap_or(false),

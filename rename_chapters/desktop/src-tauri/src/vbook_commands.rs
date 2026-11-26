@@ -245,7 +245,7 @@ pub async fn vbook_refresh_repos(app: AppHandle) -> Result<VBookRefreshResult, S
             .find(|r| r.enabled)
             .map(|r| r.url.clone())
             .unwrap_or_default();
-        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?;
+        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?.with_browser_session(&app);
         store
             .refresh_repos(&mut transport)
             .map_err(|err| err.to_string())
@@ -262,7 +262,7 @@ pub async fn vbook_install_from_url(
 ) -> Result<InstalledExtension, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let store = open_store(&app)?;
-        let mut transport = open_desktop_vbook_transport(&url).map_err(|err| err.to_string())?;
+        let mut transport = open_desktop_vbook_transport(&url).map_err(|err| err.to_string())?.with_browser_session(&app);
         store
             .install_from_url(&url, target_installed_id.as_deref(), &mut transport)
             .map_err(|err| err.to_string())
@@ -285,7 +285,7 @@ pub async fn vbook_update_extension(
             .find(|u| u.installed_id == installed_id)
             .map(|u| u.remote.path.clone())
             .unwrap_or_default();
-        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?;
+        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?.with_browser_session(&app);
         store
             .update_extension(&installed_id, &mut transport)
             .map_err(|err| err.to_string())
@@ -304,7 +304,7 @@ pub async fn vbook_update_all(app: AppHandle) -> Result<VBookBatchUpdateResult, 
             .first()
             .map(|u| u.remote.path.clone())
             .unwrap_or_default();
-        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?;
+        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?.with_browser_session(&app);
         store
             .update_all_extensions(&mut transport)
             .map_err(|err| err.to_string())
@@ -580,12 +580,13 @@ pub async fn vbook_open_website(
     app: AppHandle,
     installed_id: String,
     playback: Option<String>,
+    page: Option<String>,
 ) -> Result<(), String> {
     let ext = open_store(&app)?
         .get_installed(&installed_id)
         .map_err(|err| err.to_string())?;
     let player = playback.is_some();
-    let location = playback.as_deref().unwrap_or(&ext.source);
+    let location = playback.as_deref().or(page.as_deref()).unwrap_or(&ext.source);
     crate::vbook_browser::open_visible_page(&app, &ext.name, location, player)
 }
 
@@ -2010,7 +2011,11 @@ pub async fn vbook_remove_reading(
             &crate::reader_edits::online_folder(&root, &extension, &url),
         )
         .map_err(|err| err.to_string())?;
-        reading::remove_book(&root, &extension, &url, saved).map_err(|err| err.to_string())
+        let reading = reading::remove_book(&root, &extension, &url, saved)
+            .map_err(|err| err.to_string())?;
+        app.state::<crate::vbook_queue::VBookQueue>()
+            .remove_book_history(&extension, &url, Some(&app))?;
+        Ok(reading)
     })
     .await
     .map_err(|err| err.to_string())?

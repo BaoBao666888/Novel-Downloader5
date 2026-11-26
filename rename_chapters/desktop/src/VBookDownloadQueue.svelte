@@ -52,7 +52,7 @@
     busyId = id;
     try {
       jobs = await vbookQueueRemove(id);
-      toast('success', 'Đã xóa khỏi lịch sử tải (truyện trong thư viện vẫn được giữ).');
+      toast('success', 'Đã xóa khỏi lịch sử tải.');
     } catch (cause) {
       toast('error', String(cause));
     } finally {
@@ -65,7 +65,7 @@
     clearing = true;
     try {
       jobs = await vbookQueueClearHistory();
-      toast('success', 'Đã xóa sạch lịch sử tải (không xóa truyện đã lưu).');
+      toast('success', 'Đã xóa lịch sử tải.');
     } catch (cause) {
       toast('error', String(cause));
     } finally {
@@ -113,7 +113,7 @@
   <header class="queue-head">
     <div class="queue-title-block">
       <h2 id="vbook-queue-title">Hàng đợi &amp; lịch sử tải</h2>
-      <small>{pending ? `${pending} đang chạy · ` : ''}{finishedCount} đã lưu lịch sử (ghi đè khi tải lại cùng truyện)</small>
+      <small>{pending ? `${pending} đang chạy · ` : ''}{finishedCount} truyện trong lịch sử</small>
     </div>
     <button class="studio-icon-btn" type="button" aria-label="Đóng" title="Đóng" onclick={() => dialog.close()}>
       <StudioIcon name="close" size={20} />
@@ -128,7 +128,7 @@
       </select>
     </label>
     {#if finishedCount > 0}
-      <button class="button subtle icon-label" type="button" disabled={clearing} onclick={clearHistory} title="Chỉ xóa lịch sử, không xóa truyện khỏi thư viện">
+      <button class="button subtle icon-label" type="button" disabled={clearing} onclick={clearHistory} title="Xóa lịch sử tải">
         <StudioIcon name="trash" size={15} />
         <span>Xóa lịch sử ({finishedCount})</span>
       </button>
@@ -155,7 +155,7 @@
             {#if job.updated_at} · {formatTimestamp(job.updated_at)}{/if}
           </small>
         </div>
-        <span class="queue-progress-count">{job.completed}/{job.total}</span>
+        <span class="queue-progress-count">{!active && job.downloaded != null ? job.downloaded + ' chương' : job.completed + '/' + job.total}</span>
         {#if active}
           <button class="studio-icon-btn" type="button" title="Hủy tải" aria-label={'Hủy tải ' + job.title}
             disabled={busyId === job.id} onclick={() => cancel(job.id)}>
@@ -163,7 +163,7 @@
           </button>
         {:else}
           <button class="studio-icon-btn queue-remove-btn" type="button"
-            title="Xóa khỏi lịch sử tải (giữ nguyên truyện)"
+            title="Xóa khỏi lịch sử tải"
             aria-label={'Xóa lịch sử ' + job.title}
             disabled={busyId === job.id} onclick={() => removeHistory(job.id)}>
             <StudioIcon name="trash" size={16} />

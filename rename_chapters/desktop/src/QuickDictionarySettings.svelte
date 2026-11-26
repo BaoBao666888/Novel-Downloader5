@@ -1,0 +1,167 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import StudioIcon from './StudioIcon.svelte';
+  import {
+    chooseQuickTranslateFile, clearQuickTranslateFile, editQuickTranslateEntry,
+    quickTranslateConfig, quickTranslateEntries, saveQuickTranslateOptions,
+    type QuickConfig, type QuickEntry, type QuickOptions,
+  } from './studio';
+  import { toast } from './toasts';
+
+  const dictionaries = [
+    ['hanviet', 'Hán Việt'], ['phrases', 'Việt Phrase'], ['names', 'Tên riêng'],
+    ['pronouns', 'Xưng hô'], ['rules', 'Luật nhân'],
+  ] as const;
+  let config = $state<QuickConfig>();
+  let dialog: HTMLDialogElement;
+  let kind = $state('phrases');
+  let query = $state('');
+  let term = $state('');
+  let target = $state('');
+  let entries = $state<QuickEntry[]>([]);
+  let busy = $state(false);
+  let chosen = $state('');
+  const id = $props.id();
+  const currentLabel = $derived(dictionaries.find(row => row[0] === kind)?.[1]);
+
+  onMount(() => {
+    void quickTranslateConfig().then(value => { config = value; })
+      .catch(error => toast('error', String(error)));
+  });
+
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    try { await action(); }
+    catch (error) { toast('error', String(error)); }
+    finally { busy = false; }
+  }
+
+  function setOptions(patch: Partial<QuickOptions>) {
+    if (!config) return;
+    const options = { ...config.options, ...patch };
+    void run(async () => { config = await saveQuickTranslateOptions(options); });
+  }
+
+  function startEditing(key: string) {
+    kind = key;
+    entries = [];
+    query = '';
+    chosen = '';
+    term = '';
+    target = '';
+    dialog.showModal();
+    void run(async () => { entries = await quickTranslateEntries(kind, ''); });
+  }
+
+  function saveEntry(remove = false) {
+    if (!term.trim() || (!remove && !target.trim())) return;
+    void run(async () => {
+      config = await editQuickTranslateEntry(kind, term, remove ? null : target);
+      chosen = '';
+      term = '';
+      target = '';
+      entries = await quickTranslateEntries(kind, query);
+      toast('success', remove ? 'Đã xóa từ khóa.' : 'Đã lưu từ khóa.');
+    });
+  }
+
+  function fileName(path: string) {
+    return path.split(/[\\/]/).at(-1) || path;
+  }
+</script>
+
+<section class="quick-dictionaries" aria-labelledby={id}>
+  <h3 {id}>Từ điển QT</h3>
+  <div class="dictionaries" aria-busy={!config || busy}>
+    {#each dictionaries as [key, name]}
+      {@const paths = config?.files[key] ?? []}
+      <div class="dictionary">
+        <div class="kind-label">
+          <strong>{name}</strong>
+          <small title={paths.join('\n')}>{paths.map(fileName).join(', ') || 'Chưa chọn tệp TXT'}</small>
+        </div>
+        <button class="studio-icon-btn" type="button" title={'Chọn tệp ' + name} aria-label={'Chọn tệp ' + name}
+          disabled={busy || !config} onclick={() => run(async () => { config = await chooseQuickTranslateFile(key) ?? config; })}>
+          <StudioIcon name="files" size={18} />
+        </button>
+        <button class="studio-icon-btn" type="button" title={'Sửa từ khóa ' + name} aria-label={'Sửa từ khóa ' + name}
+          disabled={busy || !config} onclick={() => startEditing(key)}>
+          <StudioIcon name="edit" size={18} />
+        </button>
+        {#if paths.length}
+          <button class="studio-icon-btn" type="button" title={'Bỏ tệp ' + name} aria-label={'Bỏ tệp ' + name}
+            disabled={busy} onclick={() => run(async () => { config = await clearQuickTranslateFile(key); })}>
+            <StudioIcon name="close" size={18} />
+          </button>
+        {/if}
+      </div>
+    {/each}
+  </div>
+  {#if config}
+    <fieldset disabled={busy}>
+      <legend>Cách chọn nghĩa</legend>
+      <label><input type="checkbox" checked={config.options.names_first} onchange={event => setOptions({ names_first: event.currentTarget.checked })} /> Ưu tiên tên riêng</label>
+      <label><input type="checkbox" checked={config.options.short} onchange={event => setOptions({ short: event.currentTarget.checked })} /> Dùng nghĩa đầu tiên</label>
+      <label><input type="checkbox" checked={config.options.use_pronouns} onchange={event => setOptions({ use_pronouns: event.currentTarget.checked })} /> Dùng xưng hô</label>
+      <label><input type="checkbox" checked={config.options.use_rules} onchange={event => setOptions({ use_rules: event.currentTarget.checked })} /> Dùng luật nhân</label>
+      <label>Độ dài tối đa
+        <input type="number" min="1" max="80" value={config.options.max_phrase}
+          onchange={event => { if (event.currentTarget.validity.valid && Number.isFinite(event.currentTarget.valueAsNumber)) setOptions({ max_phrase: event.currentTarget.valueAsNumber }); }} />
+      </label>
+    </fieldset>
+  {/if}
+</section>
+
+<dialog bind:this={dialog} class="dictionary-dialog" aria-labelledby={id + '-edit'}>
+  <header>
+    <h3 id={id + '-edit'}>{currentLabel}</h3>
+    <button class="studio-icon-btn" type="button" title="Đóng" aria-label="Đóng" onclick={() => dialog.close()}><StudioIcon name="close" /></button>
+  </header>
+  <form onsubmit={event => { event.preventDefault(); void run(async () => { entries = await quickTranslateEntries(kind, query); }); }}>
+    <input type="search" placeholder="Tìm từ khóa…" aria-label="Tìm từ khóa" bind:value={query} />
+    <button class="studio-icon-btn" type="submit" disabled={busy} title="Tìm" aria-label="Tìm"><StudioIcon name="search" /></button>
+  </form>
+  <div class="entries" aria-busy={busy}>
+    {#each entries as entry (entry.source)}
+      <button type="button" class="entry" aria-pressed={chosen === entry.source}
+        onclick={() => { chosen = term = entry.source; target = entry.target; }}>
+        <strong>{entry.source}</strong><span>{entry.target}</span>
+      </button>
+    {:else}
+      <p>{busy ? 'Đang tìm…' : 'Chưa có kết quả.'}</p>
+    {/each}
+  </div>
+  <form class="entry-editor" onsubmit={event => { event.preventDefault(); saveEntry(); }}>
+    <label>Từ khóa <input bind:value={term} required maxlength="80" readonly={!!chosen} /></label>
+    <label>Nghĩa dịch <input bind:value={target} required maxlength="1024" /></label>
+    <div class="dialog-actions">
+      {#if chosen}
+        <button class="button icon-label" type="button" disabled={busy} onclick={() => saveEntry(true)}><StudioIcon name="trash" size={16} /> Xóa</button>
+        <button class="button" type="button" disabled={busy} onclick={() => { chosen = term = target = ''; }}>Mục mới</button>
+      {/if}
+      <button class="button primary icon-label" type="submit" disabled={busy}><StudioIcon name="save" size={16} /> Lưu</button>
+    </div>
+  </form>
+</dialog>
+
+<style>
+  .quick-dictionaries { display: grid; gap: 12px; padding: 20px; margin-block-start: 12px; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); }
+  h3, p { margin: 0; }
+  p, small { color: var(--muted); }
+  .dictionary { display: flex; align-items: center; gap: 4px; padding-block: 4px; border-block-end: 1px solid var(--line); }
+  .kind-label { display: grid; flex: 1; min-width: 0; gap: 3px; }
+  .kind-label small, .entry > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; border: 0; padding: 0; }
+  legend { margin-block-end: 8px; font-weight: 650; }
+  fieldset input[type='number'] { width: 72px; }
+  .dictionary-dialog { width: min(620px, calc(100% - 20px)); }
+  .dictionary-dialog header, .dictionary-dialog form:first-of-type { display: flex; align-items: center; gap: 8px; margin-block-end: 8px; }
+  .dictionary-dialog h3, .dictionary-dialog input[type='search'] { flex: 1; min-width: 0; }
+  .entries { display: grid; max-block-size: 30dvh; overflow: auto; padding: 4px; gap: 3px; }
+  .entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; padding: 8px; text-align: start; }
+  .entry[aria-pressed='true'] { background: var(--accent-soft); }
+  .entry-editor { display: grid; gap: 8px; margin-block-start: 10px; }
+  .entry-editor label { display: grid; gap: 4px; }
+  .dialog-actions { flex-wrap: wrap; }
+</style>
