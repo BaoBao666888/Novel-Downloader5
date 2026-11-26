@@ -3,6 +3,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { writable } from 'svelte/store';
+  import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import {
     desktopHlsLoader,
@@ -91,6 +92,13 @@
     onPlaylist,
     onEnded,
     onProgress,
+    onPlayingChange,
+    sourceExtension = '',
+    sourceBook = '',
+    preferSeparateAudio = false,
+    shortMode = false,
+    repeatShort = false,
+    onDoubleTap,
     onError,
   }: {
     source: Playable | null;
@@ -119,6 +127,13 @@
     onPlaylist: () => void;
     onEnded: (mode: 'next' | 'all' | 'shuffle' | 'shuffle_all') => void;
     onProgress?: (permille: number) => void;
+    onPlayingChange?: (playing: boolean) => void;
+    sourceExtension?: string;
+    sourceBook?: string;
+    preferSeparateAudio?: boolean;
+    shortMode?: boolean;
+    repeatShort?: boolean;
+    onDoubleTap?: () => void;
     onError: (message: string) => void;
   } = $props();
 
@@ -167,7 +182,13 @@
   let previousCaption = 'file:0';
   let controlsVisible = $state(true);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastSynced = 0;
+  let lastDubSeek = 0;
+  let captionLines = $state<string[]>([]);
+  let subtitleCorpus = $state.raw<string[]>([]);
+  let subtitleTranslations = $state.raw(new Map<string, string>());
+  let seenCues = new WeakSet<TextTrackCue>();
+  let cueText = new WeakMap<TextTrackCue, string>();
+  let subtitleSet = new Set<string>();
   let restoredPosition = false;
   let lastProgressReport = 0;
 
@@ -256,17 +277,30 @@
             failure();
             return;
           }
-          dashQualities = parsed.qualities;
-          dashAudioFallback = parsed.audioUrl
-            ? { url: parsed.audioUrl, mimeType: parsed.audioMime || 'audio/mp4', headers: input.headers, type: 'mp4' }
-            : null;
-          activeDashUrl = parsed.videoUrl;
+          if (element === media) {
+            dashQualities = parsed.qualities;
+            dashAudioFallback = parsed.audioUrl
+              ? { url: parsed.audioUrl, mimeType: parsed.audioMime || 'audio/mp4', headers: input.headers, type: 'mp4' }
+              : null;
+            activeDashUrl = parsed.videoUrl;
+          } else {
+            const audioUrl = parsed.audioUrl || (parsed.videoMime.startsWith('audio/') ? parsed.videoUrl : '');
+            if (!audioUrl) { failure(); return; }
+            const endpoint = await vbookRegisterMedia(audioUrl, parsed.audioMime || parsed.videoMime, input.headers);
+            if (!live) { void vbookReleaseMedia(endpoint[1]).catch(() => {}); return; }
+            mediaKey = endpoint[1];
+            element.src = endpoint[0];
+          }
         } catch {
           if (live) failure();
         }
       })();
       return () => {
         live = false;
+        element.pause();
+        element.removeAttribute('src');
+        element.load();
+        if (mediaKey) void vbookReleaseMedia(mediaKey).catch(() => {});
       };
     }
 
@@ -331,7 +365,7 @@
     playing = false;
     restoredPosition = false;
     skippedIndices = [];
-    audioChoice = 'original';
+    audioChoice = untrack(() => preferSeparateAudio && allAudios.length) ? 'dub:0' : 'original';
     caption = 'off';
     hlsCaptions = [];
     hlsAudio = [];
@@ -380,7 +414,7 @@
     const needsDub = !!external;
     const volume = $prefs.volume;
     const rate = $prefs.rate;
-    const loop = audioOnly && $prefs.repeat === 'one';
+    const loop = repeatShort || audioOnly && $prefs.repeat === 'one';
     const isMuted = muted;
     if (element) {
       element.volume = volume;
@@ -401,28 +435,86 @@
       player.config.maxBufferLength = $prefs.preload ? 35 : 10;
       player.currentLevel = selectedHlsLevel;
     }
+  });
+
+  $effect(() => {
+    const player = mainHls;
     const track = audioChoice;
     if (player && track.startsWith('hls:')) player.audioTrack = Number(track.slice(4));
     else if (player && track === 'original' && hlsAudio.length && player.audioTrack > 0) player.audioTrack = 0;
   });
+
+  function subtitleValue(cue: TextTrackCue) {
+    const known = cueText.get(cue);
+    if (known !== undefined) return known;
+    const text = cue instanceof VTTCue ? (cue.getCueAsHTML().textContent ?? '').trim() : '';
+    cueText.set(cue, text);
+    return text;
+  }
+
+  function showSubtitles(includeCorpus = false) {
+    const element = media;
+    if (!element || caption === 'off') return;
+    const choice = caption.startsWith('file:')
+      ? element.querySelectorAll('track')[Number(caption.slice(5))]?.track
+      : Array.from(element.textTracks).find(track => (track.kind === 'subtitles' || track.kind === 'captions') && track.mode === 'hidden');
+    const lines = Array.from(choice?.activeCues ?? [], subtitleValue).filter(Boolean);
+    if (lines.length !== captionLines.length || lines.some((line, index) => line !== captionLines[index])) {
+      captionLines = lines;
+    }
+    const length = subtitleSet.size;
+    for (const cue of Array.from(includeCorpus ? choice?.cues ?? [] : choice?.activeCues ?? [])) {
+      if (seenCues.has(cue)) continue;
+      seenCues.add(cue);
+      const text = subtitleValue(cue);
+      if (text && subtitleSet.size < 4000) subtitleSet.add(text);
+    }
+    if (length !== subtitleSet.size) subtitleCorpus = [...subtitleSet];
+  }
 
   $effect(() => {
     const selectedCaption = caption;
     const element = media;
     const player = mainHls;
     void tracks;
+    const listened = new Set<TextTrack>();
+    const changed = () => showSubtitles();
+    const subscribe = () => {
+      for (const track of Array.from(element?.textTracks ?? [])) {
+        if (!listened.has(track)) {
+          track.addEventListener('cuechange', changed);
+          listened.add(track);
+        }
+      }
+    };
+    captionLines = [];
+    subtitleCorpus = [];
+    subtitleTranslations = new Map();
+    subtitleSet = new Set();
+    seenCues = new WeakSet();
+    cueText = new WeakMap();
+    let live = true;
     void tick().then(() => {
-      if (!element) return;
+      if (!element || !live) return;
       if (player) {
-        const embedded = selectedCaption.startsWith('hls:');
-        player.subtitleTrack = embedded ? Number(selectedCaption.slice(4)) : -1;
-        player.subtitleDisplay = embedded;
+        player.subtitleDisplay = false;
+        player.subtitleTrack = selectedCaption.startsWith('hls:') ? Number(selectedCaption.slice(4)) : -1;
       }
       [...element.querySelectorAll('track')].forEach((tag, index) => {
-        tag.track.mode = selectedCaption === 'file:' + index ? 'showing' : 'disabled';
+        tag.track.mode = selectedCaption === 'file:' + index ? 'hidden' : 'disabled';
       });
+      element.textTracks.addEventListener('addtrack', subscribe);
+      subscribe();
+      changed();
     });
+    return () => {
+      live = false;
+      element?.textTracks.removeEventListener('addtrack', subscribe);
+      for (const track of listened) track.removeEventListener('cuechange', changed);
+    };
   });
+
+  $effect(() => { onPlayingChange?.(playing && !loading && !busy); });
 
   $effect(() => {
     const idx = activeLyricIndex;
@@ -449,53 +541,31 @@
   function syncDub(force = false) {
     const audio = dub;
     const video = media;
-    if (!audio || !video || audio.readyState === 0) return;
+    if (!audio || !video || audio.readyState < 1) return;
+    if (video.paused || video.seeking || video.readyState < 2) {
+      audio.pause();
+      return;
+    }
+    if (audio.seeking) return;
+    const desired = video.currentTime;
+    const drift = desired - audio.currentTime;
     const now = performance.now();
-    if (force || now - lastSynced > 500) {
-      lastSynced = now;
-      if (Math.abs(audio.currentTime - video.currentTime) > 0.18 || force) {
-        if (Number.isFinite(video.currentTime)) {
-          try {
-            audio.currentTime = video.currentTime;
-          } catch {
-            // No seek range yet
-          }
-        }
+    if (Math.abs(drift) > (force ? .12 : .45) && (force || now - lastDubSeek > 1500)) {
+      for (let i = 0; i < audio.seekable.length; i += 1) {
+        if (desired < audio.seekable.start(i) || desired >= audio.seekable.end(i)) continue;
+        lastDubSeek = now;
+        audio.currentTime = desired;
+        return;
       }
     }
-    if (video.paused || video.seeking || video.readyState < 3) audio.pause();
-    else if (audio.paused) void audio.play().catch(() => {});
+    // Correct small clock drift without forcing another network seek.
+    audio.playbackRate = Math.max(.25, video.playbackRate + Math.max(-.035, Math.min(.035, drift / 4)));
+    if (audio.paused && audio.readyState >= 2) void audio.play().catch(() => {});
   }
-
-  function centerCaptions() {
-    if (audioOnly || !media || caption === 'off') return;
-    const line = expanded && controlsVisible ? -4 : -2;
-    for (const track of Array.from(media.textTracks)) {
-      if (track.mode !== 'showing') continue;
-      for (const cue of Array.from(track.activeCues ?? [])) {
-        if (!(cue instanceof VTTCue)) continue;
-        if (cue.align !== 'center' || cue.position !== 50 || cue.positionAlign !== 'center'
-          || cue.size !== 90 || cue.line !== line || cue.lineAlign !== 'end'
-          || !cue.snapToLines || cue.vertical || cue.region) {
-          cue.vertical = '';
-          cue.region = null;
-          cue.align = 'center';
-          cue.positionAlign = 'center';
-          cue.position = 50;
-          cue.size = 90;
-          cue.snapToLines = true;
-          cue.lineAlign = 'end';
-          cue.line = line;
-        }
-      }
-    }
-  }
-
-  $effect(centerCaptions);
 
   function updateTimeline() {
     if (!media) return;
-    centerCaptions();
+    showSubtitles();
     current = media.currentTime;
     duration = Number.isFinite(media.duration) ? media.duration : 0;
     const ranges = media.buffered;
@@ -529,7 +599,7 @@
     } else {
       restoredPosition = true;
     }
-    if (autoplay && current === 0 && !playing) void media?.play().catch(() => {});
+    if (autoplay && !playing && media?.paused) void media?.play().catch(() => {});
     syncDub();
   }
 
@@ -540,6 +610,10 @@
       void media.play().catch(() => {
         if (media?.error) handleMediaError();
       });
+      if (external && dub && dub.readyState >= 2) {
+        if (Math.abs(dub.currentTime - media.currentTime) > .12 && dub.seekable.length) dub.currentTime = media.currentTime;
+        void dub.play().catch(() => {});
+      }
     }
     showControlsTemporarily();
   }
@@ -623,13 +697,14 @@
 
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (shortMode && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)) return;
     if (event.key === 'Escape' && expanded && document.fullscreenElement !== panel) {
       event.preventDefault();
       void expand();
       return;
     }
     if (expanded && event.key === 'Tab') showControlsTemporarily();
-    if ((event.target as Element | null)?.closest('input,select,textarea')) return;
+    if (event.target instanceof Element && event.target.closest('input,select,textarea')) return;
     if (!source) return;
     if (event.key === ' ' || event.key.toLowerCase() === 'k') {
       event.preventDefault();
@@ -752,6 +827,7 @@
   class="studio-player"
   class:audio-only={audioOnly}
   class:expanded
+  class:short-mode={shortMode}
   class:controls-hidden={!audioOnly && playing && !controlsVisible && expanded}
   bind:this={panel}
   aria-label={audioOnly ? 'Trình phát âm thanh' : 'Trình phát video'}
@@ -849,6 +925,9 @@
     <div
       class="media-stage"
       aria-busy={busy || (loading && !!source)}
+      ondblclick={event => {
+        if (!(event.target as Element)?.closest('button, select, input, dialog')) onDoubleTap?.();
+      }}
       onclick={event => {
         if ((event.target as Element).closest('button,input,select')) return;
         if (expanded && !controlsVisible) showControlsTemporarily();
@@ -890,12 +969,19 @@
         onended={ended}
       >
         {#each tracks as track (track.src)}
-          <track kind="subtitles" src={track.src} label={track.label} srclang={track.language} />
+          <track kind="subtitles" src={track.src} label={track.label} srclang={track.language} onload={() => showSubtitles(true)} />
         {/each}
       </video>
 
       {#if external}
-        <audio bind:this={dub} preload="auto" oncanplay={() => syncDub(true)} onerror={resetDub}></audio>
+        <audio bind:this={dub} preload="auto" oncanplay={() => syncDub(true)} onseeked={() => syncDub()} onerror={resetDub}></audio>
+      {/if}
+
+      {#if captionLines.length}
+        <div class="captions-overlay" aria-hidden="true" data-caption-size={$prefs.captionSize}
+          data-caption-color={$prefs.captionColor} data-caption-bg={$prefs.captionBg}>
+          {#each captionLines as line}<span>{subtitleTranslations.get(line) ?? line}</span>{/each}
+        </div>
       {/if}
 
       <div class="stage-top-bar" inert={expanded && playing && !controlsVisible}>
@@ -1030,6 +1116,19 @@
           bind:value={$prefs.volume}
           oninput={() => (muted = false)}
         />
+        {#if servers.length > 1}
+          <select class="media-source-picker" aria-label="Nguồn phát" title="Nguồn phát"
+            value={Math.max(0, servers.findIndex(track => track.data === selected?.data))} disabled={busy}
+            onchange={event => { const track = servers[Number(event.currentTarget.value)]; if (track) onServer(track); }}>
+            {#each servers as track, index}
+              <option value={index}>{track.title}{track.quality ? ' · ' + track.quality : ''}</option>
+            {/each}
+          </select>
+        {/if}
+        {#if !audioOnly && anyCaptions && caption !== 'off'}
+          <ReaderTranslateButton extension={sourceExtension} scopeBook={sourceBook} text={subtitleCorpus}
+            kind="subtitles" stickyOnce controlLabel="Dịch phụ đề" onResult={values => { subtitleTranslations = values; }} />
+        {/if}
         {@render control('settings', 'Cài đặt phát', () => settings?.showModal())}
       </div>
     </div>
@@ -1041,23 +1140,6 @@
       {@render control('close', 'Đóng', () => settings?.close())}
     </header>
     <div class="media-settings-grid">
-      {#if servers.length}
-        <label>
-          Nguồn phát
-          <select
-            value={Math.max(0, servers.findIndex(track => track.data === selected?.data))}
-            disabled={busy}
-            onchange={event => {
-              onServer(servers[Number(event.currentTarget.value)]);
-              settings?.close();
-            }}
-          >
-            {#each servers as track, index}
-              <option value={index}>{track.title}{track.quality ? ' · ' + track.quality : ''}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
       {#if hlsLevels.length > 1}
         <label>
           Chất lượng (HLS)
@@ -1228,15 +1310,25 @@
     transition: opacity 200ms ease, transform 200ms ease;
   }
   .controls-hidden .media-deck { opacity: 0; transform: translateY(12px); pointer-events: none; }
-  video[data-caption-size='sm']::cue { font-size: 0.92rem; }
-  video[data-caption-size='md']::cue { font-size: 1.15rem; }
-  video[data-caption-size='lg']::cue { font-size: 1.45rem; }
-  video[data-caption-size='xl']::cue { font-size: 1.8rem; }
-  video[data-caption-color='white']::cue { color: #ffffff; }
-  video[data-caption-color='gold']::cue { color: #fce58a; }
-  video[data-caption-bg='blur']::cue { background: rgba(0, 0, 0, 0.72); }
-  video[data-caption-bg='solid']::cue { background: #000000; }
-  video[data-caption-bg='none']::cue { background: transparent; text-shadow: 0 2px 6px #000; }
+  .captions-overlay {
+    position: absolute; inset-inline: 5%; inset-block-end: 7%; z-index: 1; display: grid;
+    justify-items: center; gap: 3px; text-align: center; pointer-events: none; white-space: pre-wrap;
+    font-size: clamp(1rem, 1.9vw, 1.22rem); line-height: 1.38; color: #fff;
+  }
+  .captions-overlay span { width: fit-content; max-width: 100%; padding: 1px 7px; border-radius: 4px; background: rgba(0, 0, 0, .72); overflow-wrap: anywhere; }
+  .captions-overlay[data-caption-size='sm'] { font-size: .93rem; }
+  .captions-overlay[data-caption-size='lg'] { font-size: clamp(1.12rem, 2.2vw, 1.48rem); }
+  .captions-overlay[data-caption-size='xl'] { font-size: clamp(1.25rem, 2.5vw, 1.8rem); }
+  .captions-overlay[data-caption-color='gold'] { color: #fce58a; }
+  .captions-overlay[data-caption-bg='solid'] span { background: #000; }
+  .captions-overlay[data-caption-bg='none'] span { background: transparent; text-shadow: 0 2px 5px #000; }
+  .expanded .captions-overlay, .short-mode .captions-overlay { inset-block-end: max(7%, 126px); }
+  .expanded.controls-hidden .captions-overlay { inset-block-end: 7%; }
+  .media-source-picker { max-width: clamp(93px, 22vw, 170px); min-height: 34px; font-size: .82rem; padding: 3px 7px; background: var(--player-surface); color: var(--player-ink); border-color: var(--player-border); }
+  .short-mode { border-radius: 0; background: #06090f; }
+  .short-mode .media-stage { height: 100%; min-height: 0; }
+  .short-mode video { position: absolute; inset: 0; max-height: 100%; }
+  .short-mode:not(.expanded) .media-deck { position: absolute; inset: auto 0 0; z-index: 2; background: linear-gradient(transparent, #06090ff2); border: 0; }
 
   .stage-top-bar {
     position: absolute;

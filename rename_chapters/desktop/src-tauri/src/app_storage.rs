@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 use novel_studio_core::CoreError;
@@ -364,7 +364,7 @@ pub fn storage_location(app: AppHandle) -> Result<StorageLocation, String> {
 
 #[tauri::command]
 pub async fn choose_storage_location(
-    window: WebviewWindow,
+    window: Window,
 ) -> Result<Option<StorageLocation>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window

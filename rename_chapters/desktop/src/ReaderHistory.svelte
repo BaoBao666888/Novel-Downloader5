@@ -57,6 +57,7 @@
 <section class="history" aria-label="Lịch sử">
   <header class="heading">
     <h1>Lịch sử</h1>
+    <ReaderTranslateButton {active} text={inputs} kind="discovery" onResult={values => { translations = values; }} />
     {#if $vbookReading?.history.length}<input type="search" bind:value={query} placeholder="Tìm truyện đã xem…" aria-label="Tìm truyện đã xem" />{/if}
   </header>
   {#if !$vbookReading}
@@ -84,7 +85,7 @@
   {/if}
 </section>
 
-<ReaderTranslateButton {active} text={inputs} kind="discovery" onResult={values => { translations = values; }} />
+
 
 <dialog class="history-action-dialog" bind:this={actionDialog} aria-labelledby="history-actions-title">
   <h2 id="history-actions-title">{confirmRemove ? 'Xóa truyện khỏi máy?' : selected?.title}</h2>

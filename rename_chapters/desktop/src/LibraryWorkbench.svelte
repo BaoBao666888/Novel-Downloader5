@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { observeReadingTime } from './reading-time.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
@@ -196,6 +197,7 @@
   let legacyError = $state('');
 
   const current = $derived(books.find((book) => book.id === selected));
+  observeReadingTime(() => active && current && (chapter || page?.text) && pending !== 'read' ? 'read' : undefined);
   const shelfBooks = $derived<ShelfBook[]>([
     ...books.map(entry => ({ type: 'file' as const, entry })),
     ...($vbookReading?.saved ?? []).map(entry => ({ type: 'online' as const, entry })),
@@ -222,11 +224,14 @@
   const clampedShelfPage = $derived(Math.min(shelfPage, shelfPages - 1));
   const shelfWindow = $derived(matchedBooks.slice(clampedShelfPage * shelfPageSize, (clampedShelfPage + 1) * shelfPageSize));
 
+  let readerAuthorText = $state.raw(new Map<string, string>());
+  const authorInputs = $derived(selected === null ? shelfWindow.map(({ entry }) => entry.profile?.author ?? '') : []);
   let readerTranslationText = $state.raw(new Map<string, string>());
   const readerTranslationInputs = $derived(selected === null
-    ? shelfWindow.flatMap(({ entry }) => [entry.title, entry.profile?.author ?? ''])
+    ? shelfWindow.map(({ entry }) => entry.title)
     : readMode === 'chapter' && chapter ? [chapter.title, chapter.text] : [page?.text ?? '']);
   const readerLabel = (text: string) => readerTranslationText.get(text) ?? text;
+  const readerAuthor = (text = '') => readerAuthorText.get(text) ?? text;
 
   function updateShelf(next: LibraryItem[]) {
     books = next;
@@ -1188,9 +1193,18 @@
 
 <svelte:window onkeydown={onReaderKeydown} />
 
+{#snippet libraryTranslate()}
+    <ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
+      scopeBook={selected !== null ? 'local:' + selected : ''} authors={authorInputs}
+      text={readerTranslationInputs} kind={selected === null ? 'discovery' : 'chapterContent'}
+      onResult={values => { readerTranslationText = values; }} onAuthors={values => { readerAuthorText = values; }}
+      onOriginal={() => { viewLang = 'raw'; }} />
+{/snippet}
+
 <section class="heading" hidden={Boolean(current) || fullscreen.enabled} inert={Boolean(current) || fullscreen.enabled}>
   <h1>Thư viện</h1>
   <div class="heading-actions">
+    {#if !current}{@render libraryTranslate()}{/if}
     <button
       id="library-stats-btn"
       class="button subtle icon-label"
@@ -1259,10 +1273,10 @@
                 </div>
                 <div class="book-row-meta">
                   {#if book.type === 'file'}
-                    <small>{readerLabel(book.entry.profile?.author || '') || (selected === book.entry.id ? 'Đang mở' : book.entry.last_chapter !== undefined ? `Chương ${book.entry.last_chapter + 1}` : 'Chưa đọc')}</small>
+                    <small>{readerAuthor(book.entry.profile?.author) || (selected === book.entry.id ? 'Đang mở' : book.entry.last_chapter !== undefined ? `Chương ${book.entry.last_chapter + 1}` : 'Chưa đọc')}</small>
                     {#if book.entry.size}<small class="num-stat">{formatSize(book.entry.size)}</small>{/if}
                   {:else}
-                    <small>{readerLabel(book.entry.profile?.author || '') || book.entry.chapter || book.entry.source}</small>
+                    <small>{readerAuthor(book.entry.profile?.author) || book.entry.chapter || book.entry.source}</small>
                   {/if}
                 </div>
               </div>
@@ -1367,6 +1381,9 @@
       </div>
     {/if}
 
+    {#if !fullscreen.enabled || fullscreen.controls}
+      <div class="reader-translation-tools">{@render libraryTranslate()}</div>
+    {/if}
     {#if readError}
       <div class="reader-file-error notice error" hidden={fullscreen.enabled && !fullscreen.controls}>
         <span>{readError}</span>
@@ -1980,11 +1997,6 @@
   </div>
 </dialog>
 
-<ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
-  scopeBook={selected !== null ? 'local:' + selected : ''}
-  text={readerTranslationInputs} kind={selected === null ? 'discovery' : 'chapterContent'}
-  onResult={values => { readerTranslationText = values; }} onOriginal={() => { viewLang = 'raw'; }} />
-
 <LibraryBookActions bind:this={bookActions} {active} onUpdate={updateShelf}
   onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />
 
@@ -2180,6 +2192,7 @@
 </dialog>
 
 <style>
+  .reader-translation-tools { display: flex; justify-content: flex-end; }
   .heading[hidden], .shelf[hidden] { display: none; }
   .heading-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
   .workspace.reading-view { grid-template-columns: minmax(0, 1fr); }

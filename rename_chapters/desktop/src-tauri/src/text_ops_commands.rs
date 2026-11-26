@@ -13,7 +13,7 @@ use novel_studio_core::text_tools::{
     ReplaceOptions, TocMode,
 };
 use serde::Serialize;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::app_storage;
@@ -112,7 +112,7 @@ pub async fn text_ops_get_state(app: AppHandle) -> Result<TextOpsStateSnapshot, 
 }
 
 #[tauri::command]
-pub async fn text_ops_choose_files(window: WebviewWindow) -> Result<Vec<String>, String> {
+pub async fn text_ops_choose_files(window: Window) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(files) = window
             .dialog()
@@ -139,7 +139,7 @@ pub async fn text_ops_choose_files(window: WebviewWindow) -> Result<Vec<String>,
 
 #[tauri::command]
 pub async fn text_ops_choose_single_text_file(
-    window: WebviewWindow,
+    window: Window,
     title: Option<String>,
 ) -> Result<Option<(String, String)>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -332,7 +332,7 @@ pub async fn text_ops_save_file(
 
 #[tauri::command]
 pub async fn text_ops_save_file_as(
-    window: WebviewWindow,
+    window: Window,
     default_name: String,
     content: String,
     encoding: String,
@@ -621,7 +621,7 @@ pub async fn text_ops_search_split_chunks(
 }
 
 #[tauri::command]
-pub async fn text_ops_choose_split_dir(window: WebviewWindow) -> Result<Option<String>, String> {
+pub async fn text_ops_choose_split_dir(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window
             .dialog()

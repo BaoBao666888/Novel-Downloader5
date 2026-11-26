@@ -3,7 +3,7 @@
   import StudioIcon from './StudioIcon.svelte';
   import { readerBehavior } from './reader-behavior';
   import { toast } from './toasts';
-  import { vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
+  import { quickTranslateAuthors, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
   import {
     defaultTranslation, readerTranslations, rememberTranslation, storedTranslation, translateReaderValues,
     type ReaderTextKind, type ReaderTranslation, type TranslationScope,
@@ -12,15 +12,19 @@
   const noText: string[] = [];
 
   let {
-    active = true, scopeBook = '', extension = '', sourceLanguage = '',
-    text, tocText = noText, kind, onResult, onOriginal,
+    active = true, scopeBook = '', extension = '', sourceLanguage = '', stickyOnce = false, controlLabel = 'Dịch truyện',
+    text, tocText = noText, authors = noText, kind, onResult, onAuthors, onOriginal,
   }: {
     active?: boolean;
+    stickyOnce?: boolean;
+    controlLabel?: string;
     scopeBook?: string;
     extension?: string;
     sourceLanguage?: string;
     text: string[];
     tocText?: string[];
+    authors?: string[];
+    onAuthors?: (values: Map<string, string>) => void;
     onOriginal?: () => void;
     kind: ReaderTextKind;
     onResult: (values: Map<string, string>) => void;
@@ -38,6 +42,8 @@
   let originalInputs = $state.raw<string[]>();
   let runId = 0;
   let metadataId = 0;
+  let subtitleCache = new Map<string, string>();
+  let subtitleCacheKey = '';
   const fromLanguages = $derived(meta?.languages.filter(row => row.direction === 'from' || !row.direction) ?? []);
   const toLanguages = $derived(meta?.languages.filter(row => row.direction === 'to' || !row.direction) ?? []);
   const builtin = $derived(options.engine === 'qt' || options.engine === 'dichngay');
@@ -46,9 +52,10 @@
     const saved = storedTranslation($readerTranslations, scopeBook, extension);
     const inputs = text;
     const chapters = tocText;
+    const names = authors;
     const enabled = active;
     const original = originalInputs === inputs;
-    const selection = once?.inputs === inputs ? once.options : saved?.options;
+    const selection = once && (stickyOnce || once.inputs === inputs) ? once.options : saved?.options;
     const trusted = $readerBehavior.trustSourceLanguage;
     const source = sourceLanguage;
     const context = kind;
@@ -56,25 +63,43 @@
     untrack(() => {
       busy = false;
       onResult(new Map());
+      onAuthors?.(new Map());
       if (enabled && (original || selection?.engine === 'raw')) onOriginal?.();
     });
-    if (!enabled || original || !selection || selection.engine === 'raw' || (!inputs.length && !chapters.length)) return;
+    if (!enabled || original || !selection || selection.engine === 'raw' || (!inputs.length && !chapters.length && !names.length)) return;
     const apply = setTimeout(() => {
-      if (request === runId) void run(inputs, chapters, selection, context, source, trusted, request);
+      if (request === runId) void run(inputs, chapters, names, selection, context, source, trusted, request);
     }, 120);
     return () => { clearTimeout(apply); if (request === runId) runId += 1; };
   });
 
-  async function run(inputs: string[], chapters: string[], selection: ReaderTranslation, context: ReaderTextKind, source: string, trust: boolean, request: number) {
+  async function run(inputs: string[], chapters: string[], authors: string[], selection: ReaderTranslation, context: ReaderTextKind, source: string, trust: boolean, request: number) {
     busy = true;
     try {
       const current = () => request === runId;
-      const result = await translateReaderValues(inputs, selection, context, source, trust, current);
+      if (current() && authors.some(name => name.trim())) {
+        const names = [...new Set(authors.filter(name => name.trim()))];
+        const mapped = selection.engine === 'qt' || selection.engine === 'dichngay'
+          ? new Map((await quickTranslateAuthors(names)).map((name, index) => [names[index], name]))
+          : await translateReaderValues(names, selection, 'detail', source, trust, current);
+        if (current()) onAuthors?.(mapped);
+      }
+      const key = JSON.stringify([selection, context, source, trust, scopeBook]);
+      if (stickyOnce && key !== subtitleCacheKey) {
+        subtitleCacheKey = key;
+        subtitleCache = new Map();
+      }
+      const sourceText = stickyOnce ? inputs.filter(text => !subtitleCache.has(text)) : inputs;
+      const result = await translateReaderValues(sourceText, selection, context, source, trust, current);
+      if (stickyOnce && current()) {
+        for (const text of sourceText) subtitleCache.set(text, result.get(text) ?? text);
+        onResult(new Map(inputs.map(text => [text, subtitleCache.get(text) ?? text])));
+      }
       if (current() && chapters.length) {
         const names = await translateReaderValues(chapters, selection, 'tableOfContent', source, trust, current);
         for (const [original, local] of names) result.set(original, local);
       }
-      if (current()) onResult(result);
+      if (current() && !stickyOnce) onResult(result);
     } catch (error) {
       if (request === runId) toast('error', String(error));
     } finally {
@@ -126,6 +151,7 @@
 
   function apply() {
     dialog.close();
+    subtitleCache.clear();
     originalInputs = undefined;
     const selection = { ...options };
     if (scope !== 'once') {
@@ -149,15 +175,15 @@
 </script>
 
 {#if active}
-  <button type="button" class="reader-translate-fab" class:translating={busy} aria-label="Dịch truyện"
-    title={busy ? 'Đang dịch…' : 'Dịch truyện'} aria-busy={busy} onclick={open}>
+  <button type="button" class="studio-icon-btn reader-translate-button" class:translating={busy} aria-label={controlLabel}
+    title={busy ? 'Đang dịch…' : controlLabel} aria-busy={busy} onclick={open}>
     <StudioIcon name="translate" size={22} />
   </button>
 {/if}
 
 <dialog class="translate-dialog" bind:this={dialog} aria-labelledby={id}>
   <header>
-    <h2 {id}>Dịch truyện</h2>
+    <h2 {id}>{controlLabel}</h2>
     <button type="button" class="studio-icon-btn" aria-label="Đóng" title="Đóng" onclick={() => dialog.close()}><StudioIcon name="close" /></button>
   </header>
   <div class="fields">
@@ -212,21 +238,14 @@
   </div>
   <footer class="dialog-actions">
     <button type="button" class="button" onclick={original}>Nguyên văn</button>
-    <button type="button" class="button primary icon-label" disabled={loadingMeta || !options.to || (!text.length && !tocText.length && scope === 'once')} onclick={apply}>
+    <button type="button" class="button primary icon-label" disabled={loadingMeta || !options.to || (!text.length && !tocText.length && !authors.length && scope === 'once')} onclick={apply}>
       <StudioIcon name="translate" size={17} /> Dịch ngay
     </button>
   </footer>
 </dialog>
 
 <style>
-  .reader-translate-fab {
-    position: fixed; z-index: 8; inset-inline-end: clamp(12px, 3vw, 32px);
-    inset-block-end: calc(var(--studio-dock, 0px) + var(--reader-translate-offset, 16px));
-    display: grid; place-items: center; width: 46px; height: 46px; padding: 0;
-    border: 1px solid var(--line); border-radius: 50%; color: var(--accent); background: var(--sheet);
-    box-shadow: 0 5px 18px color-mix(in srgb, var(--ink) 14%, transparent);
-  }
-  .reader-translate-fab:hover { background: var(--accent-soft); }
+  .reader-translate-button { color: var(--accent); }
   .translating { outline: 2px solid var(--accent); outline-offset: 2px; }
   .translate-dialog { width: min(455px, calc(100% - 20px)); }
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

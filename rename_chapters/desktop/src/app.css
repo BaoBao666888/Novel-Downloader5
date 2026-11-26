@@ -1384,3 +1384,7 @@ main.reader-main {
   text-align: center;
 }
 .reader-source-empty p { margin: 0; }
+
+html:has(.studio-player.expanded),
+body:has(.studio-player.expanded) { overflow: hidden; scrollbar-width: none; }
+.reader-scrollbar:has(.studio-player.expanded) { overflow: hidden !important; scrollbar-width: none; }

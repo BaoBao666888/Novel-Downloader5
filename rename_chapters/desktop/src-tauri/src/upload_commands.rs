@@ -15,7 +15,7 @@ use novel_studio_core::upload::workspace::{
     UploadWorkspaceSnapshot,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::secret_store::{SessionSecretStatus, SessionSecretStore};
@@ -92,7 +92,7 @@ pub async fn list_upload_workspace(app: AppHandle) -> Result<UploadWorkspaceSnap
 
 #[tauri::command]
 pub async fn choose_upload_folder(
-    window: WebviewWindow,
+    window: Window,
 ) -> Result<Option<FolderChapterScan>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window
@@ -200,7 +200,7 @@ pub async fn preview_upload_job_recovery(
 
 #[tauri::command]
 pub async fn export_upload_job_recovery(
-    window: WebviewWindow,
+    window: Window,
     id: String,
     suggested_name: String,
 ) -> Result<Option<ExportRecoveryOutcome>, String> {
@@ -257,7 +257,7 @@ pub async fn export_upload_job_recovery(
 
 #[tauri::command]
 pub async fn pick_upload_backup_zip(
-    window: WebviewWindow,
+    window: Window,
 ) -> Result<Option<BackupZipInspection>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = upload_workspace_dir(window.app_handle())?;

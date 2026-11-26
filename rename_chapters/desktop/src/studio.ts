@@ -1994,5 +1994,6 @@ export const saveQuickTranslateOptions = (options: QuickOptions) => invoke<Quick
 export const quickTranslateEntries = (kind: string, query: string) => invoke<QuickEntry[]>('quick_translate_entries', { kind, query });
 export const editQuickTranslateEntry = (kind: string, source: string, target: string | null) =>
   invoke<QuickConfig>('quick_translate_edit', { kind, source, target });
+export const quickTranslateAuthors = (names: string[]) => invoke<string[]>('quick_translate_authors', { names });
 export const quickTranslateBatch = (values: string[]) => invoke<string[]>('quick_translate_batch', { values });
 export const quickTranslateText = (text: string) => invoke<string>('quick_translate_text', { text });

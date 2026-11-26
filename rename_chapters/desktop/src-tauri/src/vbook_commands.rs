@@ -21,7 +21,7 @@ use novel_studio_core::vbook::runner::{
     VBookTtsAudio, VBookTtsVoice, load_runtime_config, save_runtime_config,
 };
 use novel_studio_core::vbook::store::{DatabaseEdit, ExtensionDatabaseRow, VBookExtensionStore};
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default)]
@@ -112,7 +112,7 @@ fn open_executor_with_java(
 }
 
 #[tauri::command]
-pub async fn vbook_install_java(window: WebviewWindow) -> Result<Option<RunnerStatus>, String> {
+pub async fn vbook_install_java(window: Window) -> Result<Option<RunnerStatus>, String> {
     #[cfg(windows)]
     {
         use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult};
@@ -315,7 +315,7 @@ pub async fn vbook_update_all(app: AppHandle) -> Result<VBookBatchUpdateResult, 
 
 #[tauri::command]
 pub async fn vbook_pick_and_install_local_zip(
-    window: WebviewWindow,
+    window: Window,
     app: AppHandle,
 ) -> Result<Option<InstalledExtension>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -639,7 +639,7 @@ pub async fn vbook_set_custom_java_path(
 
 #[tauri::command]
 pub async fn vbook_pick_custom_java_path(
-    window: WebviewWindow,
+    window: Window,
 ) -> Result<Option<RunnerStatus>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let picker = window
@@ -1014,7 +1014,7 @@ pub async fn vbook_download_offline(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn vbook_export_chapters(
-    window: WebviewWindow,
+    window: Window,
     app: AppHandle,
     installed_id: String,
     book_title: String,

@@ -5,7 +5,7 @@ use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
 use novel_studio_core::wiki_works::{WorksStore, WorksView};
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::secret_store::SessionSecretStore;
@@ -32,7 +32,7 @@ pub async fn load_wiki_works(app: AppHandle, account: String) -> Result<WorksVie
 }
 
 #[tauri::command]
-pub async fn import_wiki_works(window: WebviewWindow) -> Result<Option<WorksView>, String> {
+pub async fn import_wiki_works(window: Window) -> Result<Option<WorksView>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = window
             .dialog()

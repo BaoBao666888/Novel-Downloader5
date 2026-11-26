@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use novel_studio_core::translate::quick::{QuickDictionary, parse_entries, read_entries};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 const KINDS: [&str; 5] = ["hanviet", "phrases", "names", "pronouns", "rules"];
@@ -137,7 +137,7 @@ pub fn quick_translate_config(app: AppHandle) -> Result<QuickConfig, String> {
 
 #[tauri::command]
 pub async fn choose_quick_translate_file(
-    window: WebviewWindow,
+    window: Window,
     kind: String,
 ) -> Result<Option<QuickConfig>, String> {
     check_kind(&kind)?;
@@ -352,6 +352,98 @@ pub async fn quick_translate_batch(
                 Ok(translated)
             })
             .collect()
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[derive(Deserialize)]
+struct HanVietEntry {
+    val: String,
+}
+
+fn bundled_hanviet() -> &'static std::collections::HashMap<String, HanVietEntry> {
+    static ENTRIES: std::sync::OnceLock<std::collections::HashMap<String, HanVietEntry>> =
+        std::sync::OnceLock::new();
+    ENTRIES.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../../translate/zh_to_vi/HanViet.json"))
+            .expect("Valid bundled Hán Việt dictionary")
+    })
+}
+
+fn author_hanviet(name: &str, local: &BTreeMap<String, String>) -> String {
+    let mut translated = String::new();
+    let mut mapped_previous = false;
+    for ch in name.chars() {
+        let mut buffer = [0; 4];
+        let key: &str = ch.encode_utf8(&mut buffer);
+        let reading = local
+            .get(key)
+            .map(String::as_str)
+            .or_else(|| bundled_hanviet().get(key).map(|entry| entry.val.as_str()));
+        let reading = reading.and_then(|value| {
+            value
+                .split('/')
+                .map(str::trim)
+                .find(|part| !part.is_empty())
+        });
+        if let Some(reading) = reading {
+            if translated.ends_with(char::is_alphanumeric) || mapped_previous {
+                translated.push(' ');
+            }
+            let mut chars = reading.chars();
+            if let Some(first) = chars.next() {
+                translated.extend(first.to_uppercase());
+                translated.push_str(chars.as_str());
+            }
+            mapped_previous = true;
+        } else {
+            if mapped_previous && ch.is_alphanumeric() {
+                translated.push(' ');
+            }
+            translated.push(ch);
+            mapped_previous = false;
+        }
+    }
+    translated
+}
+
+#[tauri::command]
+pub async fn quick_translate_authors(
+    app: AppHandle,
+    names: Vec<String>,
+) -> Result<Vec<String>, String> {
+    if names.len() > 512 || names.iter().map(String::len).sum::<usize>() > 256 * 1024 {
+        return Err("Danh sách tác giả quá dài.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = load(&settings_path(&app)?)?;
+        let mut local = BTreeMap::new();
+        for path in settings
+            .files
+            .get("hanviet")
+            .into_iter()
+            .flatten()
+            .filter(|path| path.is_file())
+        {
+            let text = read_entries(path).map_err(|err| err.to_string())?;
+            local.extend(
+                parse_entries(&text)
+                    .filter(|(source, _)| source.chars().count() == 1)
+                    .map(|(source, target)| (source.to_owned(), target.to_owned())),
+            );
+        }
+        for (source, target) in settings.edits.get("hanviet").into_iter().flatten() {
+            if let Some(target) = target {
+                local.insert(source.clone(), target.clone());
+            } else {
+                local.remove(source);
+            }
+        }
+        Ok(names
+            .iter()
+            .map(|name| author_hanviet(name, &local))
+            .collect())
     })
     .await
     .map_err(|err| err.to_string())?

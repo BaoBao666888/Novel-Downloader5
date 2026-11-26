@@ -15,7 +15,7 @@ use novel_studio_core::translate::storage::{
 use novel_studio_core::translate::text::normalize_vi_display_text;
 use novel_studio_core::{CoreError, library, text_encoding};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 use tempfile::NamedTempFile;
 
@@ -579,7 +579,7 @@ pub async fn translate_free_text(
 
 #[tauri::command]
 pub async fn pick_and_read_translate_text_file(
-    window: WebviewWindow,
+    window: Window,
 ) -> Result<Option<LoadedTextFile>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = window
@@ -607,7 +607,7 @@ pub async fn pick_and_read_translate_text_file(
 
 #[tauri::command]
 pub async fn export_translated_text_file(
-    window: WebviewWindow,
+    window: Window,
     text: String,
     default_name: Option<String>,
 ) -> Result<Option<String>, String> {

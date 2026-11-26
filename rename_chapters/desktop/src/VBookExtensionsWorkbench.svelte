@@ -8,6 +8,8 @@
   import { readerFullscreen, readingPercent } from './reader-fullscreen.svelte';
   import { observeToast } from './toast-effect.svelte';
   import BackButton from './BackButton.svelte';
+  import { observeReadingTime } from './reading-time.svelte';
+  import type { ShortList } from './vbook-shorts';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import BookCover from './BookCover.svelte';
@@ -184,6 +186,11 @@
 
   // Browse installed sources and their book pages.
   type ReaderPage = 'sources' | 'extension' | 'book' | 'chapter' | 'engine' | 'history';
+  let shortFeed = $state<(ShortList & { current: number; exhausted: boolean })>();
+  let shortFetching: Promise<void> | undefined;
+  let shortWheel = 0;
+  let shortTouch: { x: number; y: number } | undefined;
+  const shortMode = $derived.by(() => readerPage === 'chapter' && (!!shortFeed || exploreDetail?.format === 'short'));
   let readerPage = $state<ReaderPage>('sources');
   type BrowseFrame = {
     id: number; extension: InstalledExtension; list: VBookListSource | null;
@@ -226,6 +233,41 @@
   let prefetchQueue: Array<() => Promise<void>> = [];
   let prefetched = new Map<string, Promise<VBookChapterContent>>();
   let unsaveDialog: HTMLDialogElement;
+  type DownloadPreset = 'one' | '10' | '20' | '50' | 'all' | 'custom';
+  let downloadPreset = $state<DownloadPreset>('10');
+  let downloadFromCurrent = $state(false);
+  let downloadAnchor = $state<number>();
+  let downloadVolume = $state<number>();
+  let downloadFirst = $state<number>();
+  let downloadLast = $state<number>();
+  const currentDownloadChapter = $derived.by(() => {
+    const opened = exploreToc.find(chapter => chapter.index === openedChapter && chapter.url);
+    if (opened) return opened.index;
+    if (!exploreTarget) return undefined;
+    const entry = [...($vbookReading?.saved ?? []), ...($vbookReading?.history ?? [])]
+      .find(book => book.extension === exploreTarget?.id && book.url === currentBookUrl());
+    return entry?.chapterUrl ? exploreToc.find(chapter => chapter.url === entry.chapterUrl)?.index : undefined;
+  });
+  const downloadChoices = $derived.by(() => {
+    const volume = downloadVolume === undefined ? undefined : volumes.find(group => group.section?.index === downloadVolume);
+    const within = volume?.chapters ?? exploreToc;
+    return within.filter(chapter => chapter.item_type !== 'section' && !chapter.pay && chapter.url.trim());
+  });
+  const hasCurrentDownloadChapter = $derived(downloadChoices.some(chapter => chapter.index === currentDownloadChapter));
+  const pickedDownloads = $derived.by((): VBookDownloadItem[] => {
+    const anchor = downloadFromCurrent && hasCurrentDownloadChapter ? currentDownloadChapter : downloadAnchor;
+    let start = Math.max(0, downloadChoices.findIndex(chapter => chapter.index === anchor));
+    if (downloadPreset === 'all' && downloadVolume !== undefined) start = 0;
+    const count = downloadPreset === 'one' ? 1 : Number(downloadPreset);
+    const picked = downloadPreset === 'custom'
+      ? downloadChoices.filter(chapter => {
+          const position = titlePositions.get(chapter.index);
+          return position !== undefined && downloadFirst !== undefined && downloadLast !== undefined
+            && position >= downloadFirst && position <= downloadLast;
+        })
+      : downloadChoices.slice(start, Number.isFinite(count) ? start + count : undefined);
+    return picked.map(chapter => ({ index: chapter.index, title: chapter.name || 'Chương ' + (chapter.index + 1), url: chapter.url }));
+  });
   let downloadMode = $state<ShelfTransfer>('download');
   let exportMode = $state<VBookExportFormat>('zip');
   let offlineBook = $state<VBookOfflineBook | null>(null);
@@ -243,6 +285,8 @@
   let selectedTrack = $state<VBookTrackEntry | null>(null);
   let exploreDetail = $state<VBookDetail | null>(null);
   let translatedText = $state.raw(new Map<string, string>());
+  let translatedAuthors = $state.raw(new Map<string, string>());
+  const authorText = $derived(readerPage === 'book' && exploreDetail?.author ? [exploreDetail.author] : []);
   let translatedComments = $state<string[]>([]);
   const readerText = $derived.by(() => {
     if (readerPage === 'chapter') {
@@ -252,7 +296,7 @@
     if (readerPage !== 'book') return [];
     const detail = exploreDetail;
     return [
-      detail?.name, detail?.author, detail?.description, detail?.detail_text,
+      detail?.name, detail?.description, detail?.detail_text,
       ...(detail?.genres ?? []), ...[...(detail?.genre_sources ?? []), ...(detail?.suggestions ?? []),
       ...(detail?.reviews ?? []), ...(detail?.comments ?? [])].map(source => source.title),
       ...translatedComments,
@@ -336,6 +380,11 @@
   let chapterTools: HTMLDialogElement;
   let chapterOptions: HTMLDialogElement;
   const fullscreen = readerFullscreen(() => readingBody, enabled => onFullscreenChange(enabled), cause => toast('error', String(cause)));
+  observeReadingTime(() => {
+    if (!active || readerPage !== 'chapter' || !exploreChap || chapterIssue || exploreBusy) return undefined;
+    if (exploreChap.kind === 'novel' || exploreChap.kind === 'comic') return 'read';
+    if (exploreChap.kind === 'media_tracks' && mediaPlaying) return exploreChap.media_kind === 'audio' ? 'listen' : 'watch';
+  });
   const chapterTitle = $derived((exploreChap?.kind === 'novel' && exploreChap.title) || exploreChapTitle || 'Đọc chương');
   const chapterIssue = $derived(chapterError
     || (exploreChap?.kind === 'raw' ? 'Định dạng chương này chưa được hỗ trợ.' : '')
@@ -349,6 +398,7 @@
   let batchProgress = $state<VBookDownloadProgress | null>(null);
   let batchResult = $state<VBookOfflineResult | null>(null);
   let batchBusy = $state(false);
+  let mediaPlaying = $state(false);
   let resolvedTrack = $state<VBookResolvedTrack | null>(null);
   let playerInitialRatio = $state(0);
   let exploreError = $state('');
@@ -1079,6 +1129,8 @@
   function setReaderPage(page: ReaderPage, scroll = 0) {
     if (readerPage === 'chapter' && page !== 'chapter') {
       flushReadingScroll();
+      shortFeed = undefined;
+      shortFetching = undefined;
       chapterToc?.close();
       chapterError = '';
       commentSource = null;
@@ -1218,9 +1270,130 @@
     }
   }
 
+  async function extendShortFeed() {
+    if (shortFetching) return shortFetching;
+    const feed = shortFeed;
+    if (!feed || feed.exhausted) return;
+    const request = (async () => {
+      try {
+        const extra = await feed.more();
+        if (shortFeed !== feed) return;
+        const seen = new Set(feed.items.map(item => item.url));
+        const appended = extra.filter(item => !seen.has(item.url) && !!seen.add(item.url));
+        if (appended.length) feed.items = [...feed.items, ...appended];
+        else feed.exhausted = true;
+      } catch (cause) {
+        if (shortFeed === feed) toast('error', String(cause));
+      }
+    })();
+    shortFetching = request;
+    try { await request; } finally { if (shortFetching === request) shortFetching = undefined; }
+  }
+
+  async function showShort(index: number) {
+    const ext = exploreTarget;
+    const feed = shortFeed;
+    if (!ext || !feed || exploreBusy || batchBusy || shelfBusy || index < 0) return;
+    if (index >= feed.items.length) await extendShortFeed();
+    if (shortFeed !== feed || !feed.items[index] || exploreBusy || shelfBusy) return;
+    const item = feed.items[index];
+    feed.current = index;
+    flushReadingScroll();
+    const identity = $vbookReading?.saved.find(book => book.extension === ext.id && book.url === item.url);
+    savedBookUrl = identity?.url ?? '';
+    bookAddress = item.url;
+    exploreDetail = identity ? shelfDetail(identity) : null;
+    exploreToc = [];
+    exploreChap = null;
+    exploreChapTitle = item.title;
+    chapterUrl = item.url;
+    chapterError = '';
+    exploreBusy = true;
+    showReaderPage('chapter');
+    try {
+      const toc = ext.scripts.toc ? await vbookToc(ext.id, item.url) : [];
+      if (shortFeed !== feed) return;
+      exploreToc = toc;
+      const first = toc.find(chapter => chapter.url && !chapter.pay && chapter.item_type !== 'section');
+      if (ext.scripts.toc && !first) throw Error('Nguồn chưa có video có thể phát.');
+      exploreBusy = false;
+      await openExploreChap(first ? { ...first, name: item.title || first.name } : {
+        name: item.title, url: item.url, host: '', pay: false, item_type: 'chapter', index: 0,
+      }, 'video', false, 0, true);
+    } catch (cause) {
+      if (shortFeed === feed) chapterError = String(cause);
+    } finally {
+      exploreBusy = false;
+    }
+    if (shortFeed === feed && feed.current + 4 >= feed.items.length) void extendShortFeed();
+  }
+
+  function openShort(list: ShortList) {
+    if (exploreBusy || batchBusy) return;
+    const current = list.items.findIndex(item => item.url === list.selected);
+    if (current < 0) return;
+    shortFeed = { ...list, current, exhausted: false };
+    void showShort(current);
+  }
+
+  function stepShort(direction: number) {
+    if (shortFeed) void showShort(shortFeed.current + direction);
+    else if (shortMode && !exploreBusy) playEpisode(readable[chapterPosition + direction]);
+  }
+
+  async function openShortDetails() {
+    const address = currentBookUrl();
+    if (!exploreTarget || !address || exploreBusy) return;
+    goBack();
+    await loadExploreBookByUrl(address, false);
+  }
+
+  async function saveShort() {
+    if (shelfBusy || !exploreTarget || !currentBookUrl() || savedOnline || exploreBusy) return;
+    const url = currentBookUrl();
+    shelfBusy = true;
+    try {
+      if (!exploreDetail && exploreTarget.scripts.detail) exploreDetail = await vbookDetail(exploreTarget.id, url);
+      const entry = onlineEntry(chapterUrl, chapterTitle, 'video');
+      if (entry && await addOnlineBook(entry, currentBookManifest())) toast('success', 'Đã thêm video vào thư viện.');
+    } catch (cause) {
+      toast('error', String(cause));
+    } finally {
+      shelfBusy = false;
+    }
+  }
+
+  function swipeShort(event: TouchEvent) {
+    if (!shortMode) return;
+    if (event.type === 'touchstart') {
+      const touch = event.touches[0];
+      shortTouch = touch && !(event.target as Element)?.closest('button,select,input,dialog')
+        ? { x: touch.clientX, y: touch.clientY } : undefined;
+    } else if (event.type === 'touchend' && shortTouch) {
+      const touch = event.changedTouches[0];
+      if (touch) {
+        const dy = shortTouch.y - touch.clientY;
+        if (Math.abs(dy) > 55 && Math.abs(dy) > Math.abs(shortTouch.x - touch.clientX)) stepShort(Math.sign(dy));
+      }
+      shortTouch = undefined;
+    }
+  }
+
+  function wheelShort(event: WheelEvent) {
+    if (!shortMode || Math.abs(event.deltaY) < Math.abs(event.deltaX)
+      || (event.target as Element)?.closest('dialog,select,input') || Math.abs(event.deltaY) < 4) return;
+    if (performance.now() - shortWheel < 570) return;
+    shortWheel = performance.now();
+    stepShort(Math.sign(event.deltaY));
+  }
+
   async function openExploreItem(url: string, itemType?: string) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
-    if (itemType === 'stream' || itemType === 'short') {
+    if (itemType === 'short') {
+      openShort({ items: [{ url, title: '' }], selected: url, more: async () => [] });
+      return;
+    }
+    if (itemType === 'stream') {
       bookAddress = url;
       exploreDetail = null;
       exploreToc = [];
@@ -1228,6 +1401,7 @@
       return;
     }
     await loadExploreBookByUrl(url);
+    if (exploreDetail?.format === 'short') playEpisode(readable[0]);
   }
 
   function paragraphComments(html: string): VBookListSource[] {
@@ -1367,20 +1541,29 @@
     showReaderPage('book');
   }
 
-  function openDownload(action: ShelfTransfer = 'download') {
+  function openDownload(action: ShelfTransfer = 'download', chapter?: VBookTocItem, volume?: VBookTocItem) {
     downloadMode = action;
-    if (!selectedRangeItems().length) {
-      firstTitle = 1;
-      lastTitle = titleRows.length;
-    }
+    downloadAnchor = chapter?.index;
+    downloadVolume = volume?.index;
+    downloadFromCurrent = action === 'download' && !chapter && !volume && hasCurrentDownloadChapter;
+    downloadPreset = action === 'export' ? 'custom' : volume ? 'all' : chapter ? 'one' : '10';
+    downloadFirst = firstTitle ?? 1;
+    downloadLast = lastTitle ?? titleRows.length;
     downloadDialog.showModal();
+  }
+
+  function downloadFromToc(chapter?: VBookTocItem, volume?: VBookTocItem) {
+    if (chapterToc?.open) chapterToc.close();
+    openDownload('download', chapter, volume);
   }
 
   async function submitDownload(event: SubmitEvent) {
     event.preventDefault();
+    const items = pickedDownloads;
+    if (!items.length) return;
     downloadDialog.close();
-    if (downloadMode === 'export') await exportRange(isComicBook ? 'zip' : exportMode);
-    else await downloadRange();
+    if (downloadMode === 'export') await exportRange(isComicBook ? 'zip' : exportMode, items);
+    else await downloadRange(items);
   }
 
   export async function resumeOnline(visit: OnlineVisit, action?: ShelfAction, fromShelf = false) {
@@ -1438,7 +1621,7 @@
           name: visit.chapter, url: visit.chapterUrl, host: '', pay: false, item_type: 'chapter', index: -1,
         }
       : fromShelf ? readable[0] : undefined;
-    if (entry) await openExploreChap(entry, visit.contentType, false, visit.scrollPermille);
+    if (entry) await openExploreChap(entry, visit.contentType, false, visit.scrollPermille, exploreDetail?.format === 'short');
   }
 
   function shelfDetail(visit: OnlineVisit): VBookDetail {
@@ -1509,14 +1692,6 @@
     readingScrollTimer = setTimeout(flushReadingScroll, 650);
   }
 
-  function selectedRangeItems(): VBookDownloadItem[] {
-    if (!canUseTitles || firstTitle === undefined || lastTitle === undefined) return [];
-    return titleRows
-      .slice(firstTitle - 1, lastTitle)
-      .filter((item) => !item.pay && item.url.trim().length > 0)
-      .map((item) => ({ index: item.index, title: item.title, url: item.url }));
-  }
-
   function useChapterTitles(event: SubmitEvent) {
     event.preventDefault();
     if (!canUseTitles || firstTitle === undefined || lastTitle === undefined) return;
@@ -1544,9 +1719,8 @@
     }
   }
 
-  async function downloadRange() {
+  async function downloadRange(items: VBookDownloadItem[]) {
     if (!exploreTarget || batchBusy || exploreBusy || !canDownload) return;
-    const items = selectedRangeItems();
     const entry = onlineEntry();
     if (!items.length || !entry) return;
     try {
@@ -1560,9 +1734,8 @@
     }
   }
 
-  async function exportRange(format: VBookExportFormat) {
+  async function exportRange(format: VBookExportFormat, items: VBookDownloadItem[]) {
     if (!exploreTarget || batchBusy || exploreBusy) return;
-    const items = selectedRangeItems();
     if (!items.length) return;
     batchBusy = true;
     exploreError = '';
@@ -1714,6 +1887,13 @@
   }
 
   function readerKeys(event: KeyboardEvent) {
+    if (active && shortMode && !document.querySelector('dialog[open]')
+      && !(event.target instanceof Element && event.target.closest('button,select,input'))
+      && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)) {
+      event.preventDefault();
+      if (!event.repeat) stepShort(event.key.endsWith('Down') ? 1 : -1);
+      return;
+    }
     if (active && readerPage === 'chapter' && (fullscreen.enabled || exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic')) {
       fullscreen.key(event);
     }
@@ -1862,6 +2042,7 @@
   }
 
   function episodeEnded(mode: 'next' | 'all' | 'shuffle' | 'shuffle_all') {
+    if (shortMode) { if (!shortFeed) stepShort(1); return; }
     if (chapterPosition < 0 || !readable.length) return;
     if (mode === 'shuffle' || mode === 'shuffle_all') {
       shuffledEpisodes.add(chapterPosition);
@@ -2700,9 +2881,9 @@
   <ul class="online-toc-rows">
     {#each tocWindow as { chapter, section }, index (chapter.index)}
       {#if section && (index === 0 || tocWindow[index - 1].section?.index !== section.index)}
-        <li class="toc-volume-label"><strong>{section.name}</strong></li>
+        <li class="toc-volume-label downloadable-toc-row"><strong>{section.name}</strong>{@render volumeDownload(section)}</li>
       {/if}
-      <li>
+      <li class="downloadable-toc-row">
         <button type="button" class="explore-item-btn" aria-current={openedChapter === chapter.index ? 'true' : undefined}
           disabled={chapter.pay || !chapter.url}
           onclick={() => { chapterToc.close(); if (exploreChap?.kind === 'media_tracks') playEpisode(chapter); else void openExploreChap(chapter); }}>
@@ -2710,6 +2891,7 @@
           <span>{chapter.name}</span>
           {#if chapter.pay}<small>Cần quyền truy cập</small>{/if}
         </button>
+        {@render chapterDownload(chapter)}
       </li>
     {:else}
       <li class="muted-hint">Chưa tìm thấy chương phù hợp.</li>
@@ -2730,11 +2912,28 @@
 <dialog bind:this={downloadDialog} aria-labelledby="download-book-title">
   <h2 id="download-book-title">{downloadMode === 'export' ? 'Xuất chương truyện' : 'Tải để đọc ngoại tuyến'}</h2>
   <form class="download-book-form" onsubmit={submitDownload}>
-    <fieldset class="toc-range">
-      <legend>Phạm vi chương</legend>
-      <label>Từ chương <input type="number" min="1" max={titleRows.length} bind:value={firstTitle} required /></label>
-      <label>Đến chương <input type="number" min="1" max={titleRows.length} bind:value={lastTitle} required /></label>
-    </fieldset>
+    {#if downloadMode === 'download'}
+      {#if downloadVolume !== undefined}
+        <p class="download-scope">{volumes.find(group => group.section?.index === downloadVolume)?.section?.name}</p>
+      {/if}
+      {#if hasCurrentDownloadChapter && downloadVolume === undefined && downloadPreset !== 'custom'}
+        <label class="download-from"><input type="checkbox" bind:checked={downloadFromCurrent} /> Từ chương đang xem</label>
+      {/if}
+      <fieldset class="download-presets">
+        <legend>Số chương</legend>
+        {#each [['one', '1 chương'], ['10', '10 chương'], ['20', '20 chương'], ['50', '50 chương'], ['all', 'Tất cả'], ['custom', 'Tùy chỉnh']] as [value, label]}
+          <label><input type="radio" name="download-preset" {value} bind:group={downloadPreset} /><span>{label}</span></label>
+        {/each}
+      </fieldset>
+    {/if}
+    {#if downloadPreset === 'custom'}
+      <fieldset class="toc-range">
+        <legend>Phạm vi chương</legend>
+        <label>Từ chương <input type="number" min="1" max={titleRows.length} bind:value={downloadFirst} required /></label>
+        <label>Đến chương <input type="number" min="1" max={titleRows.length} bind:value={downloadLast} required /></label>
+      </fieldset>
+    {/if}
+    <small class="muted-hint" aria-live="polite">{pickedDownloads.length} chương được chọn</small>
     {#if downloadMode === 'export' && isComicBook}
       <p class="muted-hint">Xuất các chương tranh đã tải thành tệp CBZ.</p>
     {:else if downloadMode === 'export'}
@@ -2747,7 +2946,7 @@
     {/if}
     <div class="dialog-actions">
       <button type="button" class="button" onclick={() => downloadDialog.close()}>Hủy</button>
-      <button type="submit" class="button primary" disabled={!selectedRangeItems().length || batchBusy}>{downloadMode === 'export' ? 'Xuất tệp' : 'Thêm vào hàng đợi'}</button>
+      <button type="submit" class="button primary" disabled={!pickedDownloads.length || batchBusy}>{downloadMode === 'export' ? 'Xuất tệp' : 'Thêm vào hàng đợi'}</button>
     </div>
   </form>
 </dialog>
@@ -2840,6 +3039,15 @@
   {/if}
 {/snippet}
 
+{#snippet readerTranslate()}
+  <ReaderTranslateButton {active} extension={exploreTarget?.id}
+    scopeBook={exploreTarget && JSON.stringify([exploreTarget.id, currentBookUrl()]) || ''}
+    sourceLanguage={exploreDetail?.language ?? ''} text={readerText} tocText={readerTocText} authors={authorText}
+    kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
+    onResult={values => { translatedText = values; }} onAuthors={values => { translatedAuthors = values; }}
+    onOriginal={() => { quickVisible = false; }} />
+{/snippet}
+
 {#snippet bookSourceFailure(title: string)}
   <div class="reader-source-empty" role="status">
     <StudioIcon name="warning" size={24} />
@@ -2852,10 +3060,28 @@
   </div>
 {/snippet}
 
+{#snippet chapterDownload(chapter: VBookTocItem)}
+  {#if canDownload && !chapter.pay && chapter.url}
+    <button type="button" class="studio-icon-btn toc-download" title={'Tải ' + chapter.name}
+      aria-label={'Tải ' + chapter.name} disabled={exploreBusy || batchBusy} onclick={() => downloadFromToc(chapter)}>
+      <StudioIcon name="download" size={17} />
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet volumeDownload(section: VBookTocItem)}
+  {#if canDownload && volumes.find(group => group.section?.index === section.index)?.chapters.some(chapter => !chapter.pay && chapter.url)}
+    <button type="button" class="studio-icon-btn toc-download" title={'Tải ' + section.name}
+      aria-label={'Tải ' + section.name} disabled={exploreBusy || batchBusy} onclick={() => downloadFromToc(undefined, section)}>
+      <StudioIcon name="download" size={17} />
+    </button>
+  {/if}
+{/snippet}
+
 {#snippet bookChapters(chapters: VBookTocItem[])}
   <ul class="explore-list">
           {#each chapters as ch (ch.index)}
-            <li>
+            <li class="downloadable-toc-row">
               <button
                 type="button"
                 class="explore-item-btn"
@@ -2873,6 +3099,7 @@
                 </span>
                 {#if ch.pay}<span>Cần quyền truy cập</span>{/if}
               </button>
+              {@render chapterDownload(ch)}
             </li>
           {/each}
         </ul>
@@ -2884,6 +3111,9 @@
   <header class="reader-page-header">
     <BackButton onclick={goBack} disabled={batchBusy || exploreBusy} />
     <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? displayed(exploreDetail?.name || exploreTarget.name) : currentBrowse?.list?.title || exploreTarget.name}</h1>
+    {#if readerPage === 'book' && canDownload}
+      {@render readerTranslate()}
+    {/if}
     {#if readerPage === 'extension'}
       <button type="button" class="studio-icon-btn" aria-label="Cài đặt nguồn" title="Cài đặt nguồn"
         onclick={() => exploreTarget && openConfigDialog(exploreTarget)}><StudioIcon name="settings" size={19} /></button>
@@ -2898,7 +3128,7 @@
     {@const visible = readerPage === 'extension' && browseId === frame.id}
     <div hidden={!visible}>
       <VBookSourceBrowser extension={frame.extension} blocked={exploreBusy || batchBusy} active={visible}
-        onOpen={openExploreItem} onOpenWebsite={openSourceWebsite} initialList={frame.list} bind:this={frame.browser} />
+        onOpen={openExploreItem} onShort={openShort} onOpenWebsite={openSourceWebsite} initialList={frame.list} bind:this={frame.browser} />
     </div>
   {/each}
 
@@ -2943,7 +3173,7 @@
           <div class="detail-hero">
             <div class="detail-cover"><BookCover title={book.name} url={book.cover} /></div>
             <dl class="detail-meta">
-              {#if book.author}<div><dt>Tác giả</dt><dd>{displayed(book.author)}</dd></div>{/if}
+              {#if book.author}<div><dt>Tác giả</dt><dd>{translatedAuthors.get(book.author) ?? book.author}</dd></div>{/if}
               {#if book.format}<div><dt>Định dạng</dt><dd>{book.format}</dd></div>{/if}
               {#if book.ongoing !== null}<div><dt>Trạng thái</dt><dd>{book.ongoing ? 'Đang cập nhật' : 'Đã hoàn thành'}</dd></div>{/if}
               <div><dt>Nguồn</dt><dd>{exploreTarget.name}</dd></div>
@@ -3078,10 +3308,13 @@
             {/if}
         {#each displayedVolumes as { section, chapters } (section?.index ?? -1)}
           {#if section}
-            <details class="toc-volume" open>
-              <summary><strong>{displayed(section.name)}</strong><small class="num">{chapters.length}</small></summary>
-              {@render bookChapters(chapters)}
-            </details>
+            <div class="toc-volume volume-with-download">
+              <details open>
+                <summary><strong>{displayed(section.name)}</strong><small class="num">{chapters.length}</small></summary>
+                {@render bookChapters(chapters)}
+              </details>
+              {@render volumeDownload(section)}
+            </div>
           {:else}
             {@render bookChapters(chapters)}
           {/if}
@@ -3095,7 +3328,7 @@
     </div>
   {:else}
     {@const canFullscreen = exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic'}
-    <div class="online-reader reader-paper" class:reader-immersive={fullscreen.enabled}
+    <div class="online-reader reader-paper" class:reader-immersive={fullscreen.enabled} class:short-reader={shortMode}
           data-paper={$readerPrefs.paper} data-width={$readerPrefs.width} data-font={$readerPrefs.font}
       data-comic-width={$readerPrefs.comicWidth}
       style:--comic-gap={$readerPrefs.comicGap + 'px'}
@@ -3117,7 +3350,7 @@
             disabled={exploreBusy || chapterPosition <= 0} onclick={() => openExploreChap(readable[chapterPosition - 1])}>
             <StudioIcon name="chevron" size={18} />
           </button>
-          <button class="studio-icon-btn" type="button" title="Chương sau" aria-label="Chương sau"
+          <button class="studio-icon-btn chapter-next" type="button" title="Chương sau" aria-label="Chương sau"
             disabled={exploreBusy || chapterPosition < 0 || chapterPosition + 1 >= readable.length} onclick={() => openExploreChap(readable[chapterPosition + 1])}>
             <StudioIcon name="chevron" size={18} />
           </button>
@@ -3136,15 +3369,35 @@
               <StudioIcon name={fullscreen.enabled ? 'shrink' : 'fullscreen'} size={18} />
             </button>
           {/if}
+          {#if canFullscreen}{@render readerTranslate()}{/if}
           <button class="studio-icon-btn" type="button" title="Thao tác chương" aria-label="Thao tác chương" disabled={exploreBusy} onclick={() => chapterTools.showModal()}>
             <StudioIcon name="more" size={18} />
           </button>
         </nav>
       </header>
 
+      {#if shortMode}
+        <div class="short-tools" aria-label="Video ngắn">
+          <strong class="num">{shortFeed ? shortFeed.current + 1 : Math.max(1, chapterPosition + 1)} / {shortFeed?.items.length ?? readable.length}</strong>
+          <button class="studio-icon-btn" type="button" aria-label="Video trước" title="Video trước"
+            disabled={exploreBusy || (shortFeed?.current ?? chapterPosition) <= 0} onclick={() => stepShort(-1)}>
+            <StudioIcon name="sort" size={17} />
+          </button>
+          <button class="studio-icon-btn" type="button" aria-label="Video sau" title="Video sau"
+            disabled={exploreBusy || (shortFeed ? shortFeed.exhausted && shortFeed.current + 1 >= shortFeed.items.length : chapterPosition + 1 >= readable.length)}
+            onclick={() => stepShort(1)}><StudioIcon name="chevron" size={17} /></button>
+          <button class="studio-icon-btn" type="button" aria-label="Lưu video" title="Lưu video" disabled={shelfBusy || exploreBusy || savedOnline} onclick={saveShort}>
+            <StudioIcon name={savedOnline ? 'check' : 'bookmark'} size={18} />
+          </button>
+          <button class="studio-icon-btn" type="button" aria-label="Chi tiết video" title="Chi tiết video" disabled={exploreBusy} onclick={openShortDetails}>
+            <StudioIcon name="info" size={18} />
+          </button>
+        </div>
+      {/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Keyboard invokes fullscreen controls from the window handler.) -->
       <section class="online-reading-body reader-scrollbar" aria-label="Nội dung chương" tabindex="0"
-        bind:this={readingBody} onscroll={trackReadingScroll} onclick={fullscreen.tap}>
+        bind:this={readingBody} onscroll={trackReadingScroll} onclick={fullscreen.tap}
+        onwheel={wheelShort} ontouchstart={swipeShort} ontouchend={swipeShort}>
         {#if exploreBusy && !exploreChap}
           <ReaderLoading />
         {:else if chapterIssue && exploreChap?.kind !== 'media_tracks'}
@@ -3183,17 +3436,21 @@
               </div>
             {/key}
           {:else if exploreChap.kind === 'media_tracks'}
-            <VBookPlayback source={playerSource} kind={exploreChap.media_kind} title={chapterTitle}
+            <VBookPlayback onPlayingChange={value => { mediaPlaying = value; }}
+              {shortMode} repeatShort={!!shortFeed} onDoubleTap={shortMode ? saveShort : undefined} sourceExtension={exploreTarget.id}
+              sourceBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
+              preferSeparateAudio={trackAudios(resolvedTrack?.raw ?? selectedTrack?.raw).length === 1}
+              source={playerSource} kind={exploreChap.media_kind} title={chapterTitle}
               album={exploreDetail?.name} cover={imageUrl(exploreDetail?.cover || '')}
               subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
               audios={mediaAudios} lyrics={resolvedTrack?.lyrics ?? []} timeSkips={resolvedTrack?.time_skip ?? []}
               servers={exploreChap.tracks} selected={selectedTrack}
               busy={exploreBusy} error={chapterIssue} webview={!!playerWebview} autoplay={mediaAutoplay}
               initialRatio={playerInitialRatio}
-              hasPrevious={chapterPosition > 0} hasNext={chapterPosition >= 0 && chapterPosition + 1 < readable.length}
-              hasPlaylist={!!exploreToc.length} onServer={track => runResolveTrack(track)}
-              onWebview={startWebviewPlayback} onPrevious={() => playEpisode(readable[chapterPosition - 1])}
-              onNext={() => playEpisode(readable[chapterPosition + 1])} onPlaylist={openChapterToc}
+              hasPrevious={(shortFeed?.current ?? chapterPosition) > 0} hasNext={shortFeed ? !shortFeed.exhausted || shortFeed.current + 1 < shortFeed.items.length : chapterPosition >= 0 && chapterPosition + 1 < readable.length}
+              hasPlaylist={!shortFeed && !!exploreToc.length} onServer={track => runResolveTrack(track)}
+              onWebview={startWebviewPlayback} onPrevious={() => shortMode ? stepShort(-1) : playEpisode(readable[chapterPosition - 1])}
+              onNext={() => shortMode ? stepShort(1) : playEpisode(readable[chapterPosition + 1])} onPlaylist={openChapterToc}
               onEnded={episodeEnded} onProgress={saveMediaProgress} onError={message => { chapterError = message; }} />
           {/if}
         {/if}
@@ -3221,15 +3478,7 @@
       {/if}
     </div>
   {/if}
-  {#if readerPage === 'book' || readerPage === 'chapter' && (exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic')}
-    <div class:translate-above-actions={readerPage === 'book' && Boolean(exploreDetail || exploreToc.length)}>
-      <ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
-        extension={exploreTarget.id} scopeBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
-        sourceLanguage={exploreDetail?.language ?? ''} text={readerText} tocText={readerTocText}
-        kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
-        onResult={values => { translatedText = values; }} onOriginal={() => { quickVisible = false; }} />
-    </div>
-  {/if}
+
 </section>
 {/if}
 
@@ -3940,6 +4189,12 @@
   .online-reader.reader-immersive {
     position: fixed; height: auto; border: 0; border-radius: 0;
   }
+  .short-reader { position: relative; min-height: 410px; height: calc(100dvh - var(--studio-dock, 0px) - 100px); }
+  .short-reader .online-reading-body { overflow: hidden; scrollbar-width: none; touch-action: pan-x; background: #06090f; }
+  .short-tools { display: flex; align-items: center; justify-content: flex-end; gap: 5px; padding-inline: 8px; color: var(--muted); }
+  .short-tools strong { margin-inline-end: auto; padding-inline-start: 10px; }
+  .short-reader .chapter-footer { display: none; }
+  .short-reader .chapter-buttons .chapter-prev, .short-reader .chapter-buttons .chapter-next { display: none; }
   .online-reading-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
   .online-reading-body:has(:global(.studio-player)) { padding: 0; overflow-y: auto; }
   .online-reading-body:focus { outline: none; }
@@ -4028,7 +4283,6 @@
     border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sheet-elevated);
   }
   .source-actions .button { margin: 0 5px 5px 0; }
-  .translate-above-actions { --reader-translate-offset: 78px; }
   .has-book-actions { padding-block-end: 82px; }
   .book-actions {
     position: fixed; inset-inline-end: clamp(12px, 3vw, 32px);
@@ -4044,6 +4298,18 @@
   .toc-chapter-text strong, .toc-description { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .toc-description { color: var(--muted); margin-block-start: 3px; font-size: .8rem; }
   .book-actions button { min-height: 38px; padding-inline: 14px; }
+  .downloadable-toc-row { display: flex; align-items: center; gap: 4px; }
+  .downloadable-toc-row > .explore-item-btn, .downloadable-toc-row > strong { flex: 1; min-width: 0; }
+  .toc-download { color: var(--accent); }
+  .volume-with-download { position: relative; }
+  .volume-with-download:has(> .toc-download) summary { min-height: 46px; padding-inline-end: 46px; }
+  .volume-with-download > .toc-download { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; }
+  .download-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .download-presets label { display: flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+  .download-presets label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); }
+  .download-presets legend { padding-inline: 4px; }
+  .download-scope { margin: 0; font-weight: 650; }
+  .download-from { display: flex; align-items: center; gap: 7px; }
   .download-book-form { display: grid; gap: 12px; }
   .download-format { display: grid; gap: 4px; }
   @media (min-width: 880px) {

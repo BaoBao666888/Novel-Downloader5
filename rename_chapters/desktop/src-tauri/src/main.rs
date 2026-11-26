@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 use novel_studio_core::{
     archive, credit, first_line, merge, rename, rename_apply, split, text_tools,
 };
-use tauri::{Manager, WebviewWindow};
+use tauri::{Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 use workspace::{
@@ -44,7 +44,7 @@ fn state<'a>(
 }
 
 #[tauri::command]
-async fn choose_folder(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_folder(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window
             .dialog()
@@ -64,7 +64,7 @@ async fn choose_folder(window: WebviewWindow) -> Result<Option<String>, String> 
 }
 
 #[tauri::command]
-async fn choose_python(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_python(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let picker = window
             .dialog()
@@ -165,7 +165,7 @@ async fn undo_first_line(app: tauri::AppHandle, revision: u32) -> Result<LineRes
 }
 
 #[tauri::command]
-async fn choose_split_file(window: WebviewWindow) -> Result<Option<SplitSelection>, String> {
+async fn choose_split_file(window: Window) -> Result<Option<SplitSelection>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = window
             .dialog()
@@ -186,7 +186,7 @@ async fn choose_split_file(window: WebviewWindow) -> Result<Option<SplitSelectio
 }
 
 #[tauri::command]
-async fn choose_split_output_dir(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_split_output_dir(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window
             .dialog()
@@ -379,7 +379,7 @@ async fn apply_split(
 }
 
 #[tauri::command]
-async fn choose_text_file(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_text_file(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = window
             .dialog()
@@ -400,7 +400,7 @@ async fn choose_text_file(window: WebviewWindow) -> Result<Option<String>, Strin
 }
 
 #[tauri::command]
-async fn choose_toc_file(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_toc_file(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = window
             .dialog()
@@ -492,7 +492,7 @@ async fn run_credit<T: Send + 'static>(
 }
 
 #[tauri::command]
-async fn choose_credit_folder(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_credit_folder(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window
             .dialog()
@@ -559,7 +559,7 @@ async fn undo_text_edit(app: tauri::AppHandle, revision: u32) -> Result<TextResu
 }
 
 #[tauri::command]
-async fn choose_archive_file(window: WebviewWindow) -> Result<Option<SplitSelection>, String> {
+async fn choose_archive_file(window: Window) -> Result<Option<SplitSelection>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = window
             .dialog()
@@ -580,7 +580,7 @@ async fn choose_archive_file(window: WebviewWindow) -> Result<Option<SplitSelect
 }
 
 #[tauri::command]
-async fn choose_archive_output_dir(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_archive_output_dir(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window
             .dialog()
@@ -641,7 +641,7 @@ async fn extract_archive(
 }
 
 #[tauri::command]
-async fn choose_merge_folder(window: WebviewWindow) -> Result<Option<MergePreview>, String> {
+async fn choose_merge_folder(window: Window) -> Result<Option<MergePreview>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window
             .dialog()
@@ -661,7 +661,7 @@ async fn choose_merge_folder(window: WebviewWindow) -> Result<Option<MergePrevie
 }
 
 #[tauri::command]
-async fn choose_merge_output(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_merge_output(window: Window) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = window
             .dialog()
@@ -897,6 +897,7 @@ fn main() {
             quick_translate::quick_translate_edit,
             quick_translate::quick_translate_text,
             quick_translate::quick_translate_batch,
+            quick_translate::quick_translate_authors,
             translate_commands::get_translate_server_config,
             translate_commands::save_translate_server_config,
             translate_commands::get_reader_name_sets,

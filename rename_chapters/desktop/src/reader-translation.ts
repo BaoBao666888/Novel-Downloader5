@@ -3,7 +3,7 @@ import { quickTranslateBatch, translateFreeText, vbookTranslateText } from './st
 
 export type ReaderTranslation = { engine: string; from: string; to: string; model: string; style: string };
 export type TranslationScope = 'once' | 'book' | 'extension' | 'all';
-export type ReaderTextKind = 'chapterContent' | 'tableOfContent' | 'detail' | 'discovery';
+export type ReaderTextKind = 'chapterContent' | 'tableOfContent' | 'detail' | 'discovery' | 'subtitles';
 
 const storageKey = 'novel-studio-reader-translation';
 export const defaultTranslation: ReaderTranslation = { engine: 'qt', from: 'zh', to: 'vi', model: '', style: '' };

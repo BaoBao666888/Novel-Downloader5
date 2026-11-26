@@ -1,5 +1,6 @@
 <script lang="ts">
   import BackButton from './BackButton.svelte';
+  import ReadingTimeChart from './ReadingTimeChart.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
@@ -384,6 +385,8 @@
       </button>
     </div>
   </header>
+
+  <ReadingTimeChart />
 
   {#if inventory}
     <div class="storage-summary-card">

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { shortItems, shortUrl, type ShortList } from './vbook-shorts';
   import BookCover from './BookCover.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -17,9 +18,10 @@
     active?: boolean;
     onOpen: (url: string, itemType?: string) => void;
     onOpenWebsite: () => void;
+    onShort: (list: ShortList) => void;
   };
 
-  let { extension, blocked, initialList = null, active = true, onOpen, onOpenWebsite }: Props = $props();
+  let { extension, blocked, initialList = null, active = true, onOpen, onOpenWebsite, onShort }: Props = $props();
   type View = 'home' | 'explore' | 'genre' | 'search';
   let view = $state<View | null>(null);
   const homeView = $derived<View | null>(extension.scripts.home ? 'home' : extension.scripts.explore ? 'explore' : null);
@@ -242,6 +244,44 @@
     else if (fallback) onOpen(fallback, itemType);
   }
 
+  function openCard(item: VBookSearchItem, section?: VBookExploreSection) {
+    const selected = shortUrl(item);
+    if (item.item_type !== 'short' || !selected || item.action?.type === 'list') {
+      openAction(item.action, item.link, item.item_type);
+      return;
+    }
+    const initial = shortItems(section?.items ?? items);
+    const follow = section?.more?.type === 'list' ? section.more.source : null;
+    const fetched = new Set<string>();
+    let cursor: string | null = follow ? '' : null;
+    onShort({
+      items: initial,
+      selected,
+      more: async () => {
+        if (follow) {
+          for (let page = 0; page < 4 && cursor !== null && !fetched.has(cursor); page += 1) {
+            const key = cursor;
+            const result = await sourceList(follow, key);
+            fetched.add(key);
+            if (result.kind !== 'list') break;
+            cursor = result.next;
+            const clips = shortItems(result.items);
+            if (clips.length) return clips;
+          }
+          return [];
+        }
+        if (section) return [];
+        for (let page = 0; page < 4 && next && !loading; page += 1) {
+          const before = items.length;
+          await loadPage(next);
+          const clips = shortItems(items.slice(before));
+          if (clips.length || error) return clips;
+        }
+        return [];
+      },
+    });
+  }
+
   const noResults = $derived(!loading && (
     list || view === 'search' ? searched && items.length === 0 :
     view === 'explore' ? sections.every(section => !section.items.length && !section.lazy) :
@@ -259,8 +299,8 @@
   ]);
 </script>
 
-{#snippet card(item: VBookSearchItem, shape = extension.ext_type === "video" ? "movie" : "book", rank = 0, chip = false)}
-  <button type="button" class="source-card" title={displayed(item.name)} class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openAction(item.action, item.link, item.item_type)} disabled={blocked}>
+{#snippet card(item: VBookSearchItem, shape = extension.ext_type === "video" ? "movie" : "book", rank = 0, chip = false, section?: VBookExploreSection)}
+  <button type="button" class="source-card" title={displayed(item.name)} class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openCard(item, section)} disabled={blocked}>
     {#if !chip}
       <div class="source-cover">
         <BookCover title={displayed(item.name)} url={item.cover} />
@@ -294,6 +334,11 @@
   </div>
 {/snippet}
 
+{#snippet sourceTranslate()}
+  <ReaderTranslateButton {active} extension={extension.id} sourceLanguage={extension.locale}
+    text={visibleText} kind="discovery" onResult={values => { translations = values; }} />
+{/snippet}
+
 <div class="source-browser">
   {#if tabs.length > 0 && !initialList}
     <nav class="source-tabs" aria-label="Duyệt nguồn">
@@ -305,7 +350,10 @@
         <button class="source-reload" type="button" disabled={blocked || loading} aria-label="Làm mới danh sách" title="Làm mới danh sách"
           onclick={() => view && select(view, true)}><StudioIcon name="refresh" size={18} /></button>
       {/if}
+      {@render sourceTranslate()}
     </nav>
+  {:else}
+    <div class="source-translate-only">{@render sourceTranslate()}</div>
   {/if}
 
   {#if atHome && extension.scripts.home && extension.scripts.explore}
@@ -377,7 +425,7 @@
           <div class="source-list" class:horizontal={['banner', 'horizontal_list'].includes(section.layout)} class:banner={section.layout === 'banner'} class:chips={section.layout === 'chip'}>
             {#each section.items as item, index}
               {@render card(item, section.shape || (section.layout === 'banner' ? 'movie' : 'book'),
-                section.layout === 'ranking' ? index + 1 : 0, section.layout === 'chip')}
+                section.layout === 'ranking' ? index + 1 : 0, section.layout === 'chip', section)}
             {/each}
           </div>
           {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, section.shape || (section.layout === 'banner' ? 'movie' : 'book'))}{/if}
@@ -399,13 +447,11 @@
       {#if extension.source}<button type="button" class="button" onclick={onOpenWebsite}>Trang nguồn</button>{/if}
     </div>
   {/if}
-  {#if ['novel', 'comic', ''].includes(extension.ext_type)}
-    <ReaderTranslateButton {active} extension={extension.id} sourceLanguage={extension.locale}
-      text={visibleText} kind="discovery" onResult={values => { translations = values; }} />
-  {/if}
+
 </div>
 
 <style>
+  .source-translate-only { display: flex; justify-content: flex-end; }
   .source-browser { display: grid; gap: 18px; min-width: 0; }
   .source-tabs, .home-tabs, .home-groups, .source-search, .source-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .source-tabs { border-block-end: 1px solid var(--line); gap: clamp(8px, 2vw, 26px); }
