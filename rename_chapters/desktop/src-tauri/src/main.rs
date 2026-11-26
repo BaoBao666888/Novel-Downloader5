@@ -868,6 +868,8 @@ fn main() {
             wikidich::works::import_wiki_works,
             wikidich::works::sync_wiki_works,
             wikidich::works::cancel_wiki_sync,
+            wikidich::works::run_wiki_detail_batch,
+            wikidich::works::discard_wiki_detail_batch,
             wikidich::works::remove_local_wiki_works,
             wikidich::works::update_wiki_book_meta,
             wikidich::works::refresh_wiki_book_detail,

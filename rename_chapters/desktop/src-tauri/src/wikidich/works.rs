@@ -5,7 +5,7 @@ use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
 use novel_studio_core::wiki_works::{WorksStore, WorksView};
-use tauri::{AppHandle, Manager, Window};
+use tauri::{AppHandle, Emitter, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::secret_store::SessionSecretStore;
@@ -16,6 +16,24 @@ use crate::winhttp_transport::open_desktop_transport;
 pub struct WikiWorksRuntime {
     write: Mutex<()>,
     sync: Mutex<Option<ReadCancellation>>,
+}
+
+struct SyncRun<'a>(&'a Mutex<Option<ReadCancellation>>);
+
+impl Drop for SyncRun<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut sync) = self.0.lock() {
+            *sync = None;
+        }
+    }
+}
+
+impl WikiWorksRuntime {
+    fn begin_sync(&self) -> Result<(ReadCancellation, SyncRun<'_>), String> {
+        let cancel = ReadCancellation::new();
+        *self.sync.lock().map_err(|err| err.to_string())? = Some(cancel.clone());
+        Ok((cancel, SyncRun(&self.sync)))
+    }
 }
 
 fn store(app: &AppHandle) -> Result<WorksStore, String> {
@@ -73,16 +91,68 @@ pub async fn sync_wiki_works(app: AppHandle, account: String) -> Result<WorksVie
             .ok_or("Hãy lưu phiên Wikidich trong Cài đặt → Tài khoản.")?;
         let mut transport = open_desktop_transport(DEFAULT_WIKI_HOST, Some(&cookie))
             .map_err(|err| err.to_string())?;
-        let cancel = ReadCancellation::new();
-        *runtime.sync.lock().map_err(|err| err.to_string())? = Some(cancel.clone());
+        let (cancel, _run) = runtime.begin_sync()?;
         let result = store.sync(
             &account,
             &mut TransportReadAdapter(&mut transport),
             &cancel,
             Duration::from_millis(1500),
         );
-        *runtime.sync.lock().map_err(|err| err.to_string())? = None;
         result.map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn run_wiki_detail_batch(
+    app: AppHandle,
+    account: String,
+    ids: Option<Vec<String>>,
+) -> Result<WorksView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<WikiWorksRuntime>();
+        let _guard = runtime
+            .write
+            .try_lock()
+            .map_err(|_| "Đang xử lý danh sách Wikidich.")?;
+        let (cancel, _run) = runtime.begin_sync()?;
+        let cookie = SessionSecretStore::new(upload_workspace_dir(&app)?)
+            .load()?
+            .ok_or("Hãy lưu phiên trong Wikidich → Tài khoản.")?;
+        let mut transport = open_desktop_transport(DEFAULT_WIKI_HOST, Some(&cookie))
+            .map_err(|err| err.to_string())?;
+        store(&app)?
+            .detail_batch(
+                &account,
+                ids,
+                &mut TransportReadAdapter(&mut transport),
+                &cancel,
+                Duration::from_millis(1500),
+                |progress| {
+                    let _ = app.emit("wiki-detail-batch", progress);
+                },
+            )
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn discard_wiki_detail_batch(
+    app: AppHandle,
+    account: String,
+) -> Result<WorksView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<WikiWorksRuntime>();
+        let _guard = runtime
+            .write
+            .try_lock()
+            .map_err(|_| "Đang xử lý danh sách Wikidich.")?;
+        store(&app)?
+            .discard_detail_batch(&account)
+            .map_err(|err| err.to_string())
     })
     .await
     .map_err(|err| err.to_string())?
@@ -158,7 +228,7 @@ pub async fn refresh_wiki_book_detail(
             .ok_or("Hãy lưu phiên Wikidich trong Cài đặt → Tài khoản.")?;
         let mut transport = open_desktop_transport(DEFAULT_WIKI_HOST, Some(&cookie))
             .map_err(|err| err.to_string())?;
-        let cancel = ReadCancellation::new();
+        let (cancel, _run) = runtime.begin_sync()?;
         store
             .refresh_book_detail(
                 &account,

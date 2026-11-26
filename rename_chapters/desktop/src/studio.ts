@@ -112,12 +112,23 @@ export type WikiWork = {
   extra_links: string[];
   cover_url: string | null;
   new_chapters: number | null;
+  summary: string;
+  volumes: string[];
 };
-export type WikiWorks = { account: string; server_count: number | null; rows: WikiWork[] };
+export type WikiDetailProgress = {
+  account: string; total: number; remaining: number; failed: number; current_title: string | null;
+};
+export type WikiWorks = {
+  account: string; server_count: number | null; rows: WikiWork[]; detail_batch: WikiDetailProgress | null;
+};
 export const loadWikiWorks = (account: string) => invoke<WikiWorks>('load_wiki_works', { account });
 export const importWikiWorks = () => invoke<WikiWorks | null>('import_wiki_works');
 export const syncWikiWorks = (account: string) => invoke<WikiWorks>('sync_wiki_works', { account });
 export const cancelWikiSync = () => invoke<void>('cancel_wiki_sync');
+export const runWikiDetailBatch = (account: string, ids?: string[]) =>
+  invoke<WikiWorks>('run_wiki_detail_batch', { account, ids });
+export const discardWikiDetailBatch = (account: string) =>
+  invoke<WikiWorks>('discard_wiki_detail_batch', { account });
 export const removeLocalWikiWorks = (account: string, ids: string[]) =>
   invoke<WikiWorks>('remove_local_wiki_works', { account, ids });
 export const updateWikiBookMeta = (

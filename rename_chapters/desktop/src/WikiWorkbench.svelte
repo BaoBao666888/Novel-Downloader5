@@ -1,16 +1,22 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { listen } from '@tauri-apps/api/event';
+  import StudioIcon from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import {
     cancelWikiSync,
+    discardWikiDetailBatch,
     getUploadRuntimeStatus,
     importWikiWorks,
     loadWikiWorks,
     refreshWikiBookDetail,
     removeLocalWikiWorks,
+    runWikiDetailBatch,
     sharedBrowserOpen,
     syncWikiWorks,
     updateWikiBookMeta,
+    type WikiDetailProgress,
     type WikiWork,
     type WikiWorks,
   } from './studio';
@@ -31,7 +37,7 @@
   let address = $state('');
   let account = $state('');
   let view = $state<WikiWorks | null>(null);
-  let busy = $state<'load' | 'import' | 'sync' | 'remove' | 'open' | 'detail' | 'save' | null>(null);
+  let busy = $state<'load' | 'import' | 'sync' | 'remove' | 'open' | 'detail' | 'detail-batch' | 'discard-batch' | 'save' | null>(null);
   let stopping = $state(false);
   let error = $state('');
   let notice = $state('');
@@ -46,6 +52,12 @@
   let detailRowId = $state<string | null>(null);
   let draftNotes = $state('');
   let draftLinks = $state('');
+  let batchDialog: HTMLDialogElement;
+  let discardDialog: HTMLDialogElement;
+  let detailScope = $state<'filtered' | 'all'>('all');
+  let missingSummaryOnly = $state(true);
+  let runningProgress = $state<WikiDetailProgress | null>(null);
+
 
   const active = $derived(view?.account === account.trim() ? view : null);
   const local = $derived(active?.rows.filter((row) => row.local_only) ?? []);
@@ -73,6 +85,7 @@
         row.id.toLocaleLowerCase().includes(search) ||
         row.author.toLocaleLowerCase().includes(search) ||
         row.notes.toLocaleLowerCase().includes(search) ||
+        row.summary.toLocaleLowerCase().includes(search) ||
         row.tags.some((tag) => tag.toLocaleLowerCase().includes(search))
       );
     });
@@ -101,6 +114,19 @@
   const pages = $derived(Math.max(1, Math.ceil(matches.length / pageSize)));
   const displayed = $derived(matches.slice(page * pageSize, (page + 1) * pageSize));
   const removal = $derived(local.filter((row) => selected.has(row.id)));
+
+  const batchTargets = $derived((detailScope === 'filtered' ? matches : active?.rows ?? [])
+    .filter(row => row.url && (!missingSummaryOnly || !row.summary)));
+  const progress = $derived(busy === 'detail-batch'
+    ? runningProgress ?? active?.detail_batch
+    : active?.detail_batch);
+
+  onMount(() => {
+    const subscription = listen<WikiDetailProgress>('wiki-detail-batch', ({ payload }) => {
+      if (busy === 'detail-batch' && payload.account === account.trim()) runningProgress = payload;
+    }).catch(() => undefined);
+    return () => { void subscription.then(unlisten => unlisten?.()); };
+  });
 
   $effect(() => {
     if (tabActive && !account.trim() && !busy) {
@@ -166,6 +192,42 @@
       notice = extra
         ? `Đã tải đủ ${next.server_count} truyện từ Works. Có ${extra} truyện chỉ còn trên máy.`
         : `Đã tải đủ ${next.server_count} truyện từ Works.`;
+    });
+  }
+
+  function openBatch() {
+    detailScope = matches.length < (active?.rows.length ?? 0) ? 'filtered' : 'all';
+    missingSummaryOnly = true;
+    batchDialog.showModal();
+  }
+
+  function refreshBatch(ids?: string[]) {
+    if (ids && !ids.length) return;
+    const who = account.trim();
+    batchDialog?.close();
+    runningProgress = ids
+      ? { account: who, total: ids.length, remaining: ids.length, failed: 0, current_title: null }
+      : null;
+    return run('detail-batch', async () => {
+      try {
+        view = await runWikiDetailBatch(who, ids);
+      } catch (cause) {
+        // A checkpoint can exist even if a session or network error stopped the command.
+        view = await loadWikiWorks(who).catch(() => view);
+        throw cause;
+      } finally {
+        runningProgress = null;
+      }
+      const pending = view?.detail_batch;
+      if (!pending) notice = 'Đã tải xong chi tiết tác phẩm.';
+    });
+  }
+
+  function discardBatch() {
+    discardDialog.close();
+    return run('discard-batch', async () => {
+      view = await discardWikiDetailBatch(account.trim());
+      notice = 'Đã bỏ các tác phẩm đang chờ tải chi tiết.';
     });
   }
 
@@ -313,23 +375,59 @@
     </details>
   </aside>
 
-  <section class="proof" aria-label="Danh sách tác phẩm" aria-busy={busy !== null}>
+  <section class="proof" aria-label="Danh sách tác phẩm" aria-busy={busy !== null && busy !== 'detail-batch'}>
     <header class="proof-head">
       <h2>Danh sách tác phẩm</h2>
       {#if active}
-        <span class="field-help">
-          {active.rows.length} trên máy{active.server_count === null ? '' : ` · ${active.server_count} trên Wikidich`}
-        </span>
+        <div class="wiki-head-actions">
+          <span class="field-help">
+            {active.rows.length} trên máy{active.server_count === null ? '' : ` · ${active.server_count} trên Wikidich`}
+          </span>
+          {#if !progress && active.rows.some(row => row.url)}
+            <button class="button icon-label" type="button" disabled={busy !== null} onclick={openBatch}>
+              <StudioIcon name="download" size={17} /> Tải chi tiết
+            </button>
+          {/if}
+        </div>
       {/if}
     </header>
     {#if active}
+      {#if progress}
+        <section class="wiki-progress" aria-label="Lượt tải chi tiết">
+          <div class="wiki-progress-copy">
+            <strong>{busy === 'detail-batch' ? 'Đang tải chi tiết' : 'Còn lượt tải chi tiết'}</strong>
+            <span class="num">{progress.total - progress.remaining} / {progress.total} tác phẩm</span>
+            <progress aria-label="Chi tiết đã tải" value={progress.total - progress.remaining} max={progress.total}></progress>
+            {#if progress.current_title}
+              <small title={progress.current_title}>{progress.current_title}</small>
+            {:else if progress.failed}
+              <small>{progress.failed} tác phẩm cần thử lại</small>
+            {/if}
+          </div>
+          <div class="wiki-progress-actions">
+            {#if busy === 'detail-batch'}
+              <button class="button icon-label" type="button" disabled={stopping} onclick={cancel}>
+                <StudioIcon name="pause" size={17} /> {stopping ? 'Đang tạm dừng…' : 'Tạm dừng'}
+              </button>
+            {:else}
+              <button class="button primary icon-label" type="button" disabled={busy !== null} onclick={() => refreshBatch()}>
+                <StudioIcon name="play" size={17} /> Tiếp tục
+              </button>
+              <button class="studio-icon-btn" type="button" title="Bỏ lượt tải chi tiết" aria-label="Bỏ lượt tải chi tiết"
+                disabled={busy !== null} onclick={() => discardDialog.showModal()}>
+                <StudioIcon name="close" size={18} />
+              </button>
+            {/if}
+          </div>
+        </section>
+      {/if}
       <div class="wiki-filters">
         <label>
           <span class="visually-hidden">Tìm truyện</span>
           <input
             id="wiki-search-input"
             type="search"
-            placeholder="Tìm tên, ID, tác giả, ghi chú…"
+            placeholder="Tìm tên, tác giả, văn án…"
             bind:value={query}
             oninput={() => { page = 0; }}
           />
@@ -500,21 +598,79 @@
   </div>
 </dialog>
 
+<dialog bind:this={batchDialog} class="wiki-batch-dialog" aria-labelledby="wiki-batch-title">
+  <h2 id="wiki-batch-title">Tải chi tiết tác phẩm</h2>
+  <form onsubmit={(event) => {
+    event.preventDefault();
+    void refreshBatch(batchTargets.map(row => row.id));
+  }}>
+    <label for="wiki-batch-scope">Phạm vi</label>
+    <select id="wiki-batch-scope" bind:value={detailScope}>
+      <option value="all">Toàn bộ danh sách</option>
+      <option value="filtered">Kết quả đang lọc</option>
+    </select>
+    <label class="wiki-batch-missing">
+      <input type="checkbox" class="preference-switch" role="switch" bind:checked={missingSummaryOnly} />
+      Chỉ tác phẩm chưa có văn án
+    </label>
+    <p aria-live="polite">{batchTargets.length} tác phẩm sẽ được tải.</p>
+    <footer class="dialog-actions">
+      <button class="button" type="button" onclick={() => batchDialog.close()}>Hủy</button>
+      <button class="button primary icon-label" type="submit" disabled={!batchTargets.length || busy !== null}>
+        <StudioIcon name="download" size={17} /> Bắt đầu tải
+      </button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog bind:this={discardDialog} aria-labelledby="wiki-discard-title">
+  <h2 id="wiki-discard-title">Bỏ lượt tải chi tiết?</h2>
+  <p>Các tác phẩm đã tải vẫn có trong danh sách.</p>
+  <footer class="dialog-actions">
+    <button class="button" type="button" onclick={() => discardDialog.close()}>Quay lại</button>
+    <button class="button primary" type="button" onclick={discardBatch}>Bỏ lượt tải</button>
+  </footer>
+</dialog>
+
 <dialog bind:this={detailDialog} class="wiki-detail" aria-labelledby="wiki-detail-title">
   {#if detailRow}
     <header class="wiki-detail-heading">
       <h2 id="wiki-detail-title">{detailRow.title}</h2>
-      <button class="button" type="button" disabled={busy !== null} onclick={() => detailDialog.close()}>Đóng</button>
+      <button class="studio-icon-btn" type="button" aria-label="Đóng chi tiết" title="Đóng chi tiết" disabled={busy !== null}
+        onclick={() => detailDialog.close()}><StudioIcon name="close" size={18} /></button>
     </header>
-    <p class="field-help">
-      ID {detailRow.id}
-      {detailRow.author ? ` · Tác giả: ${detailRow.author}` : ''}
-      {detailRow.status ? ` · ${detailRow.status}` : ''}
-      {detailRow.chapter_count === null ? '' : ` · ${detailRow.chapter_count} chương`}
-      {detailRow.new_chapters ? ` (+${detailRow.new_chapters} mới)` : ''}
-    </p>
-    {#if detailRow.tags.length}
-      <p class="field-help">Thể loại/Nhãn: {detailRow.tags.join(', ')}</p>
+    <div class="wiki-book-profile">
+      {#if detailRow.cover_url}
+        <img class="wiki-detail-cover" src={detailRow.cover_url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+      {/if}
+      <div>
+        <dl class="wiki-book-facts">
+          {#if detailRow.author}<div><dt>Tác giả</dt><dd>{detailRow.author}</dd></div>{/if}
+          {#if detailRow.status}<div><dt>Trạng thái</dt><dd>{detailRow.status}</dd></div>{/if}
+          {#if detailRow.chapter_count !== null}
+            <div><dt>Số chương</dt><dd>{detailRow.chapter_count}{detailRow.new_chapters ? ` (+${detailRow.new_chapters} mới)` : ''}</dd></div>
+          {/if}
+          {#if detailRow.updated_text}<div><dt>Cập nhật</dt><dd>{detailRow.updated_text}</dd></div>{/if}
+          {#if detailRow.views !== null}<div><dt>Lượt xem</dt><dd>{detailRow.views.toLocaleString('vi-VN')}</dd></div>{/if}
+          {#if detailRow.rating !== null}<div><dt>Đánh giá</dt><dd>{detailRow.rating.toLocaleString('vi-VN')}</dd></div>{/if}
+        </dl>
+        {#if detailRow.tags.length}
+          <div class="wiki-book-tags" aria-label="Thể loại">
+            {#each detailRow.tags as tag}<span>{tag}</span>{/each}
+          </div>
+        {/if}
+      </div>
+    </div>
+    <section class="wiki-summary" aria-labelledby="wiki-summary-title">
+      <h3 id="wiki-summary-title">Văn án</h3>
+      {#if detailRow.summary}<p>{detailRow.summary}</p>
+      {:else}<p class="field-help">Chưa có văn án trên máy.</p>{/if}
+    </section>
+    {#if detailRow.volumes.length}
+      <details class="wiki-volumes">
+        <summary>Danh sách quyển · {detailRow.volumes.length}</summary>
+        <ol>{#each detailRow.volumes as volume}<li>{volume}</li>{/each}</ol>
+      </details>
     {/if}
     <div class="wiki-detail-form">
       <label for="wiki-detail-notes">Ghi chú truyện</label>
@@ -534,47 +690,28 @@
         placeholder="https://…"
       ></textarea>
     </div>
-    <div class="dialog-actions">
+    <footer class="dialog-actions wiki-detail-actions">
       {#if detailRow.url}
-        <button
-          id="wiki-detail-refresh-btn"
-          class="button"
-          type="button"
-          disabled={busy !== null}
-          onclick={() => void refreshDetail()}
-        >
-          {busy === 'detail' ? 'Đang tải…' : 'Tải chi tiết mới'}
+        <button id="wiki-detail-refresh-btn" class="button icon-label" type="button"
+          disabled={busy !== null} onclick={refreshDetail}>
+          <StudioIcon name="refresh" size={17} /> {busy === 'detail' ? 'Đang tải…' : 'Làm mới'}
         </button>
-        <button
-          class="button"
-          type="button"
-          disabled={busy !== null}
-          onclick={() => void openInBrowser(detailRow.url ?? '', detailRow.title)}
-        >
-          Mở trình duyệt
+        <button class="button icon-label" type="button" disabled={busy !== null}
+          onclick={() => void openInBrowser(detailRow.url ?? '', detailRow.title)}>
+          <StudioIcon name="external" size={16} /> Mở trang
         </button>
       {/if}
       {#if detailRow.url && onUploadBook}
-        <button
-          id="wiki-detail-upload-btn"
-          class="button"
-          type="button"
-          disabled={busy !== null}
-          onclick={() => triggerUpload(detailRow)}
-        >
-          Đăng chương
+        <button id="wiki-detail-upload-btn" class="button icon-label" type="button" disabled={busy !== null}
+          onclick={() => triggerUpload(detailRow)}>
+          <StudioIcon name="plus" size={16} /> Đăng chương
         </button>
       {/if}
-      <button
-        id="wiki-detail-save-btn"
-        class="button primary"
-        type="button"
-        disabled={busy !== null}
-        onclick={() => void saveDetailMeta()}
-      >
-        {busy === 'save' ? 'Đang lưu…' : 'Lưu ghi chú và liên kết'}
+      <button id="wiki-detail-save-btn" class="button primary icon-label" type="button"
+        disabled={busy !== null} onclick={saveDetailMeta}>
+        <StudioIcon name="save" size={16} /> {busy === 'save' ? 'Đang lưu…' : 'Lưu ghi chú và liên kết'}
       </button>
-    </div>
+    </footer>
   {/if}
 </dialog>
 
@@ -583,9 +720,37 @@
   .wiki-heading h1 { margin: 0; }
   .wiki-heading .button { flex: none; min-height: 42px; }
   .wiki-workspace { grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); align-items: start; }
+  .wiki-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+  .wiki-head-actions .field-help { margin: 0; }
+  .wiki-head-actions button, .wiki-progress-actions button, .wiki-batch-dialog footer button { min-height: 42px; }
+  .wiki-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 var(--space-panel) 10px; padding: 12px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .wiki-progress-copy { flex: 1 1 160px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: baseline; }
+  .wiki-progress-copy span, .wiki-progress-copy small { color: var(--muted); font-size: .85rem; }
+  .wiki-progress-copy progress { grid-column: 1 / -1; width: 100%; height: 7px; accent-color: var(--accent); }
+  .wiki-progress-copy small { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wiki-progress-actions { margin-inline-start: auto; display: flex; gap: 4px; align-items: center; }
+  .wiki-batch-dialog form { display: grid; gap: 6px; }
+  .wiki-batch-missing { display: flex; align-items: center; gap: 8px; margin-top: 10px; min-height: 38px; }
+  .wiki-book-profile { display: flex; gap: 14px; margin-block: 12px; }
+  .wiki-book-profile > div { min-width: 0; flex: 1; }
+  .wiki-detail-cover { display: block; width: clamp(68px, 22%, 130px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--radius-sm); background: var(--inset); align-self: start; }
+  .wiki-book-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(108px,100%),1fr)); gap: 8px 14px; margin: 0; }
+  .wiki-book-facts dt { color: var(--muted); font-size: .82rem; margin-bottom: 2px; }
+  .wiki-book-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .wiki-book-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+  .wiki-book-tags span { color: var(--accent); background: var(--accent-soft); padding: 3px 8px; border-radius: 12px; }
+  .wiki-summary { border-block: 1px solid var(--line); padding-block: 10px; }
+  .wiki-summary h3 { margin: 0 0 5px; }
+  .wiki-summary p { white-space: pre-wrap; color: var(--ink); line-height: 1.55; margin: 0; max-block-size: 15em; overflow: auto; }
+  .wiki-summary p.field-help { color: var(--muted); }
+  .wiki-volumes { margin-top: 8px; padding-top: 0; border-top: 0; }
+  .wiki-volumes ol { margin: 0; max-block-size: 12em; overflow: auto; padding-inline-start: 2em; }
+  .wiki-volumes li { display: list-item; padding: 3px 0; border: 0; }
   .wiki-detail-heading { display: flex; align-items: start; justify-content: space-between; gap: 14px; }
   .wiki-detail-heading h2 { margin-block: 2px 5px; overflow-wrap: anywhere; }
   .wiki-detail-heading button { flex: none; }
+  .wiki-detail-actions { flex-wrap: wrap; }
+  .wiki-detail-actions button { min-height: 42px; }
   .wiki-detail { max-height: calc(100dvh - 24px); width: min(640px, calc(100vw - 24px)); }
   .wiki-filter-options { width: 100%; margin: 0; padding: 0; border: 0; }
   .wiki-selects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; padding-block-start: 5px; }
@@ -597,11 +762,15 @@
   }
   @media (max-width: 520px) {
     .wiki-account-shortcut { display: none; }
+    .wiki-head-actions { justify-content: flex-start; }
+    .wiki-workspace .proof-head { align-items: start; gap: 6px; flex-direction: column; }
     .wiki-selects { grid-template-columns: minmax(0, 1fr); }
     .wiki-row { flex-wrap: wrap; align-items: start; }
     .wiki-row-actions { flex-basis: 100%; }
     .wiki-detail { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
     .wiki-detail-heading { position: sticky; top: 0; background: var(--sheet-elevated); }
+    .wiki-detail-actions { justify-content: flex-start; }
+    #wiki-detail-save-btn { flex-basis: 100%; }
   }
 
   .wiki-controls { display: grid; gap: 8px; margin-top: 12px; }

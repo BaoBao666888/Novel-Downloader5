@@ -100,6 +100,35 @@ impl ElementNode {
         decoded.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
+    fn paragraphs(&self) -> String {
+        fn collect(node: &ElementNode, output: &mut String) {
+            if matches!(node.tag.as_str(), "script" | "style" | "template") {
+                return;
+            }
+            let block = matches!(node.tag.as_str(), "br" | "p" | "div" | "li" | "blockquote");
+            if block {
+                output.push('\n');
+            }
+            for child in &node.children {
+                match child {
+                    HtmlNode::Text(text) => output.push_str(text),
+                    HtmlNode::Element(child) => collect(child, output),
+                }
+            }
+            if block && node.tag != "br" {
+                output.push('\n');
+            }
+        }
+        let mut raw = String::new();
+        collect(self, &mut raw);
+        decode_html_entities(&raw)
+            .lines()
+            .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     fn text(&self) -> String {
         self.text_excluding(None)
     }
@@ -458,6 +487,9 @@ pub fn is_cloudflare_challenge(html: &str) -> bool {
     false
 }
 
+pub(crate) const WIKI_SESSION_EXPIRED: &str = "Phiên đăng nhập đã hết hạn.";
+pub(crate) const WIKI_BROWSER_VERIFICATION: &str = "Mở trình duyệt để xác thực.";
+
 pub fn guard_read_html<'a>(status: u16, url: &str, html: &'a str) -> Result<&'a str, CoreError> {
     let lower_url = url.to_ascii_lowercase();
     let has_login_redirect = ["/dang-nhap", "/login"].iter().any(|needle| {
@@ -467,10 +499,10 @@ pub fn guard_read_html<'a>(status: u16, url: &str, html: &'a str) -> Result<&'a 
         })
     });
     if status == 401 || has_login_redirect {
-        return Err("Phiên đăng nhập đã hết hạn.".into());
+        return Err(WIKI_SESSION_EXPIRED.into());
     }
     if status == 403 || is_cloudflare_challenge(html) {
-        return Err("Mở trình duyệt để xác thực.".into());
+        return Err(WIKI_BROWSER_VERIFICATION.into());
     }
     if !(200..300).contains(&status) {
         return Err(format!("HTTP {status}").into());
@@ -868,6 +900,8 @@ pub(crate) fn parse_works_catalog_page(
                 extra_links: Vec::new(),
                 cover_url: meta.cover_url,
                 new_chapters: None,
+                summary: String::new(),
+                volumes: Vec::new(),
             })
         })
         .collect::<Result<_, CoreError>>()?;
@@ -1020,11 +1054,10 @@ fn parse_fuzzy_sign_rotate(html: &str) -> Result<usize, CoreError> {
     Ok(0)
 }
 
-pub fn parse_detail_page(html: &str) -> Result<CountDetail, CoreError> {
-    let root = parse_html(html);
+fn detail_identity(root: &ElementNode, html: &str) -> (String, String, Option<usize>) {
     let info = root
         .find_first(&|el| el.has_class("cover-info"))
-        .unwrap_or(&root);
+        .unwrap_or(root);
 
     let id = root
         .find_first(&|el| el.tag == "input" && el.attr("name") == Some("bookId"))
@@ -1043,15 +1076,17 @@ pub fn parse_detail_page(html: &str) -> Result<CountDetail, CoreError> {
         .find_first(&|el| el.has_class("book-chapter-count"))
         .and_then(|el| parse_chapter_count_text(&el.text()));
 
-    let key = parse_js_string_var(html, "signKey");
-    let rotate = parse_fuzzy_sign_rotate(html)?;
+    (id, title, count)
+}
 
+pub fn parse_detail_page(html: &str) -> Result<CountDetail, CoreError> {
+    let (id, title, count) = detail_identity(&parse_html(html), html);
     Ok(CountDetail {
         id,
         title,
         count,
-        key,
-        rotate,
+        key: parse_js_string_var(html, "signKey"),
+        rotate: parse_fuzzy_sign_rotate(html)?,
     })
 }
 
@@ -1069,15 +1104,52 @@ pub struct WikiBookDetail {
     pub tags: Vec<String>,
     pub cover_url: Option<String>,
     pub volumes: Vec<String>,
+    pub summary: Option<String>,
 }
 
 pub fn parse_wiki_book_detail(html: &str, host: &str) -> Result<WikiBookDetail, CoreError> {
-    let base = parse_detail_page(html)?;
     let root = parse_html(html);
+    let (id, title, chapter_count) = detail_identity(&root, html);
     let info = root
         .find_first(&|el| el.has_class("cover-info"))
         .unwrap_or(&root);
-    let meta = extract_wiki_meta(info, &root, host);
+    let mut meta = extract_wiki_meta(info, &root, host);
+    let mut paragraphs = Vec::new();
+    info.find_all(&|el| el.tag == "p", &mut paragraphs);
+    for paragraph in paragraphs {
+        let text = paragraph.text();
+        if let Some((label, value)) = text.split_once(':') {
+            match label.trim().to_lowercase().as_str() {
+                "tác giả" if !value.trim().is_empty() => meta.author = value.trim().to_owned(),
+                "tình trạng" if !value.trim().is_empty() => {
+                    meta.status = value.trim().to_owned()
+                }
+                _ => {}
+            }
+        }
+    }
+    if let Some(genres) = root
+        .find_first(&|el| el.has_class("book-desc"))
+        .and_then(|desc| desc.find_first(&|el| el.tag == "p" && el.text().starts_with("Thể loại")))
+    {
+        let mut links = Vec::new();
+        genres.find_all(&|node| node.tag == "a", &mut links);
+        let tags: Vec<_> = links
+            .into_iter()
+            .map(ElementNode::text)
+            .filter(|tag| !tag.is_empty())
+            .collect();
+        if !tags.is_empty() {
+            meta.tags = tags;
+        }
+    }
+    if meta.cover_url.is_none() {
+        meta.cover_url = root
+            .find_first(&|el| el.has_class("cover-wrapper"))
+            .and_then(|el| el.find_first(&|node| node.tag == "img"))
+            .and_then(|img| img.attr("src").or_else(|| img.attr("data-src")))
+            .and_then(|src| resolve_wiki_url(src, host).ok());
+    }
     let mut volumes = Vec::new();
     let mut vol_nodes = Vec::new();
     root.find_all(&|el| el.has_class("volume-title"), &mut vol_nodes);
@@ -1088,11 +1160,11 @@ pub fn parse_wiki_book_detail(html: &str, host: &str) -> Result<WikiBookDetail, 
         }
     }
     Ok(WikiBookDetail {
-        id: base.id,
-        title: base.title,
+        id,
+        title,
         author: meta.author,
         status: meta.status,
-        chapter_count: base.count,
+        chapter_count,
         views: meta.views,
         rating: meta.rating,
         updated_text: meta.updated_text,
@@ -1100,6 +1172,9 @@ pub fn parse_wiki_book_detail(html: &str, host: &str) -> Result<WikiBookDetail, 
         tags: meta.tags,
         cover_url: meta.cover_url,
         volumes,
+        summary: root
+            .find_first(&|el| el.has_class("book-desc-detail"))
+            .map(|el| el.paragraphs().chars().take(32_000).collect()),
     })
 }
 
