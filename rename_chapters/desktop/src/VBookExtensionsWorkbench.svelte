@@ -11,6 +11,7 @@
   import { observeReadingTime } from './reading-time.svelte';
   import type { ShortList } from './vbook-shorts';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
+  import QuickTermEditor from './QuickTermEditor.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -225,6 +226,8 @@
   let categoryDialog: BookCategoryDialog;
   let downloadDialog: HTMLDialogElement;
   let quickText = $state<string | null>(null);
+  let onlineSelection = $state('');
+  let quickTermEditor: QuickTermEditor;
   let quickVisible = $state(false);
   let quickPending = $state(false);
   let prefetchEpoch = 0;
@@ -1338,7 +1341,7 @@
 
   function stepShort(direction: number) {
     if (shortFeed) void showShort(shortFeed.current + direction);
-    else if (shortMode && !exploreBusy) playEpisode(readable[chapterPosition + direction]);
+    else if (shortMode && !exploreBusy) playEpisode(readable[chapterPosition + direction], true);
   }
 
   async function openShortDetails() {
@@ -1401,7 +1404,7 @@
       return;
     }
     await loadExploreBookByUrl(url);
-    if (exploreDetail?.format === 'short') playEpisode(readable[0]);
+    if (exploreDetail?.format === 'short') playEpisode(readable[0], true);
   }
 
   function paragraphComments(html: string): VBookListSource[] {
@@ -1772,16 +1775,16 @@
     }
   }
 
-  async function showQuickTranslation(chapter: VBookChapterContent) {
+  async function showQuickTranslation(chapter: VBookChapterContent, refresh = false) {
     if (chapter.kind !== 'novel' || quickPending) return;
-    if (quickText !== null) {
+    if (!refresh && quickText !== null) {
       quickVisible = true;
       return;
     }
     const url = chapterUrl;
     quickPending = true;
     try {
-      const translated = await quickTranslateText(chapter.text);
+      const translated = await quickTranslateText(chapter.text, quickBookKey());
       if (chapterUrl === url && exploreChap === chapter) {
         quickText = translated;
         quickVisible = true;
@@ -1791,6 +1794,32 @@
     } finally {
       if (chapterUrl === url && exploreChap === chapter) quickPending = false;
     }
+  }
+
+  function quickBookKey() {
+    return exploreTarget ? JSON.stringify([exploreTarget.id, currentBookUrl()]) : '';
+  }
+
+  function captureChapterSelection() {
+    const selection = window.getSelection();
+    if (!selection?.anchorNode || !selection.focusNode ||
+      !readingBody?.querySelector('.chapter-prose')?.contains(selection.anchorNode) ||
+      !readingBody.querySelector('.chapter-prose')?.contains(selection.focusNode)) {
+      onlineSelection = '';
+      return;
+    }
+    onlineSelection = selection.toString().trim().slice(0, 400);
+  }
+
+  function openQuickTerm() {
+    const chapter = exploreChap;
+    if (chapter?.kind !== 'novel') return;
+    quickTermEditor.open(quickBookKey(), onlineSelection, () => {
+      onlineSelection = '';
+      if (chapter !== exploreChap) return;
+      if (quickVisible) void showQuickTranslation(chapter, true);
+      else quickText = null;
+    });
   }
 
   function chapterCacheKey(url: string, hint: string) {
@@ -1910,6 +1939,7 @@
     if (!autoplay || exploreChap?.kind !== 'media_tracks') exploreChap = null;
     mediaAutoplay = autoplay;
     quickText = null;
+    onlineSelection = '';
     quickPending = false;
     quickVisible = false;
     prefetchQueue = [];
@@ -2037,8 +2067,8 @@
     }
   }
 
-  function playEpisode(entry?: VBookTocItem) {
-    if (entry) void openExploreChap(entry, undefined, false, 0, true);
+  function playEpisode(entry?: VBookTocItem, continuePlayback = false) {
+    if (entry) void openExploreChap(entry, undefined, false, 0, continuePlayback);
   }
 
   function episodeEnded(mode: 'next' | 'all' | 'shuffle' | 'shuffle_all') {
@@ -2053,14 +2083,14 @@
         candidates = readable.filter((_, index) => index !== chapterPosition);
         if (!candidates.length && selectedTrack) void runResolveTrack(selectedTrack, true);
       }
-      playEpisode(candidates[Math.floor(Math.random() * candidates.length)]);
+      playEpisode(candidates[Math.floor(Math.random() * candidates.length)], true);
       return;
     }
     shuffledEpisodes.clear();
     const next = mode === 'all' ? (chapterPosition + 1) % readable.length : chapterPosition + 1;
     if (next === chapterPosition) {
       if (selectedTrack) void runResolveTrack(selectedTrack, true);
-    } else playEpisode(readable[next]);
+    } else playEpisode(readable[next], true);
   }
 
   async function openEngineDialog(ext: InstalledExtension) {
@@ -2888,7 +2918,10 @@
           disabled={chapter.pay || !chapter.url}
           onclick={() => { chapterToc.close(); if (exploreChap?.kind === 'media_tracks') playEpisode(chapter); else void openExploreChap(chapter); }}>
           {#if titlePositions.has(chapter.index)}<small>{titlePositions.get(chapter.index)}</small>{/if}
-          <span>{chapter.name}</span>
+          <span class="toc-chapter-text">
+            <strong title={displayed(chapter.name)}>{displayed(chapter.name)}</strong>
+            {#if chapter.description}<small class="toc-description" title={displayed(chapter.description)}>{displayed(chapter.description)}</small>{/if}
+          </span>
           {#if chapter.pay}<small>Cần quyền truy cập</small>{/if}
         </button>
         {@render chapterDownload(chapter)}
@@ -2974,6 +3007,8 @@
   </div>
 </dialog>
 
+<QuickTermEditor bind:this={quickTermEditor} />
+
 <dialog bind:this={chapterTools} class="chapter-tools" aria-labelledby="chapter-tools-title">
   <h2 id="chapter-tools-title">Thao tác chương</h2>
   {#if exploreChap?.kind === 'novel'}
@@ -2986,6 +3021,9 @@
       if (quickVisible) quickVisible = false;
       else if (exploreChap?.kind === 'novel') void showQuickTranslation(exploreChap);
     }}><StudioIcon name="translate" size={17} /> {quickVisible ? 'Xem nguyên văn' : 'Dịch QT'}</button>
+    <button class="button icon-label" type="button" onclick={() => { chapterTools.close(); openQuickTerm(); }}>
+      <StudioIcon name="edit" size={17} /> Sửa tên và từ khóa QT
+    </button>
   {/if}
   {#if !savedOnline && exploreChap}
     <button class="button icon-label" type="button" disabled={shelfBusy} onclick={() => {
@@ -3376,6 +3414,12 @@
         </nav>
       </header>
 
+      {#if onlineSelection && (!fullscreen.enabled || fullscreen.controls)}
+        <button class="button icon-label selection-term" type="button" onpointerdown={event => event.preventDefault()} onclick={openQuickTerm}>
+          <StudioIcon name="edit" size={16} /> Sửa từ đã chọn
+        </button>
+      {/if}
+
       {#if shortMode}
         <div class="short-tools" aria-label="Video ngắn">
           <strong class="num">{shortFeed ? shortFeed.current + 1 : Math.max(1, chapterPosition + 1)} / {shortFeed?.items.length ?? readable.length}</strong>
@@ -3397,7 +3441,8 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Keyboard invokes fullscreen controls from the window handler.) -->
       <section class="online-reading-body reader-scrollbar" aria-label="Nội dung chương" tabindex="0"
         bind:this={readingBody} onscroll={trackReadingScroll} onclick={fullscreen.tap}
-        onwheel={wheelShort} ontouchstart={swipeShort} ontouchend={swipeShort}>
+        onwheel={wheelShort} ontouchstart={swipeShort} ontouchend={swipeShort}
+        onpointerup={captureChapterSelection} onkeyup={captureChapterSelection}>
         {#if exploreBusy && !exploreChap}
           <ReaderLoading />
         {:else if chapterIssue && exploreChap?.kind !== 'media_tracks'}
@@ -3439,7 +3484,6 @@
             <VBookPlayback onPlayingChange={value => { mediaPlaying = value; }}
               {shortMode} repeatShort={!!shortFeed} onDoubleTap={shortMode ? saveShort : undefined} sourceExtension={exploreTarget.id}
               sourceBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
-              preferSeparateAudio={trackAudios(resolvedTrack?.raw ?? selectedTrack?.raw).length === 1}
               source={playerSource} kind={exploreChap.media_kind} title={chapterTitle}
               album={exploreDetail?.name} cover={imageUrl(exploreDetail?.cover || '')}
               subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
@@ -3448,7 +3492,7 @@
               busy={exploreBusy} error={chapterIssue} webview={!!playerWebview} autoplay={mediaAutoplay}
               initialRatio={playerInitialRatio}
               hasPrevious={(shortFeed?.current ?? chapterPosition) > 0} hasNext={shortFeed ? !shortFeed.exhausted || shortFeed.current + 1 < shortFeed.items.length : chapterPosition >= 0 && chapterPosition + 1 < readable.length}
-              hasPlaylist={!shortFeed && !!exploreToc.length} onServer={track => runResolveTrack(track)}
+              hasPlaylist={!shortFeed && !!exploreToc.length} onServer={track => runResolveTrack(track, mediaPlaying)}
               onWebview={startWebviewPlayback} onPrevious={() => shortMode ? stepShort(-1) : playEpisode(readable[chapterPosition - 1])}
               onNext={() => shortMode ? stepShort(1) : playEpisode(readable[chapterPosition + 1])} onPlaylist={openChapterToc}
               onEnded={episodeEnded} onProgress={saveMediaProgress} onError={message => { chapterError = message; }} />
@@ -4176,10 +4220,20 @@
   .toc-title h2 { margin: 0; }
   .reader-toc-dialog { width: min(620px, calc(100% - 20px)); max-height: calc(100dvh - 24px); }
   .reader-toc-dialog input { width: 100%; margin-block: 8px; }
-  .online-toc-rows { list-style: none; padding: 0; overflow-y: auto; max-height: min(52dvh, 490px); }
-  .online-toc-rows button { display: flex; gap: 9px; min-height: 44px; align-items: center; text-align: start; width: 100%; }
-  .online-toc-rows button[aria-current] { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--selection); }
-  .online-toc-rows button > small { color: var(--muted); flex-shrink: 0; }
+  .online-toc-rows { list-style: none; margin: 4px 0 10px; padding: 2px; overflow: hidden auto; max-height: min(52dvh, 490px); }
+  .online-toc-rows .downloadable-toc-row { min-inline-size: 0; align-items: stretch; padding-block: 2px; }
+  .online-toc-rows .explore-item-btn {
+    display: flex; align-items: center; gap: 10px; min-height: 48px;
+    width: auto; flex: 1 1 0; padding: 7px 10px; text-align: start;
+    color: var(--ink); background: var(--sheet);
+  }
+  .online-toc-rows .toc-chapter-text { flex: 1; color: inherit; font-size: .9rem; }
+  .online-toc-rows .toc-download { flex: 0 0 41px; width: 41px; align-self: center; }
+  .online-toc-rows .explore-item-btn[aria-current] {
+    box-shadow: inset 3px 0 var(--accent); border-color: var(--accent); color: var(--ink); background: var(--selection);
+  }
+  .online-toc-rows .explore-item-btn > small { color: var(--muted); flex-shrink: 0; }
+  .online-toc-rows .explore-item-btn > small:last-child:not(:first-child) { max-inline-size: 30%; overflow: hidden; text-overflow: ellipsis; }
   .toc-page-controls { justify-content: center; }
   .online-reader {
     position: relative; display: flex; flex-direction: column; min-width: 0;
@@ -4260,6 +4314,12 @@
   .detail-hero {
     display: flex; align-items: start; gap: clamp(12px, 2vw, 24px); min-width: 0;
   }
+  .selection-term {
+    position: fixed; z-index: 9; align-self: center;
+    inset-inline-start: calc(50% + var(--studio-rail, 0px) / 2); transform: translateX(-50%);
+    inset-block-end: calc(var(--studio-dock, 0px) + 16px);
+    background: var(--sheet); box-shadow: 0 4px 16px color-mix(in srgb, var(--ink) 16%, transparent);
+  }
   .detail-cover { width: clamp(116px, 49%, 244px); flex-shrink: 0; }
   .detail-meta { display: grid; flex: 1; min-width: 0; gap: 10px; margin: 0; padding-block: 3px; overflow-wrap: anywhere; }
   .detail-meta dt { color: var(--muted); font-size: .8rem; }
@@ -4285,10 +4345,10 @@
   .source-actions .button { margin: 0 5px 5px 0; }
   .has-book-actions { padding-block-end: 82px; }
   .book-actions {
-    position: fixed; inset-inline-end: clamp(12px, 3vw, 32px);
+    position: fixed; inset-inline-start: calc(50% + var(--studio-rail, 0px) / 2); transform: translateX(-50%);
     inset-block-end: calc(var(--studio-dock, 0px) + 16px);
     z-index: 8; display: flex; align-items: center; gap: 6px;
-    max-inline-size: calc(100vw - 24px); padding: 6px;
+    width: max-content; max-inline-size: calc(100vw - 24px); padding: 6px;
     border: 1px solid var(--line); border-radius: 18px; background: var(--sheet);
     box-shadow: 0 5px 18px color-mix(in srgb, var(--ink) 14%, transparent);
   }

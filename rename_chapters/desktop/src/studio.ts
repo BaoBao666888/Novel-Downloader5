@@ -1887,6 +1887,7 @@ export const vbookDownloadChaptersToLibrary = (
   contentTypeHint: string | null,
   items: VBookDownloadItem[],
   coverUrl?: string,
+  preferences?: DownloadPreferences,
 ) =>
   invoke<VBookBatchDownloadResult>('vbook_download_chapters_to_library', {
     installedId,
@@ -1894,6 +1895,7 @@ export const vbookDownloadChaptersToLibrary = (
     contentTypeHint,
     items,
     coverUrl,
+    preferences,
   });
 
 export type VBookOfflineResult = Pick<VBookBatchDownloadResult, 'total' | 'succeeded' | 'failed' | 'cancelled' | 'failures'>;
@@ -1985,15 +1987,15 @@ export const libraryDeleteBook = (id: number) => invoke<LibraryItem[]>('library_
 export type QuickOptions = {
   names_first: boolean; short: boolean; max_phrase: number; use_pronouns: boolean; use_rules: boolean;
 };
-export type QuickConfig = { files: Record<string, string[]>; options: QuickOptions };
+export type QuickConfig = { files: Record<string, string[]>; counts: Record<string, number>; options: QuickOptions };
 export type QuickEntry = { source: string; target: string };
 export const quickTranslateConfig = () => invoke<QuickConfig>('quick_translate_config');
-export const chooseQuickTranslateFile = (kind: string) => invoke<QuickConfig | null>('choose_quick_translate_file', { kind });
+export const chooseQuickTranslateFile = (kind: string, merge = false) => invoke<QuickConfig | null>('choose_quick_translate_file', { kind, merge });
 export const clearQuickTranslateFile = (kind: string) => invoke<QuickConfig>('quick_translate_clear_file', { kind });
 export const saveQuickTranslateOptions = (options: QuickOptions) => invoke<QuickConfig>('quick_translate_options', { options });
 export const quickTranslateEntries = (kind: string, query: string) => invoke<QuickEntry[]>('quick_translate_entries', { kind, query });
-export const editQuickTranslateEntry = (kind: string, source: string, target: string | null) =>
-  invoke<QuickConfig>('quick_translate_edit', { kind, source, target });
+export const editQuickTranslateEntry = (kind: string, source: string, target: string | null, book?: string) =>
+  invoke<QuickConfig>('quick_translate_edit', { kind, source, target, book });
 export const quickTranslateAuthors = (names: string[]) => invoke<string[]>('quick_translate_authors', { names });
-export const quickTranslateBatch = (values: string[]) => invoke<string[]>('quick_translate_batch', { values });
-export const quickTranslateText = (text: string) => invoke<string>('quick_translate_text', { text });
+export const quickTranslateBatch = (values: string[], book?: string) => invoke<string[]>('quick_translate_batch', { values, book });
+export const quickTranslateText = (text: string, book?: string) => invoke<string>('quick_translate_text', { text, book });

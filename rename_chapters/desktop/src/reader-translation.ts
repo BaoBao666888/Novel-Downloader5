@@ -18,6 +18,8 @@ function load(): Record<string, ReaderTranslation> {
 }
 
 export const readerTranslations = writable(load());
+export const quickDictionaryChanges = writable(0);
+export const notifyQuickDictionaryChanged = () => quickDictionaryChanges.update(value => value + 1);
 
 function key(scope: TranslationScope, book: string, extension: string) {
   if (scope === 'book' && book) return 'book:' + book;
@@ -53,7 +55,7 @@ export function languageCode(locale: string) {
 }
 
 export async function translateReaderValues(
-  values: string[], options: ReaderTranslation, kind: ReaderTextKind, sourceLanguage: string, trust: boolean, active: () => boolean,
+  values: string[], options: ReaderTranslation, kind: ReaderTextKind, sourceLanguage: string, trust: boolean, active: () => boolean, book?: string,
 ) {
   const clean = [...new Set(values.filter(text => text.trim()))];
   const locale = trust ? languageCode(sourceLanguage) : '';
@@ -79,7 +81,7 @@ export async function translateReaderValues(
   };
   async function applyBatch(batch: string[]) {
     let translated: string[];
-    if (options.engine === 'qt') translated = await quickTranslateBatch(batch);
+    if (options.engine === 'qt') translated = await quickTranslateBatch(batch, book);
     else if (batch.length === 1) translated = [await request(batch[0])];
     else {
       const divider = '<!--NOVEL-STUDIO-TEXT-->';

@@ -138,6 +138,7 @@ pub(crate) fn purge_library_book(
         &directory,
         &crate::reader_edits::local_folder(&directory, id),
     )?;
+    crate::quick_translate::purge_book(app, &format!("local:{id}"))?;
     library::Library::new(directory).remove_storage_book(id)?;
     if let Ok(mut cache) = app.state::<Mutex<library::ReadCache>>().lock() {
         cache.invalidate(id);

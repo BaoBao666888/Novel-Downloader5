@@ -566,13 +566,23 @@ pub async fn translate_free_text(
             Some(ref mut t) => Some(t as &mut dyn TranslationHttpTransport),
             None => None,
         };
-        store.translate_free_text(
+        let mut result = store.translate_free_text(
             &request.text,
             &request.translation_mode,
             &request.target_lang,
             request.set_name.as_deref(),
             transport_ref,
-        )
+        )?;
+        if request.translation_mode == "server" && result.target_lang == "vi" {
+            const DIVIDER: &str = "<!--NOVEL-STUDIO-TEXT-->";
+            result.translated_text = result
+                .translated_text
+                .split(DIVIDER)
+                .map(normalize_vi_display_text)
+                .collect::<Vec<_>>()
+                .join(DIVIDER);
+        }
+        Ok(result)
     })
     .await
 }

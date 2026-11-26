@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { notifyQuickDictionaryChanged } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
   import {
     chooseQuickTranslateFile, clearQuickTranslateFile, editQuickTranslateEntry,
@@ -10,10 +11,13 @@
 
   const dictionaries = [
     ['hanviet', 'Hán Việt'], ['phrases', 'Việt Phrase'], ['names', 'Tên riêng'],
-    ['pronouns', 'Xưng hô'], ['rules', 'Luật nhân'],
+    ['pronouns', 'Xưng hô'], ['rules', 'Rule · Luật nhân'],
   ] as const;
   let config = $state<QuickConfig>();
   let dialog: HTMLDialogElement;
+  let importDialog: HTMLDialogElement;
+  let importKind = $state('');
+  let importLabel = $state('');
   let kind = $state('phrases');
   let query = $state('');
   let term = $state('');
@@ -37,10 +41,29 @@
     finally { busy = false; }
   }
 
+  function importFile(key: string, name: string) {
+    importKind = key;
+    importLabel = name;
+    if (config?.files[key]?.length || config?.counts[key]) importDialog.showModal();
+    else pickImport(false);
+  }
+
+  function pickImport(merge: boolean) {
+    const key = importKind;
+    if (importDialog?.open) importDialog.close();
+    void run(async () => {
+      const imported = await chooseQuickTranslateFile(key, merge);
+      if (!imported) return;
+      config = imported;
+      notifyQuickDictionaryChanged();
+      toast('success', 'Đã xử lý ' + (config.counts[key] ?? 0).toLocaleString('vi') + ' từ khóa.');
+    });
+  }
+
   function setOptions(patch: Partial<QuickOptions>) {
     if (!config) return;
     const options = { ...config.options, ...patch };
-    void run(async () => { config = await saveQuickTranslateOptions(options); });
+    void run(async () => { config = await saveQuickTranslateOptions(options); notifyQuickDictionaryChanged(); });
   }
 
   function startEditing(key: string) {
@@ -58,6 +81,7 @@
     if (!term.trim() || (!remove && !target.trim())) return;
     void run(async () => {
       config = await editQuickTranslateEntry(kind, term, remove ? null : target);
+      notifyQuickDictionaryChanged();
       chosen = '';
       term = '';
       target = '';
@@ -78,11 +102,11 @@
       {@const paths = config?.files[key] ?? []}
       <div class="dictionary">
         <div class="kind-label">
-          <strong>{name}</strong>
+          <strong>{name} <small class="dictionary-count num">{(config?.counts[key] ?? 0).toLocaleString('vi')} từ khóa</small></strong>
           <small title={paths.join('\n')}>{paths.map(fileName).join(', ') || 'Chưa chọn tệp TXT'}</small>
         </div>
         <button class="studio-icon-btn" type="button" title={'Chọn tệp ' + name} aria-label={'Chọn tệp ' + name}
-          disabled={busy || !config} onclick={() => run(async () => { config = await chooseQuickTranslateFile(key) ?? config; })}>
+          disabled={busy || !config} onclick={() => importFile(key, name)}>
           <StudioIcon name="files" size={18} />
         </button>
         <button class="studio-icon-btn" type="button" title={'Sửa từ khóa ' + name} aria-label={'Sửa từ khóa ' + name}
@@ -91,7 +115,7 @@
         </button>
         {#if paths.length}
           <button class="studio-icon-btn" type="button" title={'Bỏ tệp ' + name} aria-label={'Bỏ tệp ' + name}
-            disabled={busy} onclick={() => run(async () => { config = await clearQuickTranslateFile(key); })}>
+            disabled={busy} onclick={() => run(async () => { config = await clearQuickTranslateFile(key); notifyQuickDictionaryChanged(); })}>
             <StudioIcon name="close" size={18} />
           </button>
         {/if}
@@ -101,10 +125,10 @@
   {#if config}
     <fieldset disabled={busy}>
       <legend>Cách chọn nghĩa</legend>
-      <label><input type="checkbox" checked={config.options.names_first} onchange={event => setOptions({ names_first: event.currentTarget.checked })} /> Ưu tiên tên riêng</label>
-      <label><input type="checkbox" checked={config.options.short} onchange={event => setOptions({ short: event.currentTarget.checked })} /> Dùng nghĩa đầu tiên</label>
-      <label><input type="checkbox" checked={config.options.use_pronouns} onchange={event => setOptions({ use_pronouns: event.currentTarget.checked })} /> Dùng xưng hô</label>
-      <label><input type="checkbox" checked={config.options.use_rules} onchange={event => setOptions({ use_rules: event.currentTarget.checked })} /> Dùng luật nhân</label>
+      <label><input type="checkbox" role="switch" class="preference-switch" checked={config.options.names_first} onchange={event => setOptions({ names_first: event.currentTarget.checked })} /> Ưu tiên tên riêng</label>
+      <label><input type="checkbox" role="switch" class="preference-switch" checked={config.options.short} onchange={event => setOptions({ short: event.currentTarget.checked })} /> Dùng nghĩa đầu tiên</label>
+      <label><input type="checkbox" role="switch" class="preference-switch" checked={config.options.use_pronouns} onchange={event => setOptions({ use_pronouns: event.currentTarget.checked })} /> Dùng xưng hô</label>
+      <label><input type="checkbox" role="switch" class="preference-switch" checked={config.options.use_rules} onchange={event => setOptions({ use_rules: event.currentTarget.checked })} /> Dùng luật nhân</label>
       <label>Độ dài tối đa
         <input type="number" min="1" max="80" value={config.options.max_phrase}
           onchange={event => { if (event.currentTarget.validity.valid && Number.isFinite(event.currentTarget.valueAsNumber)) setOptions({ max_phrase: event.currentTarget.valueAsNumber }); }} />
@@ -112,6 +136,16 @@
     </fieldset>
   {/if}
 </section>
+
+<dialog bind:this={importDialog} class="dictionary-dialog" aria-labelledby={id + '-import'}>
+  <h3 id={id + '-import'}>{importLabel}</h3>
+  <p>Gộp tệp TXT vào bộ hiện tại hay thay bộ TXT? Khi gộp, nghĩa từ tệp mới được dùng nếu trùng từ khóa.</p>
+  <div class="dialog-actions">
+    <button class="button" type="button" onclick={() => importDialog.close()}>Hủy</button>
+    <button class="button" type="button" onclick={() => pickImport(false)}>Thay thế</button>
+    <button class="button primary" type="button" onclick={() => pickImport(true)}>Gộp</button>
+  </div>
+</dialog>
 
 <dialog bind:this={dialog} class="dictionary-dialog" aria-labelledby={id + '-edit'}>
   <header>
@@ -133,6 +167,7 @@
     {/each}
   </div>
   <form class="entry-editor" onsubmit={event => { event.preventDefault(); saveEntry(); }}>
+    {#if kind === 'rules'}<p>Dùng <code>{'{0}'}</code> cho phần có thể thay đổi, ví dụ <code>{'第{0}章=Chương {0}'}</code>.</p>{/if}
     <label>Từ khóa <input bind:value={term} required maxlength="80" readonly={!!chosen} /></label>
     <label>Nghĩa dịch <input bind:value={target} required maxlength="1024" /></label>
     <div class="dialog-actions">
@@ -148,6 +183,8 @@
 <style>
   .quick-dictionaries { display: grid; gap: 12px; padding: 20px; margin-block-start: 12px; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); }
   h3, p { margin: 0; }
+  .dictionary-dialog > p { margin: 10px 0; }
+  .dictionary-count { font-weight: 500; margin-inline-start: 6px; }
   p, small { color: var(--muted); }
   .dictionary { display: flex; align-items: center; gap: 4px; padding-block: 4px; border-block-end: 1px solid var(--line); }
   .kind-label { display: grid; flex: 1; min-width: 0; gap: 3px; }

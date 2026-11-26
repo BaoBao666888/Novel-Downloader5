@@ -41,7 +41,7 @@
     <select bind:value={$readerPrefs.paper}><option value="app">Theo ứng dụng</option><option value="sepia">Giấy ấm</option><option value="night">Đọc ban đêm</option></select>
   </label>
   <label class="reader-display-toggle">
-    <input type="checkbox" bind:checked={$readerPrefs.miniHeader} />
+    <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.miniHeader} />
     Thanh thông tin khi đọc toàn màn hình
   </label>
 </div>

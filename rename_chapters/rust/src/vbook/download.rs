@@ -479,19 +479,17 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
                 scope.spawn(move || {
                     let mut executor = make_executor();
                     loop {
-                        let pos = next_index.fetch_add(policy.batch_size, Ordering::Relaxed);
-                        if pos >= total {
-                            break;
-                        }
-                        {
+                        let pos = {
                             let mut start = next_start.lock().expect("download timing");
-                            if !wait_until(*start, cancel) {
+                            let pos = next_index.fetch_add(policy.batch_size, Ordering::Relaxed);
+                            if pos >= total || !wait_until(*start, cancel) {
                                 break;
                             }
                             *start = Instant::now()
                                 .checked_add(policy.delay())
                                 .unwrap_or_else(Instant::now);
-                        }
+                            pos
+                        };
                         if sender.send(fetch(pos, &mut executor)).is_err() {
                             break;
                         }

@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use novel_studio_core::translate::quick::{QuickDictionary, parse_entries, read_entries};
+use novel_studio_core::translate::quick::{QuickDictionary, WordPack, parse_entries, read_entries};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
@@ -39,12 +40,16 @@ impl Default for QuickOptions {
 struct Settings {
     files: BTreeMap<String, Vec<PathBuf>>,
     options: QuickOptions,
+    packs: BTreeMap<String, String>,
+    counts: BTreeMap<String, usize>,
     edits: BTreeMap<String, BTreeMap<String, Option<String>>>,
+    book_edits: BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>,
 }
 
 #[derive(Serialize)]
 pub struct QuickConfig {
     files: BTreeMap<String, Vec<PathBuf>>,
+    counts: BTreeMap<String, usize>,
     options: QuickOptions,
 }
 
@@ -102,23 +107,162 @@ fn load(path: &Path) -> Result<Settings, String> {
     serde_json::from_slice(&text).map_err(|err| err.to_string())
 }
 
+fn pack_path(config: &Path, id: &str) -> Result<PathBuf, String> {
+    if id.len() != 64 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("Tệp từ điển QT đã xử lý không hợp lệ.".into());
+    }
+    Ok(config
+        .with_file_name("quick-dictionaries")
+        .join(format!("{id}.qtd")))
+}
+
+fn read_pack(config: &Path, settings: &Settings, kind: &str) -> Result<WordPack, String> {
+    let Some(id) = settings.packs.get(kind) else {
+        return Ok(WordPack::default());
+    };
+    let path = pack_path(config, id)?;
+    let meta = std::fs::metadata(&path).map_err(|err| err.to_string())?;
+    if meta.len() > (64 << 20) + 9 {
+        return Err("Tệp từ điển QT quá lớn.".into());
+    }
+    let bytes = std::fs::read(path).map_err(|err| err.to_string())?;
+    if novel_studio_core::vbook::package::content_key(&bytes) != *id {
+        return Err("Tệp từ điển QT không còn nguyên vẹn.".into());
+    }
+    WordPack::decode(&bytes).map_err(|err| err.to_string())
+}
+
+fn store_pack(config: &Path, pack: &WordPack) -> Result<String, String> {
+    let bytes = pack.encode();
+    let id = novel_studio_core::vbook::package::content_key(&bytes);
+    let path = pack_path(config, &id)?;
+    if !path.is_file() {
+        let parent = path.parent().ok_or("Thiếu thư mục QT.")?;
+        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|err| err.to_string())?;
+        temp.write_all(&bytes).map_err(|err| err.to_string())?;
+        temp.as_file().sync_all().map_err(|err| err.to_string())?;
+        temp.persist(path).map_err(|err| err.to_string())?;
+    }
+    Ok(id)
+}
+
+fn build_pack<'a>(
+    previous: &'a WordPack,
+    texts: impl IntoIterator<Item = &'a str>,
+) -> Result<WordPack, String> {
+    let mut words: BTreeMap<&str, &str> = previous.entries().collect();
+    for text in texts {
+        for (term, meaning) in parse_entries(text) {
+            words.insert(term, meaning);
+            if words.len() > 600_000 {
+                return Err("Nhóm QT vượt 600.000 từ khóa.".into());
+            }
+        }
+    }
+    WordPack::build(words).map_err(|err| err.to_string())
+}
+
+fn recount(settings: &mut Settings, kind: &str, pack: &WordPack) {
+    let mut count = pack.count();
+    if let Some(edits) = settings.edits.get(kind) {
+        let present: HashSet<_> = pack
+            .entries()
+            .filter_map(|(word, _)| edits.contains_key(word).then_some(word))
+            .collect();
+        for (word, edit) in edits {
+            if present.contains(word.as_str()) && edit.is_none() {
+                count = count.saturating_sub(1);
+            }
+            if !present.contains(word.as_str()) && edit.is_some() {
+                count += 1;
+            }
+        }
+    }
+    settings.counts.insert(kind.to_owned(), count);
+}
+
+fn save_settings(path: &Path, settings: &Settings) -> Result<(), String> {
+    std::fs::create_dir_all(path.parent().ok_or("Thiếu thư mục dữ liệu.")?)
+        .map_err(|err| err.to_string())?;
+    crate::app_storage::write_json(path, settings).map_err(|err| err.to_string())
+}
+
+pub(crate) fn purge_book(app: &AppHandle, book: &str) -> Result<(), String> {
+    let state = app.state::<QuickTranslation>();
+    let _guard = state.0.lock().map_err(|err| err.to_string())?;
+    let path = settings_path(app)?;
+    let mut settings = load(&path)?;
+    if settings.book_edits.remove(book).is_some() {
+        save_settings(&path, &settings)?;
+    }
+    Ok(())
+}
+
+fn prepared_settings(path: &Path) -> Result<Settings, String> {
+    let mut settings = load(path)?;
+    let mut changed = false;
+    for kind in KINDS {
+        if settings.packs.contains_key(kind) {
+            continue;
+        }
+        let paths = settings.files.get(kind).into_iter().flatten();
+        let mut pack = WordPack::default();
+        for file in paths.filter(|path| path.is_file()) {
+            let text = read_entries(file).map_err(|err| err.to_string())?;
+            pack = build_pack(&pack, [text.as_str()])?;
+        }
+        if pack.count() > 0 {
+            settings
+                .packs
+                .insert(kind.to_owned(), store_pack(path, &pack)?);
+            recount(&mut settings, kind, &pack);
+            changed = true;
+        } else if settings.edits.contains_key(kind) && !settings.counts.contains_key(kind) {
+            recount(&mut settings, kind, &pack);
+            changed = true;
+        }
+    }
+    if changed {
+        save_settings(path, &settings)?;
+    }
+    Ok(settings)
+}
+
+impl From<Settings> for QuickConfig {
+    fn from(settings: Settings) -> Self {
+        Self {
+            files: settings.files,
+            counts: settings.counts,
+            options: settings.options,
+        }
+    }
+}
+
 fn update(
     app: &AppHandle,
-    change: impl FnOnce(&mut Settings) -> Result<(), String>,
+    invalidate_base: bool,
+    change: impl FnOnce(&Path, &mut Settings) -> Result<(), String>,
 ) -> Result<QuickConfig, String> {
     let state = app.state::<QuickTranslation>();
     let mut cache = state.0.lock().map_err(|err| err.to_string())?;
     let path = settings_path(app)?;
-    let mut settings = load(&path)?;
-    change(&mut settings)?;
-    std::fs::create_dir_all(path.parent().ok_or("Thiếu thư mục dữ liệu.")?)
-        .map_err(|err| err.to_string())?;
-    crate::app_storage::write_json(&path, &settings).map_err(|err| err.to_string())?;
-    *cache = None;
-    Ok(QuickConfig {
-        files: settings.files,
-        options: settings.options,
-    })
+    let mut settings = prepared_settings(&path)?;
+    let previous = settings.packs.clone();
+    change(&path, &mut settings)?;
+    save_settings(&path, &settings)?;
+    for id in previous
+        .values()
+        .filter(|id| !settings.packs.values().any(|current| current == *id))
+    {
+        if let Ok(path) = pack_path(&path, id) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    if invalidate_base {
+        *cache = None;
+    }
+    Ok(settings.into())
 }
 
 fn check_kind(kind: &str) -> Result<(), String> {
@@ -130,15 +274,21 @@ fn check_kind(kind: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn quick_translate_config(app: AppHandle) -> Result<QuickConfig, String> {
-    let Settings { files, options, .. } = load(&settings_path(&app)?)?;
-    Ok(QuickConfig { files, options })
+pub async fn quick_translate_config(app: AppHandle) -> Result<QuickConfig, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<QuickTranslation>();
+        let _guard = state.0.lock().map_err(|err| err.to_string())?;
+        Ok(prepared_settings(&settings_path(&app)?)?.into())
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
 pub async fn choose_quick_translate_file(
     window: Window,
     kind: String,
+    merge: Option<bool>,
 ) -> Result<Option<QuickConfig>, String> {
     check_kind(&kind)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -161,8 +311,28 @@ pub async fn choose_quick_translate_file(
         {
             return Err("Chọn tệp TXT dưới 48 MB.".into());
         }
-        update(window.app_handle(), |settings| {
-            settings.files.insert(kind, vec![path]);
+        let text = read_entries(&path).map_err(|err| err.to_string())?;
+        if parse_entries(&text).next().is_none() {
+            return Err("Tệp chưa có dòng từ khóa = nghĩa.".into());
+        }
+        update(window.app_handle(), true, |config, settings| {
+            let previous = if merge == Some(true) {
+                read_pack(config, settings, &kind)?
+            } else {
+                WordPack::default()
+            };
+            let pack = build_pack(&previous, [text.as_str()])?;
+            let files = settings.files.entry(kind.clone()).or_default();
+            if merge != Some(true) {
+                files.clear();
+            }
+            if !files.contains(&path) {
+                files.push(path);
+            }
+            settings
+                .packs
+                .insert(kind.clone(), store_pack(config, &pack)?);
+            recount(settings, &kind, &pack);
             Ok(())
         })
         .map(Some)
@@ -172,24 +342,37 @@ pub async fn choose_quick_translate_file(
 }
 
 #[tauri::command]
-pub fn quick_translate_clear_file(app: AppHandle, kind: String) -> Result<QuickConfig, String> {
+pub async fn quick_translate_clear_file(
+    app: AppHandle,
+    kind: String,
+) -> Result<QuickConfig, String> {
     check_kind(&kind)?;
-    update(&app, |settings| {
-        settings.files.remove(&kind);
-        Ok(())
+    tauri::async_runtime::spawn_blocking(move || {
+        update(&app, true, |_, settings| {
+            settings.files.remove(&kind);
+            settings.packs.remove(&kind);
+            recount(settings, &kind, &WordPack::default());
+            Ok(())
+        })
     })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
-pub fn quick_translate_options(
+pub async fn quick_translate_options(
     app: AppHandle,
     mut options: QuickOptions,
 ) -> Result<QuickConfig, String> {
     options.max_phrase = options.max_phrase.clamp(1, 80);
-    update(&app, |settings| {
-        settings.options = options;
-        Ok(())
+    tauri::async_runtime::spawn_blocking(move || {
+        update(&app, true, |_, settings| {
+            settings.options = options;
+            Ok(())
+        })
     })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
@@ -203,14 +386,21 @@ pub async fn quick_translate_entries(
         return Err("Từ khóa quá dài.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let settings = load(&settings_path(&app)?)?;
+        let state = app.state::<QuickTranslation>();
+        let _guard = state.0.lock().map_err(|err| err.to_string())?;
+        let path = settings_path(&app)?;
+        let settings = prepared_settings(&path)?;
         let edits = settings.edits.get(&kind);
-        let mut seen = HashSet::new();
+        let needle = query.trim().to_lowercase();
+        let matches = |word: &str, value: &str| {
+            needle.is_empty()
+                || word.to_lowercase().contains(&needle)
+                || value.to_lowercase().contains(&needle)
+        };
         let mut results = Vec::new();
-        let query = query.trim();
         for (source, target) in edits.into_iter().flatten() {
-            if source.contains(query)
-                && let Some(target) = target
+            if let Some(target) = target
+                && matches(source, target)
             {
                 results.push(QuickEntry {
                     source: source.clone(),
@@ -221,20 +411,14 @@ pub async fn quick_translate_entries(
                 }
             }
         }
-        for path in settings.files.get(&kind).into_iter().flatten().rev() {
-            let text = read_entries(path).map_err(|err| err.to_string())?;
-            for (source, target) in parse_entries(&text) {
-                if source.contains(query)
-                    && !edits.is_some_and(|edits| edits.contains_key(source))
-                    && seen.insert(source.to_owned())
-                {
-                    results.push(QuickEntry {
-                        source: source.to_owned(),
-                        target: target.to_owned(),
-                    });
-                    if results.len() == 50 {
-                        return Ok(results);
-                    }
+        for (source, target) in read_pack(&path, &settings, &kind)?.entries() {
+            if matches(source, target) && !edits.is_some_and(|edits| edits.contains_key(source)) {
+                results.push(QuickEntry {
+                    source: source.to_owned(),
+                    target: target.to_owned(),
+                });
+                if results.len() == 50 {
+                    return Ok(results);
                 }
             }
         }
@@ -245,14 +429,15 @@ pub async fn quick_translate_entries(
 }
 
 #[tauri::command]
-pub fn quick_translate_edit(
+pub async fn quick_translate_edit(
     app: AppHandle,
     kind: String,
     source: String,
     target: Option<String>,
+    book: Option<String>,
 ) -> Result<QuickConfig, String> {
     check_kind(&kind)?;
-    let source = source.trim();
+    let source = source.trim().to_owned();
     if source.is_empty()
         || source.chars().count() > 80
         || source.contains(['=', '\n', '\r'])
@@ -263,17 +448,51 @@ pub fn quick_translate_edit(
     {
         return Err("Từ khóa hoặc nghĩa dịch không hợp lệ.".into());
     }
-    update(&app, |settings| {
-        let edits = settings.edits.entry(kind).or_default();
-        if edits.len() >= 4000 && !edits.contains_key(source) {
-            return Err("Nhóm này đã có 4.000 chỉnh sửa cá nhân.".into());
-        }
-        edits.insert(source.into(), target.map(|text| text.trim().to_owned()));
-        Ok(())
+    if book
+        .as_ref()
+        .is_some_and(|book| book.trim().is_empty() || book.len() > 1800)
+    {
+        return Err("Truyện không hợp lệ.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        update(&app, book.is_none(), |path, settings| {
+            if let Some(book) = book {
+                if settings.book_edits.len() >= 500 && !settings.book_edits.contains_key(&book) {
+                    return Err("Đã dùng từ điển riêng cho 500 truyện.".into());
+                }
+                let entries = settings.book_edits.entry(book.clone()).or_default();
+                let words = entries.entry(kind.clone()).or_default();
+                if let Some(target) = target {
+                    if words.len() >= 400 && !words.contains_key(&source) {
+                        return Err("Nhóm này đã có 400 mục riêng cho truyện.".into());
+                    }
+                    words.insert(source, target.trim().to_owned());
+                } else {
+                    words.remove(&source);
+                }
+                if words.is_empty() {
+                    entries.remove(&kind);
+                }
+                if entries.is_empty() {
+                    settings.book_edits.remove(&book);
+                }
+                return Ok(());
+            }
+            let edits = settings.edits.entry(kind.clone()).or_default();
+            if edits.len() >= 4000 && !edits.contains_key(&source) {
+                return Err("Nhóm này đã có 4.000 chỉnh sửa cá nhân.".into());
+            }
+            edits.insert(source, target.map(|text| text.trim().to_owned()));
+            let pack = read_pack(path, settings, &kind)?;
+            recount(settings, &kind, &pack);
+            Ok(())
+        })
     })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
-fn dictionary(settings: &Settings) -> Result<QuickDictionary, String> {
+fn dictionary(path: &Path, settings: &Settings) -> Result<QuickDictionary, String> {
     let mut dictionary = QuickDictionary::default();
     let options = &settings.options;
     let keys = if options.names_first {
@@ -287,14 +506,11 @@ fn dictionary(settings: &Settings) -> Result<QuickDictionary, String> {
             continue;
         }
         let edits = settings.edits.get(kind);
-        for path in settings.files.get(kind).into_iter().flatten() {
-            let text = read_entries(path).map_err(|err| err.to_string())?;
-            for (source, target) in parse_entries(&text) {
-                if !edits.is_some_and(|edits| edits.contains_key(source)) {
-                    dictionary
-                        .add_entry(source, target, options.short, kind == "rules")
-                        .map_err(|err| err.to_string())?;
-                }
+        for (source, target) in read_pack(path, settings, kind)?.entries() {
+            if !edits.is_some_and(|edits| edits.contains_key(source)) {
+                dictionary
+                    .add_entry(source, target, options.short, kind == "rules")
+                    .map_err(|err| err.to_string())?;
             }
         }
         for (source, target) in edits.into_iter().flatten() {
@@ -305,15 +521,16 @@ fn dictionary(settings: &Settings) -> Result<QuickDictionary, String> {
             }
         }
     }
-    if dictionary.is_empty() {
-        return Err("Thêm từ điển QT trong Cài đặt → Đọc truyện.".into());
-    }
     Ok(dictionary)
 }
 
 #[tauri::command]
-pub async fn quick_translate_text(app: AppHandle, text: String) -> Result<String, String> {
-    let mut values = quick_translate_batch(app, vec![text]).await?;
+pub async fn quick_translate_text(
+    app: AppHandle,
+    text: String,
+    book: Option<String>,
+) -> Result<String, String> {
+    let mut values = quick_translate_batch(app, vec![text], book).await?;
     Ok(values.pop().unwrap_or_default())
 }
 
@@ -321,29 +538,50 @@ pub async fn quick_translate_text(app: AppHandle, text: String) -> Result<String
 pub async fn quick_translate_batch(
     app: AppHandle,
     values: Vec<String>,
+    book: Option<String>,
 ) -> Result<Vec<String>, String> {
     if values.len() > 512 || values.iter().map(String::len).sum::<usize>() > 8 * 1024 * 1024 {
         return Err("Đoạn văn quá dài để dịch một lần.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<QuickTranslation>();
-        let (dictionary, max_phrase) = {
+        let (dictionary, max_phrase, overlay) = {
             let mut cache = state.0.lock().map_err(|err| err.to_string())?;
-            let settings = load(&settings_path(&app)?)?;
+            let path = settings_path(&app)?;
+            let settings = prepared_settings(&path)?;
             if cache.is_none() {
-                *cache = Some(Arc::new(dictionary(&settings)?));
+                *cache = Some(Arc::new(dictionary(&path, &settings)?));
             }
-            (
-                Arc::clone(cache.as_ref().ok_or("Thiếu từ điển QT.")?),
-                settings.options.max_phrase,
-            )
+            let mut overlay = QuickDictionary::default();
+            if let Some(entries) = book.as_ref().and_then(|key| settings.book_edits.get(key)) {
+                let kinds = if settings.options.names_first {
+                    ["phrases", "names", "rules"]
+                } else {
+                    ["names", "phrases", "rules"]
+                };
+                for kind in kinds {
+                    if kind == "rules" && !settings.options.use_rules {
+                        continue;
+                    }
+                    for (word, value) in entries.get(kind).into_iter().flatten() {
+                        overlay
+                            .add_entry(word, value, settings.options.short, kind == "rules")
+                            .map_err(|err| err.to_string())?;
+                    }
+                }
+            }
+            let base = Arc::clone(cache.as_ref().ok_or("Thiếu từ điển QT.")?);
+            if base.is_empty() && overlay.is_empty() {
+                return Err("Thêm từ điển QT trong Cài đặt → Đọc truyện.".into());
+            }
+            (base, settings.options.max_phrase, overlay)
         };
         let mut bytes = 0;
         values
             .into_iter()
             .map(|text| {
                 let translated = dictionary
-                    .translate(&text, max_phrase)
+                    .translate_scoped(&text, max_phrase, (!overlay.is_empty()).then_some(&overlay))
                     .map_err(|err| err.to_string())?;
                 bytes += translated.len();
                 if bytes > 32 * 1024 * 1024 {
@@ -417,22 +655,15 @@ pub async fn quick_translate_authors(
         return Err("Danh sách tác giả quá dài.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let settings = load(&settings_path(&app)?)?;
-        let mut local = BTreeMap::new();
-        for path in settings
-            .files
-            .get("hanviet")
-            .into_iter()
-            .flatten()
-            .filter(|path| path.is_file())
-        {
-            let text = read_entries(path).map_err(|err| err.to_string())?;
-            local.extend(
-                parse_entries(&text)
-                    .filter(|(source, _)| source.chars().count() == 1)
-                    .map(|(source, target)| (source.to_owned(), target.to_owned())),
-            );
-        }
+        let state = app.state::<QuickTranslation>();
+        let _guard = state.0.lock().map_err(|err| err.to_string())?;
+        let path = settings_path(&app)?;
+        let settings = prepared_settings(&path)?;
+        let mut local: BTreeMap<_, _> = read_pack(&path, &settings, "hanviet")?
+            .entries()
+            .filter(|(source, _)| source.chars().count() == 1)
+            .map(|(source, target)| (source.to_owned(), target.to_owned()))
+            .collect();
         for (source, target) in settings.edits.get("hanviet").into_iter().flatten() {
             if let Some(target) = target {
                 local.insert(source.clone(), target.clone());

@@ -314,7 +314,7 @@
     {/if}
     <span class="source-card-meta">
       <strong class="reader-card-title" title={displayed(item.name)}>{displayed(item.name)}</strong>
-      <span class="source-description" title={displayed(item.description)}>{item.description || '\u00a0'}</span>
+      <span class="source-description" title={displayed(item.description)}>{displayed(item.description) || '\u00a0'}</span>
       {#if item.tag}<small class="text-tag">{displayed(item.tag)}</small>{/if}
     </span>
   </button>
@@ -367,14 +367,14 @@
     <nav class="home-groups" aria-label="Danh sách Trang chủ">
       {#each groups as group}
         <button type="button" class="button subtle" aria-pressed={list?.script === group.script && list?.input === group.input}
-          onclick={() => openList(group)} disabled={blocked}>{group.title || 'Danh sách truyện'}</button>
+          onclick={() => openList(group)} disabled={blocked}>{displayed(group.title) || 'Danh sách truyện'}</button>
       {/each}
     </nav>
   {/if}
 
   {#if list && view !== 'home'}
     <div class="source-heading">
-      {#if !initialList}<h2>{list.title || 'Danh sách truyện'}</h2>{/if}
+      {#if !initialList}<h2>{displayed(list.title) || 'Danh sách truyện'}</h2>{/if}
     </div>
   {:else if view === 'search'}
     <form class="source-search" onsubmit={(event) => { event.preventDefault(); if (query.trim()) void loadPage(''); }}>

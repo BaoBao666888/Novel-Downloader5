@@ -214,6 +214,19 @@ fn inactive_job_from_view(view: JobStatus) -> Job {
 }
 
 impl VBookQueue {
+    pub(crate) fn next_source_download(&self, extension: &str) -> Result<Option<Instant>, String> {
+        let queue = self.0.lock().map_err(|err| err.to_string())?;
+        Ok(queue.cooldown.get(extension).copied())
+    }
+
+    pub(crate) fn set_source_cooldown(&self, extension: &str, delay: Duration) {
+        if let Ok(mut queue) = self.0.lock() {
+            let now = Instant::now();
+            queue.cooldown.retain(|_, until| *until > now);
+            queue.cooldown.insert(extension.to_owned(), now + delay);
+        }
+    }
+
     pub fn init_at(&self, root: &Path) -> Result<(), CoreError> {
         let Ok(mut queue) = self.0.lock() else {
             return Err("Hàng đợi đang bận.".into());
@@ -560,6 +573,7 @@ fn run_queue(app: AppHandle) {
                 persist_needed = true;
             }
             let now = Instant::now();
+            queue.cooldown.retain(|_, until| *until > now);
             while active.len() < queue.limit {
                 let Some(index) = queue.next_job(&active, &queue.cooldown, now) else {
                     break;

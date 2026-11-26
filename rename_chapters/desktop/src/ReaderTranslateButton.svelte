@@ -5,7 +5,7 @@
   import { toast } from './toasts';
   import { quickTranslateAuthors, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
   import {
-    defaultTranslation, readerTranslations, rememberTranslation, storedTranslation, translateReaderValues,
+    defaultTranslation, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderValues,
     type ReaderTextKind, type ReaderTranslation, type TranslationScope,
   } from './reader-translation';
 
@@ -44,6 +44,7 @@
   let metadataId = 0;
   let subtitleCache = new Map<string, string>();
   let subtitleCacheKey = '';
+  let seenQuickRevision = -1;
   const fromLanguages = $derived(meta?.languages.filter(row => row.direction === 'from' || !row.direction) ?? []);
   const toLanguages = $derived(meta?.languages.filter(row => row.direction === 'to' || !row.direction) ?? []);
   const builtin = $derived(options.engine === 'qt' || options.engine === 'dichngay');
@@ -59,6 +60,12 @@
     const trusted = $readerBehavior.trustSourceLanguage;
     const source = sourceLanguage;
     const context = kind;
+    if (selection?.engine === 'qt') {
+      if (seenQuickRevision !== $quickDictionaryChanges) {
+        seenQuickRevision = $quickDictionaryChanges;
+        subtitleCache.clear();
+      }
+    }
     const request = ++runId;
     untrack(() => {
       busy = false;
@@ -90,13 +97,13 @@
         subtitleCache = new Map();
       }
       const sourceText = stickyOnce ? inputs.filter(text => !subtitleCache.has(text)) : inputs;
-      const result = await translateReaderValues(sourceText, selection, context, source, trust, current);
+      const result = await translateReaderValues(sourceText, selection, context, source, trust, current, scopeBook);
       if (stickyOnce && current()) {
         for (const text of sourceText) subtitleCache.set(text, result.get(text) ?? text);
         onResult(new Map(inputs.map(text => [text, subtitleCache.get(text) ?? text])));
       }
       if (current() && chapters.length) {
-        const names = await translateReaderValues(chapters, selection, 'tableOfContent', source, trust, current);
+        const names = await translateReaderValues(chapters, selection, 'tableOfContent', source, trust, current, scopeBook);
         for (const [original, local] of names) result.set(original, local);
       }
       if (current() && !stickyOnce) onResult(result);

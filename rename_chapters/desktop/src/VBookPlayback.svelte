@@ -36,6 +36,7 @@
     volume: number;
     rate: number;
     preload: boolean;
+    autoplay: boolean;
     next: boolean;
     autoSkip: boolean;
     shuffle: boolean;
@@ -48,6 +49,7 @@
     volume: 0.85,
     rate: 1,
     preload: true,
+    autoplay: true,
     next: true,
     autoSkip: false,
     shuffle: false,
@@ -95,7 +97,6 @@
     onPlayingChange,
     sourceExtension = '',
     sourceBook = '',
-    preferSeparateAudio = false,
     shortMode = false,
     repeatShort = false,
     onDoubleTap,
@@ -130,7 +131,6 @@
     onPlayingChange?: (playing: boolean) => void;
     sourceExtension?: string;
     sourceBook?: string;
-    preferSeparateAudio?: boolean;
     shortMode?: boolean;
     repeatShort?: boolean;
     onDoubleTap?: () => void;
@@ -165,7 +165,9 @@
   let parsedLyrics = $state<LyricLine[]>([]);
   let audioMobileTab = $state<'disc' | 'lyrics'>('disc');
   let dashQualities = $state<{ label: string; url: string; mime: string }[]>([]);
-  let dashAudioFallback = $state<Playable | null>(null);
+  let dashAudio = $state<Playable | null>(null);
+  let dashManifestUrl = $state('');
+  const dashAudioFallback = $derived(source?.url === dashManifestUrl ? dashAudio : null);
   let activeDashUrl = $state<string | null>(null);
 
   let panel = $state<HTMLElement>();
@@ -178,6 +180,11 @@
   let buffered = $state(0);
   let muted = $state(false);
   let audioChoice = $state('original');
+  let dubAudible = $state(false);
+  let explicitAudio = false;
+  let failedDub = false;
+  let observedAudio = false;
+  let autoStartPending = false;
   let caption = $state('off');
   let previousCaption = 'file:0';
   let controlsVisible = $state(true);
@@ -201,17 +208,16 @@
 
   const effectiveSource = $derived.by(() => {
     if (!source) return null;
-    if (activeDashUrl) {
+    if (source.url === dashManifestUrl && activeDashUrl) {
       const match = dashQualities.find(q => q.url === activeDashUrl);
       if (match) return { ...source, url: match.url, mimeType: match.mime, type: 'mp4' };
     }
     return source;
   });
 
-  const allAudios = $derived(dashAudioFallback ? [{ src: dashAudioFallback, label: 'Âm thanh gốc (DASH)' }, ...audios] : audios);
   const external = $derived.by(() => {
     if (dashAudioFallback && audioChoice === 'original') return dashAudioFallback;
-    if (audioChoice.startsWith('dub:')) return allAudios[Number(audioChoice.slice(4))]?.src;
+    if (audioChoice.startsWith('dub:')) return audios[Number(audioChoice.slice(4))]?.src;
     return undefined;
   });
 
@@ -278,8 +284,9 @@
             return;
           }
           if (element === media) {
+            dashManifestUrl = input.url;
             dashQualities = parsed.qualities;
-            dashAudioFallback = parsed.audioUrl
+            dashAudio = parsed.audioUrl
               ? { url: parsed.audioUrl, mimeType: parsed.audioMime || 'audio/mp4', headers: input.headers, type: 'mp4' }
               : null;
             activeDashUrl = parsed.videoUrl;
@@ -365,16 +372,16 @@
     playing = false;
     restoredPosition = false;
     skippedIndices = [];
-    audioChoice = untrack(() => preferSeparateAudio && allAudios.length) ? 'dub:0' : 'original';
+    audioChoice = 'original';
+    explicitAudio = false;
+    failedDub = false;
+    observedAudio = false;
+    autoStartPending = untrack(() => $prefs.autoplay || autoplay);
     caption = 'off';
     hlsCaptions = [];
     hlsAudio = [];
     hlsLevels = [];
     selectedHlsLevel = -1;
-    if (!activeDashUrl) {
-      dashQualities = [];
-      dashAudioFallback = null;
-    }
     const dispose = attach(element, input, handleMediaError, (hls, events) => {
       mainHls = hls;
       const readTracks = () => {
@@ -396,14 +403,18 @@
   });
 
   function resetDub() {
+    if (audioChoice === 'original' && dashAudioFallback) dashAudio = null;
     audioChoice = 'original';
-    dashAudioFallback = null;
+    dubAudible = false;
+    failedDub = true;
     toast('warning', 'Không phát được bản âm thanh phụ.');
   }
 
   $effect(() => {
     const element = dub;
     const input = external;
+    dubAudible = false;
+    lastDubSeek = 0;
     if (!element || !input) return;
     return attach(element, input, resetDub);
   });
@@ -411,7 +422,7 @@
   $effect(() => {
     const element = media;
     const audio = dub;
-    const needsDub = !!external;
+    const needsDub = !!external && dubAudible;
     const volume = $prefs.volume;
     const rate = $prefs.rate;
     const loop = repeatShort || audioOnly && $prefs.repeat === 'one';
@@ -441,7 +452,11 @@
     const player = mainHls;
     const track = audioChoice;
     if (player && track.startsWith('hls:')) player.audioTrack = Number(track.slice(4));
-    else if (player && track === 'original' && hlsAudio.length && player.audioTrack > 0) player.audioTrack = 0;
+    else if (player && track === 'original' && hlsAudio.length) {
+      const preferred = player.audioTracks.findIndex(item => item.default);
+      const index = Math.max(0, preferred);
+      if (player.audioTrack !== index) player.audioTrack = index;
+    }
   });
 
   function subtitleValue(cue: TextTrackCue) {
@@ -550,7 +565,7 @@
     const desired = video.currentTime;
     const drift = desired - audio.currentTime;
     const now = performance.now();
-    if (Math.abs(drift) > (force ? .12 : .45) && (force || now - lastDubSeek > 1500)) {
+    if (Math.abs(drift) > (force ? .18 : .52) && (force || now - lastDubSeek > 2400)) {
       for (let i = 0; i < audio.seekable.length; i += 1) {
         if (desired < audio.seekable.start(i) || desired >= audio.seekable.end(i)) continue;
         lastDubSeek = now;
@@ -558,14 +573,32 @@
         return;
       }
     }
-    // Correct small clock drift without forcing another network seek.
-    audio.playbackRate = Math.max(.25, video.playbackRate + Math.max(-.035, Math.min(.035, drift / 4)));
+    if (audio.playbackRate !== video.playbackRate) audio.playbackRate = video.playbackRate;
     if (audio.paused && audio.readyState >= 2) void audio.play().catch(() => {});
+  }
+
+  function detectMissingAudio() {
+    const video = media as (HTMLVideoElement & {
+      audioTracks?: { length: number };
+      webkitAudioDecodedByteCount?: number;
+    }) | undefined;
+    if (!video || audioOnly || explicitAudio || failedDub || observedAudio || muted || video.paused
+      || audioChoice !== 'original' || dashAudioFallback || !audios.length || hlsAudio.length) return;
+    const evidence = video.webkitAudioDecodedByteCount;
+    if ((video.audioTracks?.length ?? 0) > 0 || (typeof evidence === 'number' && evidence > 0)) {
+      observedAudio = true;
+      return;
+    }
+    if (video.readyState < 2) return;
+    let played = 0;
+    for (let i = 0; i < video.played.length; i += 1) played += video.played.end(i) - video.played.start(i);
+    if (video.audioTracks?.length === 0 || played >= 1.5 && evidence === 0) audioChoice = 'dub:0';
   }
 
   function updateTimeline() {
     if (!media) return;
     showSubtitles();
+    detectMissingAudio();
     current = media.currentTime;
     duration = Number.isFinite(media.duration) ? media.duration : 0;
     const ranges = media.buffered;
@@ -599,12 +632,16 @@
     } else {
       restoredPosition = true;
     }
-    if (autoplay && !playing && media?.paused) void media?.play().catch(() => {});
+    if (autoStartPending && !playing && media?.paused) {
+      autoStartPending = false;
+      void media.play().catch(() => {});
+    }
     syncDub();
   }
 
   function toggle() {
     if (!media || !source) return;
+    autoStartPending = false;
     if (!media.paused) media.pause();
     else {
       void media.play().catch(() => {
@@ -974,7 +1011,7 @@
       </video>
 
       {#if external}
-        <audio bind:this={dub} preload="auto" oncanplay={() => syncDub(true)} onseeked={() => syncDub()} onerror={resetDub}></audio>
+        <audio bind:this={dub} preload="auto" oncanplay={() => syncDub(true)} onseeked={() => syncDub()} onplaying={() => { dubAudible = true; }} onerror={resetDub}></audio>
       {/if}
 
       {#if captionLines.length}
@@ -1213,27 +1250,30 @@
           </select>
         </label>
       {/if}
-      {#if !audioOnly && (hlsAudio.length || allAudios.length)}
+      {#if !audioOnly && (hlsAudio.length || audios.length || dashAudioFallback)}
         <label>
           Âm thanh
-          <select bind:value={audioChoice}>
-            {#if !dashAudioFallback}<option value="original">Âm thanh gốc</option>{/if}
+          <select bind:value={audioChoice} onchange={() => { explicitAudio = true; dubAudible = false; }}>
+            <option value="original">Âm thanh gốc</option>
             {#each hlsAudio as name, index}<option value={'hls:' + index}>{name}</option>{/each}
-            {#each allAudios as audio, index}<option value={'dub:' + index}>{audio.label}</option>{/each}
+            {#each audios as audio, index}<option value={'dub:' + index}>{audio.label}</option>{/each}
           </select>
         </label>
       {/if}
       <label class="media-checkbox">
-        <input type="checkbox" bind:checked={$prefs.preload} /> Đệm trước dữ liệu
+        <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.autoplay} /> Phát ngay khi mở
+      </label>
+      <label class="media-checkbox">
+        <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.preload} /> Đệm trước dữ liệu
       </label>
       {#if !audioOnly}
         <label class="media-checkbox">
-          <input type="checkbox" bind:checked={$prefs.next} /> Tự phát tập sau
+          <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.next} /> Tự phát tập sau
         </label>
       {/if}
       {#if parsedSkips.length}
         <label class="media-checkbox">
-          <input type="checkbox" bind:checked={$prefs.autoSkip} /> Tự bỏ qua đoạn dạo/kết thúc
+          <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.autoSkip} /> Tự bỏ qua đoạn dạo/kết thúc
         </label>
       {/if}
       {#if audioOnly}

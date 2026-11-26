@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use novel_studio_core::library;
 use novel_studio_core::vbook::customize::ExtensionActions;
 use novel_studio_core::vbook::download::{
     DownloadPreferences, VBookBatchDownloadResult, VBookChapterFailure, VBookDownloadItem,
-    VBookExportFormat, collect_chapters_configured, download_chapters_to_file,
-    download_chapters_to_file_configured, next_request_delay, reuse_read_cache,
+    VBookExportFormat, collect_chapters_configured, download_chapters_to_file_configured,
+    next_request_delay, reuse_read_cache,
 };
 use novel_studio_core::vbook::model::{
     InstalledExtension, VBookBatchUpdateResult, VBookRefreshResult, VBookWorkspaceSnapshot,
@@ -36,6 +37,43 @@ impl Drop for DownloadGuard<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::SeqCst);
     }
+}
+
+struct SourceDownloadCooldown<'a> {
+    queue: tauri::State<'a, crate::vbook_queue::VBookQueue>,
+    extension: &'a InstalledExtension,
+    preferences: DownloadPreferences,
+}
+
+impl Drop for SourceDownloadCooldown<'_> {
+    fn drop(&mut self) {
+        self.queue.set_source_cooldown(
+            &self.extension.id,
+            Duration::from_millis(next_request_delay(self.extension, self.preferences)),
+        );
+    }
+}
+
+fn wait_for_direct_download<'a>(
+    app: &'a AppHandle,
+    extension: &'a InstalledExtension,
+    preferences: DownloadPreferences,
+    cancel: &AtomicBool,
+) -> Result<SourceDownloadCooldown<'a>, String> {
+    let queue = app.state::<crate::vbook_queue::VBookQueue>();
+    if let Some(until) = queue.next_source_download(&extension.id)? {
+        while let Some(remaining) = until.checked_duration_since(Instant::now()) {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("Đã hủy tải.".into());
+            }
+            std::thread::sleep(remaining.min(Duration::from_millis(50)));
+        }
+    }
+    Ok(SourceDownloadCooldown {
+        queue,
+        extension,
+        preferences,
+    })
 }
 
 use crate::translate_commands::library_workspace_dir;
@@ -245,7 +283,9 @@ pub async fn vbook_refresh_repos(app: AppHandle) -> Result<VBookRefreshResult, S
             .find(|r| r.enabled)
             .map(|r| r.url.clone())
             .unwrap_or_default();
-        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?.with_browser_session(&app);
+        let mut transport = open_desktop_vbook_transport(&hint)
+            .map_err(|err| err.to_string())?
+            .with_browser_session(&app);
         store
             .refresh_repos(&mut transport)
             .map_err(|err| err.to_string())
@@ -262,7 +302,9 @@ pub async fn vbook_install_from_url(
 ) -> Result<InstalledExtension, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let store = open_store(&app)?;
-        let mut transport = open_desktop_vbook_transport(&url).map_err(|err| err.to_string())?.with_browser_session(&app);
+        let mut transport = open_desktop_vbook_transport(&url)
+            .map_err(|err| err.to_string())?
+            .with_browser_session(&app);
         store
             .install_from_url(&url, target_installed_id.as_deref(), &mut transport)
             .map_err(|err| err.to_string())
@@ -285,7 +327,9 @@ pub async fn vbook_update_extension(
             .find(|u| u.installed_id == installed_id)
             .map(|u| u.remote.path.clone())
             .unwrap_or_default();
-        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?.with_browser_session(&app);
+        let mut transport = open_desktop_vbook_transport(&hint)
+            .map_err(|err| err.to_string())?
+            .with_browser_session(&app);
         store
             .update_extension(&installed_id, &mut transport)
             .map_err(|err| err.to_string())
@@ -304,7 +348,9 @@ pub async fn vbook_update_all(app: AppHandle) -> Result<VBookBatchUpdateResult, 
             .first()
             .map(|u| u.remote.path.clone())
             .unwrap_or_default();
-        let mut transport = open_desktop_vbook_transport(&hint).map_err(|err| err.to_string())?.with_browser_session(&app);
+        let mut transport = open_desktop_vbook_transport(&hint)
+            .map_err(|err| err.to_string())?
+            .with_browser_session(&app);
         store
             .update_all_extensions(&mut transport)
             .map_err(|err| err.to_string())
@@ -586,7 +632,10 @@ pub async fn vbook_open_website(
         .get_installed(&installed_id)
         .map_err(|err| err.to_string())?;
     let player = playback.is_some();
-    let location = playback.as_deref().or(page.as_deref()).unwrap_or(&ext.source);
+    let location = playback
+        .as_deref()
+        .or(page.as_deref())
+        .unwrap_or(&ext.source);
     crate::vbook_browser::open_visible_page(&app, &ext.name, location, player)
 }
 
@@ -638,9 +687,7 @@ pub async fn vbook_set_custom_java_path(
 }
 
 #[tauri::command]
-pub async fn vbook_pick_custom_java_path(
-    window: Window,
-) -> Result<Option<RunnerStatus>, String> {
+pub async fn vbook_pick_custom_java_path(window: Window) -> Result<Option<RunnerStatus>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let picker = window
             .dialog()
@@ -736,8 +783,9 @@ pub async fn vbook_download_chapters_to_library(
     installed_id: String,
     book_title: String,
     content_type_hint: Option<String>,
-    items: Vec<VBookDownloadItem>,
+    mut items: Vec<VBookDownloadItem>,
     cover_url: Option<String>,
+    preferences: Option<DownloadPreferences>,
 ) -> Result<VBookBatchDownloadResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dl_state = app.state::<VBookDownloadState>();
@@ -754,7 +802,13 @@ pub async fn vbook_download_chapters_to_library(
 
         let store = open_store(&app)?;
         let svc = VBookRunnerService::new(&store);
-        let res = download_chapters_to_file(
+        items.sort_by_key(|item| item.index);
+        let extension = store
+            .get_installed(&installed_id)
+            .map_err(|err| err.to_string())?;
+        let prefs = preferences.unwrap_or_default();
+        let _cooldown = wait_for_direct_download(&app, &extension, prefs, &dl_state.cancel)?;
+        let res = download_chapters_to_file_configured(
             &svc,
             &installed_id,
             &book_title,
@@ -767,6 +821,8 @@ pub async fn vbook_download_chapters_to_library(
             |progress| {
                 let _ = app.emit("vbook-download-progress", progress);
             },
+            |_| None,
+            prefs,
         )
         .map_err(|err| err.to_string())?;
 
@@ -948,7 +1004,7 @@ pub(crate) fn download_turn(
 pub async fn vbook_download_offline(
     app: AppHandle,
     book: OnlineVisit,
-    items: Vec<VBookDownloadItem>,
+    mut items: Vec<VBookDownloadItem>,
     preferences: Option<DownloadPreferences>,
 ) -> Result<OfflineDownloadResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -968,6 +1024,8 @@ pub async fn vbook_download_offline(
             .get_installed(&book.extension)
             .map_err(|err| err.to_string())?;
         let prefs = preferences.unwrap_or_default();
+        items.sort_by_key(|item| item.index);
+        let _cooldown = wait_for_direct_download(&app, &extension, prefs, &state.cancel)?;
         let use_cache = reuse_read_cache(&extension.config_schema, &extension.user_config, prefs);
         let hint = Some(book.content_type.clone());
         let result = collect_chapters_configured(
@@ -1019,7 +1077,7 @@ pub async fn vbook_export_chapters(
     installed_id: String,
     book_title: String,
     content_type_hint: Option<String>,
-    items: Vec<VBookDownloadItem>,
+    mut items: Vec<VBookDownloadItem>,
     format: VBookExportFormat,
     book_url: Option<String>,
     preferences: Option<DownloadPreferences>,
@@ -1028,6 +1086,7 @@ pub async fn vbook_export_chapters(
         if items.is_empty() {
             return Err("Chưa chọn chương nào để xuất.".to_owned());
         }
+        items.sort_by_key(|item| item.index);
         let safe_book = sanitize_filename_part(&book_title, "vBook");
         let comic = content_type_hint.as_deref() == Some("comic");
         let (ext, filter_label, default_name) = match (comic, format) {
@@ -1089,6 +1148,7 @@ pub async fn vbook_export_chapters(
             .get_installed(&installed_id)
             .map_err(|err| err.to_string())?;
         let prefs = preferences.unwrap_or_default();
+        let _cooldown = wait_for_direct_download(&app, &extension, prefs, &dl_state.cancel)?;
         let use_cache = reuse_read_cache(&extension.config_schema, &extension.user_config, prefs);
         let res = download_chapters_to_file_configured(
             &svc,
@@ -2011,8 +2071,10 @@ pub async fn vbook_remove_reading(
             &crate::reader_edits::online_folder(&root, &extension, &url),
         )
         .map_err(|err| err.to_string())?;
-        let reading = reading::remove_book(&root, &extension, &url, saved)
-            .map_err(|err| err.to_string())?;
+        let book_key = serde_json::json!([&extension, &url]).to_string();
+        crate::quick_translate::purge_book(&app, &book_key)?;
+        let reading =
+            reading::remove_book(&root, &extension, &url, saved).map_err(|err| err.to_string())?;
         app.state::<crate::vbook_queue::VBookQueue>()
             .remove_book_history(&extension, &url, Some(&app))?;
         Ok(reading)

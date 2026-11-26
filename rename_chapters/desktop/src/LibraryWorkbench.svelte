@@ -1,6 +1,7 @@
 <script lang="ts">
   import { observeReadingTime } from './reading-time.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
+  import QuickTermEditor from './QuickTermEditor.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
   import ReaderMiniHeader from './ReaderMiniHeader.svelte';
@@ -155,6 +156,7 @@
   let readingOptions: HTMLDialogElement;
   const fullscreen = readerFullscreen(() => reader, enabled => onFullscreenChange(enabled), cause => toast('error', String(cause)));
   let readerTools: HTMLDialogElement;
+  let quickTermEditor: QuickTermEditor;
   let chapterEditor: ReturnType<typeof ChapterEditDialog>;
   let readProgress = $state(0);
 
@@ -741,8 +743,13 @@
   }
 
   async function translateQuickChapter() {
-    if (!chapter || quickText !== null) return;
-    try { quickText = await quickTranslateText(chapter.text); }
+    if (!chapter || selected === null || quickText !== null) return;
+    const original = chapter;
+    const book = selected;
+    try {
+      const result = await quickTranslateText(original.text, 'local:' + book);
+      if (chapter === original && selected === book) quickText = result;
+    }
     catch (cause) {
       toast('error', String(cause));
       viewLang = 'raw';
@@ -817,6 +824,18 @@
       cacheStats = await getReaderTranslationCacheStats();
       restoreScrollRatio(ratio);
     }
+  }
+
+  function openQuickTerm() {
+    if (selected === null || !chapter) return;
+    quickTermEditor.open('local:' + selected, selectionSnapshot?.text ?? '', () => {
+      selectionSnapshot = null;
+      quickText = null;
+      if (viewLang === 'quick') {
+        const ratio = currentScrollRatio();
+        void translateQuickChapter().then(() => restoreScrollRatio(ratio));
+      }
+    });
   }
 
   async function openSelectionEditNameModal() {
@@ -1366,7 +1385,7 @@
             type="button"
             class="button primary"
             disabled={pending !== null}
-            onclick={openSelectionEditNameModal}
+            onclick={viewLang === 'quick' ? openQuickTerm : openSelectionEditNameModal}
           >
             Sửa tên đã chọn
           </button>
@@ -1944,6 +1963,8 @@
 
 <ChapterEditDialog bind:this={chapterEditor} save={saveChapterEdit} />
 
+<QuickTermEditor bind:this={quickTermEditor} />
+
 <dialog bind:this={readerTools} class="modal-box reader-tools" aria-labelledby="library-reader-tools-title">
   <h2 id="library-reader-tools-title">Thao tác chương</h2>
   <div class="lang-segmented" role="group" aria-label="Nội dung truyện">
@@ -1953,6 +1974,9 @@
       onclick={() => { readerTools.close(); void switchViewLang('trans'); }}>Bản dịch</button>
     <button type="button" class="seg-btn" class:active={viewLang === 'quick'} aria-pressed={viewLang === 'quick'}
       onclick={() => { readerTools.close(); void switchViewLang('quick'); }}>Dịch QT</button>
+    <button class="button icon-label" type="button" onclick={() => { readerTools.close(); openQuickTerm(); }}>
+      <StudioIcon name="edit" size={17} /> Sửa tên và từ khóa QT
+    </button>
   </div>
   <button class="button icon-label" type="button" id="library-bookmarks-btn" onclick={() => {
     readerTools.close(); void openBookmarksModal();

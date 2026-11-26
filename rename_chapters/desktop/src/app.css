@@ -1388,3 +1388,19 @@ main.reader-main {
 html:has(.studio-player.expanded),
 body:has(.studio-player.expanded) { overflow: hidden; scrollbar-width: none; }
 .reader-scrollbar:has(.studio-player.expanded) { overflow: hidden !important; scrollbar-width: none; }
+
+/* Binary preferences retain native keyboard interaction and their labels. */
+input.preference-switch[type='checkbox'] {
+  appearance: none; display: inline-grid; place-items: center; flex: 0 0 38px;
+  inline-size: 38px; block-size: 22px; padding: 2px; margin: 0 2px 0 0;
+  border: 1px solid var(--line-strong); border-radius: 999px;
+  background: var(--inset); cursor: pointer; vertical-align: middle; position: relative;
+}
+input.preference-switch[type='checkbox']::before {
+  content: ''; inline-size: 14px; block-size: 14px; border-radius: 50%;
+  background: var(--muted); transform: translateX(-8px); transition: transform var(--motion-fast) var(--ease-out);
+}
+input.preference-switch[type='checkbox']:checked { background: var(--accent); border-color: var(--accent); }
+input.preference-switch[type='checkbox']:checked::before { background: var(--sheet); transform: translateX(8px); }
+input.preference-switch[type='checkbox']:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+input.preference-switch[type='checkbox']:disabled { opacity: .6; cursor: default; }

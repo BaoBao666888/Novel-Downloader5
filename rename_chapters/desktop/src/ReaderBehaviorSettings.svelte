@@ -23,7 +23,7 @@
           onchange={event => changeReaderBehavior({ delayMaxMs: event.currentTarget.valueAsNumber * 1000 })} />
       </label>
     </div>
-    <label class="check"><input type="checkbox" checked={$readerBehavior.reuseReadCache}
+    <label class="check"><input type="checkbox" role="switch" class="preference-switch" checked={$readerBehavior.reuseReadCache}
       onchange={event => changeReaderBehavior({ reuseReadCache: event.currentTarget.checked })} /> Dùng lại chương đã mở khi tải</label>
   </section>
 {:else}
@@ -37,9 +37,9 @@
       </select>
     </label>
     <p>Tải chương kế tiếp trước, rồi đến chương trước đó theo thời gian chờ của nguồn hoặc của app.</p>
-    <label class="check"><input type="checkbox" checked={$readerBehavior.quickTranslation}
+    <label class="check"><input type="checkbox" role="switch" class="preference-switch" checked={$readerBehavior.quickTranslation}
       onchange={event => changeReaderBehavior({ quickTranslation: event.currentTarget.checked })} /> Ưu tiên QT khi mở chương</label>
-    <label class="check"><input type="checkbox" checked={$readerBehavior.trustSourceLanguage}
+    <label class="check"><input type="checkbox" role="switch" class="preference-switch" checked={$readerBehavior.trustSourceLanguage}
       onchange={event => changeReaderBehavior({ trustSourceLanguage: event.currentTarget.checked })} /> Ưu tiên ngôn ngữ do nguồn khai báo</label>
   </section>
   <QuickDictionarySettings />
