@@ -19,6 +19,7 @@ function load(): Record<string, ReaderTranslation> {
 
 export const readerTranslations = writable(load());
 export const quickDictionaryChanges = writable(0);
+export const dichNgayNamesChanged = writable(0);
 export const notifyQuickDictionaryChanged = () => quickDictionaryChanges.update(value => value + 1);
 
 function key(scope: TranslationScope, book: string, extension: string) {
@@ -70,7 +71,7 @@ export async function translateReaderValues(
   }
   const request = async (text: string) => {
     if (options.engine === 'dichngay') {
-      return (await translateFreeText({ text, target_lang: to === 'hv' ? 'hv' : 'vi', translation_mode: 'server' })).translated_text;
+      return (await translateFreeText({ text, target_lang: to === 'hv' ? 'hv' : 'vi', translation_mode: 'server', reader_book: book })).translated_text;
     }
     const response = await vbookTranslateText(options.engine, text, from, to, kind, options.model, options.style);
     return response.text || response.segments.map(segment => {

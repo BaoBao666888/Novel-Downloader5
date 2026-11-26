@@ -297,21 +297,41 @@ impl WorksStore {
         Ok(self.load(account)?.view())
     }
 
-    pub fn import_legacy(&self, path: &Path) -> Result<WorksView, CoreError> {
+    fn read_legacy(path: &Path) -> Result<Catalog, CoreError> {
         let file = File::open(path)?;
         const MAX_LEGACY_BYTES: u64 = 128 * 1024 * 1024;
         if file.metadata()?.len() > MAX_LEGACY_BYTES {
             return Err("Cache Wikidich vượt 128 MiB.".into());
         }
-        let mut data: Catalog =
-            serde_json::from_reader(BufReader::new(file.take(MAX_LEGACY_BYTES)))?;
+        let data: Catalog = serde_json::from_reader(BufReader::new(file.take(MAX_LEGACY_BYTES)))?;
+        if !valid_account(&data.username) {
+            return Err("ID tài khoản Wikidich không hợp lệ.".into());
+        }
+        Ok(data)
+    }
+
+    pub fn inspect_legacy(path: &Path) -> Result<(String, usize), CoreError> {
+        let data = Self::read_legacy(path)?;
+        let count = data
+            .book_ids
+            .iter()
+            .filter(|id| !id.trim().is_empty())
+            .collect::<BTreeSet<_>>()
+            .len();
+        Ok((data.username, count))
+    }
+
+    pub fn import_legacy(&self, path: &Path) -> Result<WorksView, CoreError> {
+        let mut data = Self::read_legacy(path)?;
         let mut catalog = self.load(&data.username)?;
         let mut seen: BTreeSet<_> = catalog.book_ids.iter().cloned().collect();
+        let mut added = false;
         for id in data.book_ids {
             if id.trim().is_empty() {
                 continue;
             }
             if seen.insert(id.clone()) {
+                added = true;
                 catalog.book_ids.push(id.clone());
             }
             let incoming = data.books.remove(&id).unwrap_or_default();
@@ -320,7 +340,9 @@ impl WorksStore {
                 book.entry(key).or_insert(value);
             }
         }
-        catalog.full_works_ids = None;
+        if added {
+            catalog.full_works_ids = None;
+        }
         self.save(catalog)
     }
 

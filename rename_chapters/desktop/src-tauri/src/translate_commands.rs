@@ -545,6 +545,7 @@ pub struct FreeTextTranslateRequest {
     #[serde(default)]
     pub target_lang: String,
     pub set_name: Option<String>,
+    pub reader_book: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -552,6 +553,54 @@ pub struct LoadedTextFile {
     pub path: String,
     pub text: String,
     pub encoding: String,
+}
+
+fn reader_book_key(key: &str) -> String {
+    if let Some(id) = key
+        .strip_prefix("local:")
+        .and_then(|id| id.parse::<u32>().ok())
+    {
+        format!("lib_{id}")
+    } else {
+        format!(
+            "online_{}",
+            novel_studio_core::vbook::package::content_key(key.as_bytes())
+        )
+    }
+}
+
+#[tauri::command]
+pub async fn edit_reader_dich_ngay_name(
+    app: AppHandle,
+    source: String,
+    target: String,
+    book: Option<String>,
+) -> Result<(), String> {
+    if source.trim().is_empty()
+        || source.chars().count() > 80
+        || target.trim().is_empty()
+        || target.len() > 1024
+    {
+        return Err("Tên gốc hoặc tên dịch không hợp lệ.".into());
+    }
+    run_translate(app, move |store, _, _| {
+        let book = book.as_deref().map(reader_book_key);
+        if let Some(book) = book.as_deref() {
+            store.update_name_set_entry(
+                &source,
+                &target,
+                None,
+                false,
+                Some(book),
+                Some("reader_selection"),
+                None,
+            )?;
+        } else {
+            store.set_global_name(&source, &target)?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -566,11 +615,17 @@ pub async fn translate_free_text(
             Some(ref mut t) => Some(t as &mut dyn TranslationHttpTransport),
             None => None,
         };
-        let mut result = store.translate_free_text(
+        let book = request
+            .reader_book
+            .as_deref()
+            .filter(|key| !key.is_empty())
+            .map(reader_book_key);
+        let mut result = store.translate_scoped_text(
             &request.text,
             &request.translation_mode,
             &request.target_lang,
             request.set_name.as_deref(),
+            book.as_deref(),
             transport_ref,
         )?;
         if request.translation_mode == "server" && result.target_lang == "vi" {

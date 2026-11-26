@@ -2,14 +2,14 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use novel_studio_core::{CoreError, legacy_reader, library};
+use novel_studio_core::{CoreError, library};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::translate_commands::library_workspace_dir;
 use crate::workspace::Workspace;
 
-async fn run<T: Send + 'static>(
+pub(crate) async fn run<T: Send + 'static>(
     app: AppHandle,
     action: impl FnOnce(library::Library, Option<PathBuf>) -> Result<T, CoreError> + Send + 'static,
 ) -> Result<T, String> {
@@ -82,9 +82,7 @@ pub async fn library_export_file(
 }
 
 #[tauri::command]
-pub async fn import_library(
-    window: Window,
-) -> Result<Option<library::ImportResult>, String> {
+pub async fn import_library(window: Window) -> Result<Option<library::ImportResult>, String> {
     run(window.app_handle().clone(), move |library, _| {
         let Some(files) = window
             .dialog()
@@ -322,56 +320,6 @@ pub async fn update_library_notes(
     notes: String,
 ) -> Result<Option<String>, String> {
     run(app, move |library, _| library.update_notes(id, notes)).await
-}
-
-#[tauri::command]
-pub async fn pick_legacy_reader_db(window: Window) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(file) = window
-            .dialog()
-            .file()
-            .set_parent(&window)
-            .set_title("Chọn cơ sở dữ liệu Reader cũ (reader.db)")
-            .add_filter("SQLite database", &["db", "sqlite", "sqlite3"])
-            .blocking_pick_file()
-        else {
-            return Ok(None);
-        };
-        let path = file.into_path().map_err(|err| err.to_string())?;
-        Ok(Some(path.display().to_string()))
-    })
-    .await
-    .map_err(|err| err.to_string())?
-}
-
-#[tauri::command]
-pub async fn inspect_legacy_reader_db(
-    app: AppHandle,
-    db_path: String,
-) -> Result<legacy_reader::LegacyReaderInspect, String> {
-    run(app, move |library, interpreter| {
-        legacy_reader::inspect_sqlite(
-            &library,
-            PathBuf::from(&db_path).as_path(),
-            interpreter.as_deref(),
-        )
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn import_legacy_reader_db(
-    app: AppHandle,
-    db_path: String,
-) -> Result<library::LegacyImportResult, String> {
-    run(app, move |library, interpreter| {
-        legacy_reader::import_sqlite(
-            &library,
-            PathBuf::from(&db_path).as_path(),
-            interpreter.as_deref(),
-        )
-    })
-    .await
 }
 
 const COVER_LIMIT: usize = 5 * 1024 * 1024;

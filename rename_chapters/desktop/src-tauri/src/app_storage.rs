@@ -16,6 +16,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "library.json",
     "library.lock",
     "library-covers",
+    "legacy-reader-books",
     crate::reader_edits::DIRECTORY,
     "vbook-saved",
     "vbook-reading.json",
@@ -363,9 +364,7 @@ pub fn storage_location(app: AppHandle) -> Result<StorageLocation, String> {
 }
 
 #[tauri::command]
-pub async fn choose_storage_location(
-    window: Window,
-) -> Result<Option<StorageLocation>, String> {
+pub async fn choose_storage_location(window: Window) -> Result<Option<StorageLocation>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = window
             .dialog()

@@ -585,6 +585,81 @@ fn dictionary(path: &Path, settings: &Settings) -> Result<QuickDictionary, Strin
     }
     Ok(dictionary)
 }
+fn quick_context(
+    app: &AppHandle,
+    book: Option<&str>,
+) -> Result<(Arc<QuickDictionary>, QuickPolicy, QuickDictionary), String> {
+    let state = app.state::<QuickTranslation>();
+    let mut cache = state.0.lock().map_err(|err| err.to_string())?;
+    let path = settings_path(app)?;
+    let settings = prepared_settings(&path)?;
+    if cache.is_none() {
+        *cache = Some(Arc::new(dictionary(&path, &settings)?));
+    }
+    let options = &settings.options;
+    let mut overlay = QuickDictionary::default();
+    if let Some(entries) = book.and_then(|key| settings.book_edits.get(key)) {
+        for kind in KINDS {
+            if (kind == "rules" && !options.use_rules)
+                || (kind == "pronouns" && !options.use_pronouns)
+            {
+                continue;
+            }
+            for (word, value) in entries.get(kind).into_iter().flatten() {
+                overlay
+                    .add_entry(
+                        word_kind(kind),
+                        word,
+                        value,
+                        options.short,
+                        options.simplify,
+                    )
+                    .map_err(|err| err.to_string())?;
+            }
+        }
+    }
+    let base = Arc::clone(cache.as_ref().ok_or("Thiếu từ điển QT.")?);
+    if base.is_empty() && overlay.is_empty() {
+        return Err("Thêm từ điển QT trong Cài đặt → Đọc truyện.".into());
+    }
+    if base.is_empty() && options.use_rules {
+        overlay.add_builtin_rules().map_err(|err| err.to_string())?;
+    }
+    let policy = QuickPolicy {
+        names_first: options.names_first,
+        personal_first: options.personal_first,
+        by_sentence: options.by_sentence,
+        simplify: options.simplify,
+        use_rules: options.use_rules,
+        max_phrase: options.max_phrase,
+    };
+    Ok((base, policy, overlay))
+}
+
+#[tauri::command]
+pub async fn quick_selection_originals(
+    app: AppHandle,
+    paragraph: String,
+    selected: String,
+    book: String,
+) -> Result<Vec<String>, String> {
+    if paragraph.len() > 24_000 || selected.len() > 1024 || selected.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let (base, policy, overlay) = quick_context(&app, Some(&book))?;
+        base.matching_originals(
+            &paragraph,
+            &selected,
+            policy,
+            (!overlay.is_empty()).then_some(&overlay),
+        )
+        .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub async fn quick_translate_text(
     app: AppHandle,
@@ -605,53 +680,7 @@ pub async fn quick_translate_batch(
         return Err("Đoạn văn quá dài để dịch một lần.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<QuickTranslation>();
-        let (dictionary, policy, overlay) = {
-            let mut cache = state.0.lock().map_err(|err| err.to_string())?;
-            let path = settings_path(&app)?;
-            let settings = prepared_settings(&path)?;
-            if cache.is_none() {
-                *cache = Some(Arc::new(dictionary(&path, &settings)?));
-            }
-            let options = &settings.options;
-            let mut overlay = QuickDictionary::default();
-            if let Some(entries) = book.as_ref().and_then(|key| settings.book_edits.get(key)) {
-                for kind in KINDS {
-                    if (kind == "rules" && !options.use_rules)
-                        || (kind == "pronouns" && !options.use_pronouns)
-                    {
-                        continue;
-                    }
-                    for (word, value) in entries.get(kind).into_iter().flatten() {
-                        overlay
-                            .add_entry(
-                                word_kind(kind),
-                                word,
-                                value,
-                                options.short,
-                                options.simplify,
-                            )
-                            .map_err(|err| err.to_string())?;
-                    }
-                }
-            }
-            let base = Arc::clone(cache.as_ref().ok_or("Thiếu từ điển QT.")?);
-            if base.is_empty() && overlay.is_empty() {
-                return Err("Thêm từ điển QT trong Cài đặt → Đọc truyện.".into());
-            }
-            if base.is_empty() && options.use_rules {
-                overlay.add_builtin_rules().map_err(|err| err.to_string())?;
-            }
-            let policy = QuickPolicy {
-                names_first: options.names_first,
-                personal_first: options.personal_first,
-                by_sentence: options.by_sentence,
-                simplify: options.simplify,
-                use_rules: options.use_rules,
-                max_phrase: options.max_phrase,
-            };
-            (base, policy, overlay)
-        };
+        let (dictionary, policy, overlay) = quick_context(&app, book.as_deref())?;
         let mut bytes = 0;
         values
             .into_iter()

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { observeReadingTime } from './reading-time.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
+  import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
+  import { readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
   import QuickTermEditor from './QuickTermEditor.svelte';
   import { quickDictionaryChanges } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
@@ -29,16 +31,13 @@
     getReaderGlobalDicts,
     getReaderNameSets,
     getReaderTranslationCacheStats,
-    importLegacyReaderDb,
     importLibrary,
     importReaderNameSetText,
-    inspectLegacyReaderDb,
     libraryOverview,
     listLibraryBookmarks,
     listLibraryChapters,
     listReaderNameHistory,
     mapReaderSelectionToName,
-    pickLegacyReaderDb,
     readLibrary,
     readLibraryChapter,
     writeLibraryChapterEdit,
@@ -56,8 +55,6 @@
     updateReaderNameEntry,
     type BookNameHistoryRow,
     type GlobalDictsState,
-    type LegacyImportResult,
-    type LegacyReaderInspect,
     type LibraryBookmark,
     type LibraryChapterContent,
     type LibraryChapterList,
@@ -75,10 +72,11 @@
   import { translate, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
 
-  let { locale = 'vi', active, onFullscreenChange, onTranslationSettings, onStorage, onOpenOnline }: {
+  let { locale = 'vi', active, onFullscreenChange, onTranslationSettings, onStorage, onOpenOnline, onRecover }: {
     locale?: AppLocale; active: boolean; onFullscreenChange: (enabled: boolean) => void;
     onTranslationSettings: () => void;
     onStorage: () => void;
+    onRecover: () => void;
     onOpenOnline: (visit: OnlineVisit, action?: ShelfAction) => void;
   } = $props();
   const t = (key: I18nKey, params?: Record<string, string | number>) => translate(locale, key, params);
@@ -106,11 +104,10 @@
   let cursors = $state<Array<ReadingCursor | null>>([null]);
 
   // Selection & Edit Name V3 state
-  let selectionSnapshot = $state<{
-    text: string;
-    startOffset: number;
-    endOffset: number;
-  } | null>(null);
+  let selectionSnapshot = $state.raw<ReaderSelection | null>(null);
+  let selectedEngine = $state('');
+  let translationEditRatio: number | null = null;
+  let selectionTimer: ReturnType<typeof setTimeout> | undefined;
   let selectionMapped = $state<SelectionNameMapResult | null>(null);
   let selectionSourceInput = $state('');
   let selectionTargetInput = $state('');
@@ -184,7 +181,6 @@
   let nameManagerDialog: HTMLDialogElement;
   let nameSuggestDialog: HTMLDialogElement;
   let bookmarksDialog: HTMLDialogElement;
-  let legacyDialog: HTMLDialogElement;
 
   // Bookmarks, reading ratio & notes state
   let bookmarks = $state<LibraryBookmark[]>([]);
@@ -195,11 +191,7 @@
   let progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Legacy SQLite import state
-  let legacyDbPath = $state('');
-  let legacyInspect = $state<LegacyReaderInspect | null>(null);
-  let legacyImportResult = $state<LegacyImportResult | null>(null);
-  let legacyBusy = $state(false);
-  let legacyError = $state('');
+
 
   const current = $derived(books.find((book) => book.id === selected));
   observeReadingTime(() => active && current && (chapter || page?.text) && pending !== 'read' ? 'read' : undefined);
@@ -374,49 +366,26 @@
     });
   }
 
-  function countUnicodeChars(str: string): number {
-    return Array.from(str).length;
+  function captureChapterSelection() {
+    clearTimeout(selectionTimer);
+    if (document.querySelector('dialog[open]')) return;
+    if (!active || !chapter || readMode !== 'chapter') { selectionSnapshot = null; return; }
+    selectionTimer = setTimeout(() => { selectionSnapshot = readerSelection(chapterTextNode); }, 70);
   }
 
-  function captureChapterSelection() {
-    if (!chapterTextNode || readMode !== 'chapter' || !chapter || viewLang === 'quick' || readerTranslationText.has(chapter.text)) {
-      selectionSnapshot = null;
-      return;
-    }
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
-      selectionSnapshot = null;
-      return;
-    }
-    const range = sel.getRangeAt(0);
-    if (!chapterTextNode.contains(range.commonAncestorContainer)) {
-      selectionSnapshot = null;
-      return;
-    }
-    const rawSelected = sel.toString().trim();
-    if (!rawSelected || rawSelected.length > 360) {
-      selectionSnapshot = null;
-      return;
-    }
-    try {
-      const preRange = document.createRange();
-      preRange.selectNodeContents(chapterTextNode);
-      preRange.setEnd(range.startContainer, range.startOffset);
-      const startOffset = countUnicodeChars(preRange.toString());
-      const selectedChars = countUnicodeChars(range.toString());
-      const endOffset = startOffset + Math.max(1, selectedChars);
-      selectionSnapshot = {
-        text: rawSelected,
-        startOffset,
-        endOffset,
-      };
-    } catch {
-      selectionSnapshot = {
-        text: rawSelected,
-        startOffset: 0,
-        endOffset: countUnicodeChars(rawSelected),
-      };
-    }
+  function dismissSelection() {
+    window.getSelection()?.removeAllRanges();
+    selectionSnapshot = null;
+  }
+
+  const nameEngine = $derived((chapter && readerTranslationText.has(chapter.text) && selectedEngine) ||
+    (viewLang === 'quick' ? 'qt' : 'dichngay'));
+
+  function editSelectedName() {
+    if (!selectionSnapshot || !chapter) return;
+    if (nameEngine === 'qt') openQuickTerm();
+    else if (readerTranslationText.has(chapter.text)) openQuickTerm(nameEngine === 'dichngay' ? 'dichngay' : 'qt');
+    else void openSelectionEditNameModal();
   }
 
   function onReaderKeydown(event: KeyboardEvent) {
@@ -443,7 +412,7 @@
     }
   }
 
-  async function reload() {
+  export async function reload() {
     pending = 'load';
     catalogError = '';
     try {
@@ -678,73 +647,6 @@
     }
   }
 
-  function openLegacyImportModal() {
-    legacyError = '';
-    legacyImportResult = null;
-    legacyDialog.showModal();
-  }
-
-  async function chooseAndInspectLegacyDb() {
-    if (legacyBusy) return;
-    legacyBusy = true;
-    legacyError = '';
-    legacyImportResult = null;
-    try {
-      const picked = await pickLegacyReaderDb();
-      if (!picked) return;
-      legacyDbPath = picked;
-      legacyInspect = await inspectLegacyReaderDb(picked);
-    } catch (cause) {
-      legacyError = String(cause);
-    } finally {
-      legacyBusy = false;
-    }
-  }
-
-  async function inspectLegacyDbByPath() {
-    const trimmed = legacyDbPath.trim();
-    if (!trimmed || legacyBusy) return;
-    legacyBusy = true;
-    legacyError = '';
-    legacyImportResult = null;
-    try {
-      legacyInspect = await inspectLegacyReaderDb(trimmed);
-    } catch (cause) {
-      legacyError = String(cause);
-    } finally {
-      legacyBusy = false;
-    }
-  }
-
-  async function confirmImportLegacyDb() {
-    const targetPath = legacyInspect?.db_path || legacyDbPath.trim();
-    if (!targetPath || legacyBusy) return;
-    legacyBusy = true;
-    legacyError = '';
-    try {
-      legacyImportResult = await importLegacyReaderDb(targetPath);
-      await reload();
-      legacyInspect = await inspectLegacyReaderDb(targetPath);
-    } catch (cause) {
-      legacyError = String(cause);
-    } finally {
-      legacyBusy = false;
-    }
-  }
-
-  function legacyStatusLabel(status: string): string {
-    switch (status) {
-      case 'ready':
-        return 'Sẵn sàng nhập';
-      case 'already_in_library':
-        return 'Đã có';
-      case 'missing_source':
-        return 'Thiếu tệp nguồn';
-      default:
-        return 'Chưa hỗ trợ';
-    }
-  }
-
   async function translateQuickChapter() {
     const revision = $quickDictionaryChanges;
     if (!chapter || selected === null || (quickText !== null && quickRevision === revision)) return;
@@ -833,35 +735,45 @@
     }
   }
 
-  function openQuickTerm() {
+  function openQuickTerm(mode: 'qt' | 'dichngay' = 'qt') {
     if (selected === null || !chapter) return;
-    quickTermEditor.open('local:' + selected, selectionSnapshot?.text ?? '', () => {
-      selectionSnapshot = null;
+    const snap = selectionSnapshot;
+    const context = snap ? selectedParagraph(chapter.text, displayedChapterText, snap.paragraph) : '';
+    const translated = displayedChapterText !== chapter.text;
+    quickTermEditor.open('local:' + selected, snap?.text ?? '', () => {
+      if (readerTranslationText.has(chapter?.text ?? '')) translationEditRatio = currentScrollRatio();
+      dismissSelection();
       quickText = null;
       if (viewLang === 'quick') {
         const ratio = currentScrollRatio();
         void translateQuickChapter().then(() => restoreScrollRatio(ratio));
       }
-    });
+    }, translated ? context : '', mode, translated);
   }
 
   async function openSelectionEditNameModal() {
     if (selected === null || !chapter) return;
     const snap = selectionSnapshot;
+    if (mappingBusy) return;
     selectionMapped = null;
     selectionSourceInput = '';
     selectionTargetInput = snap?.text ?? '';
     selectionNameDialog.showModal();
 
     if (!snap || !snap.text) return;
+    if (displayedChapterText === chapter.text) {
+      selectionSourceInput = Array.from(snap.text).slice(0, 80).join('');
+      selectionTargetInput = '';
+      return;
+    }
     mappingBusy = true;
     try {
       const mapped = await mapReaderSelectionToName({
         book_id: selected,
         chapter_index: chapter.index,
         selected_text: snap.text,
-        start_offset: snap.startOffset,
-        end_offset: snap.endOffset,
+        start_offset: [...displayedChapterText.slice(0, snap.start)].length,
+        end_offset: [...displayedChapterText.slice(0, snap.end)].length,
         translation_mode: translateMode,
         translated_text: viewLang === 'trans' ? displayedChapterText : chapter.text,
       });
@@ -1214,16 +1126,23 @@
   observeToast("success", () => !catalogError ? message : null);
   observeToast("error", () => readError);
   observeToast("error", () => bookmarkError);
-  observeToast("error", () => legacyError);
 </script>
 
 <svelte:window onkeydown={onReaderKeydown} />
+<svelte:document onselectionchange={captureChapterSelection} />
 
 {#snippet libraryTranslate()}
     <ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
       scopeBook={selected !== null ? 'local:' + selected : ''} authors={authorInputs}
       text={readerTranslationInputs} kind={selected === null ? 'discovery' : 'chapterContent'}
-      onResult={values => { readerTranslationText = values; }} onAuthors={values => { readerAuthorText = values; }}
+      onResult={(values, engine) => {
+        readerTranslationText = values;
+        selectedEngine = engine ?? '';
+        if (chapter && values.has(chapter.text) && translationEditRatio !== null) {
+          restoreScrollRatio(translationEditRatio);
+          translationEditRatio = null;
+        }
+      }} onAuthors={values => { readerAuthorText = values; }}
       onOriginal={() => { viewLang = 'raw'; }} />
 {/snippet}
 
@@ -1245,11 +1164,11 @@
       id="library-legacy-import-btn"
       class="button subtle icon-label"
       type="button"
-      title="Nhập dữ liệu Reader cũ (SQLite)"
+      title="Khôi phục dữ liệu Novel Studio cũ"
       disabled={pending !== null}
-      onclick={openLegacyImportModal}
+      onclick={onRecover}
     >
-      <StudioIcon name="download" size={16} /><span class="hide-xs">Nhập cũ</span>
+      <StudioIcon name="download" size={16} /><span class="hide-xs">Khôi phục</span>
     </button>
     <button class="button subtle icon-label" type="button" title="Quản lý Từ điển / Name riêng" disabled={pending !== null} onclick={openNameManager}>
       <StudioIcon name="text" size={16} /><span class="hide-xs">Từ điển</span>
@@ -1382,29 +1301,9 @@
       </header>
     {/if}
 
-    {#if selectionSnapshot && readMode === 'chapter' && chapter && (!fullscreen.enabled || fullscreen.controls)}
-      <div class="selection-bar" role="region" aria-label="Thao tác đoạn bôi đen">
-        <span class="selection-preview">
-          Đã bôi đen: <strong>“{selectionSnapshot.text}”</strong>
-        </span>
-        <div class="selection-actions">
-          <button
-            type="button"
-            class="button primary"
-            disabled={pending !== null}
-            onclick={viewLang === 'quick' ? openQuickTerm : openSelectionEditNameModal}
-          >
-            Sửa tên đã chọn
-          </button>
-          <button
-            type="button"
-            class="button subtle"
-            onclick={() => (selectionSnapshot = null)}
-          >
-            Đóng
-          </button>
-        </div>
-      </div>
+    {#if active && selectionSnapshot && chapterTextNode}
+      <ReaderSelectionToolbar selected={selectionSnapshot} container={chapterTextNode} onEdit={editSelectedName} onDismiss={dismissSelection}
+        engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
     {/if}
 
     {#if current && (!fullscreen.enabled || fullscreen.controls)}
@@ -1547,9 +1446,9 @@
     </header>
     <p class="modal-hint">
       {#if mappingBusy}
-        Đang đối chiếu vị trí đoạn chọn với bảng Unit Map…
+        Đang tìm cụm gốc…
       {:else if selectionMapped?.source_candidate}
-        Đã khớp <strong>{selectionMapped.match_type}</strong> (độ tin cậy {(selectionMapped.score * 100).toFixed(0)}%) · Bộ đang dùng: <strong>{nameSetState.active_set}</strong>
+        Tên dịch sẽ lưu vào <strong>{nameSetState.active_set}</strong>.
       {:else}
         Nhập hoặc chọn cụm chữ Hán gốc để gán tên tiếng Việt.
       {/if}
@@ -1601,6 +1500,14 @@
       </label>
     </div>
 
+    <div class="chip-row" aria-label="Viết hoa tên dịch">
+      <button type="button" class="chip-btn" title="Viết thường" onclick={() => { selectionTargetInput = selectionTargetInput.toLocaleLowerCase('vi'); }}>aa</button>
+      <button type="button" class="chip-btn" title="Viết hoa đầu từng từ" onclick={() => {
+        selectionTargetInput = selectionTargetInput.toLocaleLowerCase('vi').replace(/(^|[^\p{L}])(\p{L})/gu, (_, prefix, letter) => prefix + letter.toLocaleUpperCase('vi'));
+      }}>Aa Aa</button>
+      <button type="button" class="chip-btn" title="Viết hoa toàn bộ" onclick={() => { selectionTargetInput = selectionTargetInput.toLocaleUpperCase('vi'); }}>AA</button>
+    </div>
+
     {#if selectionMapped?.source_context}
       <div class="context-card">
         <div><small>Ngữ cảnh gốc:</small> <span>{selectionMapped.source_context}</span></div>
@@ -1620,8 +1527,8 @@
         </button>
       {/if}
       <button type="button" class="button" onclick={() => selectionNameDialog.close()}>Hủy</button>
-      <button type="submit" class="button primary" disabled={pending !== null}>
-        {selectionExistingMeta ? 'Cập nhật & Dịch lại' : 'Lưu Name & Dịch lại'}
+      <button type="submit" class="button primary" disabled={mappingBusy || pending !== null}>
+        {selectionExistingMeta ? 'Cập nhật và dịch lại' : 'Lưu và dịch lại'}
       </button>
     </div>
   </form>
@@ -2145,98 +2052,6 @@
   </div>
 </dialog>
 
-<dialog id="library-legacy-dialog" class="modal-box modal-wide" bind:this={legacyDialog} aria-labelledby="library-legacy-title">
-  <div class="modal-head">
-    <div>
-      <h2 id="library-legacy-title">Nhập dữ liệu Reader cũ (SQLite)</h2>
-      <p class="modal-hint">Đọc chỉ-đọc tệp <code>reader.db</code> để chuyển kệ sách, vị trí đọc dở và ghi chú vào Novel Studio.</p>
-    </div>
-    <button type="button" class="button subtle" onclick={() => legacyDialog.close()}>Đóng</button>
-  </div>
-
-  <div class="input-with-btn legacy-path-bar">
-    <input
-      id="legacy-db-path-input"
-      type="text"
-      placeholder="Đường dẫn tới reader.db…"
-      bind:value={legacyDbPath}
-      disabled={legacyBusy}
-    />
-    <button type="button" class="button" disabled={legacyBusy || !legacyDbPath.trim()} onclick={inspectLegacyDbByPath}>
-      Kiểm tra
-    </button>
-    <button type="button" class="button primary" disabled={legacyBusy} onclick={chooseAndInspectLegacyDb}>
-      Chọn tệp…
-    </button>
-  </div>
-
-
-  {#if legacyImportResult}
-    <p class="notice" role="status">
-      Đã nhập {legacyImportResult.imported} truyện · Bỏ qua {legacyImportResult.skipped_existing} đã có và {legacyImportResult.skipped_missing} thiếu tệp/chưa hỗ trợ.
-    </p>
-  {/if}
-
-  {#if legacyInspect}
-    <div class="legacy-summary">
-      <span>Tổng: <strong class="num-stat">{legacyInspect.total_books}</strong></span>
-      <span>Sẵn sàng: <strong class="num-stat">{legacyInspect.ready_count}</strong></span>
-      <span>Đã có: <strong class="num-stat">{legacyInspect.existing_count}</strong></span>
-      <span>Thiếu tệp: <strong class="num-stat">{legacyInspect.missing_count}</strong></span>
-      <span>Chưa hỗ trợ: <strong class="num-stat">{legacyInspect.unsupported_count}</strong></span>
-    </div>
-
-    <div class="dict-table-wrap">
-      <table class="dict-table">
-        <thead>
-          <tr>
-            <th>Tên truyện</th>
-            <th>Tiến độ</th>
-            <th>Trạng thái</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#if legacyInspect.books.length}
-            {#each legacyInspect.books as book (book.book_id)}
-              <tr>
-                <td>
-                  <strong>{book.title}</strong>
-                  {#if book.source_path}
-                    <div class="legacy-subpath">{book.source_path}</div>
-                  {/if}
-                </td>
-                <td class="num-stat">
-                  {#if book.last_chapter !== undefined && book.last_chapter !== null}
-                    Ch.{book.last_chapter + 1}{book.last_read_ratio !== undefined && book.last_read_ratio !== null ? ` (${Math.round(book.last_read_ratio * 100)}%)` : ''}
-                  {:else}
-                    Chưa đọc
-                  {/if}
-                </td>
-                <td><span class="kind-tag">{legacyStatusLabel(book.status)}</span></td>
-              </tr>
-            {/each}
-          {:else}
-            <tr><td colspan="3" class="empty-cell">Cơ sở dữ liệu chưa có truyện nào.</td></tr>
-          {/if}
-        </tbody>
-      </table>
-    </div>
-  {/if}
-
-  <div class="dialog-actions">
-    <button type="button" class="button" onclick={() => legacyDialog.close()}>Đóng</button>
-    <button
-      id="legacy-import-confirm-btn"
-      type="button"
-      class="button primary"
-      disabled={legacyBusy || !legacyInspect || legacyInspect.ready_count === 0}
-      onclick={confirmImportLegacyDb}
-    >
-      {legacyBusy ? 'Đang nhập…' : `Nhập ${legacyInspect?.ready_count ?? 0} truyện vào Thư viện`}
-    </button>
-  </div>
-</dialog>
-
 <style>
   .reader-translation-tools { display: flex; justify-content: flex-end; }
   .heading[hidden], .shelf[hidden] { display: none; }
@@ -2330,14 +2145,6 @@
     background: var(--accent); color: #fff;
   }
 
-  .selection-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    padding: 8px 14px; background: var(--selection); border-bottom: 1px solid var(--line);
-    font-size: 13px;
-  }
-  .selection-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .selection-actions { display: flex; align-items: center; gap: 8px; }
-
   .toc-panel {
     border-bottom: 1px solid var(--line);
     background: var(--inset);
@@ -2388,7 +2195,7 @@
   }
   .reader-immersive .proof-head { inset-block-start: env(safe-area-inset-top); border-bottom: 1px solid var(--reader-rule); }
   .reader-immersive .proof-footer { inset-block-end: env(safe-area-inset-bottom); border-top: 1px solid var(--reader-rule); }
-  .reader-immersive .selection-bar, .reader-immersive .toc-panel, .reader-immersive .reader-file-error {
+  .reader-immersive .toc-panel, .reader-immersive .reader-file-error {
     position: absolute; z-index: 4; inset: 60px 0 auto;
   }
   .reader-immersive .reading-body { flex: 1 1 auto; min-height: 0; max-height: none; }
@@ -2546,11 +2353,4 @@
   .bookmark-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #book-notes-textarea { width: 100%; font-family: inherit; font-size: 13px; padding: 8px; resize: vertical; }
 
-  .legacy-path-bar { grid-template-columns: 1fr auto auto; margin-bottom: 12px; }
-  .legacy-summary {
-    display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px;
-    padding: 8px 12px; border-radius: var(--radius-sm); background: var(--inset); border: 1px solid var(--line);
-    font-size: 13px;
-  }
-  .legacy-subpath { font-size: 11.5px; color: var(--muted); word-break: break-all; }
 </style>

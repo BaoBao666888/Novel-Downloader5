@@ -5,7 +5,7 @@
   import { toast } from './toasts';
   import { quickTranslateAuthors, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
   import {
-    defaultTranslation, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderValues,
+    defaultTranslation, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderValues,
     type ReaderTextKind, type ReaderTranslation, type TranslationScope,
   } from './reader-translation';
 
@@ -27,7 +27,7 @@
     onAuthors?: (values: Map<string, string>) => void;
     onOriginal?: () => void;
     kind: ReaderTextKind;
-    onResult: (values: Map<string, string>) => void;
+    onResult: (values: Map<string, string>, engine?: string) => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
@@ -70,6 +70,7 @@
       }
     }
     const request = ++runId;
+    if (selection?.engine === 'dichngay') void $dichNgayNamesChanged;
     const contextKey = JSON.stringify([scopeBook, extension, context, selection, source, trusted]);
     if (!enabled) return;
     const raw = original || !selection || selection.engine === 'raw';
@@ -110,16 +111,16 @@
       const result = await translateReaderValues(sourceText, selection, context, source, trust, current, scopeBook);
       if (stickyOnce && current()) {
         for (const text of sourceText) subtitleCache.set(text, result.get(text) ?? text);
-        onResult(new Map(inputs.map(text => [text, subtitleCache.get(text) ?? text])));
+        onResult(new Map(inputs.map(text => [text, subtitleCache.get(text) ?? text])), selection.engine);
       }
-      if (current() && !stickyOnce && chapters.length) onResult(new Map([...lastToc, ...result]));
+      if (current() && !stickyOnce && chapters.length) onResult(new Map([...lastToc, ...result]), selection.engine);
       if (current() && chapters.length) {
         const names = await translateReaderValues(chapters, selection, 'tableOfContent', source, trust, current, scopeBook);
         if (!current()) return;
         lastToc = names;
         for (const [original, local] of names) result.set(original, local);
       }
-      if (current() && !stickyOnce) onResult(result);
+      if (current() && !stickyOnce) onResult(result, selection.engine);
     } catch (error) {
       if (request === runId) toast('error', String(error));
     } finally {

@@ -4,7 +4,7 @@
   import UploadWorkbench from './UploadWorkbench.svelte';
   import WikiWorkbench from './WikiWorkbench.svelte';
 
-  let { active, parentBusy }: { active: boolean; parentBusy: boolean } = $props();
+  let { active, parentBusy, onRecover, recoveredWiki }: { active: boolean; parentBusy: boolean; onRecover: () => void; recoveredWiki?: { account: string } } = $props();
   const pages = [
     { id: 'works', title: 'Tác phẩm', icon: 'library' },
     { id: 'upload', title: 'Đăng tải', icon: 'upload' },
@@ -46,6 +46,7 @@
     {#key sessionRevision}<WikiWorkbench
       active={active && page === 'works'}
       onAccountSettings={() => open('account')}
+      {onRecover} {recoveredWiki}
       onUploadBook={handleUploadBook}
     />{/key}
   </div>

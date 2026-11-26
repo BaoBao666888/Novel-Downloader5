@@ -255,9 +255,12 @@ h1, h2, h3, p { margin: 0; }
   .masthead.rail-hidden { transform: translateX(-56px); }
   .masthead.rail-hidden::after { content: ""; position: absolute; inset: 45% 2px auto auto; width: 3px; height: 34px; background: var(--line-strong); border-radius: 4px; }
   .masthead.rail-hidden:hover, .masthead.rail-hidden:has(:focus-visible) { transform: none; }
+  .masthead.rail-hidden:is(:hover, :has(:focus-visible))::after { content: none; }
   .masthead .brand { overflow: hidden; }
-  .masthead .area-nav button { width: 46px; overflow: hidden; transition: width var(--motion-base) var(--ease-out); }
-  .masthead .area-nav button:is(:hover, :focus-visible) { width: 156px; background: var(--sheet); box-shadow: 0 0 0 1px var(--line), 0 4px 14px #0002; }
+  .masthead .area-nav button { width: 46px; overflow: hidden; isolation: isolate; transition: width var(--motion-base) var(--ease-out); }
+  .masthead .area-nav button:is(:hover, :focus-visible) { width: 156px; box-shadow: 0 0 0 1px var(--line), 0 4px 14px #0002; }
+  .masthead .area-nav button[aria-current="page"]:is(:hover, :focus-visible) { background: linear-gradient(var(--selection), var(--selection)), var(--sheet); }
+  .masthead .area-nav button:not([aria-current="page"]):is(:hover, :focus-visible) { background: var(--sheet); }
   .masthead .area-nav button:is(:hover, :focus-visible) .rail-label { opacity: 1; }
   .masthead .rail-theme { padding-inline: 6px; }
 

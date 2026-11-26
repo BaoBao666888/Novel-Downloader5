@@ -15,6 +15,7 @@ use workspace::{
 };
 
 mod app_storage;
+mod legacy_recovery;
 mod library_commands;
 mod quick_translate;
 mod reader_cache;
@@ -858,14 +859,13 @@ fn main() {
             library_commands::add_library_bookmark,
             library_commands::remove_library_bookmark,
             library_commands::update_library_notes,
-            library_commands::pick_legacy_reader_db,
-            library_commands::inspect_legacy_reader_db,
-            library_commands::import_legacy_reader_db,
             wikidich::browser::list_wiki_profiles,
             wikidich::browser::open_wiki,
             wikidich::browser::import_wiki_cookie_from_browser,
             wikidich::works::load_wiki_works,
-            wikidich::works::import_wiki_works,
+            legacy_recovery::pick_legacy_studio_folder,
+            legacy_recovery::inspect_legacy_studio_folder,
+            legacy_recovery::restore_legacy_studio_folder,
             wikidich::works::sync_wiki_works,
             wikidich::works::cancel_wiki_sync,
             wikidich::works::run_wiki_detail_batch,
@@ -900,6 +900,7 @@ fn main() {
             quick_translate::quick_translate_edit,
             quick_translate::quick_translate_text,
             quick_translate::quick_translate_batch,
+            quick_translate::quick_selection_originals,
             quick_translate::quick_translate_authors,
             translate_commands::get_translate_server_config,
             translate_commands::save_translate_server_config,
@@ -921,6 +922,7 @@ fn main() {
             translate_commands::reload_reader_chapter_translation,
             translate_commands::clear_reader_translation_cache,
             translate_commands::translate_free_text,
+            translate_commands::edit_reader_dich_ngay_name,
             translate_commands::pick_and_read_translate_text_file,
             translate_commands::export_translated_text_file,
             upload_commands::list_upload_workspace,

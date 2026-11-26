@@ -5,8 +5,7 @@ use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
 use novel_studio_core::wiki_works::{WorksBatchKind, WorksStore, WorksView};
-use tauri::{AppHandle, Emitter, Manager, Window};
-use tauri_plugin_dialog::DialogExt;
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::secret_store::SessionSecretStore;
 use crate::upload_commands::upload_workspace_dir;
@@ -49,32 +48,18 @@ pub async fn load_wiki_works(app: AppHandle, account: String) -> Result<WorksVie
     .map_err(|err| err.to_string())?
 }
 
-#[tauri::command]
-pub async fn import_wiki_works(window: Window) -> Result<Option<WorksView>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(file) = window
-            .dialog()
-            .file()
-            .set_parent(&window)
-            .set_title("Nhập danh sách Wikidich từ Python")
-            .add_filter("JSON", &["json"])
-            .blocking_pick_file()
-        else {
-            return Ok(None);
-        };
-        let path = file.into_path().map_err(|err| err.to_string())?;
-        let runtime = window.state::<WikiWorksRuntime>();
-        let _guard = runtime
-            .write
-            .try_lock()
-            .map_err(|_| "Đang xử lý danh sách Wikidich.")?;
-        store(window.app_handle())?
-            .import_legacy(&path)
-            .map(Some)
-            .map_err(|err| err.to_string())
-    })
-    .await
-    .map_err(|err| err.to_string())?
+pub(crate) fn import_recovered_works(
+    app: &AppHandle,
+    path: &std::path::Path,
+) -> Result<WorksView, String> {
+    let runtime = app.state::<WikiWorksRuntime>();
+    let _guard = runtime
+        .write
+        .try_lock()
+        .map_err(|_| "Đang xử lý danh sách Wikidich.")?;
+    store(app)?
+        .import_legacy(path)
+        .map_err(|err| err.to_string())
 }
 
 #[tauri::command]

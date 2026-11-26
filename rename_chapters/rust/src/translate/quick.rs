@@ -353,6 +353,60 @@ impl QuickDictionary {
         policy: QuickPolicy,
         scope: Option<&Self>,
     ) -> Result<String, CoreError> {
+        self.render(text, policy, scope, None)
+    }
+
+    /// Find exact dictionary matches within the paragraph that supplied the selection.
+    pub fn matching_originals(
+        &self,
+        paragraph: &str,
+        selected: &str,
+        policy: QuickPolicy,
+        scope: Option<&Self>,
+    ) -> Result<Vec<String>, CoreError> {
+        let key = |text: &str| {
+            text.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+        };
+        let needle = key(selected);
+        let mut trace = Vec::new();
+        self.render(paragraph, policy, scope, Some(&mut trace))?;
+        let mut candidates = Vec::new();
+        for start in 0..trace.len() {
+            let mut source = String::new();
+            let mut translation = String::new();
+            for (original, meaning) in trace.iter().skip(start).take(12) {
+                if meaning.trim().is_empty() {
+                    break;
+                }
+                source.push_str(original);
+                if !translation.is_empty() {
+                    translation.push(' ');
+                }
+                translation.push_str(meaning);
+                if key(&super::text::normalize_qt_display_text(&translation)) == needle
+                    && source.chars().count() <= 80
+                    && !candidates.contains(&source)
+                {
+                    candidates.push(source.clone());
+                    if candidates.len() == 8 {
+                        return Ok(candidates);
+                    }
+                }
+            }
+        }
+        Ok(candidates)
+    }
+
+    fn render(
+        &self,
+        text: &str,
+        policy: QuickPolicy,
+        scope: Option<&Self>,
+        trace: Option<&mut Vec<(String, String)>>,
+    ) -> Result<String, CoreError> {
         let normalized = if text.contains('\r') {
             super::text::normalize_newlines(text).into()
         } else {
@@ -377,6 +431,7 @@ impl QuickDictionary {
         let mut render = Output {
             text: String::with_capacity(input.len()),
             translated: false,
+            trace,
         };
         let matches = Matcher {
             tables,
@@ -433,7 +488,7 @@ impl Matcher<'_> {
     fn render(
         &self,
         mut text: &str,
-        output: &mut Output,
+        output: &mut Output<'_>,
         rules: Option<[Option<&QuickDictionary>; 2]>,
     ) -> Result<(), CoreError> {
         if let Some(rules) = rules {
@@ -460,7 +515,7 @@ impl Matcher<'_> {
                 found.map(|(len, value)| (start, start + len, value))
             }) {
                 self.words(&text[..start], output, &self.tables)?;
-                output.emit(&value)?;
+                output.emit(&text[start..end], &value)?;
                 text = &text[end..];
             }
         }
@@ -470,7 +525,7 @@ impl Matcher<'_> {
     fn words(
         &self,
         mut text: &str,
-        output: &mut Output,
+        output: &mut Output<'_>,
         tables: &WordTablesPart<'_>,
     ) -> Result<(), CoreError> {
         let Some((table, next)) = tables.split_first() else {
@@ -503,7 +558,7 @@ impl Matcher<'_> {
             best
         }) {
             self.words(&text[..start], output, next)?;
-            output.emit(value)?;
+            output.emit(&text[start..end], value)?;
             text = &text[end..];
         }
         self.words(text, output, next)
@@ -512,12 +567,13 @@ impl Matcher<'_> {
 
 type WordTablesPart<'a> = [[Option<&'a Words>; 2]];
 
-struct Output {
+struct Output<'a> {
     text: String,
     translated: bool,
+    trace: Option<&'a mut Vec<(String, String)>>,
 }
 
-impl Output {
+impl Output<'_> {
     fn check_size(&self) -> Result<(), CoreError> {
         if self.text.len() > MAX_OUTPUT_BYTES {
             return Err("Bản dịch QT vượt quá dung lượng cho phép.".into());
@@ -525,7 +581,10 @@ impl Output {
         Ok(())
     }
 
-    fn emit(&mut self, piece: &str) -> Result<(), CoreError> {
+    fn emit(&mut self, original: &str, piece: &str) -> Result<(), CoreError> {
+        if let Some(trace) = self.trace.as_mut() {
+            trace.push((original.to_owned(), piece.to_owned()));
+        }
         if !piece.is_empty() {
             if self.translated || self.text.ends_with(|ch: char| ch.is_ascii_alphanumeric()) {
                 self.text.push(' ');
@@ -537,6 +596,11 @@ impl Output {
     }
 
     fn raw(&mut self, piece: &str) -> Result<(), CoreError> {
+        if !piece.trim().is_empty()
+            && let Some(trace) = self.trace.as_mut()
+        {
+            trace.push((String::new(), String::new()));
+        }
         if !piece.is_empty() {
             if self.translated && piece.starts_with(|ch: char| ch.is_ascii_alphanumeric()) {
                 self.text.push(' ');
@@ -599,6 +663,36 @@ mod tests {
                 Some(expected)
             );
         }
+    }
+
+    #[test]
+    fn selection_lists_matching_originals_without_guessing_between_homonyms() {
+        let dictionary = words(
+            WordKind::Phrase,
+            "萧炎=Tiêu Viêm\n小炎=Tiêu Viêm\n少爷=thiếu gia",
+        );
+        let policy = QuickPolicy {
+            use_rules: false,
+            ..QuickPolicy::default()
+        };
+        assert_eq!(
+            dictionary
+                .matching_originals("萧炎。小炎少爷", "Tiêu Viêm", policy, None)
+                .unwrap(),
+            ["萧炎", "小炎"]
+        );
+        assert_eq!(
+            dictionary
+                .matching_originals("萧炎。小炎少爷", "Tiêu Viêm thiếu gia", policy, None)
+                .unwrap(),
+            ["小炎少爷"]
+        );
+        assert!(
+            dictionary
+                .matching_originals("萧炎", "Viêm", policy, None)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     fn words(kind: WordKind, entries: &str) -> QuickDictionary {

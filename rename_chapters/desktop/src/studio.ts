@@ -125,7 +125,18 @@ export type WikiWorks = {
   account: string; server_count: number | null; rows: WikiWork[]; detail_batch: WikiDetailProgress | null;
 };
 export const loadWikiWorks = (account: string) => invoke<WikiWorks>('load_wiki_works', { account });
-export const importWikiWorks = () => invoke<WikiWorks | null>('import_wiki_works');
+export type WikiBackup = { account: string; books: number };
+export type LegacyStudioPreview = {
+  reader: LegacyReaderInspect | null; wikidich: WikiBackup | null; errors: string[];
+};
+export type LegacyStudioResult = {
+  reader: LegacyImportResult | null; wikidich: WikiBackup | null; errors: string[];
+};
+export const pickLegacyStudioFolder = () => invoke<string | null>('pick_legacy_studio_folder');
+export const inspectLegacyStudioFolder = (folder: string) =>
+  invoke<LegacyStudioPreview>('inspect_legacy_studio_folder', { folder });
+export const restoreLegacyStudioFolder = (folder: string, reader: boolean, wikidich: boolean) =>
+  invoke<LegacyStudioResult>('restore_legacy_studio_folder', { folder, reader, wikidich });
 export const syncWikiWorks = (account: string) => invoke<WikiWorks>('sync_wiki_works', { account });
 export const cancelWikiSync = () => invoke<void>('cancel_wiki_sync');
 export const runWikiDetailBatch = (account: string, ids?: string[], kind?: WikiBatchKind) =>
@@ -259,12 +270,6 @@ export const removeLibraryBookmark = (id: number, bookmarkId: number) =>
   invoke<LibraryBookmark[]>('remove_library_bookmark', { id, bookmarkId });
 export const updateLibraryNotes = (id: number, notes: string) =>
   invoke<string | null>('update_library_notes', { id, notes });
-export const pickLegacyReaderDb = () => invoke<string | null>('pick_legacy_reader_db');
-export const inspectLegacyReaderDb = (dbPath: string) =>
-  invoke<LegacyReaderInspect>('inspect_legacy_reader_db', { dbPath });
-export const importLegacyReaderDb = (dbPath: string) =>
-  invoke<LegacyImportResult>('import_legacy_reader_db', { dbPath });
-
 export type TranslationMode = 'server' | 'tm_translate_beta';
 
 export type TranslateBatchConfig = {
@@ -450,7 +455,11 @@ export const translateFreeText = (request: {
   translation_mode: TranslationMode;
   target_lang: 'vi' | 'hv';
   set_name?: string | null;
+  reader_book?: string;
 }) => invoke<FreeTextTranslateResult>('translate_free_text', { request });
+
+export const editReaderDichNgayName = (source: string, target: string, book?: string) =>
+  invoke<void>('edit_reader_dich_ngay_name', { source, target, book });
 
 export const pickAndReadTranslateTextFile = () =>
   invoke<LoadedTextFile | null>('pick_and_read_translate_text_file');
@@ -2013,6 +2022,8 @@ export const saveQuickTranslateOptions = (options: QuickOptions) => invoke<Quick
 export const quickTranslateEntries = (kind: string, query: string) => invoke<QuickEntry[]>('quick_translate_entries', { kind, query });
 export const editQuickTranslateEntry = (kind: string, source: string, target: string | null, book?: string) =>
   invoke<QuickConfig>('quick_translate_edit', { kind, source, target, book });
+export const quickSelectionOriginals = (paragraph: string, selected: string, book: string) =>
+  invoke<string[]>('quick_selection_originals', { paragraph, selected, book });
 export const quickTranslateAuthors = (names: string[]) => invoke<string[]>('quick_translate_authors', { names });
 export const quickTranslateBatch = (values: string[], book?: string) => invoke<string[]>('quick_translate_batch', { values, book });
 export const quickTranslateText = (text: string, book?: string) => invoke<string>('quick_translate_text', { text, book });

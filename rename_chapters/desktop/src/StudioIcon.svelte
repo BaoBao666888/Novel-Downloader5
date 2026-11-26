@@ -31,6 +31,7 @@
     shrink: 'M4 9h5V4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5',
     warning: 'M12 8v5 M12 16v.1 M12 3l10 17H2z',
     close: 'm6 6 12 12 M18 6 6 18',
+    copy: 'M8 7V3h13v13h-4 M4 7h13v14H4z',
     save: 'M4 4h13l3 3v13H4z M8 4v6h8V4 M8 20v-6h8v6',
     plus: 'M12 5v14 M5 12h14',
     minus: 'M5 12h14',

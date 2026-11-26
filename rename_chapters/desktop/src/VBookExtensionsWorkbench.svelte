@@ -11,6 +11,8 @@
   import { observeReadingTime } from './reading-time.svelte';
   import type { ShortList } from './vbook-shorts';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
+  import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
+  import { readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
   import QuickTermEditor from './QuickTermEditor.svelte';
   import { quickDictionaryChanges } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
@@ -228,7 +230,11 @@
   let downloadDialog: HTMLDialogElement;
   let quickText = $state<string | null>(null);
   let quickRevision = -1;
-  let onlineSelection = $state('');
+  let onlineSelection = $state.raw<ReaderSelection | null>(null);
+  let onlineParagraphs = $state<HTMLDivElement>();
+  let selectionTimer: ReturnType<typeof setTimeout> | undefined;
+  let selectedEngine = $state('');
+  let translationEditRatio: number | null = null;
   let quickTermEditor: QuickTermEditor;
   let quickVisible = $state(false);
   let quickPending = $state(false);
@@ -390,6 +396,9 @@
     if (exploreChap.kind === 'novel' || exploreChap.kind === 'comic') return 'read';
     if (exploreChap.kind === 'media_tracks' && mediaPlaying) return exploreChap.media_kind === 'audio' ? 'listen' : 'watch';
   });
+  const chapterOriginal = $derived(exploreChap?.kind === 'novel' ? exploreChap.text : '');
+  const chapterDisplay = $derived(translatedText.get(chapterOriginal) ?? (quickVisible ? quickText : chapterOriginal) ?? '');
+  const nameEngine = $derived(translatedText.has(chapterOriginal) && selectedEngine === 'dichngay' ? 'dichngay' : 'qt');
   const chapterTitle = $derived((exploreChap?.kind === 'novel' && exploreChap.title) || exploreChapTitle || 'Đọc chương');
   const chapterIssue = $derived(chapterError
     || (exploreChap?.kind === 'raw' ? 'Định dạng chương này chưa được hỗ trợ.' : '')
@@ -1827,25 +1836,39 @@
   }
 
   function captureChapterSelection() {
-    const selection = window.getSelection();
-    if (!selection?.anchorNode || !selection.focusNode ||
-      !readingBody?.querySelector('.chapter-prose')?.contains(selection.anchorNode) ||
-      !readingBody.querySelector('.chapter-prose')?.contains(selection.focusNode)) {
-      onlineSelection = '';
-      return;
-    }
-    onlineSelection = selection.toString().trim().slice(0, 400);
+    clearTimeout(selectionTimer);
+    if (!active || readerPage !== 'chapter' || document.querySelector('dialog[open]')) return;
+    selectionTimer = setTimeout(() => { onlineSelection = readerSelection(onlineParagraphs); }, 70);
   }
 
-  function openQuickTerm() {
+  function dismissSelection() {
+    window.getSelection()?.removeAllRanges();
+    onlineSelection = null;
+  }
+
+  function openQuickTerm(engine: 'qt' | 'dichngay' = 'qt') {
     const chapter = exploreChap;
     if (chapter?.kind !== 'novel') return;
-    quickTermEditor.open(quickBookKey(), onlineSelection, () => {
-      onlineSelection = '';
+    const snap = onlineSelection;
+    const translated = chapterDisplay !== chapterOriginal;
+    const context = snap && translated ? selectedParagraph(chapterOriginal, chapterDisplay, snap.paragraph) : '';
+    quickTermEditor.open(quickBookKey(), snap?.text ?? '', () => {
+      dismissSelection();
       if (chapter !== exploreChap) return;
-      if (quickVisible) void showQuickTranslation(chapter, true);
-      else quickText = null;
-    });
+      const ratio = readingBody ? readingPercent(readingBody) : 0;
+      if (translatedText.has(chapterOriginal)) translationEditRatio = ratio;
+      if (quickVisible && engine === 'qt') {
+        void showQuickTranslation(chapter, true).then(async () => {
+          await tick();
+          if (chapter === exploreChap) restoreSelectionScroll(ratio);
+        });
+      } else quickText = null;
+    }, context, engine, translated);
+  }
+
+  function restoreSelectionScroll(ratio: number) {
+    if (!readingBody) return;
+    readingBody.scrollTop = ratio * (readingBody.scrollHeight - readingBody.clientHeight) / 100;
   }
 
   function chapterCacheKey(url: string, hint: string) {
@@ -1965,7 +1988,8 @@
     if (!autoplay || exploreChap?.kind !== 'media_tracks') exploreChap = null;
     mediaAutoplay = autoplay;
     quickText = null;
-    onlineSelection = '';
+    translationEditRatio = null;
+    onlineSelection = null;
     quickPending = false;
     quickVisible = false;
     prefetchQueue = [];
@@ -3029,6 +3053,7 @@
 </dialog>
 
 <svelte:window onkeydown={readerKeys} />
+<svelte:document onselectionchange={captureChapterSelection} />
 
 <ChapterEditDialog bind:this={chapterEditor} save={saveOnlineChapter} />
 
@@ -3116,7 +3141,16 @@
     scopeBook={exploreTarget && JSON.stringify([exploreTarget.id, currentBookUrl()]) || ''}
     sourceLanguage={exploreDetail?.language ?? ''} text={readerText} tocText={readerTocText} authors={authorText}
     kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
-    onResult={values => { translatedText = values; }} onAuthors={values => { translatedAuthors = values; }}
+    onResult={(values, engine) => {
+      translatedText = values;
+      selectedEngine = engine ?? '';
+      if (values.has(chapterOriginal) && translationEditRatio !== null) {
+        const ratio = translationEditRatio;
+        const chapter = exploreChap;
+        translationEditRatio = null;
+        void tick().then(() => { if (chapter === exploreChap) restoreSelectionScroll(ratio); });
+      }
+    }} onAuthors={values => { translatedAuthors = values; }}
     onOriginal={() => { quickVisible = false; }} />
 {/snippet}
 
@@ -3448,10 +3482,9 @@
         </nav>
       </header>
 
-      {#if onlineSelection && (!fullscreen.enabled || fullscreen.controls)}
-        <button class="button icon-label selection-term" type="button" onpointerdown={event => event.preventDefault()} onclick={openQuickTerm}>
-          <StudioIcon name="edit" size={16} /> Sửa từ đã chọn
-        </button>
+      {#if active && onlineSelection && onlineParagraphs}
+        <ReaderSelectionToolbar selected={onlineSelection} container={onlineParagraphs} onEdit={() => openQuickTerm(nameEngine)}
+          onDismiss={dismissSelection} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
       {/if}
 
       {#if shortMode}
@@ -3496,7 +3529,7 @@
         {#if exploreChap && (!chapterIssue || exploreChap.kind === 'media_tracks')}
           {#if exploreChap.kind === 'novel'}
             <article class="chapter-prose reader-prose" aria-busy={quickPending}>
-              <ReaderParagraphs text={translatedText.get(exploreChap.text ?? '') ?? (quickVisible ? quickText : exploreChap.text) ?? ''} />
+              <div bind:this={onlineParagraphs}><ReaderParagraphs text={chapterDisplay} /></div>
               {#if chapterComments.length && (!fullscreen.enabled || fullscreen.controls)}
                 <div class="detail-links">
                   {#each chapterComments as source}
@@ -4347,12 +4380,6 @@
   }
   .detail-hero {
     display: flex; align-items: start; gap: clamp(12px, 2vw, 24px); min-width: 0;
-  }
-  .selection-term {
-    position: fixed; z-index: 9; align-self: center;
-    inset-inline-start: calc(50% + var(--studio-rail, 0px) / 2); transform: translateX(-50%);
-    inset-block-end: calc(var(--studio-dock, 0px) + 16px);
-    background: var(--sheet); box-shadow: 0 4px 16px color-mix(in srgb, var(--ink) 16%, transparent);
   }
   .detail-cover { width: clamp(116px, 49%, 244px); flex-shrink: 0; }
   .detail-meta { display: grid; flex: 1; min-width: 0; gap: 10px; margin: 0; padding-block: 3px; overflow-wrap: anywhere; }

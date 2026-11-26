@@ -47,6 +47,8 @@ pub struct LegacyReaderInspect {
 #[derive(Serialize)]
 struct PythonInspectRequest<'a> {
     db_path: &'a str,
+    recovery_dir: Option<&'a Path>,
+    restore: bool,
 }
 
 #[derive(Deserialize)]
@@ -59,6 +61,8 @@ struct PythonBookRow {
     source_type: String,
     #[serde(default)]
     source_path: String,
+    #[serde(default)]
+    recoverable: bool,
     #[serde(default)]
     last_chapter: Option<usize>,
     #[serde(default)]
@@ -88,17 +92,53 @@ fn is_supported_reader_extension(path: &Path) -> bool {
         })
 }
 
+#[derive(Debug)]
+pub struct RecoverySources {
+    pub reader: Option<std::path::PathBuf>,
+    pub wikidich: Option<std::path::PathBuf>,
+}
+
+pub fn scan_studio_folder(root: &Path) -> Result<RecoverySources, CoreError> {
+    if !root.is_dir() {
+        return Err("Không tìm thấy thư mục Novel Studio.".into());
+    }
+    let find = |name: &str| {
+        ["local", "", "tools/reader_server/local"]
+            .iter()
+            .map(|folder| root.join(folder).join(name))
+            .find(|candidate| fs::symlink_metadata(candidate).is_ok_and(|meta| meta.is_file()))
+    };
+    Ok(RecoverySources {
+        reader: find("reader_library.db").or_else(|| find("reader.db")),
+        wikidich: find("wikidich_cache.json"),
+    })
+}
+
 pub fn inspect_sqlite(
     library: &Library,
     db_path: &Path,
     interpreter: Option<&Path>,
+) -> Result<LegacyReaderInspect, CoreError> {
+    inspect_with_recovery(library, db_path, interpreter, None, false)
+}
+
+pub fn inspect_with_recovery(
+    library: &Library,
+    db_path: &Path,
+    interpreter: Option<&Path>,
+    recovery_dir: Option<&Path>,
+    restore: bool,
 ) -> Result<LegacyReaderInspect, CoreError> {
     let db_str = db_path
         .to_str()
         .ok_or("Đường dẫn tệp SQLite không dùng UTF-8 hợp lệ.")?;
     let response: PythonInspectResponse = python::json(
         LEGACY_READER_SCRIPT,
-        PythonInspectRequest { db_path: db_str },
+        PythonInspectRequest {
+            db_path: db_str,
+            recovery_dir,
+            restore,
+        },
         interpreter,
     )?;
     let rows = match response {
@@ -115,7 +155,10 @@ pub fn inspect_sqlite(
 
     for row in rows {
         let trimmed = row.source_path.trim();
-        let status = if trimmed.is_empty() {
+        let status = if row.recoverable && !restore {
+            ready_count += 1;
+            LegacyBookStatus::Ready
+        } else if trimmed.is_empty() {
             if row.source_type.trim().is_empty() {
                 missing_count += 1;
                 LegacyBookStatus::MissingSource
@@ -176,12 +219,28 @@ pub fn import_sqlite(
     db_path: &Path,
     interpreter: Option<&Path>,
 ) -> Result<LegacyImportResult, CoreError> {
-    let preview = inspect_sqlite(library, db_path, interpreter)?;
+    import_with_recovery(library, db_path, interpreter, None)
+}
+
+pub fn import_with_recovery(
+    library: &Library,
+    db_path: &Path,
+    interpreter: Option<&Path>,
+    recovery_dir: Option<&Path>,
+) -> Result<LegacyImportResult, CoreError> {
+    let preview = inspect_with_recovery(
+        library,
+        db_path,
+        interpreter,
+        recovery_dir,
+        recovery_dir.is_some(),
+    )?;
     let entries = preview
         .books
         .into_iter()
         .map(|item| LegacyReaderBookEntry {
             title: item.title,
+            author: item.author,
             source_path: item.source_path,
             last_chapter: item.last_chapter,
             last_read_ratio: item.last_read_ratio,
@@ -196,6 +255,79 @@ pub fn import_sqlite(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_both_backups_and_rebuilds_a_text_book_from_its_chapter_cache() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("Novel Studio cũ");
+        let local = source.join("local");
+        fs::create_dir_all(local.join("reader_cache/ra")).unwrap();
+        let db = local.join("reader_library.db");
+        let wiki = local.join("wikidich_cache.json");
+        fs::write(
+            &wiki,
+            r#"{"username":"fixture","book_ids":["id"],"books":{}}"#,
+        )
+        .unwrap();
+        let seed = r#"
+import json, sqlite3, sys
+path = json.load(sys.stdin)['path']
+with sqlite3.connect(path) as db:
+    db.executescript("""
+    CREATE TABLE books (book_id TEXT, title TEXT, author TEXT, source_type TEXT, last_read_chapter_id TEXT, last_read_ratio REAL);
+    CREATE TABLE chapters (chapter_id TEXT, book_id TEXT, chapter_order INTEGER, raw_key TEXT, title_raw TEXT);
+    INSERT INTO books VALUES ('story','Truyện thử','Tác giả','txt','c2',.37);
+    INSERT INTO chapters VALUES ('c1','story',1,'raw_0000000000000000000000000000000000000001','Mở đầu');
+    INSERT INTO chapters VALUES ('c2','story',2,'raw_0000000000000000000000000000000000000002','Đoạn sau');
+    """)
+print("true")
+"#;
+        let _: bool = python::json(seed, serde_json::json!({"path": db}), None).unwrap();
+        for index in 1..=2 {
+            fs::write(
+                local.join(format!("reader_cache/ra/raw_{index:040}.txt")),
+                format!("Nội dung {index}"),
+            )
+            .unwrap();
+        }
+        let stored = root.path().join("data");
+        let recovery = stored.join("legacy-reader-books");
+        let library = Library::new(stored);
+        let scan = scan_studio_folder(&source).unwrap();
+        assert_eq!(scan.reader.as_deref(), Some(db.as_path()));
+        assert_eq!(scan.wikidich.as_deref(), Some(wiki.as_path()));
+        assert_eq!(
+            inspect_with_recovery(&library, &db, None, Some(&recovery), false)
+                .unwrap()
+                .ready_count,
+            1
+        );
+        assert!(!recovery.exists());
+        assert_eq!(
+            import_with_recovery(&library, &db, None, Some(&recovery))
+                .unwrap()
+                .imported,
+            1
+        );
+        let book = library.list().unwrap().pop().unwrap();
+        assert_eq!(book.last_chapter, Some(1));
+        assert_eq!(book.last_read_ratio, Some(0.37));
+        assert_eq!(book.profile.unwrap().author, "Tác giả");
+        let zip = fs::read_dir(recovery)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let chapters = crate::reader_zip::list(&zip).unwrap();
+        assert_eq!(chapters[1].name, "00000002/Đoạn sau.txt");
+        assert_eq!(
+            inspect_with_recovery(&library, &db, None, zip.parent(), false)
+                .unwrap()
+                .existing_count,
+            1
+        );
+    }
 
     #[test]
     fn inspects_and_imports_legacy_sqlite_readonly_without_mutating_db() {

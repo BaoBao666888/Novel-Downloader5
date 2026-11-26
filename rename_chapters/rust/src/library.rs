@@ -164,6 +164,8 @@ pub struct LibraryStats {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct LegacyReaderBookEntry {
     pub title: String,
+    #[serde(default)]
+    pub author: String,
     pub source_path: String,
     #[serde(default)]
     pub last_chapter: Option<usize>,
@@ -1190,7 +1192,10 @@ impl Library {
                 id,
                 source_size: fs::metadata(&canonical).ok().map(|meta| meta.len()),
                 path: canonical,
-                profile: None,
+                profile: (!item.author.trim().is_empty()).then(|| BookProfile {
+                    author: item.author,
+                    ..BookProfile::default()
+                }),
                 title,
                 cover_url: None,
                 last_chapter: item.last_chapter,
@@ -1893,6 +1898,7 @@ with open(sys.argv[1], "wb") as f:
         let merged = library
             .merge_legacy_entries(vec![
                 LegacyReaderBookEntry {
+                    author: String::new(),
                     title: "Đã có".to_owned(),
                     source_path: b1.to_string_lossy().into_owned(),
                     last_chapter: Some(2),
@@ -1902,6 +1908,7 @@ with open(sys.argv[1], "wb") as f:
                     word_count: Some(999),
                 },
                 LegacyReaderBookEntry {
+                    author: String::new(),
                     title: "Truyện 2".to_owned(),
                     source_path: b2.to_string_lossy().into_owned(),
                     last_chapter: Some(0),
@@ -1911,6 +1918,7 @@ with open(sys.argv[1], "wb") as f:
                     word_count: Some(8),
                 },
                 LegacyReaderBookEntry {
+                    author: String::new(),
                     title: "Mất file".to_owned(),
                     source_path: missing.to_string_lossy().into_owned(),
                     last_chapter: None,

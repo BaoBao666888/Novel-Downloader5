@@ -23,6 +23,7 @@
   import TranslateWorkbench from './TranslateWorkbench.svelte';
   import VBookDownloadQueue from './VBookDownloadQueue.svelte';
   import VBookExtensionsWorkbench from './VBookExtensionsWorkbench.svelte';
+  import LegacyRecoveryDialog from "./LegacyRecoveryDialog.svelte";
   import WikiWorkspace from './WikiWorkspace.svelte';
   import {
     applyFirstLine, applyRename, applyRenameWithFirstLine, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
@@ -65,6 +66,9 @@
   let fileTool = $state<FileTool>('archive');
   let libraryTool = $state<LibraryTool>('library');
   let storageBack: { area: Area; tool: LibraryTool } = { area: 'library', tool: 'library' };
+  let recovery: ReturnType<typeof LegacyRecoveryDialog>;
+  let library = $state<ReturnType<typeof LibraryWorkbench>>();
+  let recoveredWiki = $state<{ account: string }>();
   let online = $state<ReturnType<typeof VBookExtensionsWorkbench>>();
 
   onMount(() => {
@@ -613,6 +617,11 @@
   </button>
 </header>
 
+<LegacyRecoveryDialog bind:this={recovery} onRestored={result => {
+  if (result.reader) void library?.reload();
+  if (result.wikidich) recoveredWiki = { account: result.wikidich.account };
+}} />
+
 <svelte:window oncontextmenu={event => event.preventDefault()} />
 
 <main class:reader-main={area === 'library'} class:browser-main={area === 'browser'}>
@@ -642,7 +651,7 @@
     </nav>
   {/if}
   {#if visited.has('library')}
-    <div hidden={mode !== 'library'}><LibraryWorkbench onOpenOnline={resumeReading} onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
+    <div hidden={mode !== 'library'}><LibraryWorkbench bind:this={library} onRecover={() => recovery.open()} onOpenOnline={resumeReading} onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
       onFullscreenChange={(enabled) => (readerFullscreen = enabled)} onTranslationSettings={() => showSettings('translation')} /></div>
   {/if}
   {#if visited.has('vbook')}
@@ -678,7 +687,7 @@
     <div hidden={mode !== 'browser'}><SharedBrowserPanel active={mode === 'browser'} /></div>
   {/if}
   {#if visited.has('wikidich')}
-    <div hidden={mode !== 'wikidich'}><WikiWorkspace active={mode === 'wikidich'} parentBusy={busy !== null} /></div>
+    <div hidden={mode !== 'wikidich'}><WikiWorkspace onRecover={() => recovery.open()} {recoveredWiki} active={mode === 'wikidich'} parentBusy={busy !== null} /></div>
   {/if}
   {#if mode === 'settings'}
 <section class="settings-page" aria-labelledby="studio-settings-title">

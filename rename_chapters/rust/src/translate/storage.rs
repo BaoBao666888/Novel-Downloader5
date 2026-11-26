@@ -531,6 +531,19 @@ impl TranslationStore {
         Ok(out)
     }
 
+    pub fn set_global_name(&self, source: &str, target: &str) -> Result<(), CoreError> {
+        if contains_name_split_delimiter(source) || contains_name_split_delimiter(target) {
+            return Err("Tên không được chứa dấu tách câu.".into());
+        }
+        let _guard = self.lock()?;
+        let mut ws = self.load_workspace()?;
+        ws.global_dicts
+            .name
+            .insert(source.trim().to_owned(), target.trim().to_owned());
+        ws.global_dicts.version = ws.global_dicts.version.saturating_add(1).max(1);
+        self.save_workspace(&ws)
+    }
+
     /// Tra cứu lô `translation_memory` theo `(mode, trans_sig, source_hash)` và tăng `hit_count`.
     pub fn get_translation_memory_batch(
         &self,
@@ -955,6 +968,18 @@ impl TranslationStore {
         set_name: Option<&str>,
         transport: Option<&mut dyn TranslationHttpTransport>,
     ) -> Result<FreeTextTranslateResult, CoreError> {
+        self.translate_scoped_text(raw_text, mode, target_lang, set_name, None, transport)
+    }
+
+    pub fn translate_scoped_text(
+        &self,
+        raw_text: &str,
+        mode: &str,
+        target_lang: &str,
+        set_name: Option<&str>,
+        book: Option<&str>,
+        transport: Option<&mut dyn TranslationHttpTransport>,
+    ) -> Result<FreeTextTranslateResult, CoreError> {
         let normalized = normalize_newlines(raw_text);
         let lang_norm = if target_lang.trim().eq_ignore_ascii_case("hv") {
             "hv"
@@ -964,7 +989,7 @@ impl TranslationStore {
         let requested_set = set_name.map(str::trim).filter(|s| !s.is_empty());
 
         if normalized.trim().is_empty() {
-            let state = self.get_name_set_state(None)?;
+            let state = self.get_name_set_state(book)?;
             let active_set = requested_set
                 .filter(|name| state.sets.contains_key(*name))
                 .unwrap_or(&state.active_set)
@@ -1021,7 +1046,7 @@ impl TranslationStore {
         }
 
         let mode_norm = normalize_translation_mode(mode);
-        let state = self.get_name_set_state(None)?;
+        let state = self.get_name_set_state(book)?;
         let (chosen_set, override_entries) = match requested_set {
             Some(req_name) => {
                 let entries = state.sets.get(req_name).cloned().unwrap_or_default();
@@ -1030,7 +1055,7 @@ impl TranslationStore {
             None => (state.active_set.clone(), None),
         };
         let mut sig_opts =
-            self.effective_signature_options_for_book(None, mode_norm, override_entries)?;
+            self.effective_signature_options_for_book(book, mode_norm, override_entries)?;
         sig_opts.active_set_name = chosen_set;
         let batch_cfg = self.get_server_config()?;
         let mut tm_bridge = StoreTmBridge { store: self };
