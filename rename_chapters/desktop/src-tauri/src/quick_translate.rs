@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use novel_studio_core::translate::quick::{
-    QuickDictionary, QuickPolicy, WordKind, WordPack, first_meaning, parse_entries, read_entries,
+    PACK_LIMIT, QuickDictionary, QuickPolicy, WordKind, WordPack, build_pack, first_meaning,
+    parse_entries, read_entries,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
@@ -131,7 +132,7 @@ fn read_pack(config: &Path, settings: &Settings, kind: &str) -> Result<WordPack,
     };
     let path = pack_path(config, id)?;
     let meta = std::fs::metadata(&path).map_err(|err| err.to_string())?;
-    if meta.len() > (64 << 20) + 9 {
+    if meta.len() > PACK_LIMIT as u64 + 9 {
         return Err("Tệp từ điển QT quá lớn.".into());
     }
     let bytes = std::fs::read(path).map_err(|err| err.to_string())?;
@@ -154,22 +155,6 @@ fn store_pack(config: &Path, pack: &WordPack) -> Result<String, String> {
         temp.persist(path).map_err(|err| err.to_string())?;
     }
     Ok(id)
-}
-
-fn build_pack<'a>(
-    previous: &'a WordPack,
-    texts: impl IntoIterator<Item = &'a str>,
-) -> Result<WordPack, String> {
-    let mut words: BTreeMap<&str, &str> = previous.entries().collect();
-    for text in texts {
-        for (term, meaning) in parse_entries(text) {
-            words.insert(term, meaning);
-            if words.len() > 600_000 {
-                return Err("Nhóm QT vượt 600.000 từ khóa.".into());
-            }
-        }
-    }
-    WordPack::build(words).map_err(|err| err.to_string())
 }
 
 fn recount(settings: &mut Settings, kind: &str, pack: &WordPack) {
@@ -270,7 +255,7 @@ fn prepared_settings(path: &Path) -> Result<Settings, String> {
         let mut pack = WordPack::default();
         for file in paths.filter(|path| path.is_file()) {
             let text = read_entries(file).map_err(|err| err.to_string())?;
-            pack = build_pack(&pack, [text.as_str()])?;
+            pack = build_pack(&pack, [text.as_str()]).map_err(|err| err.to_string())?;
         }
         if pack.count() > 0 {
             settings
@@ -373,14 +358,6 @@ pub async fn choose_quick_translate_file(
             return Ok(None);
         };
         let path = file.into_path().map_err(|err| err.to_string())?;
-        if !path.is_file()
-            || std::fs::metadata(&path)
-                .map_err(|err| err.to_string())?
-                .len()
-                > 48 * 1024 * 1024
-        {
-            return Err("Chọn tệp TXT dưới 48 MB.".into());
-        }
         let text = read_entries(&path).map_err(|err| err.to_string())?;
         if parse_entries(&text).next().is_none() {
             return Err("Tệp chưa có dòng từ khóa = nghĩa.".into());
@@ -391,7 +368,9 @@ pub async fn choose_quick_translate_file(
             } else {
                 WordPack::default()
             };
-            let pack = build_pack(&previous, [text.as_str()])?;
+            let pack = build_pack(&previous, [text.as_str()]).map_err(|err| err.to_string())?;
+            drop(previous);
+            drop(text);
             let files = settings.files.entry(kind.clone()).or_default();
             if merge != Some(true) {
                 files.clear();

@@ -250,7 +250,17 @@ h1, h2, h3, p { margin: 0; }
   transition: width var(--motion-fast) var(--ease-out);
 }
 @media (min-width: 761px) {
-  #app:has(.masthead:hover, .masthead :focus-visible) { --studio-rail: 184px; }
+  #app:has(.rail-hidden) { --studio-rail: 9px; }
+  .masthead { width: 65px; overflow: visible; transition: transform var(--motion-fast) var(--ease-out); }
+  .masthead.rail-hidden { transform: translateX(-56px); }
+  .masthead.rail-hidden::after { content: ""; position: absolute; inset: 45% 2px auto auto; width: 3px; height: 34px; background: var(--line-strong); border-radius: 4px; }
+  .masthead.rail-hidden:hover, .masthead.rail-hidden:has(:focus-visible) { transform: none; }
+  .masthead .brand { overflow: hidden; }
+  .masthead .area-nav button { width: 46px; overflow: hidden; transition: width var(--motion-base) var(--ease-out); }
+  .masthead .area-nav button:is(:hover, :focus-visible) { width: 156px; background: var(--sheet); box-shadow: 0 0 0 1px var(--line), 0 4px 14px #0002; }
+  .masthead .area-nav button:is(:hover, :focus-visible) .rail-label { opacity: 1; }
+  .masthead .rail-theme { padding-inline: 6px; }
+
 }
 .brand {
   display: flex;
@@ -312,7 +322,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .area-nav button > svg, .rail-theme > svg, .studio-icon-btn > svg, .icon-label > svg { flex: 0 0 auto; }
 .rail-label { white-space: nowrap; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
-.masthead:hover .rail-label, .masthead:has(:focus-visible) .rail-label { opacity: 1; }
+
 .rail-theme { margin-block-start: auto; }
 .studio-icon-btn {
   display: inline-grid;
@@ -1404,3 +1414,21 @@ input.preference-switch[type='checkbox']:checked { background: var(--accent); bo
 input.preference-switch[type='checkbox']:checked::before { background: var(--sheet); transform: translateX(8px); }
 input.preference-switch[type='checkbox']:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 input.preference-switch[type='checkbox']:disabled { opacity: .6; cursor: default; }
+
+
+summary.studio-icon-btn { margin: 0; padding: 0; }
+.toc-book-link { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 8px; margin-block: 6px; text-align: start; background: var(--inset); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.toc-book-link strong, .toc-book-link small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-book-link small { margin-top: 3px; color: var(--muted); }
+
+/* A chapter owns the remaining viewport, including when the bottom dock is visible. */
+main.reader-main:has(> div:not([hidden]) :is(.online-reader, .reading-view)) {
+  height: calc(100dvh - var(--studio-dock)); display: flex; flex-direction: column;
+}
+main.reader-main:has(> div:not([hidden]) :is(.online-reader, .reading-view)) > .mode-switch { align-self: start; flex: none; }
+main.reader-main > div:not([hidden]):has(:is(.online-reader, .reading-view)) { flex: 1; min-height: 0; }
+main .vbook-reader-page:has(.online-reader), main .workspace.reading-view { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+main .vbook-reader-page .online-reader:not(.reader-immersive) { min-height: 0; height: 100%; }
+main .workspace .reader:not([hidden], .reader-immersive) { display: flex; flex-direction: column; min-height: 0; }
+main .workspace .reader .reading-body { flex: 1; min-height: 0; max-height: none; }
+main .reader .toc-panel { max-height: 44%; overflow: auto; }

@@ -35,6 +35,10 @@ impl OnlineVisit {
         !self.extension.is_empty() && self.extension.len() <= 128 && !self.url.trim().is_empty()
     }
 
+    fn retained(&self, now: u64) -> bool {
+        self.time <= now && now - self.time < RETENTION_MS
+    }
+
     fn matches(&self, other: &Self) -> bool {
         self.extension == other.extension && self.url == other.url
     }
@@ -93,6 +97,22 @@ fn write_manifest(
     Ok(())
 }
 
+pub fn record_book(
+    root: &Path,
+    entry: OnlineVisit,
+    keep_history: bool,
+    manifest: Option<BookManifest>,
+) -> Result<ReadingState, CoreError> {
+    update_with(root, |state| {
+        if let Some(manifest) = manifest
+            && (keep_history || state.saved.iter().any(|book| book.matches(&entry)))
+        {
+            write_manifest(root, &entry.extension, &entry.url, manifest)?;
+        }
+        Ok(state.record(entry, keep_history))
+    })
+}
+
 pub fn save_book(
     root: &Path,
     entry: OnlineVisit,
@@ -114,6 +134,7 @@ pub fn refresh_saved_manifest(
         if state
             .saved
             .iter()
+            .chain(&state.history)
             .any(|book| book.extension == extension && book.url == url)
         {
             write_manifest(root, extension, url, manifest)?;
@@ -190,9 +211,26 @@ fn update_locked(
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => ReadingState::default(),
         Err(err) => return Err(err.into()),
     };
-    let pruned = state.prune(current_time());
+    let now = current_time();
+    let expired: Vec<_> = state
+        .history
+        .iter()
+        .filter(|entry| !entry.retained(now))
+        .map(|entry| (entry.extension.clone(), entry.url.clone()))
+        .collect();
+    let pruned = state.prune(now);
     if action(&mut state)? || pruned {
         super::store::write_json_atomic(&path, &state)?;
+        for (ext, url) in expired {
+            if !state
+                .saved
+                .iter()
+                .chain(&state.history)
+                .any(|entry| entry.extension == ext && entry.url == url)
+            {
+                let _ = fs::remove_file(manifest_path(root, &ext, &url));
+            }
+        }
     }
     Ok(state)
 }
@@ -200,8 +238,7 @@ fn update_locked(
 impl ReadingState {
     fn prune(&mut self, now: u64) -> bool {
         let before = self.history.len();
-        self.history
-            .retain(|entry| entry.time <= now && now - entry.time < RETENTION_MS);
+        self.history.retain(|entry| entry.retained(now));
         before != self.history.len()
     }
 
@@ -354,6 +391,47 @@ mod tests {
             scroll_permille: None,
             profile: None,
         }
+    }
+
+    #[test]
+    fn history_manifest_follows_resume_promotion_and_expiry() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        let entry = book("story");
+        let manifest = BookManifest {
+            detail: None,
+            toc: Some(vec![]),
+        };
+        record_book(root, entry.clone(), false, Some(manifest.clone())).unwrap();
+        assert!(book_manifest(root, "fixture", "story").unwrap().is_none());
+        record_book(root, entry.clone(), true, Some(manifest.clone())).unwrap();
+        let mut chapter = entry.clone();
+        chapter.chapter_url = "chapter".into();
+        record_book(root, chapter, true, None).unwrap();
+        let state = update(root, |state| {
+            state.set_scroll("fixture", "story", "chapter", 350)
+        })
+        .unwrap();
+        assert_eq!(state.history[0].scroll_permille, Some(350));
+        assert_eq!(
+            book_manifest(root, "fixture", "story").unwrap(),
+            Some(manifest.clone())
+        );
+        save_book(root, entry, BookManifest::default()).unwrap();
+        record_book(root, book("old"), true, Some(manifest.clone())).unwrap();
+        update(root, |state| {
+            state.history[0].time = 0;
+            true
+        })
+        .unwrap();
+        let state = update(root, |_| false).unwrap();
+        assert!(state.history.is_empty());
+        assert!(book_manifest(root, "fixture", "old").unwrap().is_none());
+        assert_eq!(state.saved[0].scroll_permille, Some(350));
+        assert_eq!(
+            book_manifest(root, "fixture", "story").unwrap(),
+            Some(manifest)
+        );
     }
 
     #[test]

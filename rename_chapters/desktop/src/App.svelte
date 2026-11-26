@@ -30,7 +30,7 @@
     type LinePreview, type LineResult, type Outcome, type Preview, type Row, type VBookRunnerStatus,
   } from './studio';
   import {
-    applyUiPrefs, DEFAULT_UI_PREFS, loadUiPrefs, resolveTheme,
+    applyUiPrefs, DEFAULT_UI_PREFS, loadUiPrefs,
     type AccentPreset, type AppLocale, type DensityMode, type MotionMode, type SurfaceStyle, type ThemeMode, type UiPrefs,
   } from './ui-prefs';
   import { SUPPORTED_LOCALES, translate, type I18nKey } from './i18n';
@@ -113,7 +113,7 @@
   let needsPreview = $state(false);
   let uiPrefs = $state<UiPrefs>(loadUiPrefs());
   let readerFullscreen = $state(false);
-  let dark = $derived(resolveTheme(uiPrefs.theme) === 'dark');
+  let railHidden = $state(localStorage.getItem('novel-studio-rail-hidden') === 'true');
   let formatInput = $state<HTMLInputElement | undefined>(undefined);
   let confirmation = $state<HTMLDialogElement | undefined>(undefined);
   let lineConfirmation = $state<HTMLDialogElement | undefined>(undefined);
@@ -161,8 +161,9 @@
     applyUiPrefs(uiPrefs);
   });
 
-  function toggleTheme() {
-    uiPrefs = { ...uiPrefs, theme: dark ? 'light' : 'dark' };
+  function toggleRail() {
+    railHidden = !railHidden;
+    localStorage.setItem('novel-studio-rail-hidden', String(railHidden));
   }
 
   let webviewVersion = $state<string | null>(null);
@@ -594,7 +595,7 @@
   observeToast(() => lineOutcome?.result.failure ? 'error' : 'success', () => lineOutcome ? `${lineOutcome.undone ? 'Đã hoàn tác' : 'Đã lưu dòng đầu của'} ${lineOutcome.result.changed.length} tệp.${lineOutcome.result.failure ? '\nDừng tại ' + lineOutcome.result.failure.file + ': ' + lineOutcome.result.failure.error : ''}${lineOutcome.result.failure?.recovery_dir ? '\nThư mục phục hồi: ' + lineOutcome.result.failure.recovery_dir : ''}` : null);
 </script>
 
-<header class="masthead" hidden={readerFullscreen} inert={readerFullscreen}>
+<header class="masthead" class:rail-hidden={railHidden} hidden={readerFullscreen} inert={readerFullscreen}>
   <div class="brand" aria-label={t('app.name')}>
     <span class="book-mark" aria-hidden="true"></span>
     <span class="rail-label">{t('app.name')}</span>
@@ -607,8 +608,8 @@
       </button>
     {/each}
   </nav>
-  <button type="button" class="rail-theme" aria-label={dark ? t('topbar.theme_to_light') : t('topbar.theme_to_dark')} onclick={toggleTheme}>
-    <span class="rail-glyph"><StudioIcon name={dark ? 'sun' : 'moon'} /></span><span class="rail-label">{dark ? t('topbar.theme_light') : t('topbar.theme_dark')}</span>
+  <button type="button" class="rail-theme" aria-label={railHidden ? 'Ghim thanh điều hướng' : 'Thu gọn thanh điều hướng'} title={railHidden ? 'Ghim thanh điều hướng' : 'Thu gọn thanh điều hướng'} onclick={toggleRail}>
+    <span class="rail-glyph"><StudioIcon name={railHidden ? 'pin' : 'panel'} /></span>
   </button>
 </header>
 

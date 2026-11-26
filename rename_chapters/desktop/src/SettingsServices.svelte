@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StudioIcon from "./StudioIcon.svelte";
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { onMount } from 'svelte';
@@ -9,7 +10,7 @@
     type SessionSecretStatus, type TranslateBatchConfig, type UploadRuntimeStatus,
   } from './studio';
 
-  let { group }: { group: 'account' | 'translation' } = $props();
+  let { group, onSessionChange }: { group: 'account' | 'translation'; onSessionChange?: () => void } = $props();
   let busy = $state(true);
   let error = $state('');
   let notice = $state('');
@@ -39,18 +40,20 @@
     return run(async () => {
       session = await saveUploadSessionCookie(cookie);
       cookie = '';
-      runtime = await getUploadRuntimeStatus();
-      notice = 'Đã lưu đăng nhập Wikidich.';
+      onSessionChange?.();
+      await verifySession();
     });
   }
 
   function check() {
-    return run(async () => {
-      const outcome = await checkUploadSession();
-      runtime = await getUploadRuntimeStatus();
-      if (outcome.authenticated) notice = outcome.message;
-      else error = outcome.message;
-    });
+    return run(verifySession);
+  }
+
+  async function verifySession() {
+    const outcome = await checkUploadSession();
+    runtime = await getUploadRuntimeStatus();
+    if (outcome.authenticated) notice = outcome.message;
+    else error = outcome.message;
   }
 
   function clear() {
@@ -59,6 +62,7 @@
       session = await clearUploadSessionCookie();
       cookie = '';
       runtime = await getUploadRuntimeStatus();
+      onSessionChange?.();
       notice = 'Đã xóa phiên đã lưu trên máy.';
     });
   }
@@ -73,10 +77,8 @@
   function borrowCookieFromBrowser() {
     return run(async () => {
       session = await importWikiCookieFromBrowser();
-      const outcome = await checkUploadSession();
-      runtime = await getUploadRuntimeStatus();
-      if (outcome.authenticated) notice = outcome.message;
-      else error = outcome.message;
+      onSessionChange?.();
+      await verifySession();
     });
   }
 
@@ -97,27 +99,25 @@
       {#if busy && !session && !config}
     <Skeleton />
   {:else if group === 'account'}
-    <p class="field-help">Dùng chung cho Wikidich và Đăng tải.</p>
-    <div class="stat-box">
-      <div><span>Phiên trên máy</span><strong>{session?.configured ? (session.readable ? 'Đã lưu' : 'Không đọc được') : 'Chưa lưu'}</strong></div>
-      <div><span>Tài khoản đã xác thực</span><strong>{runtime?.verifiedAccount || 'Chưa kiểm tra'}</strong></div>
+    <div class="account-card">
+      <span class="account-mark"><StudioIcon name="account" size={25} /></span>
+      <div><strong>{runtime?.verifiedAccount || 'Phiên Wikidich'}</strong>
+        <small>{session?.configured ? (session.readable ? 'Đã lưu trên máy' : 'Không đọc được phiên') : 'Chưa đăng nhập'}</small></div>
+      <button class="studio-icon-btn" type="button" title="Kiểm tra phiên" aria-label="Kiểm tra phiên" disabled={busy || !session?.readable} onclick={check}><StudioIcon name="refresh" /></button>
+      {#if session?.configured}<button class="studio-icon-btn" type="button" title="Xóa phiên" aria-label="Xóa phiên" disabled={busy} onclick={() => clearDialog.showModal()}><StudioIcon name="trash" /></button>{/if}
     </div>
-    <label class="settings-field">
-      <span>Cookie phiên</span>
-      <input type="password" autocomplete="off" spellcheck="false" bind:value={cookie} disabled={busy} />
-    </label>
     <div class="settings-path-actions">
-      <button class="button primary" type="button" disabled={busy || !cookie.trim()} onclick={save}>Lưu phiên</button>
-      <button id="wiki-open-login-browser-btn" class="button" type="button" disabled={busy} onclick={openLoginBrowser}>Mở Wikidich trong Trình duyệt</button>
-      <button id="wiki-borrow-cookie-btn" class="button" type="button" disabled={busy} onclick={borrowCookieFromBrowser}>Lấy cookie từ Trình duyệt</button>
-      <button class="button" type="button" disabled={busy || !session?.readable} onclick={check}>Kiểm tra phiên</button>
-      {#if session?.configured}
-        <button class="button" type="button" disabled={busy} onclick={() => clearDialog.showModal()}>Xóa phiên</button>
-      {/if}
+      <button id="wiki-open-login-browser-btn" class="button icon-label" type="button" disabled={busy} onclick={openLoginBrowser}><StudioIcon name="browser" size={17} />Mở Wikidich</button>
+      <button id="wiki-borrow-cookie-btn" class="button icon-label" type="button" disabled={busy} onclick={borrowCookieFromBrowser}><StudioIcon name="link" size={17} />Dùng phiên trình duyệt</button>
     </div>
+    <form class="session-input" onsubmit={event => { event.preventDefault(); void save(); }}>
+      <label class="settings-field"><span>Cookie phiên khác</span>
+        <input type="password" autocomplete="off" spellcheck="false" bind:value={cookie} disabled={busy} /></label>
+      <button class="button primary icon-label" type="submit" disabled={busy || !cookie.trim()}><StudioIcon name="save" size={16} />Lưu</button>
+    </form>
     {#if runtime}
       <label class="settings-toggle">
-        <input type="checkbox" checked={runtime.autoScheduleEnabled} disabled={busy} onchange={(event) => {
+        <input type="checkbox" role="switch" class="preference-switch" checked={runtime.autoScheduleEnabled} disabled={busy} onchange={(event) => {
           const checked = event.currentTarget.checked;
           void run(async () => { runtime = await setUploadAutoSchedule(checked); })
             .finally(() => { if (event.target instanceof HTMLInputElement) event.target.checked = Boolean(runtime?.autoScheduleEnabled); });
@@ -146,3 +146,12 @@
     <button class="button primary" type="button" onclick={clear}>Xóa phiên</button>
   </div>
 </dialog>
+
+<style>
+  .account-card, .session-input { display: flex; align-items: center; gap: 8px; max-width: 40rem; }
+  .account-card { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 12px; }
+  .account-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--selection); color: var(--accent); }
+  .account-card div, .session-input label { flex: 1; min-width: 0; }
+  .account-card small { display: block; color: var(--muted); }
+  .session-input { align-items: end; }
+</style>

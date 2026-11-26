@@ -221,6 +221,8 @@
     return undefined;
   });
 
+  const dubSource = $derived(external ?? (!audioOnly && audioChoice === 'original' ? audios[0]?.src : undefined));
+
   const formatBadge = $derived.by(() => {
     if (!effectiveSource) return '';
     const base = inferMediaFormatBadge(effectiveSource.url, effectiveSource.mimeType, effectiveSource.type, !!effectiveSource.playlist);
@@ -412,11 +414,11 @@
 
   $effect(() => {
     const element = dub;
-    const input = external;
+    const input = dubSource;
     dubAudible = false;
     lastDubSeek = 0;
     if (!element || !input) return;
-    return attach(element, input, resetDub);
+    return attach(element, input, () => { if (external) resetDub(); });
   });
 
   $effect(() => {
@@ -553,10 +555,12 @@
           : 'hls:0';
   }
 
+  $effect(() => { if (external) untrack(() => syncDub(true)); else dub?.pause(); });
+
   function syncDub(force = false) {
     const audio = dub;
     const video = media;
-    if (!audio || !video || audio.readyState < 1) return;
+    if (!external || !audio || !video || audio.readyState < 1) return;
     if (video.paused || video.seeking || video.readyState < 2) {
       audio.pause();
       return;
@@ -592,7 +596,7 @@
     if (video.readyState < 2) return;
     let played = 0;
     for (let i = 0; i < video.played.length; i += 1) played += video.played.end(i) - video.played.start(i);
-    if (video.audioTracks?.length === 0 || played >= 1.5 && evidence === 0) audioChoice = 'dub:0';
+    if (video.audioTracks?.length === 0 || played >= .28 && evidence === 0) audioChoice = 'dub:0';
   }
 
   function updateTimeline() {
@@ -623,6 +627,7 @@
   }
 
   function ready() {
+    if (error && source && !media?.error) onError('');
     loading = false;
     updateTimeline();
     if (!restoredPosition && initialRatio > 10 && initialRatio < 980 && duration > 15) {
@@ -884,7 +889,7 @@
           <audio
             preload={$prefs.preload ? 'auto' : 'metadata'}
             bind:this={media}
-            onerror={handleMediaError}
+            onerror={() => { if (media?.error && media.error.code !== 1) handleMediaError(); }}
             onloadedmetadata={updateTimeline}
             oncanplay={ready}
             onprogress={updateTimeline}
@@ -979,7 +984,7 @@
         data-caption-color={$prefs.captionColor}
         data-caption-bg={$prefs.captionBg}
         bind:this={media}
-        onerror={handleMediaError}
+        onerror={() => { if (media?.error && media.error.code !== 1) handleMediaError(); }}
         onloadedmetadata={updateTimeline}
         oncanplay={ready}
         onprogress={updateTimeline}
@@ -989,6 +994,8 @@
           dub?.pause();
         }}
         onplaying={() => {
+          if (error && source && !media?.error) onError('');
+          playing = true;
           loading = false;
           syncDub();
         }}
@@ -1010,8 +1017,8 @@
         {/each}
       </video>
 
-      {#if external}
-        <audio bind:this={dub} preload="auto" oncanplay={() => syncDub(true)} onseeked={() => syncDub()} onplaying={() => { dubAudible = true; }} onerror={resetDub}></audio>
+      {#if external || audios.length}
+        <audio bind:this={dub} preload="auto" oncanplay={() => syncDub(true)} onseeked={() => syncDub()} onplaying={() => { dubAudible = true; }} onerror={() => { if (external && dub?.error && dub.error.code !== 1) resetDub(); }}></audio>
       {/if}
 
       {#if captionLines.length}
@@ -1177,6 +1184,7 @@
       {@render control('close', 'Đóng', () => settings?.close())}
     </header>
     <div class="media-settings-grid">
+      <h3>Hình và tiếng</h3>
       {#if hlsLevels.length > 1}
         <label>
           Chất lượng (HLS)
@@ -1216,7 +1224,18 @@
           oninput={() => (muted = false)}
         />
       </label>
+      {#if !audioOnly && (hlsAudio.length || audios.length || dashAudioFallback)}
+        <label>
+          Âm thanh
+          <select bind:value={audioChoice} onchange={() => { explicitAudio = true; dubAudible = false; }}>
+            <option value="original">Âm thanh gốc</option>
+            {#each hlsAudio as name, index}<option value={'hls:' + index}>{name}</option>{/each}
+            {#each audios as audio, index}<option value={'dub:' + index}>{audio.label}</option>{/each}
+          </select>
+        </label>
+      {/if}
       {#if anyCaptions}
+        <h3>Phụ đề</h3>
         <label>
           Phụ đề
           <select bind:value={caption}>
@@ -1250,16 +1269,7 @@
           </select>
         </label>
       {/if}
-      {#if !audioOnly && (hlsAudio.length || audios.length || dashAudioFallback)}
-        <label>
-          Âm thanh
-          <select bind:value={audioChoice} onchange={() => { explicitAudio = true; dubAudible = false; }}>
-            <option value="original">Âm thanh gốc</option>
-            {#each hlsAudio as name, index}<option value={'hls:' + index}>{name}</option>{/each}
-            {#each audios as audio, index}<option value={'dub:' + index}>{audio.label}</option>{/each}
-          </select>
-        </label>
-      {/if}
+      <h3>Tự động</h3>
       <label class="media-checkbox">
         <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.autoplay} /> Phát ngay khi mở
       </label>
@@ -1292,6 +1302,7 @@
 
 <style>
   .studio-player {
+    position: relative;
     --player-bg: #0c121b;
     --player-surface: #141d2b;
     --player-ink: #f1f5fc;
@@ -1343,9 +1354,9 @@
   }
   .expanded .media-stage { min-height: 0; height: 100%; }
   .expanded video { position: absolute; inset: 0; max-height: 100%; }
-  .expanded .media-deck {
+  .studio-player:not(.audio-only) .media-deck {
     position: absolute; inset: auto 0 0; z-index: 2;
-    background: linear-gradient(transparent, rgba(6, 9, 15, .94) 30%);
+    background: linear-gradient(transparent, rgba(6, 9, 15, .62) 58%);
     border: 0; padding-block-start: 18px;
     transition: opacity 200ms ease, transform 200ms ease;
   }
@@ -1362,13 +1373,13 @@
   .captions-overlay[data-caption-color='gold'] { color: #fce58a; }
   .captions-overlay[data-caption-bg='solid'] span { background: #000; }
   .captions-overlay[data-caption-bg='none'] span { background: transparent; text-shadow: 0 2px 5px #000; }
-  .expanded .captions-overlay, .short-mode .captions-overlay { inset-block-end: max(7%, 126px); }
-  .expanded.controls-hidden .captions-overlay { inset-block-end: 7%; }
+  .studio-player:not(.audio-only) .captions-overlay { inset-block-end: max(7%, 126px); }
+  .studio-player.expanded.controls-hidden .captions-overlay { inset-block-end: 7%; }
   .media-source-picker { max-width: clamp(93px, 22vw, 170px); min-height: 34px; font-size: .82rem; padding: 3px 7px; background: var(--player-surface); color: var(--player-ink); border-color: var(--player-border); }
   .short-mode { border-radius: 0; background: #06090f; }
   .short-mode .media-stage { height: 100%; min-height: 0; }
   .short-mode video { position: absolute; inset: 0; max-height: 100%; }
-  .short-mode:not(.expanded) .media-deck { position: absolute; inset: auto 0 0; z-index: 2; background: linear-gradient(transparent, #06090ff2); border: 0; }
+  .short-mode:not(.expanded) .media-deck { position: absolute; inset: auto 0 0; z-index: 2; background: linear-gradient(transparent, #06090fa6); border: 0; }
 
   .stage-top-bar {
     position: absolute;
@@ -1378,7 +1389,7 @@
     justify-content: space-between;
     gap: 10px;
     padding: 10px 14px;
-    background: linear-gradient(180deg, rgba(6, 9, 15, 0.8) 0%, transparent 100%);
+    background: linear-gradient(180deg, rgba(6, 9, 15, 0.55) 0%, transparent 100%);
     transition: opacity 220ms ease;
     pointer-events: auto;
   }
@@ -1697,6 +1708,7 @@
   .media-wait {
     position: absolute;
   }
+  .media-wait { inset: 0; margin: auto; }
   .media-message {
     width: min(92%, 30rem);
     display: grid;
@@ -1733,6 +1745,7 @@
     gap: 12px;
     margin-block-start: 14px;
   }
+  .media-settings-grid h3 { grid-column: 1 / -1; margin: 0; padding-bottom: 5px; border-bottom: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
   .media-settings-grid label {
     display: grid;
     align-items: center;

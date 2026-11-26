@@ -7,5 +7,5 @@
 </div>
 
 <style>
-  .reader-loading { min-block-size: min(40vh, 280px); display: grid; place-items: center; }
+  .reader-loading { block-size: 100%; min-block-size: 64px; display: grid; place-items: center; }
 </style>

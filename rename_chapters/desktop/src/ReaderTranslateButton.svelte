@@ -35,10 +35,13 @@
   let engines = $state<InstalledExtension[]>([]);
   let meta = $state<VBookTranslateMeta>();
   let options = $state<ReaderTranslation>({ ...defaultTranslation });
+  let showOptions = $state(false);
+  let resultContext = '';
+  let lastToc = new Map<string, string>();
   let scope = $state<TranslationScope>('once');
   let busy = $state(false);
   let loadingMeta = $state(false);
-  let once = $state.raw<{ inputs: string[]; options: ReaderTranslation }>();
+  let once = $state.raw<{ inputs: string[]; book: string; options: ReaderTranslation }>();
   let originalInputs = $state.raw<string[]>();
   let runId = 0;
   let metadataId = 0;
@@ -56,7 +59,7 @@
     const names = authors;
     const enabled = active;
     const original = originalInputs === inputs;
-    const selection = once && (stickyOnce || once.inputs === inputs) ? once.options : saved?.options;
+    const selection = once && (stickyOnce || once.inputs === inputs || kind === 'detail' && scopeBook && scopeBook === once.book) ? once.options : saved?.options;
     const trusted = $readerBehavior.trustSourceLanguage;
     const source = sourceLanguage;
     const context = kind;
@@ -67,13 +70,20 @@
       }
     }
     const request = ++runId;
+    const contextKey = JSON.stringify([scopeBook, extension, context, selection, source, trusted]);
+    if (!enabled) return;
+    const raw = original || !selection || selection.engine === 'raw';
     untrack(() => {
       busy = false;
-      onResult(new Map());
-      onAuthors?.(new Map());
-      if (enabled && (original || selection?.engine === 'raw')) onOriginal?.();
+      if (raw || contextKey !== resultContext) {
+        lastToc.clear();
+        onResult(new Map());
+        onAuthors?.(new Map());
+      }
+      resultContext = contextKey;
+      if (original || selection?.engine === 'raw') onOriginal?.();
     });
-    if (!enabled || original || !selection || selection.engine === 'raw' || (!inputs.length && !chapters.length && !names.length)) return;
+    if (raw || (!inputs.length && !chapters.length && !names.length)) return;
     const apply = setTimeout(() => {
       if (request === runId) void run(inputs, chapters, names, selection, context, source, trusted, request);
     }, 120);
@@ -102,8 +112,11 @@
         for (const text of sourceText) subtitleCache.set(text, result.get(text) ?? text);
         onResult(new Map(inputs.map(text => [text, subtitleCache.get(text) ?? text])));
       }
+      if (current() && !stickyOnce && chapters.length) onResult(new Map([...lastToc, ...result]));
       if (current() && chapters.length) {
         const names = await translateReaderValues(chapters, selection, 'tableOfContent', source, trust, current, scopeBook);
+        if (!current()) return;
+        lastToc = names;
         for (const [original, local] of names) result.set(original, local);
       }
       if (current() && !stickyOnce) onResult(result);
@@ -147,6 +160,7 @@
     const saved = storedTranslation($readerTranslations, scopeBook, extension);
     options = { ...(saved && saved.options.engine !== 'raw' ? saved.options : options) };
     scope = saved?.scope ?? 'once';
+    showOptions = false;
     dialog.showModal();
     void loadEngine(options.engine);
     try {
@@ -165,7 +179,7 @@
       once = undefined;
       rememberTranslation(scope, scopeBook, extension, selection);
     } else {
-      once = { inputs: text, options: selection };
+      once = { inputs: text, book: scopeBook, options: selection };
     }
   }
 
@@ -182,7 +196,7 @@
 </script>
 
 {#if active}
-  <button type="button" class="studio-icon-btn reader-translate-button" class:translating={busy} aria-label={controlLabel}
+  <button type="button" class="studio-icon-btn reader-translate-button" aria-label={controlLabel}
     title={busy ? 'Đang dịch…' : controlLabel} aria-busy={busy} onclick={open}>
     <StudioIcon name="translate" size={22} />
   </button>
@@ -194,13 +208,21 @@
     <button type="button" class="studio-icon-btn" aria-label="Đóng" title="Đóng" onclick={() => dialog.close()}><StudioIcon name="close" /></button>
   </header>
   <div class="fields">
-    <label>Công cụ dịch
-      <select value={options.engine} onchange={event => { options.engine = event.currentTarget.value; void loadEngine(options.engine); }}>
-        <option value="qt">QT</option>
-        <option value="dichngay">Dịch Ngay</option>
-        {#each engines as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-      </select>
-    </label>
+    <div class="engine-list" role="group" aria-label="Công cụ dịch">
+      {#each [{ id: 'qt', name: 'QT', icon_data_url: '' }, { id: 'dichngay', name: 'Dịch Ngay', icon_data_url: '' }, ...engines] as engine (engine.id)}
+        <button type="button" class="engine" aria-pressed={options.engine === engine.id}
+          aria-expanded={showOptions && options.engine === engine.id}
+          onclick={() => {
+            if (options.engine === engine.id) showOptions = !showOptions;
+            else { options.engine = engine.id; showOptions = true; void loadEngine(engine.id); }
+          }}>
+          {#if engine.icon_data_url}<img src={engine.icon_data_url} alt="" />
+          {:else}<StudioIcon name={engine.id === 'qt' ? 'reader' : engine.id === 'dichngay' ? 'translate' : 'puzzle'} size={18} />{/if}
+          {engine.name}
+        </button>
+      {/each}
+    </div>
+    {#if showOptions}
     <div class="pair">
       <label>Từ
         <select bind:value={options.from} disabled={loadingMeta}>
@@ -231,6 +253,7 @@
         {#each meta.styles as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}
       </select></label>
     {/if}
+    {/if}
     <label>Áp dụng cho
       <select bind:value={scope}>
         <option value="once">Lần này</option>
@@ -253,8 +276,11 @@
 
 <style>
   .reader-translate-button { color: var(--accent); }
-  .translating { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .translate-dialog { width: min(455px, calc(100% - 20px)); }
+  .engine-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .engine { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; min-height: 38px; border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); background: var(--sheet); }
+  .engine[aria-pressed="true"] { color: var(--accent); background: var(--selection); border-color: var(--accent); }
+  .engine img { width: 18px; height: 18px; object-fit: contain; }
+  .translate-dialog { width: min(365px, calc(100% - 20px)); }
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   h2 { margin: 0; }
   .fields { display: grid; gap: 10px; padding-block: 10px; }

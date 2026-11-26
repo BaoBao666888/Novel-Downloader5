@@ -1,15 +1,14 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::{CoreError, text_encoding::read_text_file_auto};
+use crate::{CoreError, text_encoding::decode_txt_bytes};
 
 use super::{
     quick_rules::{BUILTIN_RULES, Rule, is_number_start},
     simplified::simplify,
 };
 
-const MAX_DICTIONARY_BYTES: u64 = 48 * 1024 * 1024;
-const MAX_ENTRIES: usize = 600_000;
+const MAX_DICTIONARY_BYTES: u64 = 384 * 1024 * 1024;
 const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy)]
@@ -73,8 +72,8 @@ pub fn first_meaning(value: &str) -> &str {
         .trim()
 }
 
-const PACK_LIMIT: usize = 64 * 1024 * 1024;
-const MAX_ARENA: usize = 192 * 1024 * 1024;
+pub const PACK_LIMIT: usize = 384 * 1024 * 1024;
+const MAX_ARENA: usize = 640 * 1024 * 1024;
 const HASH_START: u64 = 0xcbf29ce484222325;
 
 fn hash_bytes(seed: u64, bytes: &[u8]) -> u64 {
@@ -123,8 +122,8 @@ impl WordPack {
             }
             push_word(&mut pack.bytes, word, value)?;
             pack.count += 1;
-            if pack.count > MAX_ENTRIES || pack.bytes.len() > PACK_LIMIT {
-                return Err("Nhóm QT vượt 600.000 từ khóa hoặc 64 MB.".into());
+            if pack.bytes.len() > PACK_LIMIT {
+                return Err("Dữ liệu từ điển sau xử lý vượt 384 MB.".into());
             }
         }
         Ok(pack)
@@ -152,7 +151,7 @@ impl WordPack {
             return Err(bad().into());
         }
         let count = u32::from_le_bytes(header[5..9].try_into()?) as usize;
-        if count > MAX_ENTRIES {
+        if count > PACK_LIMIT / 5 {
             return Err(bad().into());
         }
         let data = match header[4] {
@@ -190,12 +189,39 @@ impl WordPack {
     }
 }
 
+pub fn build_pack<'a>(
+    previous: &'a WordPack,
+    texts: impl IntoIterator<Item = &'a str>,
+) -> Result<WordPack, CoreError> {
+    let mut words: Vec<_> = previous.entries().collect();
+    for text in texts {
+        words.extend(parse_entries(text));
+    }
+    // Stable order retains the last definition across imports, including an empty meaning.
+    words.sort_by(|left, right| left.0.cmp(right.0));
+    words.dedup_by(|later, earlier| {
+        if later.0 == earlier.0 {
+            earlier.1 = later.1;
+            true
+        } else {
+            false
+        }
+    });
+    WordPack::build(words)
+}
+
 pub fn read_entries(path: &Path) -> Result<String, CoreError> {
-    read_text_file_auto(path, MAX_DICTIONARY_BYTES).map(|(text, _)| text)
+    if !path.is_file() || std::fs::metadata(path)?.len() > MAX_DICTIONARY_BYTES {
+        return Err("Chọn tệp TXT tối đa 384 MB.".into());
+    }
+    match String::from_utf8(std::fs::read(path)?) {
+        Ok(text) => Ok(text),
+        Err(raw) => decode_txt_bytes(raw.as_bytes()).map(|(text, _)| text),
+    }
 }
 
 pub fn parse_entries(text: &str) -> impl Iterator<Item = (&str, &str)> {
-    text.lines()
+    text.split(['\n', '\r'])
         .filter_map(|line| line.split_once('=').or_else(|| line.split_once('\t')))
         .map(|(source, target)| (source.trim_start_matches('\u{feff}').trim(), target.trim()))
         .filter(|(source, target)| {
@@ -218,10 +244,8 @@ impl Words {
         if only_if_missing && !new_word {
             return Ok(());
         }
-        if (new_word && self.count >= MAX_ENTRIES)
-            || self.arena.len() + source.len() + target.len() + 8 > MAX_ARENA
-        {
-            return Err("Bộ từ điển QT vượt giới hạn 600.000 từ khóa hoặc bộ nhớ.".into());
+        if self.arena.len() + source.len() + target.len() + 8 > MAX_ARENA {
+            return Err("Bộ từ điển QT vượt dung lượng tra cứu 640 MB.".into());
         }
         let previous = self.entries.get(&hash).copied().unwrap_or(u32::MAX);
         let offset = self.arena.len() as u32;
@@ -545,6 +569,36 @@ mod tests {
             4,
         ));
         assert!(WordPack::decode(&compressed).is_err());
+    }
+
+    #[test]
+    #[ignore = "large dictionary import and lookup"]
+    fn imports_two_million_phrases_retaining_last_meaning() {
+        use std::fmt::Write;
+        let mut text = String::new();
+        for i in 0..2_000_000 {
+            writeln!(text, "字{i:07}=một cụm từ dùng để kiểm tra từ điển lớn").unwrap();
+        }
+        text.push_str("字1999999=cuối\n字0100000=\n");
+        let pack = build_pack(&WordPack::default(), [text.as_str()]).unwrap();
+        drop(text);
+        assert_eq!(pack.count(), 2_000_000);
+        assert!(pack.bytes.len() > 64 << 20);
+        let encoded = pack.encode();
+        drop(pack);
+        let pack = WordPack::decode(&encoded).unwrap();
+        let mut dict = QuickDictionary::default();
+        for (source, target) in pack.entries() {
+            dict.add_entry(WordKind::Phrase, source, target, false, false)
+                .unwrap();
+        }
+        for (key, expected) in [("字0100000", ""), ("字1999999", "cuối")] {
+            assert_eq!(
+                dict.phrases
+                    .get(key, hash_bytes(HASH_START, key.as_bytes())),
+                Some(expected)
+            );
+        }
     }
 
     fn words(kind: WordKind, entries: &str) -> QuickDictionary {

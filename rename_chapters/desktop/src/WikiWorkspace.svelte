@@ -1,17 +1,19 @@
 <script lang="ts">
+  import StudioIcon from "./StudioIcon.svelte";
   import SettingsServices from './SettingsServices.svelte';
   import UploadWorkbench from './UploadWorkbench.svelte';
   import WikiWorkbench from './WikiWorkbench.svelte';
 
   let { active, parentBusy }: { active: boolean; parentBusy: boolean } = $props();
   const pages = [
-    { id: 'works', title: 'Tác phẩm' },
-    { id: 'upload', title: 'Đăng tải' },
-    { id: 'account', title: 'Tài khoản' },
+    { id: 'works', title: 'Tác phẩm', icon: 'library' },
+    { id: 'upload', title: 'Đăng tải', icon: 'upload' },
+    { id: 'account', title: 'Tài khoản', icon: 'account' },
   ] as const;
   type Page = (typeof pages)[number]['id'];
   let page = $state<Page>('works');
   let shown = $state(new Set<Page>(['works']));
+  let sessionRevision = $state(0);
   let prefillNonce = 0;
   let uploadPrefill = $state<{
     account: string;
@@ -36,16 +38,16 @@
 <nav class="mode-switch" aria-label="Wikidich">
   {#each pages as item (item.id)}
     <button type="button" aria-pressed={page === item.id} disabled={parentBusy}
-      onclick={() => open(item.id)}>{item.title}</button>
+      onclick={() => open(item.id)}><StudioIcon name={item.icon} size={17} />{item.title}</button>
   {/each}
 </nav>
 {#if shown.has('works')}
   <div hidden={page !== 'works'}>
-    <WikiWorkbench
+    {#key sessionRevision}<WikiWorkbench
       active={active && page === 'works'}
       onAccountSettings={() => open('account')}
       onUploadBook={handleUploadBook}
-    />
+    />{/key}
   </div>
 {/if}
 {#if shown.has('upload')}
@@ -58,6 +60,6 @@
     />
   </div>
 {/if}
-{#if shown.has('account')}
-  <div hidden={page !== 'account'}><SettingsServices group="account" /></div>
+{#if active && page === 'account'}
+  <div hidden={page !== 'account'}><SettingsServices group="account" onSessionChange={() => { sessionRevision++; }} /></div>
 {/if}

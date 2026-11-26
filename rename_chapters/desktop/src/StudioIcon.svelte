@@ -64,7 +64,10 @@
     film: 'M3 5h18v14H3z M7 5v14 M17 5v14 M3 9h4 M3 15h4 M17 9h4 M17 15h4',
     info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5 M12 8v.1',
     globe: 'M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0z M3 12h18 M12 3a15 15 0 0 0 0 18 15 15 0 0 0 0-18z',
-    puzzle: 'M19 11h-2V7a2 2 0 0 0-2-2h-4V3a2 2 0 0 0-4 0v2H5a2 2 0 0 0-2 2v4h2a2 2 0 0 1 0 4H3v4a2 2 0 0 0 2 2h4v-2a2 2 0 0 1 4 0v2h4a2 2 0 0 0 2-2v-4h2a2 2 0 0 0 0-4z',
+    account: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M4 21v-2a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v2',
+    upload: 'M12 16V3m-5 5 5-5 5 5 M4 16v4h16v-4',
+    panel: 'M3 5h18v14H3z M9 5v14 M16 9l-3 3 3 3',
+    puzzle: 'M4 9V6a2 2 0 0 1 2-2h3a2.5 2.5 0 1 1 5 0h3a2 2 0 0 1 2 2v3a2.5 2.5 0 1 1 0 5v4a2 2 0 0 1-2 2h-4a2.5 2.5 0 1 0-5 0H6a2 2 0 0 1-2-2v-4a2.5 2.5 0 1 0 0-5z',
   } as const;
 
   export type IconName = keyof typeof paths;

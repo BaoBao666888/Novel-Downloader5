@@ -97,6 +97,7 @@
   let toc = $state<LibraryChapterList | null>(null);
   let chapter = $state<LibraryChapterContent | null>(null);
   let translatedView = $state<TranslatedChapterView | null>(null);
+  let localInfo: HTMLDialogElement;
   let tocOpen = $state(false);
   let tocQuery = $state('');
 
@@ -1406,7 +1407,7 @@
       </div>
     {/if}
 
-    {#if !fullscreen.enabled || fullscreen.controls}
+    {#if current && (!fullscreen.enabled || fullscreen.controls)}
       <div class="reader-translation-tools">{@render libraryTranslate()}</div>
     {/if}
     {#if readError}
@@ -1423,6 +1424,12 @@
 
     {#if tocOpen && toc && hasChapters && (!fullscreen.enabled || fullscreen.controls)}
       <div class="toc-panel" role="region" aria-label="Mục lục chương">
+        {#if current}
+          <button class="toc-book-link" type="button" onclick={() => localInfo.showModal()} aria-label={'Thông tin ' + current.title}>
+            <span><BookCover id={current.id} title={current.title} revision={coverRevision} /></span>
+            <span><strong>{current.title}</strong><small>{current.profile?.author}</small></span><StudioIcon name="chevron" size={16} />
+          </button>
+        {/if}
         <div class="toc-bar">
           <input
             type="search"
@@ -2025,6 +2032,15 @@
     <button class="button" type="button" onclick={() => { readerPrefs.set({ ...defaultReaderPrefs }); }}>Mặc định</button>
     <button class="button primary" type="button" onclick={() => readingOptions.close()}>Xong</button>
   </div>
+</dialog>
+
+<dialog bind:this={localInfo} aria-label="Thông tin tác phẩm">
+  {#if current}
+    <header class="toc-title"><h2>{current.title}</h2><button type="button" class="studio-icon-btn" aria-label="Đóng" onclick={() => localInfo.close()}><StudioIcon name="close" /></button></header>
+    {#if current.profile?.author}<p>{current.profile.author}</p>{/if}
+    <p>{toc?.chapters.length ?? 0} chương · {current.kind.toUpperCase()}</p>
+    {#if current.profile?.description}<p>{current.profile.description}</p>{/if}
+  {/if}
 </dialog>
 
 <LibraryBookActions bind:this={bookActions} {active} onUpdate={updateShelf}

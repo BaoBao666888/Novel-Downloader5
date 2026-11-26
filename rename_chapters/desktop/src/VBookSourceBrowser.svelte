@@ -321,7 +321,7 @@
 {/snippet}
 
 {#snippet loadingCards(count: number, shape = extension.ext_type === 'video' ? 'movie' : 'book')}
-  <div class="source-list source-loading" role="status" aria-label="Đang tải danh sách">
+
     {#each Array.from({ length: count }) as _, index}
       <div class="source-card" class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} aria-hidden="true">
         <div class="source-cover source-cover-placeholder skeleton-block"></div>
@@ -331,7 +331,6 @@
         </div>
       </div>
     {/each}
-  </div>
 {/snippet}
 
 {#snippet sourceTranslate()}
@@ -388,8 +387,8 @@
   {#if list || view === 'search'}
     <div class="source-list">
       {#each items as item}{@render card(item)}{/each}
+      {#if loading}{@render loadingCards(items.length ? 7 : 30)}{/if}
     </div>
-    {#if loading}{@render loadingCards(items.length ? 7 : 30)}{/if}
     {#if next && !loading && !error}<div class="page-sentinel" bind:this={sentinel} aria-hidden="true"></div>{/if}
   {:else if view === 'genre'}
     <div class="genre-grid" aria-busy={loading}>
@@ -409,9 +408,9 @@
       {/if}
     </div>
   {:else if view === 'home' && loading}
-    {@render loadingCards(30)}
+    <div class="source-list" aria-busy="true">{@render loadingCards(30)}</div>
   {:else if view === 'explore'}
-    {#if loading && !sections.length}{@render loadingCards(30)}{/if}
+    {#if loading && !sections.length}<div class="source-list" aria-busy="true">{@render loadingCards(30)}</div>{/if}
     {#each sections as section, index}
       {#if section.items.length || section.lazy}
         <section class="source-section">
@@ -427,8 +426,8 @@
               {@render card(item, section.shape || (section.layout === 'banner' ? 'movie' : 'book'),
                 section.layout === 'ranking' ? index + 1 : 0, section.layout === 'chip', section)}
             {/each}
+            {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, section.shape || (section.layout === 'banner' ? 'movie' : 'book'))}{/if}
           </div>
-          {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, section.shape || (section.layout === 'banner' ? 'movie' : 'book'))}{/if}
           {#if failed.includes(index)}
             <div class="reader-source-empty">
               <p class="source-note">Không tải được danh sách.</p>

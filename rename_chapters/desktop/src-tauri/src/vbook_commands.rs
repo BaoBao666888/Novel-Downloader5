@@ -1445,12 +1445,17 @@ pub async fn vbook_chap(
                 &mut exec,
             )
             .map_err(|err| err.to_string())?;
-        if let VBookChapterContent::Novel { title, text, .. } = &result
-            && !text.trim().is_empty()
-        {
+        let cached_title = match &result {
+            VBookChapterContent::Novel { title, text, .. } if !text.trim().is_empty() => {
+                Some(title.as_str())
+            }
+            VBookChapterContent::Comic { images } if !images.is_empty() => Some(""),
+            _ => None,
+        };
+        if let Some(title) = cached_title {
             let chapter = chapter_title
-                .filter(|title| !title.trim().is_empty())
-                .unwrap_or_else(|| title.clone());
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| title.to_owned());
             reader_cache::save(
                 slot.as_deref(),
                 &CacheLabel {
@@ -1886,11 +1891,22 @@ pub async fn vbook_record_reading(
     app: AppHandle,
     entry: OnlineVisit,
     keep_history: bool,
+    manifest: Option<BookManifest>,
 ) -> Result<ReadingState, String> {
     if !entry.valid() {
         return Err("Thông tin truyện chưa đầy đủ.".into());
     }
-    update_reading(app, move |state| state.record(entry, keep_history)).await
+    tauri::async_runtime::spawn_blocking(move || {
+        reading::record_book(
+            &crate::app_storage::root(&app)?,
+            entry,
+            keep_history,
+            manifest,
+        )
+        .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

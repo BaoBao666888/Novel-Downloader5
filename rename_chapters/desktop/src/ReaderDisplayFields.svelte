@@ -6,6 +6,7 @@
 
 <div class="settings-grid reader-display-fields">
   {#if comic}
+    <h3>Trang tranh</h3>
     <label class="settings-field">Khổ ảnh
       <select bind:value={$readerPrefs.comicWidth}>
         <option value="narrow">Hẹp</option><option value="normal">Vừa</option><option value="wide">Vừa chiều ngang</option>
@@ -15,6 +16,7 @@
       <input type="range" min="0" max="20" class="studio-range" style:--range-fill={((($readerPrefs.comicGap - 0) / (20 - 0)) * 100) + '%'} bind:value={$readerPrefs.comicGap} />
     </label>
   {:else}
+    <h3>Văn bản</h3>
     <label class="settings-field">Kiểu chữ
       <select bind:value={$readerPrefs.font}><option value="serif">Có chân</option><option value="sans">Không chân</option></select>
     </label>
@@ -37,6 +39,7 @@
       <select bind:value={$readerPrefs.width}><option value="narrow">Hẹp</option><option value="normal">Vừa</option><option value="wide">Rộng</option></select>
     </label>
   {/if}
+  <h3>Giao diện đọc</h3>
   <label class="settings-field">Màu trang
     <select bind:value={$readerPrefs.paper}><option value="app">Theo ứng dụng</option><option value="sepia">Giấy ấm</option><option value="night">Đọc ban đêm</option></select>
   </label>
@@ -47,6 +50,7 @@
 </div>
 
 <style>
+  h3 { grid-column: 1 / -1; font-size: .88rem; color: var(--muted); margin: 0; border-bottom: 1px solid var(--line); padding-bottom: 5px; }
   .reader-display-fields { margin-block: 14px; }
   .reader-display-toggle { display: flex; align-items: center; gap: 8px; align-self: end; min-height: 38px; font-size: .88rem; }
 </style>

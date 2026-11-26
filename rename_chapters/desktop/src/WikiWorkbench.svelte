@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -9,7 +9,7 @@
     applyWikiCheckedCount,
     cancelWikiSync,
     discardWikiDetailBatch,
-    getUploadRuntimeStatus,
+    getUploadRuntimeStatus, getUploadSessionStatus, checkUploadSession,
     importWikiWorks,
     loadWikiWorks,
     refreshWikiBookDetail,
@@ -155,16 +155,21 @@
   });
 
   $effect(() => {
-    if (tabActive && !account.trim() && !busy) {
-      void getUploadRuntimeStatus()
-        .then(async (status) => {
-          if (!account.trim() && !busy && status.verifiedAccount) {
-            account = status.verifiedAccount;
-            await refresh();
-          }
-        })
-        .catch(() => {});
-    }
+    if (!tabActive) return;
+    let live = true;
+    void (async () => {
+      if (untrack(() => account.trim() || busy)) return;
+      let { verifiedAccount } = await getUploadRuntimeStatus();
+      if (!verifiedAccount && live && (await getUploadSessionStatus()).readable && live) {
+        const result = await checkUploadSession();
+        if (result.authenticated) verifiedAccount = result.account;
+      }
+      if (live && !account.trim() && !busy && verifiedAccount) {
+        account = verifiedAccount;
+        await refresh();
+      }
+    })().catch(cause => { if (live) error = String(cause); });
+    return () => { live = false; };
   });
 
   function hasDifference(row: WikiWork) {

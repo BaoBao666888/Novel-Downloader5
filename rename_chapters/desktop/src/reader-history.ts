@@ -47,8 +47,8 @@ export function historyKey(entry: OnlineVisit) {
 }
 
 export const refreshVBookReading = () => request('vbook_get_reading');
-export const rememberReading = (entry: OnlineVisit, keepHistory: boolean) =>
-  request('vbook_record_reading', { entry, keepHistory });
+export const rememberReading = (entry: OnlineVisit, keepHistory: boolean, manifest?: OnlineBookManifest) =>
+  request('vbook_record_reading', { entry, keepHistory, manifest });
 export const saveVBookReading = (entry: OnlineVisit, manifest?: OnlineBookManifest) =>
   request('vbook_save_reading', { entry, manifest });
 export const readSavedManifest = (entry: OnlineVisit) =>
