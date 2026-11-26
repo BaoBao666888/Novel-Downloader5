@@ -3,7 +3,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use novel_studio_core::translate::quick::{QuickDictionary, WordPack, parse_entries, read_entries};
+use novel_studio_core::translate::quick::{
+    QuickDictionary, QuickPolicy, WordKind, WordPack, first_meaning, parse_entries, read_entries,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
@@ -17,6 +19,9 @@ pub struct QuickTranslation(Mutex<Option<Arc<QuickDictionary>>>);
 #[serde(default)]
 pub struct QuickOptions {
     names_first: bool,
+    personal_first: bool,
+    by_sentence: bool,
+    simplify: bool,
     short: bool,
     max_phrase: usize,
     use_pronouns: bool,
@@ -27,6 +32,9 @@ impl Default for QuickOptions {
     fn default() -> Self {
         Self {
             names_first: true,
+            personal_first: true,
+            by_sentence: false,
+            simplify: true,
             short: true,
             max_phrase: 12,
             use_pronouns: true,
@@ -40,6 +48,7 @@ impl Default for QuickOptions {
 struct Settings {
     files: BTreeMap<String, Vec<PathBuf>>,
     options: QuickOptions,
+    hidden_entries_restored: bool,
     packs: BTreeMap<String, String>,
     counts: BTreeMap<String, usize>,
     edits: BTreeMap<String, BTreeMap<String, Option<String>>>,
@@ -199,11 +208,62 @@ pub(crate) fn purge_book(app: &AppHandle, book: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn restore_hidden_entries(
+    path: &Path,
+    settings: &Settings,
+    kind: &str,
+) -> Result<Option<WordPack>, String> {
+    let mut hidden = HashSet::new();
+    let mut complete = true;
+    for file in settings.files.get(kind).into_iter().flatten() {
+        // Recovery is best effort when an original TXT has since been moved or changed.
+        let Ok(text) = read_entries(file) else {
+            complete = false;
+            continue;
+        };
+        for (word, value) in parse_entries(&text) {
+            if value.is_empty() {
+                hidden.insert(word.to_owned());
+            } else {
+                hidden.remove(word);
+            }
+        }
+    }
+    if hidden.is_empty() {
+        return Ok(None);
+    }
+    let previous = read_pack(path, settings, kind)?;
+    for (word, value) in previous.entries() {
+        if !complete || value.is_empty() {
+            hidden.remove(word);
+        }
+    }
+    if hidden.is_empty() {
+        return Ok(None);
+    }
+    let mut words: BTreeMap<_, _> = previous.entries().collect();
+    words.extend(hidden.iter().map(|word| (word.as_str(), "")));
+    WordPack::build(words)
+        .map(Some)
+        .map_err(|err| err.to_string())
+}
+
 fn prepared_settings(path: &Path) -> Result<Settings, String> {
     let mut settings = load(path)?;
-    let mut changed = false;
+    let previous = settings.packs.clone();
+    let mut changed = !settings.hidden_entries_restored && path.is_file();
     for kind in KINDS {
         if settings.packs.contains_key(kind) {
+            if !settings.hidden_entries_restored
+                && kind != "rules"
+                && let Some(pack) = restore_hidden_entries(path, &settings, kind)?
+            {
+                settings
+                    .packs
+                    .insert(kind.to_owned(), store_pack(path, &pack)?);
+                recount(&mut settings, kind, &pack);
+                changed = true;
+            }
             continue;
         }
         let paths = settings.files.get(kind).into_iter().flatten();
@@ -223,10 +283,27 @@ fn prepared_settings(path: &Path) -> Result<Settings, String> {
             changed = true;
         }
     }
+    settings.hidden_entries_restored = true;
     if changed {
         save_settings(path, &settings)?;
+        remove_unused_packs(path, &previous, &settings.packs);
     }
     Ok(settings)
+}
+
+fn remove_unused_packs(
+    path: &Path,
+    previous: &BTreeMap<String, String>,
+    current: &BTreeMap<String, String>,
+) {
+    for id in previous
+        .values()
+        .filter(|id| !current.values().any(|entry| entry == *id))
+    {
+        if let Ok(path) = pack_path(path, id) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 impl From<Settings> for QuickConfig {
@@ -251,14 +328,7 @@ fn update(
     let previous = settings.packs.clone();
     change(&path, &mut settings)?;
     save_settings(&path, &settings)?;
-    for id in previous
-        .values()
-        .filter(|id| !settings.packs.values().any(|current| current == *id))
-    {
-        if let Ok(path) = pack_path(&path, id) {
-            let _ = std::fs::remove_file(path);
-        }
-    }
+    remove_unused_packs(&path, &previous, &settings.packs);
     if invalidate_base {
         *cache = None;
     }
@@ -326,9 +396,8 @@ pub async fn choose_quick_translate_file(
             if merge != Some(true) {
                 files.clear();
             }
-            if !files.contains(&path) {
-                files.push(path);
-            }
+            files.retain(|file| file != &path);
+            files.push(path);
             settings
                 .packs
                 .insert(kind.clone(), store_pack(config, &pack)?);
@@ -443,7 +512,9 @@ pub async fn quick_translate_edit(
         || source.contains(['=', '\n', '\r'])
         || source.starts_with('#')
         || target.as_ref().is_some_and(|text| {
-            text.trim().is_empty() || text.len() > 1024 || text.contains(['\n', '\r'])
+            (kind == "rules" && text.trim().is_empty())
+                || text.len() > 1024
+                || text.contains(['\n', '\r'])
         })
     {
         return Err("Từ khóa hoặc nghĩa dịch không hợp lệ.".into());
@@ -492,38 +563,49 @@ pub async fn quick_translate_edit(
     .map_err(|err| err.to_string())?
 }
 
+fn word_kind(kind: &str) -> WordKind {
+    match kind {
+        "names" => WordKind::Name,
+        "phrases" => WordKind::Phrase,
+        "pronouns" => WordKind::Pronoun,
+        "hanviet" => WordKind::HanViet,
+        "rules" => WordKind::Rule,
+        _ => unreachable!(),
+    }
+}
+
 fn dictionary(path: &Path, settings: &Settings) -> Result<QuickDictionary, String> {
     let mut dictionary = QuickDictionary::default();
     let options = &settings.options;
-    let keys = if options.names_first {
-        ["hanviet", "rules", "phrases", "pronouns", "names"]
-    } else {
-        ["hanviet", "rules", "names", "pronouns", "phrases"]
-    };
-    for kind in keys {
+    for kind in KINDS {
         if (kind == "pronouns" && !options.use_pronouns) || (kind == "rules" && !options.use_rules)
         {
             continue;
         }
         let edits = settings.edits.get(kind);
+        let category = word_kind(kind);
         for (source, target) in read_pack(path, settings, kind)?.entries() {
             if !edits.is_some_and(|edits| edits.contains_key(source)) {
                 dictionary
-                    .add_entry(source, target, options.short, kind == "rules")
+                    .add_entry(category, source, target, options.short, options.simplify)
                     .map_err(|err| err.to_string())?;
             }
         }
         for (source, target) in edits.into_iter().flatten() {
             if let Some(target) = target {
                 dictionary
-                    .add_entry(source, target, options.short, kind == "rules")
+                    .add_entry(category, source, target, options.short, options.simplify)
                     .map_err(|err| err.to_string())?;
             }
         }
     }
+    if options.use_rules && !dictionary.is_empty() {
+        dictionary
+            .add_builtin_rules()
+            .map_err(|err| err.to_string())?;
+    }
     Ok(dictionary)
 }
-
 #[tauri::command]
 pub async fn quick_translate_text(
     app: AppHandle,
@@ -545,27 +627,31 @@ pub async fn quick_translate_batch(
     }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<QuickTranslation>();
-        let (dictionary, max_phrase, overlay) = {
+        let (dictionary, policy, overlay) = {
             let mut cache = state.0.lock().map_err(|err| err.to_string())?;
             let path = settings_path(&app)?;
             let settings = prepared_settings(&path)?;
             if cache.is_none() {
                 *cache = Some(Arc::new(dictionary(&path, &settings)?));
             }
+            let options = &settings.options;
             let mut overlay = QuickDictionary::default();
             if let Some(entries) = book.as_ref().and_then(|key| settings.book_edits.get(key)) {
-                let kinds = if settings.options.names_first {
-                    ["phrases", "names", "rules"]
-                } else {
-                    ["names", "phrases", "rules"]
-                };
-                for kind in kinds {
-                    if kind == "rules" && !settings.options.use_rules {
+                for kind in KINDS {
+                    if (kind == "rules" && !options.use_rules)
+                        || (kind == "pronouns" && !options.use_pronouns)
+                    {
                         continue;
                     }
                     for (word, value) in entries.get(kind).into_iter().flatten() {
                         overlay
-                            .add_entry(word, value, settings.options.short, kind == "rules")
+                            .add_entry(
+                                word_kind(kind),
+                                word,
+                                value,
+                                options.short,
+                                options.simplify,
+                            )
                             .map_err(|err| err.to_string())?;
                     }
                 }
@@ -574,14 +660,25 @@ pub async fn quick_translate_batch(
             if base.is_empty() && overlay.is_empty() {
                 return Err("Thêm từ điển QT trong Cài đặt → Đọc truyện.".into());
             }
-            (base, settings.options.max_phrase, overlay)
+            if base.is_empty() && options.use_rules {
+                overlay.add_builtin_rules().map_err(|err| err.to_string())?;
+            }
+            let policy = QuickPolicy {
+                names_first: options.names_first,
+                personal_first: options.personal_first,
+                by_sentence: options.by_sentence,
+                simplify: options.simplify,
+                use_rules: options.use_rules,
+                max_phrase: options.max_phrase,
+            };
+            (base, policy, overlay)
         };
         let mut bytes = 0;
         values
             .into_iter()
             .map(|text| {
                 let translated = dictionary
-                    .translate_scoped(&text, max_phrase, (!overlay.is_empty()).then_some(&overlay))
+                    .translate_scoped(&text, policy, (!overlay.is_empty()).then_some(&overlay))
                     .map_err(|err| err.to_string())?;
                 bytes += translated.len();
                 if bytes > 32 * 1024 * 1024 {
@@ -619,13 +716,10 @@ fn author_hanviet(name: &str, local: &BTreeMap<String, String>) -> String {
             .get(key)
             .map(String::as_str)
             .or_else(|| bundled_hanviet().get(key).map(|entry| entry.val.as_str()));
-        let reading = reading.and_then(|value| {
-            value
-                .split('/')
-                .map(str::trim)
-                .find(|part| !part.is_empty())
-        });
-        if let Some(reading) = reading {
+        if let Some(reading) = reading.map(first_meaning) {
+            if reading.is_empty() {
+                continue;
+            }
             if translated.ends_with(char::is_alphanumeric) || mapped_previous {
                 translated.push(' ');
             }

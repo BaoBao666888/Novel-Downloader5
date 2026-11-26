@@ -4,7 +4,8 @@
     "active": true,
     "targets": ["nsis"],
     "resources": {
-      "runtime/python-3.14.10/": "runtime/python/"
+      "runtime/python-3.14.10/": "runtime/python/",
+      "../../rust/src/translate/opencc/LICENSE": "licenses/OpenCC-LICENSE.txt"
     },
     "windows": {
       "webviewInstallMode": { "type": "skip" },

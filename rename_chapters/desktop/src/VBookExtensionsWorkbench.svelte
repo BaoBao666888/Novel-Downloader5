@@ -12,6 +12,7 @@
   import type { ShortList } from './vbook-shorts';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import QuickTermEditor from './QuickTermEditor.svelte';
+  import { quickDictionaryChanges } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -226,6 +227,7 @@
   let categoryDialog: BookCategoryDialog;
   let downloadDialog: HTMLDialogElement;
   let quickText = $state<string | null>(null);
+  let quickRevision = -1;
   let onlineSelection = $state('');
   let quickTermEditor: QuickTermEditor;
   let quickVisible = $state(false);
@@ -1777,7 +1779,8 @@
 
   async function showQuickTranslation(chapter: VBookChapterContent, refresh = false) {
     if (chapter.kind !== 'novel' || quickPending) return;
-    if (!refresh && quickText !== null) {
+    const revision = $quickDictionaryChanges;
+    if (!refresh && quickText !== null && quickRevision === revision) {
       quickVisible = true;
       return;
     }
@@ -1785,8 +1788,9 @@
     quickPending = true;
     try {
       const translated = await quickTranslateText(chapter.text, quickBookKey());
-      if (chapterUrl === url && exploreChap === chapter) {
+      if (chapterUrl === url && exploreChap === chapter && revision === $quickDictionaryChanges) {
         quickText = translated;
+        quickRevision = revision;
         quickVisible = true;
       }
     } catch (cause) {

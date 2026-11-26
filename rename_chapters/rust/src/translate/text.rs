@@ -647,6 +647,10 @@ pub fn normalize_for_compare(text: &str) -> String {
 
 /// Chuẩn hóa dấu câu Trung -> Việt và khoảng trắng theo `reader_server.py::normalize_vi_punctuation`.
 pub fn normalize_vi_punctuation(text: &str) -> String {
+    normalize_punctuation(text, false)
+}
+
+fn normalize_punctuation(text: &str, keep_numbers: bool) -> String {
     if text.is_empty() {
         return String::new();
     }
@@ -658,6 +662,23 @@ pub fn normalize_vi_punctuation(text: &str) -> String {
             .replace("\\r", "\n");
     }
     value = value.replace(['\u{2028}', '\u{2029}'], "\n");
+    if keep_numbers {
+        // A Chinese sentence separator between two numbers still needs a space after conversion.
+        let mut chars = value.chars().peekable();
+        let mut spaced = String::with_capacity(value.len());
+        let mut previous_digit = false;
+        while let Some(ch) = chars.next() {
+            spaced.push(ch);
+            if previous_digit
+                && matches!(ch, '。' | '，' | '、')
+                && chars.peek().is_some_and(char::is_ascii_digit)
+            {
+                spaced.push(' ');
+            }
+            previous_digit = ch.is_ascii_digit();
+        }
+        value = spaced;
+    }
     for &(src, dst) in VI_PUNCT_REPLACEMENTS {
         value = value.replace(src, dst);
     }
@@ -732,7 +753,13 @@ pub fn normalize_vi_punctuation(text: &str) -> String {
     for idx in 0..c3.len() {
         let ch = c3[idx];
         s45.push(ch);
-        if matches!(ch, ',' | '.' | ';' | ':' | '!' | '?' | '…')
+        let numeric = keep_numbers
+            && matches!(ch, '.' | ',')
+            && idx > 0
+            && c3[idx - 1].is_ascii_digit()
+            && c3.get(idx + 1).is_some_and(char::is_ascii_digit);
+        if !numeric
+            && matches!(ch, ',' | '.' | ';' | ':' | '!' | '?' | '…')
             && idx + 1 < c3.len()
             && !is_no_space_after(c3[idx + 1])
         {
@@ -889,6 +916,10 @@ pub fn normalize_vi_display_text(text: &str) -> String {
         return String::new();
     }
     smart_capitalize_vi(&value)
+}
+
+pub(super) fn normalize_qt_display_text(text: &str) -> String {
+    smart_capitalize_vi(&normalize_punctuation(text, true))
 }
 
 pub fn capitalize_word_vi(word: &str) -> String {

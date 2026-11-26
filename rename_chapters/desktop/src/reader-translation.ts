@@ -103,7 +103,8 @@ export async function translateReaderValues(
       }
     }
     batch.forEach((text, index) => {
-      if (translated[index]?.trim() && translated[index] !== text) result.set(text, translated[index]);
+      const value = translated[index];
+      if (value !== undefined && value !== text && (options.engine === 'qt' || value.trim())) result.set(text, value);
     });
   }
 

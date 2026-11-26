@@ -2,6 +2,7 @@
   import { observeReadingTime } from './reading-time.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import QuickTermEditor from './QuickTermEditor.svelte';
+  import { quickDictionaryChanges } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
   import ReaderMiniHeader from './ReaderMiniHeader.svelte';
@@ -89,6 +90,7 @@
   let readMode = $state<'chapter' | 'page'>('chapter');
   let viewLang = $state<'raw' | 'trans' | 'quick'>('raw');
   let quickText = $state<string | null>(null);
+  let quickRevision = -1;
   let translateMode = $state<TranslationMode>('server');
 
   // Chapter reader state
@@ -743,12 +745,16 @@
   }
 
   async function translateQuickChapter() {
-    if (!chapter || selected === null || quickText !== null) return;
+    const revision = $quickDictionaryChanges;
+    if (!chapter || selected === null || (quickText !== null && quickRevision === revision)) return;
     const original = chapter;
     const book = selected;
     try {
       const result = await quickTranslateText(original.text, 'local:' + book);
-      if (chapter === original && selected === book) quickText = result;
+      if (chapter === original && selected === book && revision === $quickDictionaryChanges) {
+        quickText = result;
+        quickRevision = revision;
+      }
     }
     catch (cause) {
       toast('error', String(cause));
@@ -774,7 +780,7 @@
           pending = null;
         }
       }
-    } else if (nextLang === 'quick' && quickText === null) {
+    } else if (nextLang === 'quick' && (quickText === null || quickRevision !== $quickDictionaryChanges)) {
       pending = 'translate';
       await translateQuickChapter();
       pending = null;

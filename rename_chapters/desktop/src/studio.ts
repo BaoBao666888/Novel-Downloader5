@@ -1985,7 +1985,8 @@ export const libraryExportFile = (id: number, zipExport: boolean) =>
 export const libraryDeleteBook = (id: number) => invoke<LibraryItem[]>('library_delete_book', { id });
 
 export type QuickOptions = {
-  names_first: boolean; short: boolean; max_phrase: number; use_pronouns: boolean; use_rules: boolean;
+  names_first: boolean; personal_first: boolean; by_sentence: boolean; simplify: boolean;
+  short: boolean; max_phrase: number; use_pronouns: boolean; use_rules: boolean;
 };
 export type QuickConfig = { files: Record<string, string[]>; counts: Record<string, number>; options: QuickOptions };
 export type QuickEntry = { source: string; target: string };

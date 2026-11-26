@@ -3,25 +3,74 @@ use std::path::Path;
 
 use crate::{CoreError, text_encoding::read_text_file_auto};
 
+use super::{
+    quick_rules::{BUILTIN_RULES, Rule, is_number_start},
+    simplified::simplify,
+};
+
 const MAX_DICTIONARY_BYTES: u64 = 48 * 1024 * 1024;
 const MAX_ENTRIES: usize = 600_000;
 const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 
+#[derive(Clone, Copy)]
+pub enum WordKind {
+    Name,
+    Phrase,
+    Pronoun,
+    HanViet,
+    Rule,
+}
+
+#[derive(Clone, Copy)]
+pub struct QuickPolicy {
+    pub names_first: bool,
+    pub personal_first: bool,
+    pub by_sentence: bool,
+    pub simplify: bool,
+    pub use_rules: bool,
+    pub max_phrase: usize,
+}
+
+impl Default for QuickPolicy {
+    fn default() -> Self {
+        Self {
+            names_first: true,
+            personal_first: true,
+            by_sentence: false,
+            simplify: true,
+            use_rules: true,
+            max_phrase: 12,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct QuickDictionary {
-    entries: HashMap<u64, u32>,
-    words: Vec<u8>,
-    count: usize,
-    initials: HashSet<char>,
-    prefix_rules: HashMap<char, Vec<QuickRule>>,
-    suffix_rules: HashMap<char, Vec<QuickRule>>,
+    names: Words,
+    phrases: Words,
+    pronouns: Words,
+    hanviet: Words,
+    prefix_rules: HashMap<char, Vec<Rule>>,
+    number_rules: Vec<Rule>,
     rule_count: usize,
 }
 
-struct QuickRule {
-    prefix: String,
-    suffix: String,
-    pattern: String,
+#[derive(Default)]
+struct Words {
+    entries: HashMap<u64, u32>,
+    arena: Vec<u8>,
+    count: usize,
+    initials: HashSet<char>,
+}
+
+pub const MEANING_SEPARATORS: [char; 4] = ['/', '|', '\\', '¦'];
+
+pub fn first_meaning(value: &str) -> &str {
+    value
+        .split(MEANING_SEPARATORS)
+        .next()
+        .unwrap_or_default()
+        .trim()
 }
 
 const PACK_LIMIT: usize = 64 * 1024 * 1024;
@@ -69,7 +118,7 @@ impl WordPack {
     ) -> Result<Self, CoreError> {
         let mut pack = Self::default();
         for (word, value) in entries {
-            if word.is_empty() || word.len() > 320 || value.is_empty() || value.len() > 1024 {
+            if word.is_empty() || word.len() > 320 || value.len() > 1024 {
                 return Err("Từ khóa hoặc nghĩa QT không hợp lệ.".into());
             }
             push_word(&mut pack.bytes, word, value)?;
@@ -89,7 +138,7 @@ impl WordPack {
             (0, self.bytes.as_slice())
         };
         let mut result = Vec::with_capacity(payload.len() + 9);
-        result.extend(b"QTD1");
+        result.extend(b"QTD2");
         result.push(mode);
         result.extend((self.count as u32).to_le_bytes());
         result.extend(payload);
@@ -99,7 +148,7 @@ impl WordPack {
     pub fn decode(bytes: &[u8]) -> Result<Self, CoreError> {
         let bad = || "Tệp từ điển QT đã xử lý bị lỗi.".to_owned();
         let header = bytes.get(..9).ok_or_else(bad)?;
-        if !header.starts_with(b"QTD1") || bytes.len() > PACK_LIMIT + 9 {
+        if !matches!(&header[..4], b"QTD1" | b"QTD2") || bytes.len() > PACK_LIMIT + 9 {
             return Err(bad().into());
         }
         let count = u32::from_le_bytes(header[5..9].try_into()?) as usize;
@@ -116,7 +165,7 @@ impl WordPack {
         let mut left = pack.bytes.as_slice();
         for _ in 0..count {
             let (word, value, tail) = take_word(left).ok_or_else(bad)?;
-            if word.is_empty() || value.is_empty() || word.len() > 320 || value.len() > 1024 {
+            if word.is_empty() || word.len() > 320 || value.len() > 1024 {
                 return Err(bad().into());
             }
             left = tail;
@@ -147,79 +196,47 @@ pub fn read_entries(path: &Path) -> Result<String, CoreError> {
 
 pub fn parse_entries(text: &str) -> impl Iterator<Item = (&str, &str)> {
     text.lines()
-        .filter_map(|line| line.split_once('='))
+        .filter_map(|line| line.split_once('=').or_else(|| line.split_once('\t')))
         .map(|(source, target)| (source.trim_start_matches('\u{feff}').trim(), target.trim()))
         .filter(|(source, target)| {
             !source.is_empty()
                 && !source.starts_with('#')
                 && source.chars().count() <= 80
-                && !target.is_empty()
                 && target.len() <= 1024
         })
 }
 
-impl QuickDictionary {
-    pub fn add_entry(
+impl Words {
+    fn insert(
         &mut self,
         source: &str,
         target: &str,
-        short: bool,
-        rules: bool,
+        only_if_missing: bool,
     ) -> Result<(), CoreError> {
-        let target = if short {
-            target
-                .split('/')
-                .map(str::trim)
-                .find(|part| !part.is_empty())
-                .unwrap_or("")
-        } else {
-            target
-        };
-        if target.is_empty() {
-            return Ok(());
-        }
-        if rules && let Some((prefix, suffix)) = source.split_once("{0}") {
-            if (!prefix.is_empty() || !suffix.is_empty()) && target.contains("{0}") {
-                if self.rule_count >= 1024 {
-                    return Err("Tệp QT có quá nhiều mẫu luật nhân.".into());
-                }
-                let rule = QuickRule {
-                    prefix: prefix.into(),
-                    suffix: suffix.into(),
-                    pattern: target.into(),
-                };
-                if let Some(first) = prefix.chars().next() {
-                    self.prefix_rules.entry(first).or_default().push(rule);
-                } else if let Some(last) = suffix.chars().next_back() {
-                    self.suffix_rules.entry(last).or_default().push(rule);
-                }
-                self.rule_count += 1;
-            }
-            return Ok(());
-        }
         let hash = hash_bytes(HASH_START, source.as_bytes());
-        let new_word = self.find_word(source, hash).is_none();
+        let new_word = self.get(source, hash).is_none();
+        if only_if_missing && !new_word {
+            return Ok(());
+        }
         if (new_word && self.count >= MAX_ENTRIES)
-            || self.words.len() + source.len() + target.len() + 8 > MAX_ARENA
+            || self.arena.len() + source.len() + target.len() + 8 > MAX_ARENA
         {
             return Err("Bộ từ điển QT vượt giới hạn 600.000 từ khóa hoặc bộ nhớ.".into());
         }
         let previous = self.entries.get(&hash).copied().unwrap_or(u32::MAX);
-        let offset = self.words.len() as u32;
-        self.words.extend(previous.to_le_bytes());
-        push_word(&mut self.words, source, target)?;
+        let offset = self.arena.len() as u32;
+        self.arena.extend(previous.to_le_bytes());
+        push_word(&mut self.arena, source, target)?;
         self.entries.insert(hash, offset);
         self.initials.extend(source.chars().next());
-        if new_word {
-            self.count += 1;
-        }
+        self.count += usize::from(new_word);
         Ok(())
     }
 
-    fn find_word(&self, source: &str, hash: u64) -> Option<&str> {
+    fn get(&self, source: &str, hash: u64) -> Option<&str> {
         let mut offset = *self.entries.get(&hash)?;
         while offset != u32::MAX {
-            let bytes = self.words.get(offset as usize..)?;
+            let bytes = self.arena.get(offset as usize..)?;
             let link = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
             let (word, value, _) = take_word(bytes.get(4..)?)?;
             if word == source {
@@ -229,100 +246,281 @@ impl QuickDictionary {
         }
         None
     }
+}
 
-    fn can_match(&self, first: char) -> bool {
-        self.initials.contains(&first)
-            || self.prefix_rules.contains_key(&first)
-            || !self.suffix_rules.is_empty()
-                && (super::text::is_cjk_char(first) || first.is_ascii_digit())
+impl QuickDictionary {
+    pub fn add_builtin_rules(&mut self) -> Result<(), CoreError> {
+        for (pattern, template) in BUILTIN_RULES {
+            self.add_entry(WordKind::Rule, pattern, template, false, false)?;
+        }
+        Ok(())
     }
 
-    fn rules(&self, first: char, last: char) -> impl Iterator<Item = &QuickRule> {
-        self.prefix_rules
-            .get(&first)
-            .into_iter()
-            .flatten()
-            .chain(self.suffix_rules.get(&last).into_iter().flatten())
+    pub fn add_entry(
+        &mut self,
+        kind: WordKind,
+        source: &str,
+        target: &str,
+        short: bool,
+        convert: bool,
+    ) -> Result<(), CoreError> {
+        let simplified = if convert {
+            simplify(source)
+        } else {
+            source.into()
+        };
+        if matches!(kind, WordKind::Rule) {
+            if let Some(rule) = Rule::parse(&simplified, target) {
+                if self.rule_count >= 1024 + BUILTIN_RULES.len() {
+                    return Err("Tệp QT có quá nhiều quy tắc.".into());
+                }
+                if let Some(first) = rule.first() {
+                    self.prefix_rules.entry(first).or_default().push(rule);
+                } else {
+                    self.number_rules.push(rule);
+                }
+                self.rule_count += 1;
+            }
+            return Ok(());
+        }
+        let target = if short || target.trim().starts_with(MEANING_SEPARATORS) {
+            first_meaning(target)
+        } else {
+            target.trim()
+        };
+        let words = match kind {
+            WordKind::Name => &mut self.names,
+            WordKind::Phrase => &mut self.phrases,
+            WordKind::Pronoun => &mut self.pronouns,
+            WordKind::HanViet => &mut self.hanviet,
+            WordKind::Rule => unreachable!(),
+        };
+        // An explicitly simplified spelling wins over a converted spelling in the same table.
+        words.insert(&simplified, target, simplified.as_ref() != source)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty() && self.rule_count == 0
+        [&self.names, &self.phrases, &self.pronouns, &self.hanviet]
+            .iter()
+            .all(|words| words.count == 0)
+            && self.rule_count == 0
     }
 
-    pub fn translate(&self, text: &str, max_phrase: usize) -> Result<String, CoreError> {
-        self.translate_scoped(text, max_phrase, None)
+    fn tables(&self, names_first: bool) -> [&Words; 4] {
+        let (first, second) = if names_first {
+            (&self.names, &self.phrases)
+        } else {
+            (&self.phrases, &self.names)
+        };
+        [first, second, &self.pronouns, &self.hanviet]
+    }
+
+    fn rules(&self, ch: char) -> impl Iterator<Item = &Rule> {
+        self.prefix_rules.get(&ch).into_iter().flatten().chain(
+            self.number_rules
+                .iter()
+                .filter(move |_| is_number_start(ch)),
+        )
     }
 
     pub fn translate_scoped(
         &self,
-        mut text: &str,
-        max_phrase: usize,
+        text: &str,
+        policy: QuickPolicy,
         scope: Option<&Self>,
     ) -> Result<String, CoreError> {
-        let find = |source: &str, hash| {
-            scope
-                .and_then(|index| index.find_word(source, hash))
-                .or_else(|| self.find_word(source, hash))
+        let normalized = if text.contains('\r') {
+            super::text::normalize_newlines(text).into()
+        } else {
+            text.into()
         };
-        let mut result = String::with_capacity(text.len());
-        let mut previous_translation = false;
-        while let Some(first) = text.chars().next() {
-            let mut best = None;
-            if self.can_match(first) || scope.is_some_and(|index| index.can_match(first)) {
-                let mut hash = HASH_START;
-                for (offset, ch) in text.char_indices().take(max_phrase.clamp(1, 80)) {
-                    let end = offset + ch.len_utf8();
-                    let segment = &text[..end];
-                    hash = hash_bytes(hash, &text.as_bytes()[offset..end]);
-                    if let Some(translated) = find(segment, hash) {
-                        best = Some((end, std::borrow::Cow::Borrowed(translated)));
-                        continue;
-                    }
-                    let candidates = scope
-                        .into_iter()
-                        .flat_map(|index| index.rules(first, ch))
-                        .chain(self.rules(first, ch));
-                    for rule in candidates {
-                        let Some(place) = segment
-                            .strip_prefix(&rule.prefix)
-                            .and_then(|value| value.strip_suffix(&rule.suffix))
-                            .filter(|value| !value.is_empty())
-                        else {
-                            continue;
-                        };
-                        let value = if place.bytes().all(|byte| byte.is_ascii_digit()) {
-                            Some(place)
-                        } else {
-                            find(place, hash_bytes(HASH_START, place.as_bytes()))
-                        };
-                        if let Some(value) = value {
-                            let translated = rule.pattern.replace("{0}", value);
-                            best = Some((end, std::borrow::Cow::Owned(translated)));
-                            break;
-                        }
-                    }
-                }
-            }
-            if let Some((end, translation)) = best {
-                if previous_translation || result.ends_with(|ch: char| ch.is_ascii_alphanumeric()) {
-                    result.push(' ');
-                }
-                result.push_str(&translation);
-                text = &text[end..];
-                previous_translation = true;
+        let text: std::borrow::Cow<'_, str> = normalized;
+        let input = if policy.simplify {
+            simplify(&text)
+        } else {
+            text.as_ref().into()
+        };
+        let common = self.tables(policy.names_first);
+        let personal = scope.map(|book| book.tables(policy.names_first));
+        let tables = std::array::from_fn(|i| {
+            let private = personal.as_ref().map(|tables| tables[i]);
+            if policy.personal_first {
+                [private, Some(common[i])]
             } else {
-                if previous_translation && first.is_ascii_alphanumeric() {
-                    result.push(' ');
-                }
-                result.push(first);
-                text = &text[first.len_utf8()..];
-                previous_translation = false;
+                [Some(common[i]), private]
             }
-            if result.len() > MAX_OUTPUT_BYTES {
-                return Err("Bản dịch QT vượt quá dung lượng cho phép.".into());
+        });
+        let mut render = Output {
+            text: String::with_capacity(input.len()),
+            translated: false,
+        };
+        let matches = Matcher {
+            tables,
+            max_phrase: policy.max_phrase.clamp(1, 80),
+        };
+        let rules = if policy.personal_first {
+            [scope, Some(self)]
+        } else {
+            [Some(self), scope]
+        };
+        for line in input.split_inclusive('\n') {
+            let mut start = 0;
+            if policy.by_sentence {
+                for (offset, ch) in line.char_indices() {
+                    let end = offset + ch.len_utf8();
+                    let decimal = matches!(ch, '.' | '．')
+                        && line[..offset].ends_with(|c: char| c.is_ascii_digit())
+                        && line[end..].starts_with(|c: char| c.is_ascii_digit());
+                    if !decimal
+                        && matches!(
+                            ch,
+                            '。' | '！' | '？' | '.' | '．' | '!' | '?' | ';' | '；' | '…'
+                        )
+                    {
+                        matches.render(
+                            &line[start..end],
+                            &mut render,
+                            policy.use_rules.then_some(rules),
+                        )?;
+                        start = end;
+                    }
+                }
+            }
+            let fragment = &line[start..];
+            if let Some(paragraph) = fragment.strip_suffix('\n') {
+                matches.render(paragraph, &mut render, policy.use_rules.then_some(rules))?;
+                render.raw("\n")?;
+            } else {
+                matches.render(fragment, &mut render, policy.use_rules.then_some(rules))?;
             }
         }
-        Ok(super::text::normalize_vi_display_text(&result))
+        Ok(super::text::normalize_qt_display_text(&render.text))
+    }
+}
+
+type WordTables<'a> = [[Option<&'a Words>; 2]; 4];
+
+struct Matcher<'a> {
+    tables: WordTables<'a>,
+    max_phrase: usize,
+}
+
+impl Matcher<'_> {
+    fn render(
+        &self,
+        mut text: &str,
+        output: &mut Output,
+        rules: Option<[Option<&QuickDictionary>; 2]>,
+    ) -> Result<(), CoreError> {
+        if let Some(rules) = rules {
+            while let Some((start, end, value)) = text.char_indices().find_map(|(start, ch)| {
+                let mut matching = rules
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|dictionary| dictionary.rules(ch))
+                    .peekable();
+                matching.peek()?;
+                let candidate = &text[start..];
+                let limit = candidate
+                    .char_indices()
+                    .nth(self.max_phrase.max(32))
+                    .map_or(candidate.len(), |(end, _)| end);
+                let mut found = None;
+                for rule in matching {
+                    if let Some((len, value)) = rule.translate(&candidate[..limit])
+                        && found.as_ref().is_none_or(|(old, _)| len > *old)
+                    {
+                        found = Some((len, value));
+                    }
+                }
+                found.map(|(len, value)| (start, start + len, value))
+            }) {
+                self.words(&text[..start], output, &self.tables)?;
+                output.emit(&value)?;
+                text = &text[end..];
+            }
+        }
+        self.words(text, output, &self.tables)
+    }
+
+    fn words(
+        &self,
+        mut text: &str,
+        output: &mut Output,
+        tables: &WordTablesPart<'_>,
+    ) -> Result<(), CoreError> {
+        let Some((table, next)) = tables.split_first() else {
+            return output.raw(text);
+        };
+        if table.iter().flatten().all(|words| words.count == 0) {
+            return self.words(text, output, next);
+        }
+        while let Some((start, end, value)) = text.char_indices().find_map(|(start, ch)| {
+            if !table
+                .iter()
+                .flatten()
+                .any(|words| words.initials.contains(&ch))
+            {
+                return None;
+            }
+            let mut hash = HASH_START;
+            let mut best = None;
+            for (offset, ch) in text[start..].char_indices().take(self.max_phrase) {
+                let end = start + offset + ch.len_utf8();
+                hash = hash_bytes(hash, &text.as_bytes()[start + offset..end]);
+                if let Some(value) = table
+                    .iter()
+                    .flatten()
+                    .find_map(|words| words.get(&text[start..end], hash))
+                {
+                    best = Some((start, end, value));
+                }
+            }
+            best
+        }) {
+            self.words(&text[..start], output, next)?;
+            output.emit(value)?;
+            text = &text[end..];
+        }
+        self.words(text, output, next)
+    }
+}
+
+type WordTablesPart<'a> = [[Option<&'a Words>; 2]];
+
+struct Output {
+    text: String,
+    translated: bool,
+}
+
+impl Output {
+    fn check_size(&self) -> Result<(), CoreError> {
+        if self.text.len() > MAX_OUTPUT_BYTES {
+            return Err("Bản dịch QT vượt quá dung lượng cho phép.".into());
+        }
+        Ok(())
+    }
+
+    fn emit(&mut self, piece: &str) -> Result<(), CoreError> {
+        if !piece.is_empty() {
+            if self.translated || self.text.ends_with(|ch: char| ch.is_ascii_alphanumeric()) {
+                self.text.push(' ');
+            }
+            self.text.push_str(piece);
+            self.translated = true;
+        }
+        self.check_size()
+    }
+
+    fn raw(&mut self, piece: &str) -> Result<(), CoreError> {
+        if !piece.is_empty() {
+            if self.translated && piece.starts_with(|ch: char| ch.is_ascii_alphanumeric()) {
+                self.text.push(' ');
+            }
+            self.text.push_str(piece);
+            self.translated = false;
+        }
+        self.check_size()
     }
 }
 
@@ -349,23 +547,138 @@ mod tests {
         assert!(WordPack::decode(&compressed).is_err());
     }
 
-    #[test]
-    fn translates_longest_phrase_and_rules() {
+    fn words(kind: WordKind, entries: &str) -> QuickDictionary {
         let mut dictionary = QuickDictionary::default();
-        for (source, target) in parse_entries(
-            "你=nhĩ\n好=hảo\n你好=xin chào/chào\n萧炎=Tiêu Viêm\n小{0}=tiểu {0}\n第{0}章=chương {0}\n{0}君={0} quân",
-        ) {
-            dictionary.add_entry(source, target, true, true).unwrap();
+        for (source, target) in parse_entries(entries) {
+            dictionary
+                .add_entry(kind, source, target, true, true)
+                .unwrap();
         }
+        dictionary
+    }
+
+    #[test]
+    fn hidden_meaning_consumes_the_match_and_blocks_alternatives() {
+        let mut dictionary = words(
+            WordKind::Phrase,
+            "你好=xin chào/chào\n的话=|lời nói\n啊=\n吗=¦chăng\n呢=\\nhỉ",
+        );
+        dictionary
+            .add_entry(WordKind::HanViet, "话", "thoại", true, false)
+            .unwrap();
         assert_eq!(
             dictionary
-                .translate("你好，萧炎！\n\nABC你好 小萧炎", 12)
+                .translate_scoped("你好啊的话吗呢！你好。", QuickPolicy::default(), None)
                 .unwrap(),
-            "Xin chào, Tiêu Viêm!\n\nABC xin chào tiểu Tiêu Viêm",
+            "Xin chào! Xin chào.",
         );
         assert_eq!(
-            dictionary.translate("第11章：萧炎君。", 12).unwrap(),
-            "Chương 11: Tiêu Viêm quân.",
+            dictionary
+                .translate_scoped("的话", QuickPolicy::default(), None)
+                .unwrap(),
+            ""
+        );
+        let hidden = WordPack::build(parse_entries("啊=\n")).unwrap();
+        let persisted = WordPack::decode(&hidden.encode()).unwrap();
+        assert_eq!(persisted.entries().next(), Some(("啊", "")));
+        let mut old = WordPack::build(parse_entries("啊=a")).unwrap().encode();
+        old[..4].copy_from_slice(b"QTD1");
+        assert_eq!(
+            WordPack::decode(&old).unwrap().entries().next(),
+            Some(("啊", "a"))
+        );
+    }
+
+    #[test]
+    fn kind_precedence_reserves_overlaps_and_scope_controls_equal_words() {
+        let mut dictionary = words(WordKind::Name, "萧炎=Tiêu Viêm\n墨画=Mặc Họa");
+        dictionary
+            .add_entry(WordKind::Phrase, "小萧炎", "tiểu hỏa", true, true)
+            .unwrap();
+        dictionary
+            .add_entry(WordKind::Phrase, "小", "tiểu", true, true)
+            .unwrap();
+        let private = words(WordKind::Name, "墨画=Họa Mặc");
+        let mut policy = QuickPolicy::default();
+        assert_eq!(
+            dictionary
+                .translate_scoped("小萧炎，墨画。", policy, Some(&private))
+                .unwrap(),
+            "Tiểu Tiêu Viêm, Họa Mặc."
+        );
+        policy.names_first = false;
+        policy.personal_first = false;
+        assert_eq!(
+            dictionary
+                .translate_scoped("小萧炎，墨画。", policy, Some(&private))
+                .unwrap(),
+            "Tiểu hỏa, Mặc Họa."
+        );
+        let hidden = words(WordKind::Name, "墨画=");
+        policy.personal_first = true;
+        assert_eq!(
+            dictionary
+                .translate_scoped("墨画", policy, Some(&hidden))
+                .unwrap(),
+            ""
+        );
+    }
+
+    #[test]
+    fn paragraph_mode_and_simplification_are_independent_options() {
+        let dictionary = words(
+            WordKind::Phrase,
+            "你好！再见=chào tạm biệt\n你好=xin chào\n再见=tạm biệt",
+        );
+        let mut policy = QuickPolicy::default();
+        assert_eq!(
+            dictionary
+                .translate_scoped("你好！再見\n再見", policy, None)
+                .unwrap(),
+            "Chào tạm biệt\nTạm biệt"
+        );
+        policy.by_sentence = true;
+        assert_eq!(
+            dictionary
+                .translate_scoped("你好！再見", policy, None)
+                .unwrap(),
+            "Xin chào! Tạm biệt"
+        );
+        policy.simplify = false;
+        assert!(
+            dictionary
+                .translate_scoped("你好！再見", policy, None)
+                .unwrap()
+                .ends_with("再見")
+        );
+    }
+
+    #[test]
+    fn rules_handle_numeric_context_without_replacing_names() {
+        let mut dictionary = words(WordKind::Name, "墨画=Mặc Họa");
+        dictionary.add_builtin_rules().unwrap();
+        dictionary
+            .add_entry(WordKind::Rule, "小{0}", "tiểu {0}", false, true)
+            .unwrap();
+        let mut policy = QuickPolicy::default();
+        assert_eq!(
+            dictionary
+                .translate_scoped(
+                    "二〇二六年十一月二十六日。十二元，负三点五公里。第11章。",
+                    policy,
+                    None
+                )
+                .unwrap(),
+            "Ngày 26 tháng 11 năm 2026. 12 tệ, -3,5 km. Chương 11.",
+        );
+        assert_eq!(
+            dictionary.translate_scoped("小墨画", policy, None).unwrap(),
+            "小Mặc Họa"
+        );
+        policy.use_rules = false;
+        assert_eq!(
+            dictionary.translate_scoped("十二元", policy, None).unwrap(),
+            "十二元"
         );
     }
 }
