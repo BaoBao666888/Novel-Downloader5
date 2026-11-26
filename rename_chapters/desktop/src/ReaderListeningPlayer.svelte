@@ -3,7 +3,7 @@
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import { vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type VBookTtsVoice } from './studio';
-  import { listeningRequest, listeningWindow, speechChunks, type ReaderListening } from './reader-listening';
+  import { listeningPosition, listeningRequest, listeningWindow, speechChunks, type ListenChapter, type ReaderListening, type SpeechChunk } from './reader-listening';
   import { observeReadingTime } from './reading-time.svelte';
 
   let { inBrowser = false }: { inBrowser?: boolean } = $props();
@@ -28,9 +28,9 @@
   let browserTray = $state<HTMLDivElement>();
   let expanded = $state(false);
   let session = $state.raw<ReaderListening | null>(null);
-  let chapter = $state('');
+  let chapter = $state.raw<ListenChapter>();
   let index = $state(0);
-  let segments = $state.raw<string[]>([]);
+  let segments = $state.raw<SpeechChunk[]>([]);
   let position = $state(0);
   let playing = $state(false);
   let wanting = $state(false);
@@ -42,6 +42,7 @@
   let systemVoices = $state.raw<SpeechSynthesisVoice[]>([]);
   let voiceLoading = $state(false);
   let jumping = $state(false);
+  let started = $state(false);
   const engineVoices = new Map<string, Promise<VBookTtsVoice[]>>();
   let engineEpoch = 0;
   let speakEpoch = 0;
@@ -77,6 +78,11 @@
       audio.playbackRate = prefs.speed;
     }
   });
+  $effect(() => {
+    const chunk = segments[position];
+    listeningPosition.set(session && chapter && started && chunk
+      ? { anchor: chapter.anchor, text: chapter.text, start: chunk.start, end: chunk.end } : null);
+  });
   observeReadingTime(() => playing ? 'listen' : undefined);
 
   function resetAudio() {
@@ -92,6 +98,7 @@
     }
     if (url) URL.revokeObjectURL(url);
     url = '';
+    started = false;
     playing = false;
     loading = false;
     jumping = false;
@@ -111,14 +118,16 @@
     resetAudio();
     session = request;
     index = request.index;
-    position = 0;
-    chapter = request.current.title;
+    chapter = request.current;
     segments = speechChunks(request.current.text);
+    const startAt = request.startAt ?? 0;
+    position = Math.max(0, segments.findIndex(segment => segment.end > startAt));
     issue = '';
     wanting = true;
     configuration = false;
-    await expand();
-    await speak();
+    if (request.startAt === undefined) await expand();
+    else if (expanded) minimize();
+    if (session === request) await speak();
   }
 
   async function expand() {
@@ -150,7 +159,7 @@
   }
 
   async function speak() {
-    const text = segments[position];
+    const text = segments[position]?.text;
     if (!session || !wanting) return;
     if (!text) { fail('Chương này chưa có nội dung để đọc.'); return; }
     const epoch = resetAudio();
@@ -166,7 +175,7 @@
       reading.lang = reading.voice?.lang ?? (preferred === 'zh' ? 'zh-CN' : 'vi-VN');
       reading.rate = prefs.speed;
       reading.volume = prefs.volume;
-      reading.onstart = () => { if (epoch === speakEpoch) { loading = false; playing = wanting; } };
+      reading.onstart = () => { if (epoch === speakEpoch) { loading = false; started = true; playing = wanting; } };
       reading.onend = () => { if (epoch === speakEpoch) void ended(); };
       reading.onerror = event => {
         if (epoch === speakEpoch) fail(event.error === 'language-unavailable' || event.error === 'voice-unavailable'
@@ -237,7 +246,7 @@
       const chunks = speechChunks(found.text);
       if (!chunks.length) throw new Error('Chương này chưa có nội dung để đọc.');
       index = next;
-      chapter = found.title;
+      chapter = found;
       segments = chunks;
       position = 0;
       loading = false;
@@ -304,7 +313,7 @@
   }
 </script>
 
-<audio bind:this={audio} onended={() => { if (url) void ended(); }} onplaying={() => { if (url) playing = wanting; }}
+<audio bind:this={audio} onended={() => { if (url) void ended(); }} onplaying={() => { if (url) { started = true; playing = wanting; } }}
   onpause={() => { if (url) playing = false; }} onerror={() => { if (url && audio.error) fail('Không phát được âm thanh từ công cụ đọc.'); }}></audio>
 
 {#if session && !expanded}
@@ -337,7 +346,7 @@
       <BookCover title={session.title} url={session.cover} id={session.libraryId} />
       <span><StudioIcon name="headphones" size={27} /></span>
     </div>
-    <div class="listen-titles"><h2 title={chapter}>{chapter}</h2><p title={session.title}>{session.title}</p></div>
+    <div class="listen-titles"><h2 title={chapter?.title ?? ''}>{chapter?.title ?? ''}</h2><p title={session.title}>{session.title}</p></div>
     {#if configuration}
       <div class="voice-settings">
         <label>Công cụ đọc

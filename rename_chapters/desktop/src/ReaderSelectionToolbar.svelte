@@ -3,8 +3,8 @@
   import { expandReaderSelection, type ReaderSelection } from './selection';
   import { toast } from './toasts';
 
-  let { selected, container, onEdit, onDismiss, onTools, engine = '' }: {
-    selected: ReaderSelection; container: HTMLElement; onEdit: () => void; onDismiss: () => void; onTools: (tool: 'search' | 'replace' | 'junk') => void; engine?: string;
+  let { selected, container, onEdit, onDismiss, onTools, onListen, engine = '' }: {
+    selected: ReaderSelection; container: HTMLElement; onEdit: () => void; onDismiss: () => void; onListen: () => void; onTools: (tool: 'search' | 'replace' | 'junk') => void; engine?: string;
   } = $props();
 
   let toolbar = $state<HTMLDivElement>();
@@ -55,6 +55,8 @@
     onpointerdown={event => event.preventDefault()} onclick={() => expandReaderSelection(container, selected, 1)}><StudioIcon name="chevron" size={16} /></button>
   <button type="button" class="edit-term icon-label" title={engine ? 'Sửa tên · ' + engine : 'Sửa tên'}
     onpointerdown={event => event.preventDefault()} onclick={onEdit}><StudioIcon name="edit" size={16} /><span>Sửa tên</span></button>
+  <button type="button" class="studio-icon-btn" title="Nghe từ đoạn này" aria-label="Nghe từ đoạn này"
+    onpointerdown={event => event.preventDefault()} onclick={onListen}><StudioIcon name="headphones" size={16} /></button>
   <button type="button" class="studio-icon-btn" title="Tìm nguyên văn" aria-label="Tìm nguyên văn"
     onpointerdown={event => event.preventDefault()} onclick={() => onTools('search')}><StudioIcon name="search" size={16} /></button>
   <button type="button" class="studio-icon-btn" title="Sửa từ" aria-label="Sửa từ"
@@ -74,7 +76,7 @@
     background: var(--sheet); box-shadow: 0 8px 22px #0004; user-select: none;
   }
   .selection-toolbar .studio-icon-btn { width: 38px; min-height: 38px; color: var(--muted); }
-  @media (max-width: 380px) { .selection-toolbar .studio-icon-btn { width: 34px; } .edit-term span { display: none; } }
+  @media (max-width: 440px) { .selection-toolbar .studio-icon-btn { width: 32px; } .edit-term span { display: none; } }
   .previous :global(svg) { transform: rotate(180deg); }
   .edit-term { min-height: 38px; padding-inline: 10px; border: 0; border-radius: var(--radius-sm); background: var(--selection); color: var(--accent); }
 </style>

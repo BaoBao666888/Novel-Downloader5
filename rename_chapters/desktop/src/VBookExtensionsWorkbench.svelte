@@ -11,7 +11,7 @@
   import { observeReadingTime } from './reading-time.svelte';
   import type { ShortList } from './vbook-shorts';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
-  import { listeningRequest } from './reader-listening';
+  import { listeningRequest, paragraphStart } from './reader-listening';
   import { translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
@@ -221,6 +221,7 @@
   let tocReady = $state(false);
   let savedBookUrl = $state('');
   let chapterToc: HTMLDialogElement;
+  let chapterTocOpen = $state(false);
   let readingBody = $state<HTMLElement>();
   let readingScrollTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingScroll: { entry: OnlineVisit; scroll: number } | undefined;
@@ -301,25 +302,24 @@
   let exploreDetail = $state<VBookDetail | null>(null);
   let translatedText = $state.raw(new Map<string, string>());
   let translatedAuthors = $state.raw(new Map<string, string>());
-  const authorText = $derived(readerPage === 'book' && exploreDetail?.author ? [exploreDetail.author] : []);
+  const authorText = $derived(exploreDetail?.author ? [exploreDetail.author] : []);
+  const bookTitleText = $derived(exploreDetail?.name ? [exploreDetail.name] : []);
   let translatedComments = $state<string[]>([]);
   const readerText = $derived.by(() => {
     if (readerPage === 'chapter') {
-      if (exploreChap?.kind === 'novel') return [chapterTitle, exploreChap.text ?? '', ...translatedComments];
+      if (exploreChap?.kind === 'novel') return [chapterTitle, chapterOriginal, ...translatedComments];
       return exploreChap?.kind === 'comic' ? [chapterTitle, ...translatedComments] : [];
     }
     if (readerPage !== 'book') return [];
     const detail = exploreDetail;
     return [
-      detail?.name, detail?.description, detail?.detail_text,
+      detail?.description, detail?.detail_text,
       ...(detail?.genres ?? []), ...[...(detail?.genre_sources ?? []), ...(detail?.suggestions ?? []),
       ...(detail?.reviews ?? []), ...(detail?.comments ?? [])].map(source => source.title),
       ...translatedComments,
     ].filter((text): text is string => !!text);
   });
   let exploreToc = $state<VBookTocItem[]>([]);
-  const readerTocText = $derived(readerPage === 'book'
-    ? exploreToc.flatMap(chapter => [chapter.name, chapter.description ?? '']) : []);
   const displayed = (text: string) => translatedText.get(text) ?? text;
   let firstTitle = $state<number | undefined>(1);
   let lastTitle = $state<number | undefined>(undefined);
@@ -374,6 +374,9 @@
   });
   const tocPageCount = $derived(Math.max(1, Math.ceil(chapterChoices.length / tocPageSize)));
   const tocWindow = $derived(chapterChoices.slice(tocPage * tocPageSize, (tocPage + 1) * tocPageSize));
+  const readerTocText = $derived(readerPage === 'book'
+    ? exploreToc.flatMap(chapter => [chapter.name, chapter.description ?? ''])
+    : chapterTocOpen ? tocWindow.flatMap(({ chapter, section }) => [chapter.name, chapter.description ?? '', section?.name ?? '']) : []);
   const canUseTitles = $derived(
     firstTitle !== undefined && lastTitle !== undefined &&
     Number.isInteger(firstTitle) && Number.isInteger(lastTitle) &&
@@ -1700,6 +1703,7 @@
     tocSearch = '';
     const selected = chapterChoices.findIndex(({ chapter }) => chapter.index === openedChapter);
     tocPage = Math.max(0, Math.floor(selected / tocPageSize));
+    chapterTocOpen = true;
     chapterToc.showModal();
     void tick().then(() => chapterToc.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }));
   }
@@ -1853,12 +1857,16 @@
 
   let textTools: ReturnType<typeof ReaderTextTools>;
 
-  function listenToBook() {
+  function listeningAnchor(book: string, url: string) {
+    return JSON.stringify([book, url]);
+  }
+
+  function listenToBook(offset?: number) {
     const extension = exploreTarget;
     if (!extension || exploreChap?.kind !== 'novel' || !chapterDisplay.trim()) return;
     const bookUrl = currentBookUrl();
     const book = quickBookKey();
-    const title = exploreDetail?.name || extension.name;
+    const title = displayed(exploreDetail?.name || extension.name);
     const language = exploreDetail?.language ?? '';
     const hint = exploreDetail?.detail_type || extension.ext_type;
     const applyQT = quickVisible;
@@ -1869,7 +1877,8 @@
     let lastRequest = performance.now();
     listeningRequest.set({
       title, cover: exploreDetail?.cover, index, total: chapters.length || 1,
-      current: { title: displayed(chapterTitle), text: chapterDisplay },
+      startAt: offset === undefined ? undefined : paragraphStart(chapterDisplay, offset),
+      current: { title: displayed(chapterTitle), text: chapterDisplay, anchor: listeningAnchor(book, chapterUrl) },
       load: async next => {
         const item = chapters[next];
         const pause = await vbookReadDelay(extension.id, preferences);
@@ -1882,9 +1891,9 @@
         const text = await cleanReaderText(book, raw.text);
         if (option) {
           const result = await translateReaderValues([text], option, 'chapterContent', language, preferences.trustSourceLanguage, () => true, book);
-          return { title: raw.title || item.name, text: result.get(text) ?? text };
+          return { title: raw.title || item.name, anchor: listeningAnchor(book, item.url), text: result.get(text) ?? text };
         }
-        return { title: raw.title || item.name, text: applyQT ? await quickTranslateText(text, book) : text };
+        return { title: raw.title || item.name, anchor: listeningAnchor(book, item.url), text: applyQT ? await quickTranslateText(text, book) : text };
       },
     });
   }
@@ -3022,7 +3031,7 @@
   <ReaderHistory {active} onOpen={resumeOnline} onAdd={addHistoryBook} onDownload={entry => resumeOnline(entry, 'download')} />
 {/if}
 
-<dialog class="reader-toc-dialog" bind:this={chapterToc} aria-labelledby="online-toc-title">
+<dialog class="reader-toc-dialog" bind:this={chapterToc} onclose={() => { chapterTocOpen = false; }} aria-labelledby="online-toc-title">
   <header class="toc-title">
     <h2 id="online-toc-title">Mục lục <span class="num">{chapterChoices.length}</span></h2>
     <button class="studio-icon-btn" type="button" aria-label="Đóng mục lục" title="Đóng mục lục"
@@ -3040,7 +3049,7 @@
   <ul class="online-toc-rows">
     {#each tocWindow as { chapter, section }, index (chapter.index)}
       {#if section && (index === 0 || tocWindow[index - 1].section?.index !== section.index)}
-        <li class="toc-volume-label downloadable-toc-row"><strong>{section.name}</strong>{@render volumeDownload(section)}</li>
+        <li class="toc-volume-label downloadable-toc-row"><strong>{displayed(section.name)}</strong>{@render volumeDownload(section)}</li>
       {/if}
       <li class="downloadable-toc-row">
         <button type="button" class="explore-item-btn" aria-current={openedChapter === chapter.index ? 'true' : undefined}
@@ -3215,7 +3224,7 @@
   <ReaderTranslateButton {active} extension={exploreTarget?.id}
     scopeBook={exploreTarget && JSON.stringify([exploreTarget.id, currentBookUrl()]) || ''}
     chapterIdentity={readerPage === 'chapter' ? chapterUrl : ''}
-    sourceLanguage={exploreDetail?.language ?? ''} text={readerText} tocText={readerTocText} authors={authorText}
+    sourceLanguage={exploreDetail?.language ?? ''} text={readerText} tocText={readerTocText} titles={bookTitleText} authors={authorText} fallbackQT={quickVisible}
     kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
     onResult={(values, engine, settings) => {
       translatedText = values;
@@ -3519,13 +3528,13 @@
       style:--reader-align={$readerPrefs.align} style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'}
       style:--reader-indent={$readerPrefs.indent + 'em'}>
       {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniHeader}
-        <ReaderMiniHeader book={exploreDetail?.name} title={displayed(chapterTitle)} progress={readProgress + '%'} />
+        <ReaderMiniHeader book={exploreDetail?.name && displayed(exploreDetail.name)} title={displayed(chapterTitle)} progress={readProgress + '%'} />
       {/if}
       <header class="chapter-toolbar" hidden={fullscreen.enabled && !fullscreen.controls}
         inert={fullscreen.enabled && !fullscreen.controls}>
         <BackButton onclick={backFromChapter} disabled={batchBusy || exploreBusy} />
         <div class="chapter-identity">
-          {#if exploreDetail?.name}<small title={exploreDetail.name}>{exploreDetail.name}</small>{/if}
+          {#if exploreDetail?.name}<small title={displayed(exploreDetail.name)}>{displayed(exploreDetail.name)}</small>{/if}
           <h1 tabindex="-1" bind:this={readerPageHeading} title={displayed(chapterTitle)}>{displayed(chapterTitle)}</h1>
         </div>
         <nav class="chapter-buttons" aria-label="Điều khiển chương">
@@ -3539,7 +3548,7 @@
           </button>
           {#if exploreChap?.kind === 'novel'}
             <button type="button" class="studio-icon-btn" title="Nghe truyện" aria-label="Nghe truyện" disabled={exploreBusy}
-              onclick={listenToBook}><StudioIcon name="headphones" size={19} /></button>
+              onclick={() => listenToBook()}><StudioIcon name="headphones" size={19} /></button>
           {/if}
           {#if exploreToc.length}
             <button class="studio-icon-btn" type="button" title="Mục lục" aria-label="Mục lục" disabled={exploreBusy} onclick={openChapterToc}>
@@ -3556,7 +3565,7 @@
               <StudioIcon name={fullscreen.enabled ? 'shrink' : 'fullscreen'} size={18} />
             </button>
           {/if}
-          {#if canFullscreen}{@render readerTranslate()}{/if}
+          {@render readerTranslate()}
           <button class="studio-icon-btn" type="button" title="Thao tác chương" aria-label="Thao tác chương" disabled={exploreBusy} onclick={() => chapterTools.showModal()}>
             <StudioIcon name="more" size={18} />
           </button>
@@ -3565,7 +3574,8 @@
 
       {#if active && onlineSelection && onlineParagraphs}
         <ReaderSelectionToolbar selected={onlineSelection} container={onlineParagraphs} onEdit={() => openQuickTerm(nameEngine)}
-          onDismiss={dismissSelection} onTools={tool => openReaderTextTools(tool, true)} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
+          onDismiss={dismissSelection} onListen={() => { const offset = onlineSelection?.start; dismissSelection(); listenToBook(offset); }}
+          onTools={tool => openReaderTextTools(tool, true)} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
       {/if}
 
       {#if shortMode}
@@ -3610,7 +3620,7 @@
         {#if exploreChap && (!chapterIssue || exploreChap.kind === 'media_tracks')}
           {#if exploreChap.kind === 'novel'}
             <article class="chapter-prose reader-prose" aria-busy={quickPending}>
-              <div bind:this={onlineParagraphs}><ReaderParagraphs text={chapterDisplay} /></div>
+              <div bind:this={onlineParagraphs}><ReaderParagraphs text={chapterDisplay} anchor={listeningAnchor(quickBookKey(), chapterUrl)} {active} /></div>
               {#if chapterComments.length && (!fullscreen.enabled || fullscreen.controls)}
                 <div class="detail-links">
                   {#each chapterComments as source}

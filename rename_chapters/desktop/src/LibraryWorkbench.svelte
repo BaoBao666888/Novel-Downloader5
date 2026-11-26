@@ -1,7 +1,7 @@
 <script lang="ts">
   import { observeReadingTime } from './reading-time.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
-  import { listeningRequest } from './reader-listening';
+  import { listeningRequest, paragraphStart } from './reader-listening';
   import { translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
@@ -227,7 +227,9 @@
   const shelfWindow = $derived(matchedBooks.slice(clampedShelfPage * shelfPageSize, (clampedShelfPage + 1) * shelfPageSize));
 
   let readerAuthorText = $state.raw(new Map<string, string>());
-  const authorInputs = $derived(selected === null ? shelfWindow.map(({ entry }) => entry.profile?.author ?? '') : []);
+  const authorInputs = $derived(selected === null ? shelfWindow.map(({ entry }) => entry.profile?.author ?? '') : [current?.profile?.author ?? '']);
+  const readerTocText = $derived(tocOpen ? toc?.chapters.map(item => item.title) ?? [] : []);
+  const readerBookTitles = $derived(current?.title ? [current.title] : []);
   let readerTranslationText = $state.raw(new Map<string, string>());
   const readerTranslationInputs = $derived(selected === null
     ? shelfWindow.map(({ entry }) => entry.title)
@@ -256,7 +258,7 @@
     const list = toc?.chapters ?? [];
     const q = tocQuery.trim().toLowerCase();
     if (!q) return list;
-    return list.filter((ch) => ch.title.toLowerCase().includes(q) || String(ch.index + 1) === q);
+    return list.filter((ch) => ch.title.toLowerCase().includes(q) || readerLabel(ch.title).toLowerCase().includes(q) || String(ch.index + 1) === q);
   });
   const hasChapters = $derived((toc?.chapters.length ?? 0) > 0);
   const displayedChapterTitle = $derived.by(() => {
@@ -388,7 +390,11 @@
 
   let textTools: ReturnType<typeof ReaderTextTools>;
 
-  function listenToBook() {
+  function listeningAnchor(id: number, index?: number) {
+    return JSON.stringify(['local', id, index ?? 'file']);
+  }
+
+  function listenToBook(offset?: number) {
     if (!current) return;
     const book = current;
     const mode = viewLang;
@@ -396,25 +402,27 @@
     const option = selectedTranslation;
     const index = chapter?.index ?? 0;
     const chapterTitle = displayedChapterTitle || book.title;
-    const text = chapter ? displayedChapterText : page?.text ?? '';
+    const text = chapter ? displayedChapterText : readerLabel(page?.text ?? '');
     if (!text.trim()) return;
     const trust = $readerBehavior.trustSourceLanguage;
     listeningRequest.set({
-      title: book.title, cover: book.cover_url, libraryId: book.id, index,
-      total: toc?.chapters.length || 1, current: { title: chapterTitle, text },
+      title: readerLabel(book.title), cover: book.cover_url, libraryId: book.id, index,
+      startAt: offset === undefined ? undefined : paragraphStart(text, offset),
+      total: toc?.chapters.length || 1, current: { title: readerLabel(chapterTitle), text, anchor: listeningAnchor(book.id, chapter?.index) },
       load: async next => {
         const item = await readLibraryChapter(book.id, next);
         const bookKey = 'local:' + book.id;
+        const anchor = listeningAnchor(book.id, next);
         if (option) {
           const result = await translateReaderValues([item.text], option, 'chapterContent', '', trust, () => true, bookKey);
-          return { title: item.title, text: result.get(item.text) ?? item.text };
+          return { title: item.title, anchor, text: result.get(item.text) ?? item.text };
         }
-        if (mode === 'quick') return { title: item.title, text: await quickTranslateText(item.text, bookKey) };
+        if (mode === 'quick') return { title: item.title, anchor, text: await quickTranslateText(item.text, bookKey) };
         if (mode === 'trans') {
           const translation = await translateLibraryChapter(book.id, next, server, false);
-          return { title: translation.title_translated || item.title, text: translation.translated_text || item.text };
+          return { title: translation.title_translated || item.title, anchor, text: translation.translated_text || item.text };
         }
-        return item;
+        return { ...item, anchor };
       },
     });
   }
@@ -1204,7 +1212,7 @@
     <ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
       scopeBook={selected !== null ? 'local:' + selected : ''}
       chapterIdentity={selected !== null && chapter ? JSON.stringify([selected, chapter.index]) : ''} authors={authorInputs}
-      text={readerTranslationInputs} kind={selected === null ? 'discovery' : 'chapterContent'}
+      text={readerTranslationInputs} tocText={readerTocText} titles={readerBookTitles} fallbackQT={viewLang === 'quick'} kind={selected === null ? 'discovery' : 'chapterContent'}
       onResult={(values, engine, settings) => {
         readerTranslationText = values;
         selectedTranslation = settings;
@@ -1327,7 +1335,7 @@
   >
     {#if current}
       {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniHeader}
-        <ReaderMiniHeader book={current.title} title={chapter ? displayedChapterTitle : current.title} progress={readProgress + '%'} />
+        <ReaderMiniHeader book={readerLabel(current.title)} title={readerLabel(chapter ? displayedChapterTitle : current.title)} progress={readProgress + '%'} />
       {/if}
       <header class="proof-head reader-header" hidden={fullscreen.enabled && !fullscreen.controls}
         inert={fullscreen.enabled && !fullscreen.controls}>
@@ -1336,8 +1344,8 @@
           if (!fullscreen.enabled) { selected = null; readError = ''; }
         }} />
         <div class="reader-title-group">
-          <small title={current.title}>{current.title}</small>
-          <h2 title={chapter ? displayedChapterTitle : current.title}>{chapter ? displayedChapterTitle : current.title}</h2>
+          <small title={readerLabel(current.title)}>{readerLabel(current.title)}</small>
+          <h2 title={readerLabel(chapter ? displayedChapterTitle : current.title)}>{readerLabel(chapter ? displayedChapterTitle : current.title)}</h2>
         </div>
         <div class="proof-actions">
           {#if readMode === 'chapter' && chapter}
@@ -1352,7 +1360,7 @@
           {/if}
           {#if chapter || page}
             <button type="button" class="studio-icon-btn" title="Nghe truyện" aria-label="Nghe truyện" disabled={pending !== null}
-              onclick={listenToBook}><StudioIcon name="headphones" size={19} /></button>
+              onclick={() => listenToBook()}><StudioIcon name="headphones" size={19} /></button>
           {/if}
           {#if hasChapters}
             <button class="studio-icon-btn" type="button" aria-expanded={tocOpen} title="Mục lục" aria-label="Mục lục"
@@ -1378,6 +1386,7 @@
 
     {#if active && selectionSnapshot && chapterTextNode}
       <ReaderSelectionToolbar selected={selectionSnapshot} container={chapterTextNode} onEdit={editSelectedName} onDismiss={dismissSelection}
+        onListen={() => { const offset = selectionSnapshot?.start; dismissSelection(); listenToBook(offset); }}
         onTools={tool => openReaderTextTools(tool, true)} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
     {/if}
 
@@ -1401,7 +1410,7 @@
         {#if current}
           <button class="toc-book-link" type="button" onclick={() => localInfo.showModal()} aria-label={'Thông tin ' + current.title}>
             <span><BookCover id={current.id} title={current.title} revision={coverRevision} /></span>
-            <span><strong>{current.title}</strong><small>{current.profile?.author}</small></span><StudioIcon name="chevron" size={16} />
+            <span><strong>{readerLabel(current.title)}</strong><small>{readerAuthor(current.profile?.author)}</small></span><StudioIcon name="chevron" size={16} />
           </button>
         {/if}
         <div class="toc-bar">
@@ -1423,7 +1432,7 @@
                 onclick={() => openChapter(item.index)}
               >
                 <span class="toc-idx num-stat">{item.index + 1}</span>
-                <span class="toc-name">{item.title}</span>
+                <span class="toc-name">{readerLabel(item.title)}</span>
               </button>
             </li>
           {/each}
@@ -1452,11 +1461,11 @@
           {#if chapter.truncated}
             <p class="notice">Chương vượt quá 2 MB, đang hiển thị phần đầu.</p>
           {/if}
-          <div bind:this={chapterTextNode}><ReaderParagraphs text={displayedChapterText} /></div>
+          <div bind:this={chapterTextNode}><ReaderParagraphs text={displayedChapterText} anchor={current ? listeningAnchor(current.id, chapter.index) : ''} {active} /></div>
         </article>
         {/key}
       {:else if readMode === 'page' && page?.text}
-        <article class="reading-page reader-prose"><ReaderParagraphs text={readerLabel(page.text)} /></article>
+        <article class="reading-page reader-prose"><ReaderParagraphs text={readerLabel(page.text)} anchor={current ? listeningAnchor(current.id) : ''} {active} /></article>
       {:else if !readError}
         <div class="empty">
           <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
