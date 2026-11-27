@@ -193,6 +193,7 @@
   let captionLines = $state<string[]>([]);
   let subtitleCorpus = $state.raw<string[]>([]);
   let subtitleTranslations = $state.raw(new Map<string, string>());
+  let translatingSubtitles = $state(false);
   let seenCues = new WeakSet<TextTrackCue>();
   let cueText = new WeakMap<TextTrackCue, string>();
   let subtitleSet = new Set<string>();
@@ -507,6 +508,7 @@
     captionLines = [];
     subtitleCorpus = [];
     subtitleTranslations = new Map();
+    translatingSubtitles = false;
     subtitleSet = new Set();
     seenCues = new WeakSet();
     cueText = new WeakMap();
@@ -1024,7 +1026,11 @@
       {#if captionLines.length}
         <div class="captions-overlay" aria-hidden="true" data-caption-size={$prefs.captionSize}
           data-caption-color={$prefs.captionColor} data-caption-bg={$prefs.captionBg}>
-          {#each captionLines as line}<span>{subtitleTranslations.get(line) ?? line}</span>{/each}
+          {#each captionLines as line}
+            {#if !translatingSubtitles || subtitleTranslations.has(line) || !/\p{Script=Han}/u.test(line)}
+              <span>{subtitleTranslations.get(line) ?? line}</span>
+            {/if}
+          {/each}
         </div>
       {/if}
 
@@ -1171,7 +1177,8 @@
         {/if}
         {#if !audioOnly && anyCaptions && caption !== 'off'}
           <ReaderTranslateButton extension={sourceExtension} scopeBook={sourceBook} text={subtitleCorpus}
-            kind="subtitles" stickyOnce controlLabel="Dịch phụ đề" onResult={values => { subtitleTranslations = values; }} />
+            kind="subtitles" stickyOnce controlLabel="Dịch phụ đề"
+            onPending={pending => { translatingSubtitles = pending; }} onResult={values => { subtitleTranslations = values; }} />
         {/if}
         {@render control('settings', 'Cài đặt phát', () => settings?.showModal())}
       </div>
