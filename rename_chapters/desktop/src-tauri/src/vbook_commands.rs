@@ -146,6 +146,10 @@ fn open_executor_with_java(
             user_agent: crate::shared_browser::webview_user_agent(&cookie_app),
         })
     });
+    let executor = match std::env::var_os("NOVEL_STUDIO_VBOOK_RUST_RUNNER") {
+        Some(path) if !path.is_empty() => executor.with_sidecar(PathBuf::from(path)),
+        _ => executor,
+    };
     (executor, bridge_ready)
 }
 

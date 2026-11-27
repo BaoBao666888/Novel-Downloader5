@@ -271,12 +271,66 @@ pub struct SourceWebContext {
 type SourceWebProvider = Arc<dyn Fn(&Path, &str) -> Option<SourceWebContext> + Send + Sync>;
 
 #[derive(Default, Clone)]
-pub struct JavaVBookRunnerExecutor {
-    custom_java_path: Option<PathBuf>,
-    local_runner_dir: Option<PathBuf>,
+struct ProcessWebContext {
     source_web: Option<SourceWebProvider>,
     browser_bridge_url: Option<String>,
     browser_bridge_token: Option<String>,
+}
+
+impl ProcessWebContext {
+    fn merge(&self, config: &RunnerExecConfig) -> RunnerExecConfig {
+        let mut merged = config.clone();
+        if merged.browser_bridge_url.is_empty()
+            && let Some(url) = &self.browser_bridge_url
+        {
+            merged.browser_bridge_url = url.clone();
+        }
+        if merged.browser_bridge_token.is_empty()
+            && let Some(token) = &self.browser_bridge_token
+        {
+            merged.browser_bridge_token = token.clone();
+        }
+        merged
+    }
+
+    fn request(
+        &self,
+        plugin: &str,
+        script: &str,
+        args: &[Value],
+        config: &RunnerExecConfig,
+    ) -> Result<Vec<u8>, CoreError> {
+        let mut request_config = serde_json::to_value(config)?;
+        if let Some(provider) = &self.source_web
+            && let Some(context) = provider(Path::new(&config.storage_path), &config.source_url)
+        {
+            if !context.cookie.is_empty() {
+                request_config["scoped_cookie_origin"] = json!(context.origin);
+                request_config["scoped_cookie"] = json!(context.cookie);
+            }
+            if let Some(agent) = context.user_agent {
+                request_config["default_user_agent"] = json!(agent);
+            }
+        }
+        Ok(serde_json::to_vec(&json!({
+            "plugin": plugin,
+            "script": script,
+            "args": args,
+            "config": request_config,
+        }))?)
+    }
+}
+
+#[derive(Default, Clone)]
+pub struct JavaVBookRunnerExecutor {
+    custom_java_path: Option<PathBuf>,
+    local_runner_dir: Option<PathBuf>,
+    web: ProcessWebContext,
+}
+
+pub struct SidecarVBookRunnerExecutor {
+    binary: PathBuf,
+    web: ProcessWebContext,
 }
 
 impl JavaVBookRunnerExecutor {
@@ -296,13 +350,15 @@ impl JavaVBookRunnerExecutor {
         Self {
             custom_java_path: custom_java,
             local_runner_dir: None,
-            source_web: None,
-            browser_bridge_url: browser_bridge_url
-                .map(|s| s.trim().to_owned())
-                .filter(|s| !s.is_empty()),
-            browser_bridge_token: browser_bridge_token
-                .map(|s| s.trim().to_owned())
-                .filter(|s| !s.is_empty()),
+            web: ProcessWebContext {
+                source_web: None,
+                browser_bridge_url: browser_bridge_url
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty()),
+                browser_bridge_token: browser_bridge_token
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty()),
+            },
         }
     }
 
@@ -357,18 +413,7 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
         let java = find_java_bin_with_custom(Some(&jar), self.custom_java_path.as_deref())
             .ok_or("Không tìm thấy Java 21+ (kiểm tra tools/jre/bin/java.exe hoặc Cài đặt).")?;
 
-        let mut merged_config = config.clone();
-        if merged_config.browser_bridge_url.is_empty()
-            && let Some(url) = &self.browser_bridge_url
-        {
-            merged_config.browser_bridge_url = url.clone();
-        }
-        if merged_config.browser_bridge_token.is_empty()
-            && let Some(token) = &self.browser_bridge_token
-        {
-            merged_config.browser_bridge_token = token.clone();
-        }
-
+        let merged_config = self.web.merge(config);
         let plugin_dir = std::path::absolute(plugin_dir)?;
         let plugin_path = plugin_dir.to_str().ok_or("Đường dẫn nguồn không hợp lệ.")?;
         let jar = std::path::absolute(jar)?;
@@ -385,26 +430,11 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
             cmd.arg(&jar);
         }
         let request = if supports_stdin_request(&jar) {
-            let mut request_config = serde_json::to_value(&merged_config)?;
-            if let Some(provider) = &self.source_web
-                && let Some(context) = provider(Path::new(&config.storage_path), &config.source_url)
-            {
-                if !context.cookie.is_empty() {
-                    request_config["scoped_cookie_origin"] = json!(context.origin);
-                    request_config["scoped_cookie"] = json!(context.cookie);
-                }
-                if let Some(agent) = context.user_agent {
-                    request_config["default_user_agent"] = json!(agent);
-                }
-            }
-            let data = serde_json::to_vec(&json!({
-                "plugin": plugin_path,
-                "script": script_key,
-                "args": args,
-                "config": request_config,
-            }))?;
             cmd.arg("run-stdin").stdin(Stdio::piped());
-            Some(data)
+            Some(
+                self.web
+                    .request(plugin_path, script_key, args, &merged_config)?,
+            )
         } else {
             let args_b64 = encode_base64(&serde_json::to_vec(args)?);
             let config_b64 = encode_base64(&serde_json::to_vec(&merged_config)?);
@@ -429,49 +459,76 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
                 .arg(config_b64);
             None
         };
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-
-        let mut child = cmd
-            .spawn()
-            .map_err(|err| format!("Không khởi chạy được vbook_runner: {err}"))?;
-        let send = request.map(|input| {
-            child
-                .stdin
-                .take()
-                .expect("piped vBook stdin")
-                .write_all(&input)
-        });
-        let output = child.wait_with_output()?;
-        if output.stdout.is_empty()
-            && let Some(Err(error)) = send
-        {
-            return Err(format!("Không gửi được dữ liệu cho vBook: {error}").into());
-        }
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        if stdout.is_empty() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            return Err(format!("vbook_runner không trả dữ liệu ({stderr}).").into());
-        }
-        let parsed: Value = serde_json::from_str(&stdout)
-            .map_err(|err| format!("Phản hồi JSON từ vbook_runner không hợp lệ: {err}"))?;
-        if !parsed.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-            let msg = parsed
-                .get("error")
-                .and_then(|e| e.get("message"))
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Script extension chạy thất bại.");
-            return Err(msg.into());
-        }
-        Ok(parsed.get("result").cloned().unwrap_or(Value::Null))
+        run_process(cmd, request)
     }
+}
+
+impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
+    fn run_script(
+        &mut self,
+        plugin_dir: &Path,
+        script_key: &str,
+        args: &[Value],
+        config: &RunnerExecConfig,
+    ) -> Result<Value, CoreError> {
+        let binary = std::path::absolute(&self.binary)?;
+        if !binary.is_file() {
+            return Err("Không tìm thấy bộ chạy thử vBook Rust.".into());
+        }
+        let plugin = std::path::absolute(plugin_dir)?;
+        let plugin = plugin.to_str().ok_or("Đường dẫn nguồn không hợp lệ.")?;
+        let request = self
+            .web
+            .request(plugin, script_key, args, &self.web.merge(config))?;
+        let mut command = Command::new(binary);
+        command.arg("run-stdin").stdin(Stdio::piped());
+        run_process(command, Some(request))
+    }
+}
+
+fn run_process(mut cmd: Command, request: Option<Vec<u8>>) -> Result<Value, CoreError> {
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|err| format!("Không khởi chạy được vbook_runner: {err}"))?;
+    let send = request.map(|input| {
+        child
+            .stdin
+            .take()
+            .expect("piped vBook stdin")
+            .write_all(&input)
+    });
+    let output = child.wait_with_output()?;
+    if output.stdout.is_empty()
+        && let Some(Err(error)) = send
+    {
+        return Err(format!("Không gửi được dữ liệu cho vBook: {error}").into());
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if stdout.is_empty() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(format!("vbook_runner không trả dữ liệu ({stderr}).").into());
+    }
+    let parsed: Value = serde_json::from_str(&stdout)
+        .map_err(|err| format!("Phản hồi JSON từ vbook_runner không hợp lệ: {err}"))?;
+    if !parsed.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+        let msg = parsed
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Script extension chạy thất bại.");
+        return Err(msg.into());
+    }
+    Ok(parsed.get("result").cloned().unwrap_or(Value::Null))
 }
 
 fn supports_stdin_request(jar: &Path) -> bool {
@@ -1450,6 +1507,7 @@ impl VBookScriptExecutor for MockVBookRunnerExecutor {
 pub enum CoreVBookExecutor {
     Mock(MockVBookRunnerExecutor),
     Java(JavaVBookRunnerExecutor),
+    Sidecar(SidecarVBookRunnerExecutor),
 }
 
 impl CoreVBookExecutor {
@@ -1502,12 +1560,24 @@ impl CoreVBookExecutor {
         self
     }
 
+    pub fn with_sidecar(self, binary: PathBuf) -> Self {
+        match self {
+            Self::Java(runner) => Self::Sidecar(SidecarVBookRunnerExecutor {
+                binary,
+                web: runner.web,
+            }),
+            runner => runner,
+        }
+    }
+
     pub fn with_source_web<F>(mut self, provider: F) -> Self
     where
         F: Fn(&Path, &str) -> Option<SourceWebContext> + Send + Sync + 'static,
     {
-        if let Self::Java(runner) = &mut self {
-            runner.source_web = Some(Arc::new(provider));
+        match &mut self {
+            Self::Java(runner) => runner.web.source_web = Some(Arc::new(provider)),
+            Self::Sidecar(runner) => runner.web.source_web = Some(Arc::new(provider)),
+            Self::Mock(_) => {}
         }
         self
     }
@@ -1525,6 +1595,22 @@ impl CoreVBookExecutor {
                         .to_owned(),
             },
             Self::Java(runner) => runner.status(browser_bridge_ready),
+            Self::Sidecar(runner) => {
+                let ready = runner.binary.is_file();
+                RunnerStatus {
+                    ready,
+                    mock_mode: false,
+                    browser_bridge_ready,
+                    java_path: None,
+                    jar_path: None,
+                    message: if ready {
+                        "Đang dùng bộ chạy thử vBook Rust."
+                    } else {
+                        "Không tìm thấy bộ chạy thử vBook Rust."
+                    }
+                    .to_owned(),
+                }
+            }
         }
     }
 }
@@ -1540,6 +1626,7 @@ impl VBookScriptExecutor for CoreVBookExecutor {
         match self {
             Self::Mock(inner) => inner.run_script(plugin_dir, script_key, args, config),
             Self::Java(inner) => inner.run_script(plugin_dir, script_key, args, config),
+            Self::Sidecar(inner) => inner.run_script(plugin_dir, script_key, args, config),
         }
     }
 }
