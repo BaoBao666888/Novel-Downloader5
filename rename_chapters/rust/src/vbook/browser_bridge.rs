@@ -21,6 +21,20 @@ pub trait VBookBrowserBackend: Send + Sync {
         cookie_header: Option<&str>,
     ) -> Result<(), CoreError>;
     fn launch(&self, session_id: &str, url: &str, timeout_ms: u64) -> Result<String, CoreError>;
+    fn launch_async(&self, _session_id: &str, _url: &str) -> Result<(), CoreError> {
+        Err("Asynchronous navigation unavailable".into())
+    }
+    fn call_js(
+        &self,
+        _session_id: &str,
+        _script: &str,
+        _timeout_ms: u64,
+    ) -> Result<String, CoreError> {
+        Err("WebView script result unavailable".into())
+    }
+    fn stored_var(&self, _session_id: &str, _key: &str) -> Result<Option<String>, CoreError> {
+        Err("WebView variable store unavailable".into())
+    }
     fn load_html(
         &self,
         session_id: &str,
@@ -499,6 +513,19 @@ fn dispatch_bridge_op(payload: &Value, backend: &dyn VBookBrowserBackend) -> Val
                 req_u64(payload, "timeout_ms", 15_000),
             )
             .map(|html| json!({ "ok": true, "html": html })),
+        "LAUNCH_ASYNC" => backend
+            .launch_async(session_id, req_str(payload, "url"))
+            .map(|()| json!({ "ok": true })),
+        "CALL_JS" => backend
+            .call_js(
+                session_id,
+                req_str(payload, "script"),
+                req_u64(payload, "timeout_ms", 5_000),
+            )
+            .map(|html| json!({ "ok": true, "html": html })),
+        "GET_STORED_VAR" => backend
+            .stored_var(session_id, req_str(payload, "key"))
+            .map(|value| json!({ "ok": true, "value": value })),
         "LOAD_HTML" => backend
             .load_html(
                 session_id,

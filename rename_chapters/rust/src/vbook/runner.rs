@@ -300,11 +300,14 @@ impl ProcessWebContext {
         script: &str,
         args: &[Value],
         config: &RunnerExecConfig,
-        source_cookie_bridge: bool,
+        scope: Option<&VBookBrowserScope>,
     ) -> Result<Vec<u8>, CoreError> {
         let mut request_config = serde_json::to_value(config)?;
-        if source_cookie_bridge {
-            request_config["source_cookie_bridge"] = json!(true);
+        if let Some(scope) = scope {
+            request_config["browser_api_v2"] = json!(true);
+            if scope.bind_source(&config.source_url)? {
+                request_config["source_cookie_bridge"] = json!(true);
+            }
         }
         if let Some(provider) = &self.source_web
             && let Some(context) = provider(Path::new(&config.storage_path), &config.source_url)
@@ -439,7 +442,7 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
             cmd.arg("run-stdin").stdin(Stdio::piped());
             Some(
                 self.web
-                    .request(plugin_path, script_key, args, &merged_config, false)?,
+                    .request(plugin_path, script_key, args, &merged_config, None)?,
             )
         } else {
             let args_b64 = encode_base64(&serde_json::to_vec(args)?);
@@ -493,13 +496,9 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
             .as_ref()
             .map_or("", VBookBrowserScope::token)
             .to_owned();
-        let source_cookie_bridge = match &scope {
-            Some(scope) => scope.bind_source(&config.source_url)?,
-            None => false,
-        };
         let request = self
             .web
-            .request(plugin, script_key, args, &config, source_cookie_bridge)?;
+            .request(plugin, script_key, args, &config, scope.as_ref())?;
         let mut command = Command::new(binary);
         command.arg("run-stdin").stdin(Stdio::piped());
         run_process(command, Some(request))

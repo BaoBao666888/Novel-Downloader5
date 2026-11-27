@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use novel_studio_core::CoreError;
@@ -37,8 +35,7 @@ impl VBookBrowserBridgeState {
         if guard.is_some() {
             return Ok(());
         }
-        let backend =
-            Arc::new(DesktopVBookBrowserBackend::new(app).map_err(|err| err.to_string())?);
+        let backend = Arc::new(DesktopVBookBrowserBackend::new(app));
         let server =
             VBookBrowserBridgeServer::start(backend.clone()).map_err(|err| err.to_string())?;
         *guard = Some((server, backend));
@@ -92,69 +89,22 @@ struct SessionEntry {
     window_created: bool,
 }
 
-type CallbackSlot = Arc<(Mutex<Option<String>>, Condvar)>;
-type EnsureWindowHandle = (
-    WebviewWindow,
-    Arc<(Mutex<u64>, Condvar)>,
-    Arc<Mutex<Vec<String>>>,
-);
+type LoadSignal = Arc<(Mutex<u64>, Condvar)>;
+type EnsureWindowHandle = (WebviewWindow, LoadSignal, Arc<Mutex<Vec<String>>>);
 
 pub struct DesktopVBookBrowserBackend {
     app: AppHandle,
     next_session: AtomicU64,
-    next_cb: AtomicU64,
     sessions: Mutex<HashMap<String, SessionEntry>>,
-    callbacks: Arc<Mutex<HashMap<String, CallbackSlot>>>,
-    cb_port: u16,
-    cb_token: String,
-    cb_stop: Arc<AtomicBool>,
-    cb_join: Option<JoinHandle<()>>,
 }
 
 impl DesktopVBookBrowserBackend {
-    pub fn new(app: AppHandle) -> Result<Self, CoreError> {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
-        listener.set_nonblocking(true)?;
-        let cb_port = listener.local_addr()?.port();
-        let cb_token = format!("cb-{}", std::process::id());
-        let callbacks: Arc<Mutex<HashMap<String, CallbackSlot>>> =
-            Arc::new(Mutex::new(HashMap::new()));
-        let cb_stop = Arc::new(AtomicBool::new(false));
-        let stop_loop = Arc::clone(&cb_stop);
-        let callbacks_ref = Arc::clone(&callbacks);
-        let token_ref = cb_token.clone();
-
-        let cb_join = thread::Builder::new()
-            .name("vbook-webview-cb".to_owned())
-            .spawn(move || {
-                while !stop_loop.load(Ordering::Relaxed) {
-                    match listener.accept() {
-                        Ok((stream, _)) => {
-                            let cbs = Arc::clone(&callbacks_ref);
-                            let tok = token_ref.clone();
-                            thread::spawn(move || {
-                                let _ = handle_callback_conn(stream, &tok, &cbs);
-                            });
-                        }
-                        Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
-                            thread::sleep(Duration::from_millis(15));
-                        }
-                        Err(_) => break,
-                    }
-                }
-            })?;
-
-        Ok(Self {
+    pub fn new(app: AppHandle) -> Self {
+        Self {
             app,
             next_session: AtomicU64::new(1),
-            next_cb: AtomicU64::new(1),
             sessions: Mutex::new(HashMap::new()),
-            callbacks,
-            cb_port,
-            cb_token,
-            cb_stop,
-            cb_join: Some(cb_join),
-        })
+        }
     }
 
     fn find_playable(&self, location: &str) -> Result<String, CoreError> {
@@ -245,7 +195,28 @@ impl DesktopVBookBrowserBackend {
   if (window.__nsVbookInit) return;
   window.__nsVbookInit = true;
   window.__nsVbookUrls = [];
-  function rec(u){ try { if (u && typeof u === 'string' && !window.__nsVbookUrls.includes(u)) window.__nsVbookUrls.push(u); } catch(_){} }
+  const variables = new Map();
+  window.__nsVbookVariables = variables;
+  const putVariable = (key, value) => {
+    if (variables.has(String(key)) || variables.size < 256) variables.set(String(key), String(value ?? ""));
+  };
+  window._callNativeFunction = packet => {
+    try {
+      const [method, key, value] = JSON.parse(packet);
+      if (method === "putVariable") putVariable(key, value);
+    } catch (_) {}
+  };
+  if (window.Cache) window.Cache.putVariable = putVariable;
+  else window.Cache = { putVariable };
+  function rec(u) {
+    try {
+      if (!u || typeof u !== 'string') return;
+      const url = new URL(u, location.href);
+      if (!/^https?:$/.test(url.protocol)) return;
+      if (window.__nsVbookUrls.length >= 2048) window.__nsVbookUrls.shift();
+      if (!window.__nsVbookUrls.includes(url.href)) window.__nsVbookUrls.push(url.href);
+    } catch (_) {}
+  }
   if (typeof window.fetch === 'function') {
     var origFetch = window.fetch;
     window.fetch = function(input) {
@@ -324,54 +295,79 @@ impl DesktopVBookBrowserBackend {
         Ok((win, load_signal, nav_urls))
     }
 
-    fn eval_and_collect(
+    fn evaluate(
         &self,
         win: &WebviewWindow,
-        expr_returning_string: &str,
-    ) -> Result<String, CoreError> {
-        let cb_id = format!("r{}", self.next_cb.fetch_add(1, Ordering::Relaxed));
-        let slot: CallbackSlot = Arc::new((Mutex::new(None), Condvar::new()));
-        {
-            let mut guard = self.callbacks.lock().map_err(|_| "Callback lock failed")?;
-            guard.insert(cb_id.clone(), Arc::clone(&slot));
+        script: &str,
+        timeout: Duration,
+    ) -> Result<serde_json::Value, CoreError> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        win.eval_with_callback(script, move |result| {
+            let _ = tx.try_send(result);
+        })?;
+        let result = rx
+            .recv_timeout(timeout)
+            .map_err(|_| "Hết thời gian chờ kết quả WebView.")?;
+        if result.len() > 16 * 1024 * 1024 {
+            return Err("Kết quả WebView vượt giới hạn dung lượng.".into());
         }
+        if result.trim().is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        Ok(serde_json::from_str(&result)?)
+    }
 
-        let cb_url = format!(
-            "http://127.0.0.1:{}/cb/{}/{}",
-            self.cb_port, self.cb_token, cb_id
-        );
-        let cb_url_json = serde_json::to_string(&cb_url)?;
-        let script = format!(
-            "(function(){{ var val = ''; try {{ val = String({expr_returning_string} ?? ''); }} catch(e) {{ val = ''; }} fetch({cb_url_json}, {{ method: 'POST', mode: 'no-cors', body: val }}).catch(function(){{}}); }})();"
-        );
-        if let Err(err) = win.eval(&script) {
-            if let Ok(mut guard) = self.callbacks.lock() {
-                guard.remove(&cb_id);
-            }
-            return Err(format!("Không thể chạy JS trong WebView2 bridge: {err}").into());
-        }
+    fn eval_and_collect(&self, win: &WebviewWindow, expression: &str) -> Result<String, CoreError> {
+        let value = self.evaluate(win, expression, CALLBACK_TIMEOUT)?;
+        Ok(match value {
+            serde_json::Value::Null => String::new(),
+            serde_json::Value::String(text) => text,
+            value => value.to_string(),
+        })
+    }
 
-        let (lock, cvar) = &*slot;
-        let deadline = Instant::now() + CALLBACK_TIMEOUT;
-        let mut guard = lock.lock().map_err(|_| "Callback slot lock failed")?;
-        while guard.is_none() {
-            let now = Instant::now();
-            if now >= deadline {
-                if let Ok(mut cbs) = self.callbacks.lock() {
-                    cbs.remove(&cb_id);
-                }
-                return Err("Hết thời gian chờ kết quả JS từ WebView2 bridge.".into());
-            }
-            let (next_guard, _) = cvar
-                .wait_timeout(guard, deadline - now)
-                .map_err(|_| "Callback wait poisoned")?;
-            guard = next_guard;
-        }
-        let result = guard.take().unwrap_or_default();
-        if let Ok(mut cbs) = self.callbacks.lock() {
-            cbs.remove(&cb_id);
-        }
-        Ok(result)
+    fn session_window(&self, session_id: &str) -> Result<WebviewWindow, CoreError> {
+        let label = self
+            .sessions
+            .lock()
+            .map_err(|_| "Session lock poisoned")?
+            .get(session_id)
+            .ok_or("Browser session không tồn tại.")?
+            .label
+            .clone();
+        self.app
+            .get_webview_window(&label)
+            .ok_or_else(|| "Browser session chưa mở trang nào.".into())
+    }
+
+    fn start_navigation(
+        &self,
+        session_id: &str,
+        raw_url: &str,
+    ) -> Result<(WebviewWindow, LoadSignal, u64), CoreError> {
+        let parsed = crate::shared_browser::parse_web_url(raw_url)?;
+        crate::shared_browser::note_cookie_target(&self.app, &parsed);
+        let was_created = {
+            let sessions = self.sessions.lock().map_err(|_| "Session lock poisoned")?;
+            let session = sessions
+                .get(session_id)
+                .ok_or("Browser session không tồn tại.")?;
+            session
+                .nav_urls
+                .lock()
+                .map_err(|_| "Navigation state unavailable")?
+                .clear();
+            session.window_created
+        };
+        let (window, load_signal, _) = self.ensure_window(session_id, parsed.clone())?;
+        let target = if was_created {
+            let start = *load_signal.0.lock().map_err(|_| "Load lock poisoned")?;
+            window.navigate(parsed)?;
+            start + 1
+        } else {
+            1
+        };
+        Ok((window, load_signal, target))
     }
 
     fn record_url(&self, session_id: &str, url: &str) {
@@ -387,11 +383,6 @@ impl DesktopVBookBrowserBackend {
 
 impl Drop for DesktopVBookBrowserBackend {
     fn drop(&mut self) {
-        self.cb_stop.store(true, Ordering::Relaxed);
-        let _ = TcpStream::connect(format!("127.0.0.1:{}", self.cb_port));
-        if let Some(join) = self.cb_join.take() {
-            let _ = join.join();
-        }
         if let Ok(mut guard) = self.sessions.lock() {
             for (_, sess) in guard.drain() {
                 if let Some(win) = self.app.get_webview_window(&sess.label) {
@@ -485,37 +476,11 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
     }
 
     fn launch(&self, session_id: &str, url: &str, timeout_ms: u64) -> Result<String, CoreError> {
-        let parsed =
-            Url::parse(url.trim()).map_err(|_| format!("URL trình duyệt không hợp lệ: {url}"))?;
-        if !matches!(parsed.scheme(), "http" | "https") {
-            return Err("vBook browser chỉ hỗ trợ URL HTTP/HTTPS.".into());
-        }
-        crate::shared_browser::note_cookie_target(&self.app, &parsed);
-        self.record_url(session_id, parsed.as_str());
-
-        let was_created = {
-            let guard = self.sessions.lock().map_err(|_| "Session lock poisoned")?;
-            guard
-                .get(session_id)
-                .ok_or("Browser session không tồn tại.")?
-                .window_created
-        };
-
-        let (win, load_signal, _) = self.ensure_window(session_id, parsed.clone())?;
-        let start_gen = {
-            let (lock, _) = &*load_signal;
-            *lock.lock().map_err(|_| "Load lock poisoned")?
-        };
-        if was_created {
-            win.navigate(parsed)
-                .map_err(|err| format!("Điều hướng WebView2 thất bại: {err}"))?;
-        }
-
+        let (win, load_signal, target_gen) = self.start_navigation(session_id, url)?;
         let wait_limit = Duration::from_millis(timeout_ms.clamp(200, MAX_WAIT_MS));
         let deadline = Instant::now() + wait_limit;
         let (lock, cvar) = &*load_signal;
         let mut load_gen = lock.lock().map_err(|_| "Load lock poisoned")?;
-        let target_gen = if was_created { start_gen + 1 } else { 1 };
         while *load_gen < target_gen {
             let now = Instant::now();
             if now >= deadline {
@@ -532,6 +497,33 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
             &win,
             "(document.documentElement ? document.documentElement.outerHTML : '')",
         )
+    }
+
+    fn launch_async(&self, session_id: &str, url: &str) -> Result<(), CoreError> {
+        self.start_navigation(session_id, url).map(|_| ())
+    }
+
+    fn call_js(
+        &self,
+        session_id: &str,
+        script: &str,
+        timeout_ms: u64,
+    ) -> Result<String, CoreError> {
+        let window = self.session_window(session_id)?;
+        let timeout = Duration::from_millis(timeout_ms.clamp(100, MAX_WAIT_MS));
+        let result = self.evaluate(&window, script, timeout)?;
+        Ok(result.as_str().unwrap_or_default().to_owned())
+    }
+
+    fn stored_var(&self, session_id: &str, key: &str) -> Result<Option<String>, CoreError> {
+        let window = self.session_window(session_id)?;
+        let key = serde_json::to_string(key)?;
+        let value = self.evaluate(
+            &window,
+            &format!("(window.__nsVbookVariables?.get({key}) ?? null)"),
+            CALLBACK_TIMEOUT,
+        )?;
+        Ok(value.as_str().map(ToOwned::to_owned))
     }
 
     fn load_html(
@@ -551,7 +543,9 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
         }
         let (win, _, _) = self.ensure_window(session_id, target_url)?;
         let html_lit = serde_json::to_string(html)?;
-        let script = format!("document.open(); document.write({html_lit}); document.close();");
+        let script = format!(
+            "window.__nsVbookVariables?.clear(); document.open(); document.write({html_lit}); document.close();"
+        );
         win.eval(&script)
             .map_err(|err| format!("Không nạp được HTML vào WebView2: {err}"))?;
         let pause = timeout_ms.min(250);
@@ -637,7 +631,8 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
         if created
             && let Some(win) = self.app.get_webview_window(&label)
             && let Ok(js_urls) =
-                self.eval_and_collect(&win, "((window.__nsVbookUrls || []).join('\\n'))")
+                self.eval_and_collect(&win, r#"([...(window.__nsVbookUrls || []), ...performance
+                    .getEntriesByType('resource').slice(-2048).map(entry => entry.name)].join('\n'))"#)
         {
             for line in js_urls.lines() {
                 let u = line.trim();
@@ -679,64 +674,6 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
             let _ = win.destroy();
         }
         Ok(())
-    }
-}
-
-fn handle_callback_conn(
-    mut stream: TcpStream,
-    expected_token: &str,
-    callbacks: &Arc<Mutex<HashMap<String, CallbackSlot>>>,
-) -> Result<(), CoreError> {
-    stream.set_nonblocking(false)?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line)? == 0 {
-        return Ok(());
-    }
-    let path = request_line.split_whitespace().nth(1).unwrap_or("");
-    let mut content_len = 0usize;
-    loop {
-        let mut line = String::new();
-        let n = reader.read_line(&mut line)?;
-        if n == 0 || line == "\r\n" || line == "\n" {
-            break;
-        }
-        if let Some((k, v)) = line.split_once(':')
-            && k.trim().eq_ignore_ascii_case("content-length")
-        {
-            content_len = v.trim().parse::<usize>().unwrap_or(0);
-        }
-    }
-
-    let mut body = vec![0u8; content_len.min(16 * 1024 * 1024)];
-    if content_len > 0 {
-        reader.read_exact(&mut body)?;
-    }
-
-    let rest = path.strip_prefix("/cb/").unwrap_or("");
-    if let Some((tok, req_id)) = rest.split_once('/')
-        && tok == expected_token
-        && let Ok(guard) = callbacks.lock()
-        && let Some(slot) = guard.get(req_id)
-    {
-        let text = String::from_utf8_lossy(&body).into_owned();
-        let (lock, cvar) = &**slot;
-        if let Ok(mut holder) = lock.lock() {
-            *holder = Some(text);
-            cvar.notify_all();
-        }
-    }
-
-    let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
-    let _ = stream.flush();
-    Ok(())
-}
-
-// Re-export minimal serde_json helper from novel_studio_core::vbook so desktop does not need direct dep.
-mod serde_json {
-    pub fn to_string(value: &str) -> Result<String, super::CoreError> {
-        novel_studio_core::vbook::runner::encode_json_string(value)
     }
 }
 
