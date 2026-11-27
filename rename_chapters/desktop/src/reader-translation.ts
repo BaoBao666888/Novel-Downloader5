@@ -52,6 +52,7 @@ export function rememberTranslation(scope: TranslationScope, book: string, exten
 
 export function languageCode(locale: string) {
   const code = locale.trim().toLowerCase().split(/[-_]/)[0];
+  if (['cn', 'cmn', 'zho', 'chi'].includes(code) || ['chinese', '中文', '简体中文', '繁體中文'].includes(locale.trim().toLowerCase())) return 'zh';
   return /^[a-z]{2,3}$/.test(code) ? code : '';
 }
 

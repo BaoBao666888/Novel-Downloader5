@@ -291,7 +291,8 @@
 
   observeToast("error", () => error);
   let translations = $state.raw(new Map<string, string>());
-  const displayed = (text: string) => translations.get(text) ?? text;
+  let translatingSource = $state(false);
+  const displayed = (text: string) => translations.get(text) ?? (translatingSource && /\p{Script=Han}/u.test(text) ? '…' : text);
   const visibleText = $derived([
     ...items.flatMap(item => [item.press ? pressTitle(item.name) : item.name, item.description, item.tag]),
     ...sections.flatMap(section => [section.title, section.subtitle,
@@ -360,7 +361,7 @@
 
 {#snippet sourceTranslate()}
   <ReaderTranslateButton {active} extension={extension.id} sourceLanguage={extension.locale}
-    text={visibleText} kind="discovery" onResult={values => { translations = values; }} />
+    text={visibleText} kind="discovery" onPending={pending => { translatingSource = pending; }} onResult={values => { translations = values; }} />
 {/snippet}
 
 <div class="source-browser">

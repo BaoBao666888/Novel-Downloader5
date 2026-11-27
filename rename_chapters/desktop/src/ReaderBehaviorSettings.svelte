@@ -37,6 +37,8 @@
       </select>
     </label>
     <p>Tải chương kế tiếp trước, rồi đến chương trước đó theo thời gian chờ của nguồn hoặc của app.</p>
+    <label class="check"><input type="checkbox" role="switch" class="preference-switch" checked={$readerBehavior.cacheComicImages}
+      onchange={event => changeReaderBehavior({ cacheComicImages: event.currentTarget.checked })} /> Lưu ảnh truyện tranh đã xem</label>
     <label class="check"><input type="checkbox" role="switch" class="preference-switch" checked={$readerBehavior.quickTranslation}
       onchange={event => changeReaderBehavior({ quickTranslation: event.currentTarget.checked })} /> Ưu tiên QT khi mở chương</label>
     <label class="check"><input type="checkbox" role="switch" class="preference-switch" checked={$readerBehavior.trustSourceLanguage}

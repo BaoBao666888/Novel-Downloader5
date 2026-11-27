@@ -85,14 +85,11 @@ def stage_runtime_binary(dest, artifact, name):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--runner-jar", type=Path, help="Stage the locally built vBook runner for NSIS")
     parser.add_argument("--runner-exe", type=Path, help="Stage the locally built vBook Rust runner for NSIS")
     parser.add_argument("--fanqie-extension", type=Path, help="Stage the local Fanqie extension for NSIS")
     args = parser.parse_args()
     dest = args.destination.expanduser().resolve()
     sync(Path(__file__).resolve().parents[2], dest)
-    if args.runner_jar is not None:
-        stage_runtime_binary(dest, args.runner_jar, "vbook_runner.jar")
     if args.runner_exe is not None:
         stage_runtime_binary(dest, args.runner_exe, "vbook-runner-private.exe")
     if args.fanqie_extension is not None:

@@ -42,19 +42,6 @@ impl VBookBrowserBridgeState {
         Ok(())
     }
 
-    pub fn bridge_info(&self) -> (Option<String>, Option<String>) {
-        let Ok(guard) = self.server.lock() else {
-            return (None, None);
-        };
-        match guard.as_ref() {
-            Some((srv, _)) => (
-                Some(srv.endpoint_url().to_owned()),
-                Some(srv.token().to_owned()),
-            ),
-            None => (None, None),
-        }
-    }
-
     pub fn open_runner_scope(&self) -> Result<Option<VBookBrowserScope>, CoreError> {
         let guard = self.server.lock().map_err(|_| "Trình duyệt đang bận.")?;
         guard

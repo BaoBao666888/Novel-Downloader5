@@ -143,24 +143,41 @@
       void queueViewport(null);
       return;
     }
+    const header = document.querySelector('.masthead');
+    const compact = matchMedia('(max-width: 760px)');
     let frame = 0;
+    let transitionUntil = 0;
+    function followNavigation() {
+      transitionUntil = performance.now() + 260;
+      position();
+    }
     function position() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const rect = element!.getBoundingClientRect();
-        const navigation = document.querySelector('.masthead')?.getBoundingClientRect();
-        const bottom = navigation && matchMedia('(max-width: 760px)').matches ? navigation.top : innerHeight;
-        const x = Math.max(0, Math.ceil(rect.left));
+        const navigation = header?.getBoundingClientRect();
+        const bottom = navigation && compact.matches ? navigation.top : innerHeight;
+        let left = rect.left;
+        if (header && !compact.matches) {
+          left = Math.max(left, navigation?.right ?? 0);
+          const label = header.querySelector('.area-nav button:is(:hover, :focus-visible) .rail-label');
+          if (label && getComputedStyle(label).visibility === 'visible') left = Math.max(left, label.getBoundingClientRect().right);
+        }
+        const x = Math.max(0, Math.ceil(left));
         const y = Math.max(0, Math.ceil(rect.top));
         const width = Math.floor(Math.min(innerWidth, rect.right)) - x;
         const height = Math.floor(Math.min(bottom - (listener.active ? 64 : 0), rect.bottom)) - y;
         void queueViewport(width >= 1 && height >= 1 ? { x, y, width, height } : null);
+        if (performance.now() < transitionUntil) position();
       });
     }
     const observer = new ResizeObserver(position);
     observer.observe(element);
-    const header = document.querySelector('.masthead');
-    if (header) observer.observe(header);
+    const navigationEvents = ['pointerover', 'pointerout', 'focusin', 'focusout', 'transitionrun'];
+    if (header) {
+      observer.observe(header);
+      for (const event of navigationEvents) header.addEventListener(event, followNavigation);
+    }
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, { passive: true });
     window.visualViewport?.addEventListener('resize', position);
@@ -168,6 +185,7 @@
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      for (const event of navigationEvents) header?.removeEventListener(event, followNavigation);
       window.removeEventListener('resize', position);
       window.removeEventListener('scroll', position);
       window.visualViewport?.removeEventListener('resize', position);

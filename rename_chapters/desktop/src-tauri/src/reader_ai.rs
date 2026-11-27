@@ -208,9 +208,11 @@ fn read_permissions(path: &std::path::Path) -> Result<Permissions, CoreError> {
     use vbook::ai_tools::{BOOK_TOOLS, LIBRARY_TOOLS};
     let mut permissions = match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice::<Permissions>(&bytes)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            BOOK_TOOLS.iter().map(|tool| (*tool).to_owned()).collect()
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => BOOK_TOOLS
+            .iter()
+            .chain(LIBRARY_TOOLS)
+            .map(|tool| (*tool).to_owned())
+            .collect(),
         Err(error) => return Err(error.into()),
     };
     permissions.retain(|tool| {

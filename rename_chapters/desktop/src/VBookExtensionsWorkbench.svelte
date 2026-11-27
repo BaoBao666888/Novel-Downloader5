@@ -313,7 +313,7 @@
   const readerText = $derived.by(() => {
     if (readerPage === 'chapter') {
       if (exploreChap?.kind === 'novel') return [chapterTitle, chapterOriginal, ...translatedComments];
-      return exploreChap?.kind === 'comic' ? [chapterTitle, ...translatedComments] : [];
+      return [chapterTitle, ...translatedComments];
     }
     if (readerPage !== 'book') return [];
     const detail = exploreDetail;
@@ -325,7 +325,18 @@
     ].filter((text): text is string => !!text);
   });
   let exploreToc = $state<VBookTocItem[]>([]);
-  const displayed = (text: string) => translatedText.get(text) ?? text;
+  let translatingReader = $state(false);
+  let translationRestore: { chapter: string; ratio: number } | undefined;
+  function finishReaderTranslation() {
+    const restore = translationRestore;
+    if (!restore || translatingReader || quickPending || restore.chapter !== chapterUrl) return;
+    translationRestore = undefined;
+    void tick().then(() => {
+      if (readerPage === 'chapter' && restore.chapter === chapterUrl) restoreSelectionScroll(restore.ratio);
+    });
+  }
+  const isAwaitingTranslation = (text: string) => translatingReader && /\p{Script=Han}/u.test(text) && !translatedText.has(text);
+  const displayed = (text: string) => translatedText.get(text) ?? (isAwaitingTranslation(text) ? '…' : text);
   let firstTitle = $state<number | undefined>(1);
   let lastTitle = $state<number | undefined>(undefined);
   const titleRows = $derived(
@@ -1244,7 +1255,7 @@
     browseSource(exploreTarget, source);
   }
 
-  async function loadExploreBookByUrl(bookUrl: string, readStandalone = true) {
+  async function loadExploreBookByUrl(bookUrl: string, readStandalone = true, restore?: () => void) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
     if (isPress(exploreTarget.ext_type)) {
       openPress(exploreTarget, bookUrl);
@@ -1261,7 +1272,7 @@
     detailPending = !!exploreTarget.scripts.detail;
     tocPending = !!exploreTarget.scripts.toc;
     tocReady = false;
-    showReaderPage('book');
+    showReaderPage('book', restore);
     exploreBusy = true;
     exploreError = '';
     exploreDetail = null;
@@ -1392,8 +1403,7 @@
   async function openShortDetails() {
     const address = currentBookUrl();
     if (!exploreTarget || !address || exploreBusy) return;
-    goBack();
-    await loadExploreBookByUrl(address, false);
+    await loadExploreBookByUrl(address, false, chapterReturn());
   }
 
   async function saveShort() {
@@ -1727,25 +1737,26 @@
     }
   }
 
-  async function showChapterBook() {
-    chapterToc.close();
-    await fullscreen.set(false);
-    if (fullscreen.enabled) return;
-    if (readerBackStack.at(-1)?.page === 'book') {
-      goBack();
-      return;
-    }
+  function chapterReturn() {
     const chapter = currentChapterRow();
+    const feed = shortFeed;
     const media = readingBody?.querySelector<HTMLMediaElement>('video, .audio-stage audio');
     const ratio = media && Number.isFinite(media.duration) && media.duration > 0
       ? Math.round(1000 * media.currentTime / media.duration)
       : readingBody ? readingPercent(readingBody) * 10 : 0;
     const autoplay = !!media && !media.paused;
-    showReaderPage('book', () => {
+    return () => {
+      shortFeed = feed;
       void tick().then(() => {
         if (readerPage === 'chapter') void openExploreChap(chapter, undefined, false, ratio, autoplay);
       });
-    });
+    };
+  }
+
+  async function showChapterBook() {
+    chapterToc.close();
+    await fullscreen.set(false);
+    if (!fullscreen.enabled) showReaderPage('book', chapterReturn());
   }
 
   function openChapterToc() {
@@ -1885,7 +1896,10 @@
     } catch (cause) {
       if (chapterUrl === url && exploreChap === chapter) toast('error', String(cause));
     } finally {
-      if (chapterUrl === url && exploreChap === chapter) quickPending = false;
+      if (chapterUrl === url && exploreChap === chapter) {
+        quickPending = false;
+        finishReaderTranslation();
+      }
     }
   }
 
@@ -2122,6 +2136,7 @@
     prefetchEpoch += 1;
     exploreChapTitle = entry.name;
     chapterUrl = entry.url;
+    translationRestore = undefined;
     openedChapter = entry.index;
     resolvedTrack = null;
     playerInitialRatio = scroll;
@@ -2154,6 +2169,9 @@
       if (readingBody) {
         readingBody.scrollTop = (readingBody.scrollHeight - readingBody.clientHeight) * scroll / 1000;
         readProgress = readingPercent(readingBody);
+      }
+      if (exploreChap.kind === 'novel' && scroll > 0 && (translatingReader || quickPending)) {
+        translationRestore = { chapter: chapterUrl, ratio: scroll / 10 };
       }
       exploreBusy = false;
       if (exploreChap.kind === 'media_tracks') {
@@ -2202,12 +2220,14 @@
       const result = exploreTarget.scripts.track ? await vbookResolveTrack(exploreTarget.id, track.data) : null;
       resolvedTrack = result;
       const data = result?.data ?? track.data;
-      const type = (result?.track_type || track.track_type || 'auto').toLowerCase();
+      const declaredType = result?.raw && typeof result.raw === 'object' && 'type' in result.raw ? result.track_type : '';
+      const type = (declaredType || track.track_type || 'auto').toLowerCase();
       const mime = result?.mime_type || '';
-      const host = trackHost(result?.raw ?? track.raw, chapterUrl);
+      const base = mediaUrl(chapterUrl) || mediaUrl(currentBookUrl()) || mediaUrl(exploreTarget.source);
+      const host = trackHost(result?.raw ?? track.raw, base);
       const headers = subtitleHeaders(track.raw, result?.headers);
-      if (type === 'webview') {
-        const page = webviewPayload(data, host);
+      const page = webviewPayload(data, host);
+      if (type === 'webview' || type === 'auto' && page.html && !/^data:(?:audio|video)\//i.test(data.trim())) {
         if (page.url || page.html) playerWebview = page;
         else throw Error('Nguồn chưa cung cấp địa chỉ phát trong WebView.');
         return;
@@ -3279,7 +3299,8 @@
   <ReaderTranslateButton {active} extension={exploreTarget?.id}
     scopeBook={exploreTarget && JSON.stringify([exploreTarget.id, currentBookUrl()]) || ''}
     chapterIdentity={readerPage === 'chapter' ? chapterUrl : ''}
-    sourceLanguage={exploreDetail?.language ?? ''} text={readerText} tocText={readerTocText} titles={bookTitleText} authors={authorText} fallbackQT={quickVisible}
+    sourceLanguage={exploreDetail?.language || exploreTarget?.locale || ''} text={readerText}
+    onPending={stage => { translatingReader = stage; if (!stage) finishReaderTranslation(); }} tocText={readerTocText} titles={bookTitleText} authors={authorText} fallbackQT={quickVisible}
     kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
     onResult={(values, engine, settings) => {
       translatedText = values;
@@ -3358,7 +3379,7 @@
   <header class="reader-page-header">
     <BackButton onclick={goBack} disabled={batchBusy || exploreBusy} />
     <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? displayed(exploreDetail?.name || exploreTarget.name) : currentBrowse?.list?.title || exploreTarget.name}</h1>
-    {#if readerPage === 'book' && canDownload}
+    {#if readerPage === 'book'}
       {@render readerTranslate()}
     {/if}
     {#if readerPage === 'extension'}
@@ -3425,7 +3446,7 @@
           <div class="detail-hero">
             <div class="detail-cover"><BookCover title={book.name} url={book.cover} /></div>
             <dl class="detail-meta">
-              {#if book.author}<div><dt>Tác giả</dt><dd>{translatedAuthors.get(book.author) ?? book.author}</dd></div>{/if}
+              {#if book.author}<div><dt>Tác giả</dt><dd>{translatedAuthors.get(book.author) ?? (translatingReader && /\p{Script=Han}/u.test(book.author) ? '…' : book.author)}</dd></div>{/if}
               {#if book.format}<div><dt>Định dạng</dt><dd>{book.format}</dd></div>{/if}
               {#if book.ongoing !== null}<div><dt>Trạng thái</dt><dd>{book.ongoing ? 'Đang cập nhật' : 'Đã hoàn thành'}</dd></div>{/if}
               <div><dt>Nguồn</dt><dd>{exploreTarget.name}</dd></div>
@@ -3680,7 +3701,11 @@
         {#if exploreChap && (!chapterIssue || exploreChap.kind === 'media_tracks')}
           {#if exploreChap.kind === 'novel'}
             <article class="chapter-prose reader-prose" aria-busy={quickPending}>
+              {#if isAwaitingTranslation(chapterOriginal) || quickPending && !translatedText.has(chapterOriginal)}
+                <ReaderLoading message="Đang dịch chương" />
+              {:else}
               <div bind:this={onlineParagraphs}><ReaderParagraphs text={chapterDisplay} anchor={listeningAnchor(quickBookKey(), chapterUrl)} {active} /></div>
+              {/if}
               {#if chapterComments.length && (!fullscreen.enabled || fullscreen.controls)}
                 <div class="detail-links">
                   {#each chapterComments as source}
@@ -3702,8 +3727,8 @@
             <VBookPlayback onPlayingChange={value => { mediaPlaying = value; }}
               {shortMode} repeatShort={!!shortFeed} onDoubleTap={shortMode ? saveShort : undefined} sourceExtension={exploreTarget.id}
               sourceBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
-              source={playerSource} kind={exploreChap.media_kind} title={chapterTitle}
-              album={exploreDetail?.name} cover={imageUrl(exploreDetail?.cover || '')}
+              source={playerSource} kind={exploreChap.media_kind} title={displayed(chapterTitle)}
+              album={displayed(exploreDetail?.name ?? '')} cover={imageUrl(exploreDetail?.cover || '')}
               subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
               audios={mediaAudios} lyrics={resolvedTrack?.lyrics ?? []} timeSkips={resolvedTrack?.time_skip ?? []}
               servers={exploreChap.tracks} selected={selectedTrack}

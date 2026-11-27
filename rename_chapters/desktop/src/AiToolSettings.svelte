@@ -8,7 +8,7 @@
       ['search_library', 'Tìm sách và tác giả'],
       ['get_categories', 'Xem danh mục'],
       ['get_reading_history', 'Xem lịch sử vBook'],
-      ['get_reading_stats', 'Đếm sách trong Thư viện'],
+      ['get_reading_stats', 'Đếm sách trong thư viện'],
     ] },
     { title: 'Truyện đang đọc', items: [
       ['get_book_info', 'Xem thông tin truyện'],
@@ -43,7 +43,7 @@
 
 <section class="ai-settings settings-content">
   <h2>Công cụ AI</h2>
-  <p class="field-help">Cần bộ chạy Rust. Quyền Toàn Thư viện áp dụng cho chat ở tab Chính và Reader. Quyền của truyện đang đọc cần bật thêm trong chat.</p>
+  <p class="field-help">Quyền Toàn Thư viện áp dụng cho AI Chat và Reader. Quyền của truyện đang đọc cần bật thêm trong chat.</p>
   {#if error}<p role="alert" class="notice error">{error}</p>{/if}
   {#if loading}
     <p class="field-help">Đang đọc cài đặt…</p>

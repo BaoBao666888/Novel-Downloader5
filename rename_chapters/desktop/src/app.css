@@ -365,6 +365,8 @@ main {
   padding: 22px clamp(16px, 3vw, 44px) 36px;
 }
 
+main.chat-main { max-width: none; padding: 12px clamp(10px, 1.5vw, 24px); }
+
 main.browser-main {
   max-width: none;
   padding: 14px clamp(12px, 2vw, 25px);

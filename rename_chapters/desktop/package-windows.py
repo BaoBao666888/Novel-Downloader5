@@ -18,7 +18,6 @@ ARCHIVE = f"python-{VERSION}-embed-amd64.zip"
 URL = f"https://www.python.org/ftp/python/{VERSION}/{ARCHIVE}"
 TAURI = Path(__file__).resolve().parent / "src-tauri"
 TARGET = "x86_64-pc-windows-msvc"
-RUNNER_RESOURCE = "runtime/vbook_runner.jar"
 RUST_RUNNER_RESOURCE = "runtime/vbook-runner-private.exe"
 FANQIE_RESOURCE = "runtime/fanqie-bridge.zip"
 
@@ -63,25 +62,10 @@ def stage_runtime():
     print(f"CPython {VERSION} x64 verified and staged for NSIS.")
 
 
-def require_runner():
-    runner = TAURI / RUNNER_RESOURCE
-    if not runner.is_file():
-        raise RuntimeError("Stage vbook_runner.jar using sync-wsl-build.py --runner-jar before packaging.")
-    with ZipFile(runner) as archive:
-        manifest = archive.read("META-INF/MANIFEST.MF")
-        main = next((line.split(b":", 1)[1].strip() for line in manifest.splitlines()
-                     if line.startswith(b"Main-Class:")), b"")
-        if not main or main.replace(b".", b"/").decode("ascii") + ".class" not in archive.namelist():
-            raise RuntimeError("The staged vbook_runner.jar must be an executable JAR.")
-        if "vbook/BrowserBridgeClient.class" not in archive.namelist():
-            raise RuntimeError("The staged vbook_runner.jar must support the browser bridge.")
-    print("Staged vBook runner is ready.")
-
-
 def bundled_rust_runner():
     runner = TAURI / RUST_RUNNER_RESOURCE
     if not runner.is_file():
-        return {}
+        raise RuntimeError("Stage the local Rust runner with sync-wsl-build.py --runner-exe.")
     with runner.open("rb") as binary:
         header = binary.read(64)
         if len(header) != 64 or not header.startswith(b"MZ"):
@@ -106,7 +90,6 @@ def package_windows():
 
 
 def build_installer(output):
-    require_runner()
     rust_runner = bundled_rust_runner()
     fanqie = TAURI / FANQIE_RESOURCE
     if not fanqie.is_file():
@@ -130,7 +113,6 @@ def build_installer(output):
     )
 
     overlay = {"bundle": {"resources": {
-        RUNNER_RESOURCE: "vbook_runner.jar",
         FANQIE_RESOURCE: "extensions/fanqie-bridge.zip",
         **rust_runner,
     }}}

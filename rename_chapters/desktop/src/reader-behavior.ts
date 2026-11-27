@@ -9,6 +9,7 @@ export type DownloadPreferences = {
 
 type ReaderBehavior = DownloadPreferences & {
   neighbors: number;
+  cacheComicImages: boolean;
   parallelBooks: number;
   quickTranslation: boolean;
   trustSourceLanguage: boolean;
@@ -17,7 +18,7 @@ type ReaderBehavior = DownloadPreferences & {
 const key = 'novel-studio-reader-behavior';
 const defaults: ReaderBehavior = {
   workers: 1, delayMinMs: 2000, delayMaxMs: 3000, reuseReadCache: false,
-  neighbors: 1, parallelBooks: 2, quickTranslation: false, trustSourceLanguage: true,
+  neighbors: 1, cacheComicImages: !/Android/i.test(globalThis.navigator?.userAgent ?? ''), parallelBooks: 2, quickTranslation: false, trustSourceLanguage: true,
 };
 
 function bounded(value: unknown, fallback: number, min: number, max: number) {
@@ -33,6 +34,7 @@ function normalize(value: Partial<ReaderBehavior>): ReaderBehavior {
     delayMaxMs: bounded(value.delayMaxMs, Math.max(minDelay, defaults.delayMaxMs), minDelay, 60000),
     reuseReadCache: value.reuseReadCache === true,
     parallelBooks: bounded(value.parallelBooks, 2, 1, 6),
+    cacheComicImages: typeof value.cacheComicImages === 'boolean' ? value.cacheComicImages : defaults.cacheComicImages,
     neighbors: bounded(value.neighbors, 1, 0, 5),
     quickTranslation: value.quickTranslation === true,
     trustSourceLanguage: value.trustSourceLanguage !== false,

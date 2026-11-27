@@ -1,11 +1,11 @@
 #[cfg(windows)]
 use std::path::Path;
+#[cfg(windows)]
 use std::path::PathBuf;
 
 #[cfg(windows)]
 #[derive(Clone, Copy)]
 pub enum Runtime {
-    Java,
     WebView2,
 }
 
@@ -13,14 +13,12 @@ pub enum Runtime {
 impl Runtime {
     fn folder(self) -> &'static str {
         match self {
-            Self::Java => "java",
             Self::WebView2 => "webview2",
         }
     }
 
     fn binary(self) -> &'static str {
         match self {
-            Self::Java => "bin/java.exe",
             Self::WebView2 => "msedgewebview2.exe",
         }
     }
@@ -31,15 +29,6 @@ fn runtime_root() -> std::io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
     let dir = exe.parent().ok_or(std::io::ErrorKind::NotFound)?;
     Ok(dir.join("runtime"))
-}
-
-pub fn local_java() -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        local_runtime(Runtime::Java)
-    }
-    #[cfg(not(windows))]
-    None
 }
 
 #[cfg(windows)]

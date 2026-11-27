@@ -16,9 +16,10 @@
   let context = $state<ReadingContext | null>(null);
   let providers = $state<InstalledExtension[]>([]);
   let providerId = $state('');
+  let providerPicker = $state(false);
   let selectedModel = $state('');
   let attach = $state(false);
-  let allowTools = $state(false);
+  let allowTools = $state(true);
   let messages = $state<VBookChatMessage[]>([]);
   let partial = $state('');
   let draft = $state('');
@@ -52,9 +53,10 @@
     if (next !== providerId) {
       reset();
       attach = false;
-      allowTools = false;
+      allowTools = true;
     }
     providerId = next;
+    providerPicker = false;
     selectedModel = readModels(providers.find(item => item.id === next)).initial;
   }
 
@@ -62,7 +64,7 @@
     if (next.key !== context?.key) {
       reset();
       attach = false;
-      allowTools = false;
+      allowTools = true;
     }
     context = { ...next, text: Array.from(next.text.trim().slice(0, excerptLimit * 2)).slice(0, excerptLimit).join('') };
     if (dialog && !dialog.open) dialog.showModal();
@@ -170,10 +172,25 @@
 
   {#if providers.length}
     <div class="chat-engines">
-      <select aria-label="Nguồn AI" value={providerId} disabled={busy || loading}
-        onchange={event => chooseProvider(event.currentTarget.value)}>
-        {#each providers as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-      </select>
+      <div class="chat-provider" onfocusout={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) providerPicker = false;
+      }}>
+        <button type="button" class="studio-icon-btn provider-trigger" aria-label={'Nguồn AI' + (provider ? ': ' + provider.name : '')}
+          title={provider?.name || 'Chọn nguồn AI'} aria-expanded={providerPicker} disabled={busy || loading}
+          onclick={() => providerPicker = !providerPicker}>
+          {#if provider?.icon_data_url}<img src={provider.icon_data_url} alt="" />{:else}<StudioIcon name="chat" size={19} />{/if}
+        </button>
+        {#if providerPicker}
+          <div class="provider-options" role="group" aria-label="Chọn nguồn AI">
+            {#each providers as item (item.id)}
+              <button type="button" aria-pressed={providerId === item.id} onclick={() => chooseProvider(item.id)}>
+                {#if item.icon_data_url}<img src={item.icon_data_url} alt="" />{:else}<StudioIcon name="chat" size={17} />{/if}
+                <span>{item.name}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
       {#if models.values.length}
         <select aria-label="Mô hình" bind:value={selectedModel} disabled={busy || loading}>
           {#each models.values as model (model)}<option value={model}>{model}</option>{/each}
@@ -212,7 +229,7 @@
         </label>
       {/if}
       {#if context?.tools}
-        <label class="chat-context" title="Cho nguồn AI đã chọn tra mục lục và chương có sẵn trên máy của truyện này. Cần bộ chạy Rust.">
+        <label class="chat-context" title="Cho nguồn AI đã chọn tra mục lục và chương có sẵn trên máy của truyện này.">
           <input type="checkbox" role="switch" class="preference-switch" bind:checked={allowTools} disabled={busy} />
           <StudioIcon name="search" size={16} /> Cho AI tra truyện này
         </label>
@@ -253,9 +270,9 @@
     animation: chat-enter 160ms ease-out;
   }
   .inline-chat {
-    width: min(100%, 820px);
-    height: max(360px, calc(100dvh - var(--studio-dock, 0px) - 72px));
-    max-height: 780px;
+    width: 100%;
+    height: max(330px, calc(100dvh - var(--studio-dock, 0px) - 24px));
+    max-height: none;
     margin-inline: auto;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
@@ -274,7 +291,19 @@
   .chat-header p { margin: 2px 0 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
   .chat-engines { grid-row: 2; display: flex; gap: 8px; padding: 0 16px 12px; }
-  .chat-engines select { flex: 1; min-width: 0; }
+  .chat-engines select { flex: 0 1 260px; min-width: 0; }
+  .chat-engines > :last-child { margin-inline-start: auto; }
+  .chat-provider { position: relative; }
+  .provider-trigger { min-inline-size: 44px; justify-content: center; border: 1px solid var(--line); }
+  .chat-provider img { width: 22px; height: 22px; border-radius: 5px; object-fit: contain; }
+  .provider-options { position: absolute; inset: 100% auto auto 0; z-index: 2; min-width: 180px; max-width: min(60vw, 320px); max-height: 40vh; overflow: auto;
+    padding: 5px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--sheet); box-shadow: var(--shadow); }
+  .provider-options button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; text-align: start; background: transparent; border-color: transparent; }
+  .provider-options button:is([aria-pressed='true'], :hover, :focus-visible) { background: var(--selection); }
+  .provider-options button span { overflow-wrap: anywhere; }
+  .inline-chat .chat-transcript, .inline-chat .chat-compose { padding-inline: clamp(16px, 5vw, 80px); }
+  .inline-chat .chat-turn:not(.from-reader) { max-width: 85ch; }
+  .inline-chat .chat-empty { text-align: center; }
   .chat-transcript { grid-row: 3; display: flex; flex-direction: column; gap: 14px; overflow: auto; overscroll-behavior: contain; padding: 14px 16px; border-block: 1px solid color-mix(in srgb, var(--muted) 18%, transparent); }
   .chat-empty { color: var(--muted); margin-block: auto; }
   .chat-empty p { margin: 6px 0; }

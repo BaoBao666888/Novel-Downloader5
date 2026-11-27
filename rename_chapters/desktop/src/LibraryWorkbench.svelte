@@ -249,7 +249,9 @@
   const readerTranslationInputs = $derived(selected === null
     ? shelfWindow.map(({ entry }) => entry.title)
     : readMode === 'chapter' && chapter ? [chapter.title, chapter.text] : [page?.text ?? '']);
-  const readerLabel = (text: string) => readerTranslationText.get(text) ?? text;
+  let translatingReader = $state(false);
+  const awaitingTranslation = (text: string) => translatingReader && /\p{Script=Han}/u.test(text) && !readerTranslationText.has(text);
+  const readerLabel = (text: string) => readerTranslationText.get(text) ?? (awaitingTranslation(text) ? '…' : text);
   const readerAuthor = (text = '') => readerAuthorText.get(text) ?? text;
 
   function updateShelf(next: LibraryItem[]) {
@@ -1228,6 +1230,7 @@
       scopeBook={selected !== null ? 'local:' + selected : ''}
       chapterIdentity={selected !== null && chapter ? JSON.stringify([selected, chapter.index]) : ''} authors={authorInputs}
       text={readerTranslationInputs} tocText={readerTocText} titles={readerBookTitles} fallbackQT={viewLang === 'quick'} kind={selected === null ? 'discovery' : 'chapterContent'}
+      onPending={pending => { translatingReader = pending; }}
       onResult={(values, engine, settings) => {
         readerTranslationText = values;
         selectedTranslation = settings;
@@ -1480,7 +1483,10 @@
           {#if chapter.truncated}
             <p class="notice">Chương vượt quá 2 MB, đang hiển thị phần đầu.</p>
           {/if}
-          <div bind:this={chapterTextNode}><ReaderParagraphs text={displayedChapterText} anchor={current ? listeningAnchor(current.id, chapter.index) : ''} {active} /></div>
+          {#if awaitingTranslation(chapter.text) && displayedChapterText === chapter.text}<ReaderLoading message="Đang dịch chương" />{/if}
+          <div bind:this={chapterTextNode} style:visibility={awaitingTranslation(chapter.text) && displayedChapterText === chapter.text ? 'hidden' : undefined}>
+            <ReaderParagraphs text={displayedChapterText} anchor={current ? listeningAnchor(current.id, chapter.index) : ''} {active} />
+          </div>
         </article>
         {/key}
       {:else if readMode === 'page' && page?.text}

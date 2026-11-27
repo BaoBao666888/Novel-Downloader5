@@ -1,3 +1,20 @@
+<script module lang="ts">
+  const completed = new Map<string, string>();
+  let cacheUnits = 0;
+  function remember(key: string, value: string) {
+    if (completed.has(key)) return;
+    const size = key.length + value.length;
+    if (size > 48000) return;
+    completed.set(key, value);
+    cacheUnits += size;
+    while (cacheUnits > 1_500_000 || completed.size > 8000) {
+      const first = completed.keys().next().value!;
+      cacheUnits -= first.length + completed.get(first)!.length;
+      completed.delete(first);
+    }
+  }
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -13,7 +30,7 @@
 
   let {
     active = true, scopeBook = '', extension = '', sourceLanguage = '', chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
-    text, tocText = noText, titles = noText, authors = noText, fallbackQT = false, kind, onResult, onAuthors, onOriginal,
+    text, tocText = noText, titles = noText, authors = noText, fallbackQT = false, kind, onResult, onAuthors, onOriginal, onPending,
   }: {
     active?: boolean;
     stickyOnce?: boolean;
@@ -29,6 +46,7 @@
     authors?: string[];
     onAuthors?: (values: Map<string, string>) => void;
     onOriginal?: () => void;
+    onPending?: (pending: boolean) => void;
     kind: ReaderTextKind;
     onResult: (values: Map<string, string>, engine?: string, settings?: ReaderTranslation) => void;
   } = $props();
@@ -48,19 +66,12 @@
   const engineList = $derived([...builtinEngines, ...engines]);
   const selectedEngine = $derived(engineList.find(entry => entry.id === options.engine));
   const visibleEngines = $derived(engineList.filter(entry => entry.name.toLocaleLowerCase().includes(engineSearch.trim().toLocaleLowerCase())));
-  let resultContext = '';
-  const titleCache = new Map<string, string>();
-  const authorCache = new Map<string, string>();
-  const tocCache = new Map<string, string>();
-  let lastBody: { inputs: string[]; values: Map<string, string> } | undefined;
   let scope = $state<TranslationScope>('once');
   let busy = $state(false);
   let loadingMeta = $state(false);
   let once = $state.raw<{ inputs: string[]; book: string; chapter: string; options: ReaderTranslation }>();
   let runId = 0;
   let metadataId = 0;
-  let subtitleCache = new Map<string, string>();
-  let subtitleCacheKey = '';
   const fromLanguages = $derived(meta?.languages.filter(row => row.direction === 'from' || !row.direction) ?? []);
   const toLanguages = $derived(meta?.languages.filter(row => row.direction === 'to' || !row.direction) ?? []);
   const builtin = $derived(options.engine === 'qt' || options.engine === 'dichngay');
@@ -79,84 +90,89 @@
     const revision = selection?.engine === 'qt' ? $quickDictionaryChanges
       : selection?.engine === 'dichngay' ? $dichNgayNamesChanged : 0;
     const request = ++runId;
-    const contextKey = JSON.stringify([scopeBook, extension, context, selection, source, trusted, revision]);
     if (!enabled) return;
     const raw = !selection || selection.enabled === false || selection.engine === 'raw';
-    untrack(() => {
-      busy = false;
-      if (raw || contextKey !== resultContext) {
-        tocCache.clear();
-        titleCache.clear();
-        authorCache.clear();
-        lastBody = undefined;
+    if (raw) {
+      untrack(() => {
+        busy = false;
+        onPending?.(false);
         onResult(new Map());
         onAuthors?.(new Map());
-      }
-      resultContext = contextKey;
-      if (selection?.enabled === false || selection?.engine === 'raw') onOriginal?.();
+        if (selection?.enabled === false || selection?.engine === 'raw') onOriginal?.();
+      });
+      return;
+    }
+
+    const book = scopeBook;
+    const prefix = JSON.stringify([book, extension, selection, source, trusted, revision]);
+    const result = new Map<string, string>();
+    const authorResult = new Map<string, string>();
+    const jobs = [
+      { texts: inputs, kind: context, output: result },
+      { texts: bookTitles, kind: 'detail' as const, output: result },
+      { texts: chapters, kind: 'tableOfContent' as const, output: result },
+      { texts: names, kind: 'author' as const, output: authorResult },
+    ].map(job => {
+      const key = (text: string) => JSON.stringify([prefix, job.kind, text]);
+      const missing = [...new Set(job.texts.filter(text => text.trim()))].filter(text => {
+        const value = completed.get(key(text));
+        if (value === undefined) return true;
+        if (text !== value) job.output.set(text, value);
+        return false;
+      });
+      return { ...job, key, missing };
     });
-    if (raw || (!inputs.length && !chapters.length && !names.length && !bookTitles.length)) return;
-    const apply = setTimeout(() => {
-      if (request === runId) void run(inputs, chapters, bookTitles, names, selection, context, source, trusted, request);
-    }, 120);
+    const publish = () => {
+      onResult(result, selection.engine, selection);
+      onAuthors?.(authorResult);
+    };
+    const waiting = jobs.some(job => job.missing.length);
+    untrack(() => {
+      busy = waiting;
+      onPending?.(waiting);
+      if (!waiting) publish();
+    });
+    if (!waiting) return;
+
+    const apply = setTimeout(async () => {
+      const current = () => request === runId;
+      if (!current()) return;
+      try {
+        for (const { missing, kind, output, key } of jobs) {
+          if (!missing.length) continue;
+          let values: Map<string, string>;
+          if (kind === 'author') {
+            const hanViet = await quickTranslateAuthors(missing);
+            if (!current()) return;
+            const external = selection.engine !== 'qt' && selection.engine !== 'dichngay';
+            values = external ? await translateReaderValues(missing.filter((text, index) => text === hanViet[index]),
+              selection, 'detail', source, trusted, current, book) : new Map();
+            missing.forEach((text, index) => { if (!values.has(text)) values.set(text, hanViet[index] ?? text); });
+          } else {
+            values = await translateReaderValues(missing, selection, kind, source, trusted, current, book);
+          }
+          if (!current()) return;
+          for (const text of missing) {
+            const value = values.get(text) ?? text;
+            remember(key(text), value);
+            if (text !== value) output.set(text, value);
+          }
+        }
+        if (current()) publish();
+      } catch (error) {
+        if (current()) {
+          publish();
+          toast('error', String(error));
+        }
+      } finally {
+        if (current()) {
+          busy = false;
+          onPending?.(false);
+        }
+      }
+    }, 70);
     return () => { clearTimeout(apply); if (request === runId) runId += 1; };
   });
-
-  async function run(inputs: string[], chapters: string[], titles: string[], authors: string[], selection: ReaderTranslation, context: ReaderTextKind, source: string, trust: boolean, request: number) {
-    busy = true;
-    try {
-      const current = () => request === runId;
-      const missing = (texts: string[], cache: Map<string, string>) =>
-        [...new Set(texts.filter(text => text.trim() && !cache.has(text)))];
-      const book = scopeBook;
-      const key = JSON.stringify([selection, context, source, trust, book, resultContext]);
-      if (stickyOnce && key !== subtitleCacheKey) {
-        subtitleCacheKey = key;
-        subtitleCache = new Map();
-      }
-      const sourceText = stickyOnce ? missing(inputs, subtitleCache) : inputs;
-      const reused = !stickyOnce && lastBody?.inputs === inputs ? lastBody.values : undefined;
-      const result = reused ?? await translateReaderValues(sourceText, selection, context, source, trust, current, book);
-      if (!current()) return;
-      if (stickyOnce) {
-        for (const text of sourceText) subtitleCache.set(text, result.get(text) ?? text);
-        onResult(new Map(inputs.map(text => [text, subtitleCache.get(text) ?? text])), selection.engine, selection);
-        return;
-      }
-
-      lastBody = { inputs, values: result };
-      const publish = () => onResult(new Map([...tocCache, ...titleCache, ...result]), selection.engine, selection);
-      publish();
-
-      const names = missing(authors, authorCache);
-      if (names.length) {
-        const hanViet = await quickTranslateAuthors(names);
-        if (!current()) return;
-        const unresolved = names.filter((name, index) => hanViet[index] === name);
-        const alternative = selection.engine === 'qt' || selection.engine === 'dichngay'
-          ? new Map<string, string>()
-          : await translateReaderValues(unresolved, selection, 'detail', source, trust, current, book);
-        if (!current()) return;
-        names.forEach((name, index) => authorCache.set(name, alternative.get(name) ?? hanViet[index] ?? name));
-        onAuthors?.(new Map(authorCache));
-      }
-
-      const load = async (texts: string[], cache: Map<string, string>, kind: ReaderTextKind) => {
-        const pending = missing(texts, cache);
-        if (!pending.length) return;
-        const translated = await translateReaderValues(pending, selection, kind, source, trust, current, book);
-        if (!current()) return;
-        for (const text of pending) cache.set(text, translated.get(text) ?? text);
-        publish();
-      };
-      await load(titles, titleCache, 'detail');
-      if (current()) await load(chapters, tocCache, 'tableOfContent');
-    } catch (error) {
-      if (request === runId) toast('error', String(error));
-    } finally {
-      if (request === runId) busy = false;
-    }
-  }
 
   async function loadEngine(selected: string) {
     const request = ++metadataId;
@@ -207,7 +223,6 @@
 
   function apply() {
     dialog.close();
-    subtitleCache.clear();
     const selection = { ...options, enabled: translationEnabled };
     if (scope !== 'once') {
       once = undefined;

@@ -1908,20 +1908,11 @@ export type LibraryStats = {
 };
 
 export const vbookRunnerStatus = () => invoke<VBookRunnerStatus>('vbook_runner_status');
-export const vbookInstallJava = () => invoke<VBookRunnerStatus | null>('vbook_install_java');
-export const vbookGetRuntimeConfig = () =>
-  invoke<VBookRunnerRuntimeConfig>('vbook_get_runtime_config');
-export const vbookSetRunnerPreference = (preferRust: boolean) =>
-  invoke<VBookRunnerStatus>('vbook_set_runner_preference', { preferRust });
-export const vbookSetCustomJavaPath = (path: string | null) =>
-  invoke<VBookRunnerStatus>('vbook_set_custom_java_path', { path });
-export const vbookPickCustomJavaPath = () =>
-  invoke<VBookRunnerStatus | null>('vbook_pick_custom_java_path');
 export const getLibraryStats = (refreshStale = false) =>
   invoke<LibraryStats>('library_stats', { refreshStale });
 export const vbookReadImage = (
-  installedId: string, chapterUrl: string, image: VBookMediaImage, chapterTitle?: string, page?: number, bookTitle?: string, bookUrl?: string,
-) => invoke<string>('vbook_read_image', { installedId, chapterUrl, image, chapterTitle, page, bookTitle, bookUrl });
+  installedId: string, chapterUrl: string, image: VBookMediaImage, chapterTitle?: string, page?: number, bookTitle?: string, bookUrl?: string, cacheImage?: boolean,
+) => invoke<string>('vbook_read_image', { installedId, chapterUrl, image, chapterTitle, page, bookTitle, bookUrl, cacheImage });
 
 export const vbookSourceScreen = (installedId: string, request: VBookSourceRequest) =>
   invoke<VBookSourceResponse>('vbook_source_screen', { installedId, request });

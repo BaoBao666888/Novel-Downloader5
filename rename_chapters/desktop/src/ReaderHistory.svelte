@@ -24,7 +24,8 @@
   let translations = $state.raw(new Map<string, string>());
   const inputs = $derived(visible.filter(entry => !['audio', 'video'].includes(entry.contentType))
     .flatMap(entry => [entry.title, entry.chapter]));
-  const shown = (value: string) => translations.get(value) ?? value;
+  let translatingHistory = $state(false);
+  const shown = (value: string) => translations.get(value) ?? (translatingHistory && /\p{Script=Han}/u.test(value) ? '…' : value);
 
   function showActions(entry: OnlineVisit) {
     selected = entry;
@@ -58,7 +59,7 @@
 <section class="history" aria-label="Lịch sử">
   <header class="heading">
     <h1>Lịch sử</h1>
-    <ReaderTranslateButton {active} text={inputs} kind="discovery" onResult={values => { translations = values; }} />
+    <ReaderTranslateButton {active} text={inputs} kind="discovery" onPending={pending => { translatingHistory = pending; }} onResult={values => { translations = values; }} />
     {#if $vbookReading?.history.length}<input type="search" bind:value={query} placeholder="Tìm trong lịch sử…" aria-label="Tìm trong lịch sử" />{/if}
   </header>
   {#if !$vbookReading}

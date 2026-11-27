@@ -35,6 +35,7 @@
   let error = $state('');
   let comments = $state<VBookListSource>();
   let commentText = $state<string[]>([]);
+  let translatingPress = $state(false);
   let translations = $state.raw(new Map<string, string>());
   let authorTranslations = $state.raw(new Map<string, string>());
   let heading: HTMLHeadingElement;
@@ -59,7 +60,7 @@
     ...postBodies.flatMap(({ body, signature }) => [...body.inputs, ...signature.inputs]),
   ]);
   const authors = $derived([article?.author ?? '', ...postBodies.map(({ post }) => post.user?.name ?? '')].filter(Boolean));
-  const title = $derived(translations.get(rawTitle) ?? rawTitle);
+  const title = $derived(translations.get(rawTitle) ?? (translatingPress && /\p{Script=Han}/u.test(rawTitle) ? '…' : rawTitle));
   const position = $derived(page?.total_pages ? page.page ?? (Number(token) || 1) : undefined);
   const next = $derived(position && page?.total_pages
     ? position < page.total_pages ? String(position + 1) : null
@@ -160,7 +161,7 @@
   $effect(() => {
     // Refresh the node map after changes to the rendered page or its translation.
     const root = speechRoot;
-    if (active && !pending && !error && (article || page)) {
+    if (active && !pending && !error && !translatingPress && (article || page)) {
       void translations;
       void authorTranslations;
       speech = root && pressSpeech(root);
@@ -198,8 +199,12 @@
   }
 </script>
 
-{#snippet richText(source: unknown, format: unknown, fallback: {html: string})}
-  {@html translations.size ? pressContent(source, format, visit.url, translations).html : fallback.html}
+{#snippet richText(source: unknown, format: unknown, fallback: {html: string; inputs: string[]})}
+  {#if translatingPress && fallback.inputs.some(text => /\p{Script=Han}/u.test(text) && !translations.has(text))}
+    <ReaderLoading message="Đang dịch bài viết" />
+  {:else}
+    {@html translations.size ? pressContent(source, format, visit.url, translations).html : fallback.html}
+  {/if}
 {/snippet}
 
 <svelte:window onscroll={onSpeechScroll} onwheel={detachSpeech} ontouchmove={detachSpeech} />
@@ -215,6 +220,7 @@
       <ReaderTranslateButton {active} scopeBook={JSON.stringify([extension.id, visit.url])} extension={extension.id}
         sourceLanguage={extension.locale} chapterIdentity={forum ? token : visit.url} controlLabel="Dịch bài viết"
         kind="chapterContent" text={inputs} titles={[rawTitle]} {authors}
+        onPending={waiting => { translatingPress = waiting; }}
         onResult={value => translations = value} onAuthors={value => authorTranslations = value} />
       <button type="button" class="studio-icon-btn" title="Nghe bài viết" aria-label="Nghe bài viết" disabled={!speech?.text} onclick={readAloud}>
         <StudioIcon name="headphones" size={19} />

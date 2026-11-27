@@ -17,7 +17,7 @@ export type ReaderPrefs = {
 const key = 'novel-studio-reader-prefs';
 export const defaultReaderPrefs: ReaderPrefs = {
   font: 'serif', size: 20, line: 1.75, paragraph: .65, indent: 0, align: 'start',
-  width: 'normal', paper: 'app', miniHeader: true, comicWidth: 'normal', comicGap: 4,
+  width: 'normal', paper: 'app', miniHeader: true, comicWidth: 'normal', comicGap: 0,
 };
 
 function bounded(value: unknown, fallback: number, low: number, high: number) {

@@ -41,14 +41,14 @@ Giữ checkout Git ở vị trí hiện tại. Từ root của checkout, trong W
 
 ```sh
 python3 rename_chapters/desktop/sync-wsl-build.py ~/novel-studio-build \
-  --runner-jar /path/to/local/vbook_runner.jar \
+  --runner-exe /path/to/local/vbook-runner-private.exe \
   --fanqie-extension /path/to/local/fanqie_vbook
 cd ~/novel-studio-build/rename_chapters/desktop
 npm ci --prefer-offline
 npm run package:windows
 ```
 
-Lệnh sync chép các file build cần và giữ cache. Chọn JAR local ở lần đầu, hoặc khi cần cập nhật runner. `npm run package:windows` tạo một bộ cài đầy đủ có JAR và nguồn Fanqie dùng bridge local. Mã nguồn public và CI build được khi thiếu JAR.
+Lệnh sync chép các file build cần và giữ cache. Chọn EXE vBook Rust ở lần đầu hoặc khi cần cập nhật runner. `npm run package:windows` tạo một bộ cài đầy đủ có runner Rust và nguồn Fanqie dùng bridge local. Mã nguồn public và CI vẫn build được khi thiếu runner.
 
 Chạy Cargo từ `rename_chapters/rust` hoặc `rename_chapters/desktop/src-tauri` trong cùng thư mục WSL. Cấu hình `rename_chapters/.cargo/config.toml` dùng chung `desktop/src-tauri/target` cho cả hai gói. Cargo vẫn tự tách output theo nền tảng và debug/release trong thư mục này. Dùng debug cho test và release để đóng gói. Có thể đối chiếu `target_directory` và `build_directory` bằng `cargo metadata --offline --no-deps --format-version 1`. [Cấu hình cache của Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html)
 
@@ -68,8 +68,8 @@ Nguồn Fanqie đi kèm bộ cài. Dán URL truyện sau khi bật bridge tự b
 
 ## Bộ chạy vBook local
 
-Nếu tự build exe từ mã nguồn, tạo thư mục con `private` trong vị trí ghi ở **Cài đặt → Nơi lưu trữ**, rồi đặt `vbook_runner.jar` vào đó. Mở lại Cài đặt để kiểm tra bộ chạy. Nếu Java chưa được nhận diện, chọn Java 21 trong Cài đặt. Chỉ dùng JAR từ nguồn tin cậy.
+Bộ cài đóng gói runner Rust trong thư mục `runtime`. Nếu chạy bản tự build, đặt `NOVEL_STUDIO_VBOOK_RUST_RUNNER` thành đường dẫn tuyệt đối tới EXE của runner trước khi mở app. **Cài đặt → Môi trường chạy** hiển thị trạng thái bộ chạy và WebView2.
 
-NSIS cài theo tài khoản Windows hiện tại. Khi mở app trên máy thiếu WebView2, hộp thoại Windows xin phép tải bản Microsoft Fixed Version vào `runtime/webview2`. Nếu thiếu Java, dùng **Cài đặt → Môi trường chạy → Tải Java 21** để xác nhận tải Temurin vào `runtime/java`. Cần quyền ghi vào thư mục ứng dụng. Nếu từ chối WebView2, app đóng và hỏi lại ở lần mở sau. Sau khi cài, app chạy Python được bố trí sẵn tại `runtime/python/python.exe` trong thư mục cài; không giải nén Python ra vùng tạm mỗi lần mở app. Vẫn có thể chọn Python khác trong phiên bằng hộp thoại. [CPython](https://www.python.org/downloads/release/python-31410/) · [Windows Installer của Tauri](https://v2.tauri.app/distribute/windows-installer/)
+NSIS cài theo tài khoản Windows hiện tại. Khi mở app trên máy thiếu WebView2, hộp thoại Windows xin phép tải bản Microsoft Fixed Version vào `runtime/webview2`. Cần quyền ghi vào thư mục ứng dụng. Nếu từ chối WebView2, app đóng và hỏi lại ở lần mở sau. Sau khi cài, app chạy Python được bố trí sẵn tại `runtime/python/python.exe` trong thư mục cài; không giải nén Python ra vùng tạm mỗi lần mở app. Vẫn có thể chọn Python khác trong phiên bằng hộp thoại. [CPython](https://www.python.org/downloads/release/python-31410/) · [Windows Installer của Tauri](https://v2.tauri.app/distribute/windows-installer/)
 
 Build setup này là bản build local. Ký phân phối, nâng cấp và updater là các bước riêng.

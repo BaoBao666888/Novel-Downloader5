@@ -411,22 +411,36 @@ export function declaredAudio(items: unknown[], base: string, headers: Record<st
 
 export function webviewPayload(data: string, base: string) {
   let payload = data.trim();
-  let host = base;
-  try {
-    const decoded = JSON.parse(payload) as { data?: unknown; embed?: unknown; host?: unknown };
-    if (typeof decoded.host === 'string') host = mediaUrl(decoded.host, base) || base;
-    if (typeof decoded.embed === 'string') {
-      const embed = mediaUrl(decoded.embed, host);
-      if (embed) return { url: embed, html: '', host };
-    }
-    if (typeof decoded.data === 'string') payload = decoded.data;
-  } catch { /* A plain URL or HTML is also accepted. */ }
-  if (payload.startsWith('<')) {
-    const markup = new DOMParser().parseFromString(payload, 'text/html');
-    const frame = markup.querySelector('iframe[src]')?.getAttribute('src') ?? '';
-    return { url: frame ? mediaUrl(frame, host) : '', html: payload, host };
+  function http(value: string, host?: string) {
+    const url = mediaUrl(value, host);
+    return /^https?:\/\//i.test(url) ? url : '';
   }
-  return { url: mediaUrl(payload, host), html: '', host };
+  let host = http(base);
+  try {
+    const decoded = JSON.parse(payload) as { data?: unknown; url?: unknown; embed?: unknown; html?: unknown; host?: unknown };
+    if (typeof decoded.host === 'string') host = http(decoded.host, host || undefined) || host;
+    const value = decoded.embed || decoded.html || decoded.data || decoded.url;
+    if (typeof value === 'string') payload = value.trim();
+  } catch { /* A plain URL or HTML is also accepted. */ }
+  const inline = payload.match(/^data:text\/html(?:;charset=[^;,]+)?(;base64)?,(.*)$/is);
+  if (inline && inline[2].length <= 2_000_000) {
+    try {
+      payload = inline[1] ? new TextDecoder().decode(Uint8Array.from(atob(inline[2]), c => c.charCodeAt(0))) : decodeURIComponent(inline[2]);
+    } catch { return { url: '', html: '', host }; }
+    return { url: '', html: payload, host };
+  }
+  if (payload.startsWith('<')) {
+    const markup = document.createElement('template');
+    markup.innerHTML = payload;
+    const frame = markup.content.querySelector('iframe[src]')?.getAttribute('src') ?? '';
+    return { url: frame ? http(frame, host || undefined) : '', html: payload, host };
+  }
+  if (mediaUrl(payload).startsWith('data:')) {
+    const escaped = payload.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+    const tag = payload.startsWith('data:audio') ? 'audio' : 'video';
+    return { url: '', html: `<${tag} src="${escaped}" controls autoplay playsinline style="width:100%;height:98vh"></${tag}>`, host };
+  }
+  return { url: payload ? http(payload, host || undefined) : '', html: '', host };
 }
 
 function timing() { return { start: 0, first: 0, end: 0 }; }

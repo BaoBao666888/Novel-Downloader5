@@ -30,7 +30,7 @@
   import WikiWorkspace from './WikiWorkspace.svelte';
   import {
     applyFirstLine, applyRename, applyRenameWithFirstLine, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
-    studioWebviewVersion, undoFirstLine, vbookGetRuntimeConfig, vbookInstallJava, vbookPickCustomJavaPath, vbookRunnerStatus, vbookSetCustomJavaPath, vbookSetRunnerPreference,
+    studioWebviewVersion, undoFirstLine, vbookRunnerStatus,
     type LinePreview, type LineResult, type Outcome, type Preview, type Row, type VBookRunnerStatus,
   } from './studio';
   import {
@@ -41,8 +41,8 @@
 
   const defaultFormat = '第{num}章 {title}.txt';
   const areas = [
-    { id: 'home', labelKey: 'nav.home' as I18nKey },
     { id: 'library', labelKey: 'nav.library' as I18nKey },
+    { id: 'chat', labelKey: 'nav.chat' as I18nKey },
     { id: 'edit', labelKey: 'nav.edit' as I18nKey },
     { id: 'files', labelKey: 'nav.files' as I18nKey },
     { id: 'browser', labelKey: 'nav.browser' as I18nKey },
@@ -63,9 +63,9 @@
   type EditTool = typeof editTools[number]['id'];
   type FileTool = typeof fileTools[number]['id'];
   type LibraryTool = 'library' | 'vbook' | 'storage';
-  type Mode = EditTool | FileTool | LibraryTool | 'home' | 'browser' | 'wikidich' | 'settings';
+  type Mode = EditTool | FileTool | LibraryTool | 'chat' | 'browser' | 'wikidich' | 'settings';
   let folder = $state('');
-  let area = $state<Area>('home');
+  let area = $state<Area>('edit');
   let editTool = $state<EditTool>('rename');
   let fileTool = $state<FileTool>('archive');
   let libraryTool = $state<LibraryTool>('library');
@@ -94,7 +94,7 @@
   let mode: Mode = $derived(
     area === 'edit' ? editTool : area === 'files' ? fileTool : area === 'library' ? libraryTool : area,
   );
-  let visited = $state(new Set<Mode>(['home']));
+  let visited = $state(new Set<Mode>());
   let python = $state('');
   let editFirstLine = $state(false);
   let forceEditFirstLine = $state(false);
@@ -134,10 +134,6 @@
   let settingsGroup = $state<SettingsGroup>('general');
   let settingsMenuOpen = $state(false);
   let runtimeStatus = $state<VBookRunnerStatus | null>(null);
-  let customJavaDraft = $state('');
-  let runtimeRustAvailable = $state(false);
-  let runtimePreferRust = $state(false);
-  let settingsNotice = $state('');
   let settingsError = $state('');
   let settingsBusy = $state(false);
 
@@ -179,87 +175,12 @@
   let webviewVersion = $state<string | null>(null);
 
   async function loadRuntimeSettings() {
-    settingsNotice = '';
     settingsError = '';
     settingsBusy = true;
     try {
-      const [status, cfg, webview] = await Promise.all([vbookRunnerStatus(), vbookGetRuntimeConfig(), studioWebviewVersion()]);
+      const [status, webview] = await Promise.all([vbookRunnerStatus(), studioWebviewVersion()]);
       webviewVersion = webview;
       runtimeStatus = status;
-      customJavaDraft = cfg.custom_java_path ?? '';
-      runtimeRustAvailable = cfg.rust_available;
-      runtimePreferRust = cfg.prefer_rust;
-    } catch (cause) {
-      settingsError = String(cause);
-    } finally {
-      settingsBusy = false;
-    }
-  }
-
-  async function selectVBookRunner(preferRust: boolean) {
-    if (settingsBusy) return;
-    settingsBusy = true;
-    settingsError = '';
-    settingsNotice = '';
-    try {
-      runtimeStatus = await vbookSetRunnerPreference(preferRust);
-      runtimePreferRust = preferRust;
-    } catch (cause) {
-      settingsError = String(cause);
-    } finally {
-      settingsBusy = false;
-    }
-  }
-
-  async function pickCustomJava() {
-    if (settingsBusy) return;
-    settingsBusy = true;
-    settingsError = '';
-    settingsNotice = '';
-    try {
-      const next = await vbookPickCustomJavaPath();
-      if (next) {
-        runtimeStatus = next;
-        const cfg = await vbookGetRuntimeConfig();
-        customJavaDraft = cfg.custom_java_path ?? '';
-        settingsNotice = t('settings.java_saved');
-      }
-    } catch (cause) {
-      settingsError = String(cause);
-    } finally {
-      settingsBusy = false;
-    }
-  }
-
-  async function installJava() {
-    if (settingsBusy) return;
-    settingsBusy = true;
-    settingsError = '';
-    settingsNotice = '';
-    try {
-      const next = await vbookInstallJava();
-      if (next) {
-        runtimeStatus = next;
-        if (next.ready) settingsNotice = t('settings.java_installed');
-      }
-    } catch (cause) {
-      settingsError = String(cause);
-    } finally {
-      settingsBusy = false;
-    }
-  }
-
-  async function saveCustomJava(pathOverride?: string | null) {
-    if (settingsBusy) return;
-    settingsBusy = true;
-    settingsError = '';
-    settingsNotice = '';
-    try {
-      const value = pathOverride === undefined ? (customJavaDraft.trim() || null) : pathOverride;
-      const next = await vbookSetCustomJavaPath(value);
-      runtimeStatus = next;
-      if (value === null) customJavaDraft = '';
-      settingsNotice = t('settings.java_saved');
     } catch (cause) {
       settingsError = String(cause);
     } finally {
@@ -617,7 +538,6 @@
   observeToast("error", () => error);
   observeToast("progress", () => settingsBusy && runtimeStatus ? 'Đang cập nhật môi trường chạy…' : '');
   observeToast("error", () => settingsError);
-  observeToast("success", () => !settingsError ? settingsNotice : null);
   observeToast(() => outcome?.failure ? 'error' : 'success', () => outcome ? `Đã đổi tên ${outcome.renamed.length} tệp.${outcome.failure ? '\nDừng tại ' + outcome.failure.operation.source + ': ' + outcome.failure.error : ''}` : null);
   observeToast(() => lineOutcome?.result.failure ? 'error' : 'success', () => lineOutcome ? `${lineOutcome.undone ? 'Đã hoàn tác' : 'Đã lưu dòng đầu của'} ${lineOutcome.result.changed.length} tệp.${lineOutcome.result.failure ? '\nDừng tại ' + lineOutcome.result.failure.file + ': ' + lineOutcome.result.failure.error : ''}${lineOutcome.result.failure?.recovery_dir ? '\nThư mục phục hồi: ' + lineOutcome.result.failure.recovery_dir : ''}` : null);
 </script>
@@ -649,7 +569,7 @@
 
 <svelte:window oncontextmenu={event => event.preventDefault()} />
 
-<main class:reader-main={area === 'library'} class:browser-main={area === 'browser'}>
+<main class:reader-main={area === 'library'} class:browser-main={area === 'browser'} class:chat-main={area === 'chat'}>
   {#if area === 'library' && !readerFullscreen}
     <nav class="mode-switch" aria-label={t('subnav.library_aria')}>
       <button type="button" aria-pressed={libraryTool === 'library'} disabled={busy !== null}
@@ -714,8 +634,8 @@
   {#if visited.has('wikidich')}
     <div hidden={mode !== 'wikidich'}><WikiWorkspace onRecover={() => recovery.open()} {recoveredWiki} active={mode === 'wikidich'} parentBusy={busy !== null} /></div>
   {/if}
-  {#if visited.has('home')}
-    <div hidden={mode !== 'home'}><ReaderAiChat embedded active={mode === 'home'} onSettings={() => showSettings('ai')} /></div>
+  {#if visited.has('chat')}
+    <div hidden={mode !== 'chat'}><ReaderAiChat embedded active={mode === 'chat'} onSettings={() => showSettings('ai')} /></div>
   {/if}
   {#if mode === 'settings'}
 <section class="settings-page" aria-labelledby="studio-settings-title">
@@ -867,63 +787,12 @@
         </span>
       {/if}
     </div>
-    {#if runtimeRustAvailable}
-      <div class="settings-field">
-        <label for="studio-vbook-engine">{t('settings.runner_label')}</label>
-        <select id="studio-vbook-engine" value={runtimePreferRust ? 'rust' : 'java'} disabled={settingsBusy}
-          onchange={event => { void selectVBookRunner(event.currentTarget.value === 'rust'); }}>
-          <option value="java">Java</option>
-          <option value="rust">{t('settings.runner_rust')}</option>
-        </select>
-      </div>
-    {/if}
-    {#if !runtimeRustAvailable || !runtimePreferRust}
-    {#if runtimeStatus?.jar_path && !runtimeStatus.java_path}
-      <div class="settings-path-actions">
-        <button class="button primary icon-label" type="button" onclick={installJava} disabled={settingsBusy}>
-          <StudioIcon name="download" size={17} />{settingsBusy ? t('settings.java_wait') : t('settings.java_get')}
-        </button>
-      </div>
-    {/if}
-    <div class="settings-field">
-      <label for="studio-custom-java-input">{t('settings.java_custom_label')}</label>
-      <div class="settings-path-row">
-        <input
-          id="studio-custom-java-input"
-          type="text"
-          bind:value={customJavaDraft}
-          placeholder={t('settings.java_custom_placeholder')}
-          disabled={settingsBusy}
-        />
-        <button type="button" class="button icon-label" disabled={settingsBusy} onclick={pickCustomJava}>
-          <StudioIcon name="files" size={17} />
-          {t('settings.java_pick')}
-        </button>
-      </div>
-      <div class="settings-path-actions">
-        <button type="button" class="button primary icon-label" disabled={settingsBusy} onclick={() => saveCustomJava()}>
-          <StudioIcon name="check" size={17} />
-          {t('settings.java_save')}
-        </button>
-        <button type="button" class="button icon-label" disabled={settingsBusy} onclick={() => saveCustomJava(null)}>
-          <StudioIcon name="refresh" size={17} />
-          {t('settings.java_clear')}
-        </button>
-      </div>
-    </div>
-    {/if}
     {#if runtimeStatus}
       <div class="stat-box">
-        {#if !runtimeRustAvailable || !runtimePreferRust}
         <div>
-          <span>{t('settings.java_resolved_label')}</span>
-          <strong>{runtimeStatus.java_path ?? runtimeStatus.message}</strong>
+          <span>vBook</span>
+          <strong>{runtimeStatus.ready ? 'Rust' : runtimeStatus.message}</strong>
         </div>
-        <div>
-          <span>{t('settings.jar_label')}</span>
-          <strong>{runtimeStatus.jar_path ? t('settings.runtime_default') : t('settings.runtime_missing')}</strong>
-        </div>
-        {/if}
         <div>
           <span>WebView</span>
           <strong>{webviewVersion ?? '—'}</strong>

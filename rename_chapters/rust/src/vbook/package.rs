@@ -134,7 +134,10 @@ pub fn parse_vbook_zip(bytes: &[u8]) -> Result<ParsedExtensionPackage, CoreError
     let host = normalize_host_from_source(&source);
     let regexp = read_str(metadata, "regexp");
     let description = read_str(metadata, "description");
-    let raw_locale = read_str(metadata, "locale");
+    let mut raw_locale = read_str(metadata, "locale");
+    if raw_locale.is_empty() {
+        raw_locale = read_str(metadata, "language");
+    }
     let locale = if raw_locale.eq_ignore_ascii_case("global") {
         String::new()
     } else {

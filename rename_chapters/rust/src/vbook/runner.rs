@@ -346,7 +346,7 @@ pub struct JavaVBookRunnerExecutor {
 type ChatTokenHandler = Box<dyn Fn(String) + Send + Sync>;
 
 pub struct SidecarVBookRunnerExecutor {
-    binary: PathBuf,
+    binary: Option<PathBuf>,
     chat_tokens: Option<ChatTokenHandler>,
     ai_tools: Option<Arc<super::ai_tools::AiToolSet>>,
     web: ProcessWebContext,
@@ -494,9 +494,13 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
         args: &[Value],
         config: &RunnerExecConfig,
     ) -> Result<Value, CoreError> {
-        let binary = std::path::absolute(&self.binary)?;
+        let binary = std::path::absolute(
+            self.binary
+                .as_ref()
+                .ok_or("Bộ chạy vBook Rust chưa được cài.")?,
+        )?;
         if !binary.is_file() {
-            return Err("Không tìm thấy bộ chạy thử vBook Rust.".into());
+            return Err("Bộ chạy vBook Rust chưa được cài.".into());
         }
         let plugin = std::path::absolute(plugin_dir)?;
         let plugin = plugin.to_str().ok_or("Đường dẫn nguồn không hợp lệ.")?;
@@ -1655,24 +1659,24 @@ impl CoreVBookExecutor {
         self
     }
 
-    pub fn with_sidecar(
-        self,
-        binary: PathBuf,
+    pub fn open_sidecar(
+        mock_mode: bool,
+        binary: Option<PathBuf>,
         open_browser_scope: impl Fn() -> Result<Option<VBookBrowserScope>, CoreError>
         + Send
         + Sync
         + 'static,
     ) -> Self {
-        match self {
-            Self::Java(runner) => Self::Sidecar(SidecarVBookRunnerExecutor {
-                binary,
-                chat_tokens: None,
-                ai_tools: None,
-                web: runner.web,
-                open_browser_scope: Box::new(open_browser_scope),
-            }),
-            runner => runner,
+        if mock_mode {
+            return Self::Mock(MockVBookRunnerExecutor);
         }
+        Self::Sidecar(SidecarVBookRunnerExecutor {
+            binary,
+            chat_tokens: None,
+            ai_tools: None,
+            web: Default::default(),
+            open_browser_scope: Box::new(open_browser_scope),
+        })
     }
 
     pub fn with_reader_ai_tools(mut self, tools: super::ai_tools::AiToolSet) -> Self {
@@ -1715,7 +1719,7 @@ impl CoreVBookExecutor {
             },
             Self::Java(runner) => runner.status(browser_bridge_ready),
             Self::Sidecar(runner) => {
-                let ready = runner.binary.is_file();
+                let ready = runner.binary.as_ref().is_some_and(|path| path.is_file());
                 RunnerStatus {
                     ready,
                     mock_mode: false,
@@ -1723,9 +1727,9 @@ impl CoreVBookExecutor {
                     java_path: None,
                     jar_path: None,
                     message: if ready {
-                        "Đang dùng bộ chạy thử vBook Rust."
+                        "Đang dùng bộ chạy vBook Rust."
                     } else {
-                        "Không tìm thấy bộ chạy thử vBook Rust."
+                        "Bộ chạy vBook Rust chưa được cài."
                     }
                     .to_owned(),
                 }

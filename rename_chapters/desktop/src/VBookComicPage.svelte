@@ -1,4 +1,17 @@
+<script module lang="ts">
+  const imageQueue: (() => Promise<void>)[] = [];
+  let running = 0;
+  function pumpImages() {
+    while (running < 4 && imageQueue.length) {
+      const next = imageQueue.pop()!;
+      running += 1;
+      void next().finally(() => { running -= 1; pumpImages(); });
+    }
+  }
+</script>
+
 <script lang="ts">
+  import { readerBehavior } from './reader-behavior';
   import { onMount } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
@@ -21,27 +34,33 @@
 
   onMount(() => {
     if (!container) return;
-    if (typeof IntersectionObserver !== 'function') {
-      void load();
+    if (page <= 3 || typeof IntersectionObserver !== 'function') {
+      schedule();
       return () => { active = false; };
     }
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         observer.disconnect();
-        void load();
+        schedule();
       }
-    }, { rootMargin: '560px 0px' });
+    }, { rootMargin: '1800px 0px' });
     observer.observe(container);
     return () => { active = false; observer.disconnect(); };
   });
 
+  function schedule() {
+    imageQueue.push(load);
+    pumpImages();
+  }
+
   async function load() {
+    if (!active || loading) return;
     src = '';
     shown = false;
     loading = true;
     failure = '';
     try {
-      const data = await vbookReadImage(extensionId, chapterUrl, image, chapterTitle, page, bookTitle, bookUrl);
+      const data = await vbookReadImage(extensionId, chapterUrl, image, chapterTitle, page, bookTitle, bookUrl, $readerBehavior.cacheComicImages);
       const sig = atob(data.slice(0, 16));
       const mime = sig.startsWith('\x89PNG') ? 'png'
         : sig.startsWith('\xff\xd8\xff') ? 'jpeg'
@@ -74,7 +93,7 @@
         {#if failure}
           <small>{failure}</small>
           {#if controls}
-            <button class="button" type="button" onclick={load} disabled={loading}>Thử lại</button>
+            <button class="button" type="button" onclick={schedule} disabled={loading}>Thử lại</button>
           {/if}
         {/if}
       </div>
