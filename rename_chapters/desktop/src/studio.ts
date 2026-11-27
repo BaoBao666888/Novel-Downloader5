@@ -179,6 +179,10 @@ export type WikiChapterBatchReport = {
 };
 export const listWikiChapterDrafts = (account: string, bookId: string) =>
   invoke<WikiChapterDraft[]>('list_wiki_chapter_drafts', { account, bookId });
+export const exportWikiChapterDrafts = (account: string, bookId: string) =>
+  invoke<number | null>('export_wiki_chapter_drafts', { account, bookId });
+export const importWikiChapterDrafts = (account: string, bookId: string) =>
+  invoke<{ added: number; kept: number; drafts: WikiChapterDraft[] } | null>('import_wiki_chapter_drafts', { account, bookId });
 export const storeWikiChapterDraft = (account: string, bookId: string, draft: WikiChapterDraft) =>
   invoke<WikiChapterDraft[]>('store_wiki_chapter_draft', { account, bookId, draft });
 export const removeWikiChapterDraft = (account: string, bookId: string, chapterUrl: string) =>

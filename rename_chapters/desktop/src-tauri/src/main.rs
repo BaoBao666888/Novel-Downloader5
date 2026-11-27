@@ -887,6 +887,8 @@ fn main() {
             wikidich::works::list_wiki_chapter_drafts,
             wikidich::works::store_wiki_chapter_draft,
             wikidich::works::remove_wiki_chapter_draft,
+            wikidich::works::export_wiki_chapter_drafts,
+            wikidich::works::import_wiki_chapter_drafts,
             shared_browser::shared_browser_state,
             shared_browser::shared_browser_checkpoint,
             shared_browser::shared_browser_set_viewport,

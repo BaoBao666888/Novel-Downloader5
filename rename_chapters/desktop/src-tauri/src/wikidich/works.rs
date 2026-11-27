@@ -6,9 +6,10 @@ use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
 use novel_studio_core::wiki_works::{
     StoredWikiChapterDraft, WikiChapterBatchReport, WikiChapterDraft, WikiChapterEdit,
-    WikiChapterSave, WorksBatchKind, WorksStore, WorksView,
+    WikiChapterSave, WikiDraftImport, WorksBatchKind, WorksStore, WorksView,
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Window};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::secret_store::SessionSecretStore;
 use crate::upload_commands::upload_workspace_dir;
@@ -415,6 +416,70 @@ pub async fn remove_wiki_chapter_draft(
             .map_err(|_| "Đang xử lý dữ liệu Wikidich.")?;
         store(&app)?
             .remove_chapter_drafts(&account, &book_id, &[chapter_url])
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn export_wiki_chapter_drafts(
+    window: Window,
+    account: String,
+    book_id: String,
+) -> Result<Option<usize>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(destination) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Xuất bản nháp Wikidich")
+            .set_file_name("wikidich-ban-nhap.json")
+            .add_filter("Tệp bản nháp JSON", &["json"])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let mut path = destination.into_path().map_err(|err| err.to_string())?;
+        if path.extension().is_none() {
+            path.set_extension("json");
+        }
+        store(window.app_handle())?
+            .export_chapter_drafts(&account, &book_id, &path)
+            .map(Some)
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn import_wiki_chapter_drafts(
+    window: Window,
+    account: String,
+    book_id: String,
+) -> Result<Option<WikiDraftImport>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(source) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Nhập bản nháp Wikidich")
+            .add_filter("Tệp bản nháp JSON", &["json"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let app = window.app_handle();
+        let path = source.into_path().map_err(|err| err.to_string())?;
+        let runtime = app.state::<WikiWorksRuntime>();
+        let _guard = runtime
+            .write
+            .try_lock()
+            .map_err(|_| "Đang xử lý dữ liệu Wikidich.")?;
+        store(app)?
+            .import_chapter_drafts(&account, &book_id, &path)
+            .map(Some)
             .map_err(|err| err.to_string())
     })
     .await
