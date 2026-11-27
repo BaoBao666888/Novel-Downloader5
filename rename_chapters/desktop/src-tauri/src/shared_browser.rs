@@ -869,11 +869,13 @@ fn restore_session_cookies(app: &AppHandle, view: &tauri::Webview) -> Result<(),
         note_cookie_target(app, url);
     }
     let existing = collect_browser_cookies(view, &saved.targets)?;
+    let now = (now_ms() / 1000) as i64;
     for raw in saved.cookies {
         let Ok(cookie) = Cookie::parse(raw) else {
             continue;
         };
         if cookie.domain().is_some()
+            && cookie.expires_datetime().is_none_or(|expires| expires.unix_timestamp() > now)
             && !existing.iter().any(|current| {
                 current.name() == cookie.name()
                     && current.domain() == cookie.domain()
@@ -908,18 +910,15 @@ pub(crate) fn save_session_cookies(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let cookies = collect_browser_cookies(&view, &targets)?;
-    let session: Vec<String> = cookies
-        .iter()
-        .filter(|cookie| cookie.expires_datetime().is_none() && cookie.max_age().is_none())
-        .map(ToString::to_string)
-        .collect();
+    // A quick close can precede WebView2's disk flush, even for persistent cookies.
+    let snapshot_cookies: Vec<String> = cookies.iter().map(ToString::to_string).collect();
     let store = browser_session_store(app)?;
-    if session.is_empty() {
+    if snapshot_cookies.is_empty() {
         store.clear()?;
     } else {
         let snapshot = serde_json::to_string(&BrowserSessionSnapshot {
             targets,
-            cookies: session,
+            cookies: snapshot_cookies,
         })
         .map_err(|_| "Không lưu được phiên trình duyệt.")?;
         if store.load()?.as_deref() != Some(snapshot.as_str()) {
