@@ -1,5 +1,6 @@
 <script lang="ts">
   import { observeReadingTime } from './reading-time.svelte';
+  import ReaderAiChat from './ReaderAiChat.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
   import { translateReaderValues, type ReaderTranslation } from './reader-translation';
@@ -87,6 +88,17 @@
 
   let books = $state<LibraryItem[]>([]);
   let coverRevision = $state(0);
+  let readerAiChat: ReturnType<typeof ReaderAiChat>;
+  function openReaderAi() {
+    if (!current || (!chapter && !page)) return;
+    void readerAiChat.open({
+      key: JSON.stringify([current.id, chapter?.index ?? 'page']),
+      book: readerLabel(current.title),
+      chapter: chapter ? readerLabel(displayedChapterTitle) : readerLabel(current.title),
+      text: chapter ? displayedChapterText : readerLabel(page?.text ?? ''),
+    });
+  }
+
   let selected = $state<number | null>(null);
   let query = $state('');
   let readMode = $state<'chapter' | 'page'>('chapter');
@@ -1362,6 +1374,10 @@
             <button type="button" class="studio-icon-btn" title="Nghe truyện" aria-label="Nghe truyện" disabled={pending !== null}
               onclick={() => listenToBook()}><StudioIcon name="headphones" size={19} /></button>
           {/if}
+          {#if !chapter && page}
+            <button class="studio-icon-btn" type="button" title="Hỏi AI" aria-label="Hỏi AI"
+              disabled={pending !== null} onclick={openReaderAi}><StudioIcon name="chat" size={18} /></button>
+          {/if}
           {#if hasChapters}
             <button class="studio-icon-btn" type="button" aria-expanded={tocOpen} title="Mục lục" aria-label="Mục lục"
               disabled={pending !== null} onclick={() => (tocOpen = !tocOpen)}><StudioIcon name="list" size={18} /></button>
@@ -1969,6 +1985,7 @@
 
 <QuickTermEditor bind:this={quickTermEditor} />
 <ReaderTextTools bind:this={textTools} />
+<ReaderAiChat bind:this={readerAiChat} />
 
 <dialog bind:this={readerTools} class="modal-box reader-tools" aria-labelledby="library-reader-tools-title">
   <h2 id="library-reader-tools-title">Thao tác chương</h2>
@@ -1987,6 +2004,9 @@
     readerTools.close(); void openBookmarksModal();
   }}><StudioIcon name="bookmark" size={17} /> Dấu trang{current?.bookmark_count ? ` (${current.bookmark_count})` : ''}</button>
   {#if chapter}
+    <button class="button icon-label" type="button" onclick={() => { readerTools.close(); openReaderAi(); }}>
+      <StudioIcon name="chat" size={17} /> Hỏi AI
+    </button>
     <button class="button icon-label" type="button" onclick={() => { readerTools.close(); openReaderTextTools('search'); }}>
       <StudioIcon name="search" size={17} /> Nguyên văn và quy tắc
     </button>

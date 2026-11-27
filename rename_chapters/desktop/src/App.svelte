@@ -28,7 +28,7 @@
   import WikiWorkspace from './WikiWorkspace.svelte';
   import {
     applyFirstLine, applyRename, applyRenameWithFirstLine, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
-    studioWebviewVersion, undoFirstLine, vbookGetRuntimeConfig, vbookInstallJava, vbookPickCustomJavaPath, vbookRunnerStatus, vbookSetCustomJavaPath,
+    studioWebviewVersion, undoFirstLine, vbookGetRuntimeConfig, vbookInstallJava, vbookPickCustomJavaPath, vbookRunnerStatus, vbookSetCustomJavaPath, vbookSetRunnerPreference,
     type LinePreview, type LineResult, type Outcome, type Preview, type Row, type VBookRunnerStatus,
   } from './studio';
   import {
@@ -132,6 +132,8 @@
   let settingsMenuOpen = $state(false);
   let runtimeStatus = $state<VBookRunnerStatus | null>(null);
   let customJavaDraft = $state('');
+  let runtimeRustAvailable = $state(false);
+  let runtimePreferRust = $state(false);
   let settingsNotice = $state('');
   let settingsError = $state('');
   let settingsBusy = $state(false);
@@ -182,6 +184,23 @@
       webviewVersion = webview;
       runtimeStatus = status;
       customJavaDraft = cfg.custom_java_path ?? '';
+      runtimeRustAvailable = cfg.rust_available;
+      runtimePreferRust = cfg.prefer_rust;
+    } catch (cause) {
+      settingsError = String(cause);
+    } finally {
+      settingsBusy = false;
+    }
+  }
+
+  async function selectVBookRunner(preferRust: boolean) {
+    if (settingsBusy) return;
+    settingsBusy = true;
+    settingsError = '';
+    settingsNotice = '';
+    try {
+      runtimeStatus = await vbookSetRunnerPreference(preferRust);
+      runtimePreferRust = preferRust;
     } catch (cause) {
       settingsError = String(cause);
     } finally {
@@ -842,7 +861,17 @@
         </span>
       {/if}
     </div>
-    <p class="field-help">{t('settings.runtime_note')}</p>
+    {#if runtimeRustAvailable}
+      <div class="settings-field">
+        <label for="studio-vbook-engine">{t('settings.runner_label')}</label>
+        <select id="studio-vbook-engine" value={runtimePreferRust ? 'rust' : 'java'} disabled={settingsBusy}
+          onchange={event => { void selectVBookRunner(event.currentTarget.value === 'rust'); }}>
+          <option value="java">Java</option>
+          <option value="rust">{t('settings.runner_rust')}</option>
+        </select>
+      </div>
+    {/if}
+    {#if !runtimeRustAvailable || !runtimePreferRust}
     {#if runtimeStatus?.jar_path && !runtimeStatus.java_path}
       <div class="settings-path-actions">
         <button class="button primary icon-label" type="button" onclick={installJava} disabled={settingsBusy}>
@@ -876,8 +905,10 @@
         </button>
       </div>
     </div>
+    {/if}
     {#if runtimeStatus}
       <div class="stat-box">
+        {#if !runtimeRustAvailable || !runtimePreferRust}
         <div>
           <span>{t('settings.java_resolved_label')}</span>
           <strong>{runtimeStatus.java_path ?? runtimeStatus.message}</strong>
@@ -886,6 +917,7 @@
           <span>{t('settings.jar_label')}</span>
           <strong>{runtimeStatus.jar_path ? t('settings.runtime_default') : t('settings.runtime_missing')}</strong>
         </div>
+        {/if}
         <div>
           <span>WebView</span>
           <strong>{webviewVersion ?? '—'}</strong>

@@ -70,24 +70,31 @@ def sync(repo, dest):
     print(f"Synced {len(current)} build inputs to {dest}.")
 
 
+def stage_runtime_binary(dest, artifact, name):
+    source = artifact.expanduser().resolve(strict=True)
+    staged = dest / PREFIX / "desktop/src-tauri/runtime" / name
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    if not staged.exists() or not filecmp.cmp(source, staged, shallow=False):
+        with TemporaryDirectory(dir=staged.parent) as temp:
+            pending = Path(temp) / name
+            shutil.copy2(source, pending)
+            pending.replace(staged)
+    print(f"Staged {name} for the local installer.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--runner-jar", type=Path, help="Stage the locally built vBook runner for NSIS")
+    parser.add_argument("--runner-exe", type=Path, help="Stage the locally built vBook Rust runner for NSIS")
     parser.add_argument("--fanqie-extension", type=Path, help="Stage the local Fanqie extension for NSIS")
     args = parser.parse_args()
     dest = args.destination.expanduser().resolve()
     sync(Path(__file__).resolve().parents[2], dest)
     if args.runner_jar is not None:
-        jar = args.runner_jar.expanduser().resolve(strict=True)
-        staged = dest / PREFIX / "desktop/src-tauri/runtime/vbook_runner.jar"
-        staged.parent.mkdir(parents=True, exist_ok=True)
-        if not staged.exists() or not filecmp.cmp(jar, staged, shallow=False):
-            with TemporaryDirectory(dir=staged.parent) as temp:
-                pending = Path(temp) / staged.name
-                shutil.copy2(jar, pending)
-                pending.replace(staged)
-        print("Staged vbook_runner.jar from the selected local artifact.")
+        stage_runtime_binary(dest, args.runner_jar, "vbook_runner.jar")
+    if args.runner_exe is not None:
+        stage_runtime_binary(dest, args.runner_exe, "vbook-runner-private.exe")
     if args.fanqie_extension is not None:
         source = args.fanqie_extension.expanduser().resolve(strict=True)
         files = ("plugin.json", "src/detail.js", "src/toc.js", "src/chap.js", "src/bridge.js")

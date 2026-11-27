@@ -1,9 +1,9 @@
 use super::discovery::{ItemAction, ListSource, list_source, list_sources, parse_items};
 use std::collections::BTreeMap;
 use std::env;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -203,6 +203,8 @@ pub struct RunnerStatus {
 pub struct RunnerRuntimeConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_java_path: Option<String>,
+    #[serde(default)]
+    pub prefer_rust: bool,
 }
 
 pub const RUNTIME_CONFIG_FILENAME: &str = "runtime-config.json";
@@ -224,6 +226,7 @@ pub fn save_runtime_config(
 ) -> Result<RunnerRuntimeConfig, CoreError> {
     std::fs::create_dir_all(dir)?;
     let normalized = RunnerRuntimeConfig {
+        prefer_rust: config.prefer_rust,
         custom_java_path: config
             .custom_java_path
             .as_deref()
@@ -301,7 +304,7 @@ impl ProcessWebContext {
         args: &[Value],
         config: &RunnerExecConfig,
         scope: Option<&VBookBrowserScope>,
-    ) -> Result<Vec<u8>, CoreError> {
+    ) -> Result<Value, CoreError> {
         let mut request_config = serde_json::to_value(config)?;
         if let Some(scope) = scope {
             request_config["browser_api_v2"] = json!(true);
@@ -320,12 +323,12 @@ impl ProcessWebContext {
                 request_config["default_user_agent"] = json!(agent);
             }
         }
-        Ok(serde_json::to_vec(&json!({
+        Ok(json!({
             "plugin": plugin,
             "script": script,
             "args": args,
             "config": request_config,
-        }))?)
+        }))
     }
 }
 
@@ -336,8 +339,11 @@ pub struct JavaVBookRunnerExecutor {
     web: ProcessWebContext,
 }
 
+type ChatTokenHandler = Box<dyn Fn(String) + Send + Sync>;
+
 pub struct SidecarVBookRunnerExecutor {
     binary: PathBuf,
+    chat_tokens: Option<ChatTokenHandler>,
     web: ProcessWebContext,
     open_browser_scope: Box<dyn Fn() -> Result<Option<VBookBrowserScope>, CoreError> + Send + Sync>,
 }
@@ -440,10 +446,13 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
         }
         let request = if supports_stdin_request(&jar) {
             cmd.arg("run-stdin").stdin(Stdio::piped());
-            Some(
-                self.web
-                    .request(plugin_path, script_key, args, &merged_config, None)?,
-            )
+            Some(serde_json::to_vec(&self.web.request(
+                plugin_path,
+                script_key,
+                args,
+                &merged_config,
+                None,
+            )?)?)
         } else {
             let args_b64 = encode_base64(&serde_json::to_vec(args)?);
             let config_b64 = encode_base64(&serde_json::to_vec(&merged_config)?);
@@ -468,7 +477,7 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
                 .arg(config_b64);
             None
         };
-        run_process(cmd, request)
+        run_process(cmd, request, None)
     }
 }
 
@@ -496,16 +505,27 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
             .as_ref()
             .map_or("", VBookBrowserScope::token)
             .to_owned();
-        let request = self
+        let mut request = self
             .web
             .request(plugin, script_key, args, &config, scope.as_ref())?;
+        let on_token = self
+            .chat_tokens
+            .as_deref()
+            .filter(|_| script_key == "chatStream");
+        if on_token.is_some() {
+            request["config"]["emit_chat_tokens"] = json!(true);
+        }
         let mut command = Command::new(binary);
         command.arg("run-stdin").stdin(Stdio::piped());
-        run_process(command, Some(request))
+        run_process(command, Some(serde_json::to_vec(&request)?), on_token)
     }
 }
 
-fn run_process(mut cmd: Command, request: Option<Vec<u8>>) -> Result<Value, CoreError> {
+fn run_process(
+    mut cmd: Command,
+    request: Option<Vec<u8>>,
+    on_token: Option<&(dyn Fn(String) + Send + Sync)>,
+) -> Result<Value, CoreError> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     #[cfg(windows)]
@@ -525,6 +545,9 @@ fn run_process(mut cmd: Command, request: Option<Vec<u8>>) -> Result<Value, Core
             .expect("piped vBook stdin")
             .write_all(&input)
     });
+    if let Some(on_token) = on_token {
+        return read_chat_response(child, on_token);
+    }
     let output = child.wait_with_output()?;
     if output.stdout.is_empty()
         && let Some(Err(error)) = send
@@ -538,6 +561,48 @@ fn run_process(mut cmd: Command, request: Option<Vec<u8>>) -> Result<Value, Core
     }
     let parsed: Value = serde_json::from_str(&stdout)
         .map_err(|err| format!("Phản hồi JSON từ vbook_runner không hợp lệ: {err}"))?;
+    unwrap_runner_result(parsed)
+}
+
+fn read_chat_response(mut child: Child, on_token: &dyn Fn(String)) -> Result<Value, CoreError> {
+    // Drain stderr while we relay stdout to the frontend and retain the final reply.
+    let stdout = child.stdout.take().expect("piped vBook stdout");
+    let mut stderr = child.stderr.take().expect("piped vBook stderr");
+    std::thread::scope(|scope| {
+        let drain = scope.spawn(move || std::io::copy(&mut stderr, &mut std::io::sink()));
+        let limit = 32 * 1024 * 1024;
+        let response = read_chat_packets(BufReader::new(stdout.take(limit)), on_token);
+        if response.is_err() {
+            let _ = child.kill();
+        }
+        child.wait()?;
+        let _ = drain.join();
+        unwrap_runner_result(response?)
+    })
+}
+
+fn read_chat_packets(
+    mut stream: impl BufRead,
+    on_token: &dyn Fn(String),
+) -> Result<Value, CoreError> {
+    let mut line = String::new();
+    let mut result = None;
+    while stream.read_line(&mut line)? != 0 {
+        let packet: Value = serde_json::from_str(line.trim())
+            .map_err(|_| "Phản hồi AI từ bộ chạy vBook không hợp lệ.")?;
+        if packet["event"] == "chat_token" {
+            if let Some(text) = packet["text"].as_str() {
+                on_token(text.to_owned());
+            }
+        } else {
+            result = Some(packet);
+        }
+        line.clear();
+    }
+    result.ok_or_else(|| "Bộ chạy vBook chưa trả lời AI.".into())
+}
+
+fn unwrap_runner_result(parsed: Value) -> Result<Value, CoreError> {
     if !parsed.get("ok").and_then(Value::as_bool).unwrap_or(false) {
         let msg = parsed
             .get("error")
@@ -1590,11 +1655,19 @@ impl CoreVBookExecutor {
         match self {
             Self::Java(runner) => Self::Sidecar(SidecarVBookRunnerExecutor {
                 binary,
+                chat_tokens: None,
                 web: runner.web,
                 open_browser_scope: Box::new(open_browser_scope),
             }),
             runner => runner,
         }
+    }
+
+    pub fn with_chat_tokens(mut self, on_token: impl Fn(String) + Send + Sync + 'static) -> Self {
+        if let Self::Sidecar(runner) = &mut self {
+            runner.chat_tokens = Some(Box::new(on_token));
+        }
+        self
     }
 
     pub fn with_source_web<F>(mut self, provider: F) -> Self
@@ -1982,6 +2055,31 @@ mod tests {
     }
 
     #[test]
+    fn chat_packet_stream_relays_tokens_and_returns_final_reply() {
+        let data = r#"{"event":"chat_token","text":"Mây"}
+{"event":"chat_token","text":" 原文"}
+{"ok":true,"result":{"code":0,"data":"Mây 原文"}}
+"#;
+        let tokens = std::cell::RefCell::new(String::new());
+        let final_reply = read_chat_packets(data.as_bytes(), &|token| {
+            tokens.borrow_mut().push_str(&token)
+        })
+        .unwrap();
+        assert_eq!(tokens.into_inner(), "Mây 原文");
+        assert_eq!(
+            unwrap_runner_result(final_reply).unwrap()["data"],
+            "Mây 原文"
+        );
+        assert!(
+            read_chat_packets(
+                br#"{"event":"chat_token","text":"partial"}"#.as_slice(),
+                &|_| {}
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn track_subtitles_accepts_legacy_single_value_without_duplicating_it() {
         let track = json!({
             "subtitles": [{ "data": "en.vtt", "language": "en" }],
@@ -2170,6 +2268,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let empty = load_runtime_config(dir.path()).expect("default load");
         assert_eq!(empty.custom_java_path, None);
+        assert!(!empty.prefer_rust);
 
         let fake_java = dir
             .path()
@@ -2180,6 +2279,7 @@ mod tests {
             dir.path(),
             &RunnerRuntimeConfig {
                 custom_java_path: Some(format!("  {}  ", fake_java.display())),
+                prefer_rust: true,
             },
         )
         .expect("save cfg");

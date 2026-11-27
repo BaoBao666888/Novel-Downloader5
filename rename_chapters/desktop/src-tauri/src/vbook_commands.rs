@@ -100,13 +100,22 @@ fn is_mock_runner_enabled() -> bool {
     )
 }
 
-fn load_custom_java_path(app: &AppHandle) -> Option<PathBuf> {
-    let dir = resolve_vbook_dir(app).ok()?;
-    let cfg = load_runtime_config(&dir).ok()?;
-    cfg.custom_java_path
-        .map(|raw| raw.trim().to_owned())
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
+fn runner_config(app: &AppHandle) -> RunnerRuntimeConfig {
+    resolve_vbook_dir(app)
+        .ok()
+        .and_then(|dir| load_runtime_config(&dir).ok())
+        .unwrap_or_default()
+}
+
+fn bundled_rust_runner(app: &AppHandle) -> Option<PathBuf> {
+    let binary = app
+        .path()
+        .resolve(
+            "runtime/vbook-runner-private.exe",
+            tauri::path::BaseDirectory::Resource,
+        )
+        .ok()?;
+    binary.is_file().then_some(binary)
 }
 
 fn bridge_runtime_info(app: &AppHandle) -> (Option<String>, Option<String>, bool) {
@@ -119,14 +128,26 @@ fn bridge_runtime_info(app: &AppHandle) -> (Option<String>, Option<String>, bool
 }
 
 fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
-    open_executor_with_java(app, load_custom_java_path(app)).0
+    open_executor_with_config(app, runner_config(app)).0
 }
 
-fn open_executor_with_java(
+fn open_executor_with_config(
     app: &AppHandle,
-    custom_java: Option<PathBuf>,
+    config: RunnerRuntimeConfig,
 ) -> (CoreVBookExecutor, bool) {
-    let custom_java = custom_java.or_else(crate::windows_runtime::local_java);
+    let custom_java = config
+        .custom_java_path
+        .map(PathBuf::from)
+        .or_else(crate::windows_runtime::local_java);
+    let rust_runner = std::env::var_os("NOVEL_STUDIO_VBOOK_RUST_RUNNER")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            config
+                .prefer_rust
+                .then(|| bundled_rust_runner(app))
+                .flatten()
+        });
     let (bridge_url, bridge_token, bridge_ready) = bridge_runtime_info(app);
     let local_runner_dir = crate::app_storage::root(app)
         .ok()
@@ -146,10 +167,10 @@ fn open_executor_with_java(
             user_agent: crate::shared_browser::webview_user_agent(&cookie_app),
         })
     });
-    let executor = match std::env::var_os("NOVEL_STUDIO_VBOOK_RUST_RUNNER") {
-        Some(path) if !path.is_empty() => {
+    let executor = match rust_runner {
+        Some(path) => {
             let app = app.clone();
-            executor.with_sidecar(PathBuf::from(path), move || {
+            executor.with_sidecar(path, move || {
                 app.try_state::<VBookBrowserBridgeState>()
                     .map(|state| state.open_runner_scope())
                     .transpose()
@@ -169,7 +190,7 @@ pub async fn vbook_install_java(window: Window) -> Result<Option<RunnerStatus>, 
 
         tauri::async_runtime::spawn_blocking(move || {
             let app = window.app_handle();
-            let (executor, bridge_ready) = open_executor_with_java(app, load_custom_java_path(app));
+            let (executor, bridge_ready) = open_executor_with_config(app, runner_config(app));
             let status = executor.status(bridge_ready);
             if status.jar_path.is_none() || status.java_path.is_some() {
                 return Ok(Some(status));
@@ -189,7 +210,7 @@ pub async fn vbook_install_java(window: Window) -> Result<Option<RunnerStatus>, 
             }
             crate::windows_runtime::install(crate::windows_runtime::Runtime::Java)
                 .map_err(|err| format!("Không tải được Java 21. {err}"))?;
-            let (executor, bridge_ready) = open_executor_with_java(app, load_custom_java_path(app));
+            let (executor, bridge_ready) = open_executor_with_config(app, runner_config(app));
             Ok(Some(executor.status(bridge_ready)))
         })
         .await
@@ -659,18 +680,48 @@ pub fn studio_webview_version() -> Option<String> {
 #[tauri::command]
 pub async fn vbook_runner_status(app: AppHandle) -> Result<RunnerStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (executor, bridge_ready) = open_executor_with_java(&app, load_custom_java_path(&app));
+        let (executor, bridge_ready) = open_executor_with_config(&app, runner_config(&app));
         Ok(executor.status(bridge_ready))
     })
     .await
     .map_err(|err| err.to_string())?
 }
 
+#[derive(serde::Serialize)]
+pub struct RuntimeSettings {
+    #[serde(flatten)]
+    config: RunnerRuntimeConfig,
+    rust_available: bool,
+}
+
 #[tauri::command]
-pub async fn vbook_get_runtime_config(app: AppHandle) -> Result<RunnerRuntimeConfig, String> {
+pub async fn vbook_get_runtime_config(app: AppHandle) -> Result<RuntimeSettings, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = resolve_vbook_dir(&app)?;
-        load_runtime_config(&dir).map_err(|err| err.to_string())
+        Ok(RuntimeSettings {
+            config: load_runtime_config(&dir).map_err(|err| err.to_string())?,
+            rust_available: bundled_rust_runner(&app).is_some(),
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_set_runner_preference(
+    app: AppHandle,
+    prefer_rust: bool,
+) -> Result<RunnerStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if prefer_rust && bundled_rust_runner(&app).is_none() {
+            return Err("Bộ cài này chưa có bộ chạy Rust.".into());
+        }
+        let dir = resolve_vbook_dir(&app)?;
+        let mut config = load_runtime_config(&dir).map_err(|err| err.to_string())?;
+        config.prefer_rust = prefer_rust;
+        let saved = save_runtime_config(&dir, &config).map_err(|err| err.to_string())?;
+        let (executor, bridge_ready) = open_executor_with_config(&app, saved);
+        Ok(executor.status(bridge_ready))
     })
     .await
     .map_err(|err| err.to_string())?
@@ -687,11 +738,11 @@ pub async fn vbook_set_custom_java_path(
             &dir,
             &RunnerRuntimeConfig {
                 custom_java_path: path,
+                ..load_runtime_config(&dir).map_err(|err| err.to_string())?
             },
         )
         .map_err(|err| err.to_string())?;
-        let (executor, bridge_ready) =
-            open_executor_with_java(&app, saved.custom_java_path.map(PathBuf::from));
+        let (executor, bridge_ready) = open_executor_with_config(&app, saved);
         Ok(executor.status(bridge_ready))
     })
     .await
@@ -717,13 +768,11 @@ pub async fn vbook_pick_custom_java_path(window: Window) -> Result<Option<Runner
             &dir,
             &RunnerRuntimeConfig {
                 custom_java_path: Some(path.display().to_string()),
+                ..load_runtime_config(&dir).map_err(|err| err.to_string())?
             },
         )
         .map_err(|err| err.to_string())?;
-        let (executor, bridge_ready) = open_executor_with_java(
-            window.app_handle(),
-            saved.custom_java_path.map(PathBuf::from),
-        );
+        let (executor, bridge_ready) = open_executor_with_config(window.app_handle(), saved);
         Ok(Some(executor.status(bridge_ready)))
     })
     .await
@@ -1610,9 +1659,44 @@ pub async fn vbook_ai_chat(
     messages: Vec<VBookChatMessage>,
     selected_model: String,
 ) -> Result<VBookAiReply, String> {
+    run_ai_chat(app, installed_id, messages, selected_model, None).await
+}
+
+#[tauri::command]
+pub async fn vbook_ai_chat_stream(
+    app: AppHandle,
+    installed_id: String,
+    messages: Vec<VBookChatMessage>,
+    selected_model: String,
+    on_token: tauri::ipc::Channel<String>,
+) -> Result<VBookAiReply, String> {
+    run_ai_chat(app, installed_id, messages, selected_model, Some(on_token)).await
+}
+
+async fn run_ai_chat(
+    app: AppHandle,
+    installed_id: String,
+    messages: Vec<VBookChatMessage>,
+    selected_model: String,
+    on_token: Option<tauri::ipc::Channel<String>>,
+) -> Result<VBookAiReply, String> {
+    if messages.len() > 64
+        || messages
+            .iter()
+            .map(|message| message.content.len())
+            .sum::<usize>()
+            > 256 * 1024
+    {
+        return Err("Cuộc trò chuyện quá dài. Hãy mở cuộc trò chuyện mới.".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let store = open_store(&app)?;
         let mut exec = open_executor(&app);
+        if let Some(channel) = on_token {
+            exec = exec.with_chat_tokens(move |token| {
+                let _ = channel.send(token);
+            });
+        }
         VBookRunnerService::new(&store)
             .ai_chat_messages(&installed_id, &messages, &selected_model, &mut exec)
             .map_err(|err| err.to_string())
@@ -1864,6 +1948,7 @@ mod tests {
             dir.path(),
             &RunnerRuntimeConfig {
                 custom_java_path: Some(java_stub.display().to_string()),
+                prefer_rust: false,
             },
         )
         .expect("save runtime config");

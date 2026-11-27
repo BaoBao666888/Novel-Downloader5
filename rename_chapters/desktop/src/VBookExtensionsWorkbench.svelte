@@ -10,6 +10,7 @@
   import BackButton from './BackButton.svelte';
   import { observeReadingTime } from './reading-time.svelte';
   import type { ShortList } from './vbook-shorts';
+  import ReaderAiChat from './ReaderAiChat.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
   import { translateReaderValues, type ReaderTranslation } from './reader-translation';
@@ -396,6 +397,18 @@
   let readProgress = $state(0);
   let chapterEditor: ReturnType<typeof ChapterEditDialog>;
   let chapterTools: HTMLDialogElement;
+  let readerAiChat: ReturnType<typeof ReaderAiChat>;
+  function openReaderAi() {
+    if (!exploreChap || !chapterUrl) return;
+    chapterTools.close();
+    void readerAiChat.open({
+      key: JSON.stringify([exploreTarget?.id, chapterUrl]),
+      book: displayed(exploreDetail?.name ?? ''),
+      chapter: displayed(chapterTitle),
+      text: exploreChap.kind === 'novel' ? chapterDisplay : '',
+    });
+  }
+
   let chapterOptions: HTMLDialogElement;
   const fullscreen = readerFullscreen(() => readingBody, enabled => onFullscreenChange(enabled), cause => toast('error', String(cause)));
   observeReadingTime(() => {
@@ -3148,9 +3161,15 @@
 
 <QuickTermEditor bind:this={quickTermEditor} />
 <ReaderTextTools bind:this={textTools} />
+<ReaderAiChat bind:this={readerAiChat} />
 
 <dialog bind:this={chapterTools} class="chapter-tools" aria-labelledby="chapter-tools-title">
   <h2 id="chapter-tools-title">Thao tác chương</h2>
+  {#if exploreChap}
+    <button class="button icon-label" type="button" onclick={openReaderAi}>
+      <StudioIcon name="chat" size={17} /> Hỏi AI
+    </button>
+  {/if}
   {#if exploreChap?.kind === 'novel'}
     <button class="button icon-label" type="button" onclick={() => {
       chapterTools.close();

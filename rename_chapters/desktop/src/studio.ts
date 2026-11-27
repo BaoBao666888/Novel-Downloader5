@@ -1,6 +1,6 @@
 import type { DownloadPreferences } from './reader-behavior';
 import type { OnlineVisit } from './reader-history';
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 
 export type ReaderWebStatus = { url: string | null; lan: boolean };
 export const getReaderWebStatus = () => invoke<ReaderWebStatus>('reader_web_status');
@@ -1843,6 +1843,8 @@ export type VBookAiReply = {
 
 export type VBookRunnerRuntimeConfig = {
   custom_java_path: string | null;
+  prefer_rust: boolean;
+  rust_available: boolean;
 };
 
 export type LibraryStats = {
@@ -1864,6 +1866,8 @@ export const vbookRunnerStatus = () => invoke<VBookRunnerStatus>('vbook_runner_s
 export const vbookInstallJava = () => invoke<VBookRunnerStatus | null>('vbook_install_java');
 export const vbookGetRuntimeConfig = () =>
   invoke<VBookRunnerRuntimeConfig>('vbook_get_runtime_config');
+export const vbookSetRunnerPreference = (preferRust: boolean) =>
+  invoke<VBookRunnerStatus>('vbook_set_runner_preference', { preferRust });
 export const vbookSetCustomJavaPath = (path: string | null) =>
   invoke<VBookRunnerStatus>('vbook_set_custom_java_path', { path });
 export const vbookPickCustomJavaPath = () =>
@@ -1913,7 +1917,14 @@ export const vbookAiChat = (
   installedId: string,
   messages: VBookChatMessage[],
   selectedModel: string,
-) => invoke<VBookAiReply>('vbook_ai_chat', { installedId, messages, selectedModel });
+  onToken?: (token: string) => void,
+) => {
+  const args = { installedId, messages, selectedModel };
+  if (!onToken) return invoke<VBookAiReply>('vbook_ai_chat', args);
+  const channel = new Channel<string>();
+  channel.onmessage = onToken;
+  return invoke<VBookAiReply>('vbook_ai_chat_stream', { ...args, onToken: channel });
+};
 export type VBookDownloadItem = {
   index: number;
   title: string;

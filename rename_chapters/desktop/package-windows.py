@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 import urllib.request
@@ -18,6 +19,7 @@ URL = f"https://www.python.org/ftp/python/{VERSION}/{ARCHIVE}"
 TAURI = Path(__file__).resolve().parent / "src-tauri"
 TARGET = "x86_64-pc-windows-msvc"
 RUNNER_RESOURCE = "runtime/vbook_runner.jar"
+RUST_RUNNER_RESOURCE = "runtime/vbook-runner-private.exe"
 FANQIE_RESOURCE = "runtime/fanqie-bridge.zip"
 
 
@@ -76,6 +78,20 @@ def require_runner():
     print("Staged vBook runner is ready.")
 
 
+def bundled_rust_runner():
+    runner = TAURI / RUST_RUNNER_RESOURCE
+    if not runner.is_file():
+        return {}
+    with runner.open("rb") as binary:
+        header = binary.read(64)
+        if len(header) != 64 or not header.startswith(b"MZ"):
+            raise RuntimeError("The staged vBook Rust runner is not a Windows executable.")
+        binary.seek(struct.unpack_from("<I", header, 60)[0])
+        if binary.read(6) != b"PE\0\0\x64\x86":
+            raise RuntimeError("The staged vBook Rust runner must be Windows x64.")
+    return {RUST_RUNNER_RESOURCE: RUST_RUNNER_RESOURCE}
+
+
 def package_windows():
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
@@ -91,6 +107,7 @@ def package_windows():
 
 def build_installer(output):
     require_runner()
+    rust_runner = bundled_rust_runner()
     fanqie = TAURI / FANQIE_RESOURCE
     if not fanqie.is_file():
         raise RuntimeError("Stage the Fanqie extension using sync-wsl-build.py --fanqie-extension.")
@@ -115,6 +132,7 @@ def build_installer(output):
     overlay = {"bundle": {"resources": {
         RUNNER_RESOURCE: "vbook_runner.jar",
         FANQIE_RESOURCE: "extensions/fanqie-bridge.zip",
+        **rust_runner,
     }}}
     bundle = ["tauri", "bundle", *common, "--no-binary-patching", "--config", json.dumps(overlay)]
     subprocess.run(bundle, cwd=TAURI.parent, check=True)

@@ -60,7 +60,8 @@ export const en: Record<I18nKey, string> = {
   'settings.motion_label': 'Motion',
 
   'settings.section_runtime': 'Runtime & Extension Dependencies',
-  'settings.runtime_note': 'Java 21 is required to open vBook sources.',
+  'settings.runner_label': 'vBook runtime',
+  'settings.runner_rust': 'Rust (preview)',
   'settings.runtime_default': 'Default',
   'settings.runtime_ready': 'Ready',
   'settings.runtime_mock': 'Mock Mode',
