@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -28,6 +31,27 @@ pub struct WikiChapterSave {
     pub content: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct WikiChapterDraft {
+    pub chapter_url: String,
+    pub revision: String,
+    pub title: String,
+    pub content: String,
+}
+
+#[derive(Debug, Serialize, Default)]
+pub struct WikiChapterBatchReport {
+    pub saved: Vec<String>,
+    pub failure: Option<WikiChapterBatchFailure>,
+    pub canceled: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WikiChapterBatchFailure {
+    pub chapter_url: String,
+    pub message: String,
+}
+
 impl WorksStore {
     fn edit_url(
         &self,
@@ -56,20 +80,71 @@ impl WorksStore {
         read_edit(account, &url, http, cancel)
     }
 
+    pub fn save_chapter_batch(
+        &self,
+        account: &str,
+        book_id: &str,
+        drafts: Vec<WikiChapterDraft>,
+        http: &mut impl UploadHttpTransport,
+        cancel: &ReadCancellation,
+        delay: Duration,
+    ) -> Result<WikiChapterBatchReport, CoreError> {
+        if drafts.is_empty() || drafts.len() > 50 {
+            return Err("Chọn từ 1 đến 50 chương cho mỗi đợt lưu.".into());
+        }
+        let path = self.saved_book_path(account, book_id)?;
+        let mut urls = HashSet::new();
+        let mut bytes = 0;
+        for draft in &drafts {
+            validate_edit_fields(&draft.revision, &draft.title, &draft.content)?;
+            let url = wiki_chapter_url(&draft.chapter_url, &path, DEFAULT_WIKI_HOST)?;
+            if !urls.insert(url) {
+                return Err("Có chương trùng trong đợt lưu.".into());
+            }
+            bytes += draft.title.len() + draft.content.len();
+            if bytes > 16 * 1024 * 1024 {
+                return Err("Đợt lưu quá lớn. Hãy chọn ít chương hơn.".into());
+            }
+        }
+        let mut report = WikiChapterBatchReport::default();
+        for draft in drafts {
+            if cancel.is_canceled()
+                || !report.saved.is_empty() && super::wait_between_requests(delay, cancel).is_err()
+            {
+                report.canceled = true;
+                break;
+            }
+            let url = draft.chapter_url.clone();
+            let save = WikiChapterSave {
+                account: account.into(),
+                book_id: book_id.into(),
+                chapter_url: draft.chapter_url,
+                revision: draft.revision,
+                title: draft.title,
+                content: draft.content,
+            };
+            if let Err(error) = self.save_chapter_edit(save, http, cancel) {
+                report.canceled = cancel.is_canceled();
+                if !report.canceled {
+                    report.failure = Some(WikiChapterBatchFailure {
+                        chapter_url: url,
+                        message: error.to_string(),
+                    });
+                }
+                break;
+            }
+            report.saved.push(url);
+        }
+        Ok(report)
+    }
+
     pub fn save_chapter_edit(
         &self,
         draft: WikiChapterSave,
         http: &mut impl UploadHttpTransport,
         cancel: &ReadCancellation,
     ) -> Result<(), CoreError> {
-        if draft.revision.len() != 64
-            || !draft.revision.bytes().all(|byte| byte.is_ascii_hexdigit())
-        {
-            return Err("Hãy tải bản hiện tại của chương trước khi lưu.".into());
-        }
-        if draft.title.trim().is_empty() || draft.content.trim().is_empty() {
-            return Err("Hãy nhập tên và nội dung chương.".into());
-        }
+        validate_edit_fields(&draft.revision, &draft.title, &draft.content)?;
         let url = self.edit_url(&draft.account, &draft.book_id, &draft.chapter_url)?;
         let current = read_edit(&draft.account, &url, http, cancel)?;
         let content = draft.content.replace("\r\n", "\n").replace('\r', "\n");
@@ -98,6 +173,16 @@ impl WorksStore {
             Err(WriteReplyError::Uncertain(_)) => Err(uncertain.into()),
         }
     }
+}
+
+fn validate_edit_fields(revision: &str, title: &str, content: &str) -> Result<(), CoreError> {
+    if revision.len() != 64 || !revision.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("Hãy tải bản hiện tại của chương trước khi lưu.".into());
+    }
+    if title.trim().is_empty() || content.trim().is_empty() {
+        return Err("Hãy nhập tên và nội dung chương.".into());
+    }
+    Ok(())
 }
 
 fn read_edit(
@@ -130,16 +215,19 @@ mod tests {
 
     const CHAPTER: &str = "https://wikicv.org/truyen/truyen-mau/chuong-1-ab";
     const EDIT: &str = "https://wikicv.org/truyen/truyen-mau/chuong-1-ab/chinh-sua";
+    const SECOND: &str = "https://wikicv.org/truyen/truyen-mau/chuong-2-cd";
+    const SECOND_EDIT: &str = "https://wikicv.org/truyen/truyen-mau/chuong-2-cd/chinh-sua";
 
     struct Fixture {
-        pages: VecDeque<String>,
+        pages: VecDeque<(&'static str, String)>,
         write: Option<FormRequest>,
     }
 
     impl UploadHttpTransport for Fixture {
         fn get_html(&mut self, url: &str, _: &ReadCancellation) -> Result<String, VerifierError> {
-            assert_eq!(url, EDIT);
-            Ok(self.pages.pop_front().expect("fixture GET"))
+            let (expected, page) = self.pages.pop_front().expect("fixture GET");
+            assert_eq!(url, expected);
+            Ok(page)
         }
 
         fn put_chapter_form(&mut self, req: &FormRequest) -> Result<TransportReply, CoreError> {
@@ -175,24 +263,29 @@ mod tests {
         )
     }
 
+    fn fixture_store(tmp: &std::path::Path) -> WorksStore {
+        let cache = tmp.join("legacy.json");
+        std::fs::write(&cache, r#"{"username":"beta","book_ids":["b1"],"books":{"b1":{"title":"Mẫu","url":"https://wikicv.org/truyen/truyen-mau"}}}"#).unwrap();
+        let store = WorksStore::new(tmp.join("works"));
+        store.import_legacy(&cache).unwrap();
+        store
+    }
+
     #[test]
     fn edit_preserves_source_and_stops_on_stale_or_wrong_account() {
         let tmp = tempfile::tempdir().unwrap();
-        let cache = tmp.path().join("legacy.json");
-        std::fs::write(&cache, r#"{"username":"beta","book_ids":["b1"],"books":{"b1":{"title":"Mẫu","url":"https://wikicv.org/truyen/truyen-mau"}}}"#).unwrap();
-        let store = WorksStore::new(tmp.path().join("works"));
-        store.import_legacy(&cache).unwrap();
+        let store = fixture_store(tmp.path());
         let initial = chapter_form(
             "beta",
             "第一行 &lt;br&gt; &amp;nbsp;\r\n\r\n第二行&nbsp;&gt;",
         );
         let mut http = Fixture {
             pages: VecDeque::from([
-                initial.clone(),
-                chapter_form("other", "Bản nơi khác"),
-                chapter_form("beta", "Một bản mới hơn"),
-                initial,
-                chapter_form("beta", "Nội dung mới"),
+                (EDIT, initial.clone()),
+                (EDIT, chapter_form("other", "Bản nơi khác")),
+                (EDIT, chapter_form("beta", "Một bản mới hơn")),
+                (EDIT, initial),
+                (EDIT, chapter_form("beta", "Nội dung mới")),
             ]),
             write: None,
         };
@@ -244,6 +337,77 @@ mod tests {
         store
             .save_chapter_edit(draft(CHAPTER, "Một & hai"), &mut http, &cancel)
             .unwrap();
+        assert!(http.pages.is_empty());
+    }
+
+    #[test]
+    fn chapter_batch_validates_before_writing_and_reports_partial_completion() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = fixture_store(tmp.path());
+        let form = chapter_form("beta", "Nguyên văn");
+        let mut http = Fixture {
+            pages: VecDeque::from([
+                (EDIT, form.clone()),
+                (SECOND_EDIT, form.clone()),
+                (EDIT, form),
+                (SECOND_EDIT, chapter_form("beta", "Đã đổi trên web")),
+            ]),
+            write: None,
+        };
+        let cancel = ReadCancellation::new();
+        let first = store
+            .load_chapter_edit("beta", "b1", CHAPTER, &mut http, &cancel)
+            .unwrap();
+        let second = store
+            .load_chapter_edit("beta", "b1", SECOND, &mut http, &cancel)
+            .unwrap();
+        let draft = |url: &str, edit: &WikiChapterEdit| WikiChapterDraft {
+            chapter_url: url.into(),
+            revision: edit.revision.clone(),
+            title: "Tên đã sửa".into(),
+            content: "Nội dung đã sửa".into(),
+        };
+        let duplicate = vec![draft(CHAPTER, &first), draft(CHAPTER, &first)];
+        assert!(
+            store
+                .save_chapter_batch("beta", "b1", duplicate, &mut http, &cancel, Duration::ZERO)
+                .is_err()
+        );
+        let stopped = ReadCancellation::new();
+        stopped.cancel();
+        let report = store
+            .save_chapter_batch(
+                "beta",
+                "b1",
+                vec![draft(CHAPTER, &first)],
+                &mut http,
+                &stopped,
+                Duration::ZERO,
+            )
+            .unwrap();
+        assert!(report.canceled);
+        assert!(report.saved.is_empty());
+        assert!(http.write.is_none());
+        let report = store
+            .save_chapter_batch(
+                "beta",
+                "b1",
+                vec![
+                    draft(CHAPTER, &first),
+                    draft(SECOND, &second),
+                    draft("https://wikicv.org/truyen/truyen-mau/chuong-3-ef", &first),
+                ],
+                &mut http,
+                &cancel,
+                Duration::ZERO,
+            )
+            .unwrap();
+        assert_eq!(report.saved, [CHAPTER]);
+        assert!(!report.canceled);
+        let failed = report.failure.unwrap();
+        assert_eq!(failed.chapter_url, SECOND);
+        assert!(failed.message.contains("đã thay đổi"));
+        assert_eq!(http.write.unwrap().url, EDIT);
         assert!(http.pages.is_empty());
     }
 

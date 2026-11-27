@@ -2,10 +2,13 @@
   import { tick } from 'svelte';
   import StudioIcon from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
-  import { loadWikiChapterEdit, saveWikiChapterEdit, type WikiChapterEdit, type WikiChapterLink, type WikiWork } from './studio';
+  import { loadWikiChapterEdit, saveWikiChapterEdit, type WikiChapterDraft, type WikiChapterEdit, type WikiChapterLink, type WikiWork } from './studio';
   import { toast } from './toasts';
 
-  let { onSaved }: { onSaved: () => void } = $props();
+  let { onDraft, onSaved }: {
+    onDraft: (draft: WikiChapterDraft) => boolean;
+    onSaved: (chapterUrl: string) => void;
+  } = $props();
 
   let dialog: HTMLDialogElement;
   let titleInput = $state<HTMLInputElement>();
@@ -15,20 +18,28 @@
   let content = $state('');
   let pending = $state(false);
   let error = $state('');
+  let staged = $state<WikiChapterDraft>();
   let serverCopy = $state.raw<WikiChapterEdit>();
   let confirm = $state<'save' | 'discard'>();
   const dirty = $derived(!!original && (original.title !== title || original.content !== content));
   const canSave = $derived(!serverCopy && dirty && !!title.trim() && !!content.trim() && !pending);
 
-  export function open(account: string, book: WikiWork, chapter: WikiChapterLink) {
+  export function open(account: string, book: WikiWork, chapter: WikiChapterLink, draft?: WikiChapterDraft) {
     target = { account, book, chapter };
-    original = undefined;
+    staged = draft;
+    original = draft?.original;
     serverCopy = undefined;
-    title = '';
-    content = '';
+    title = draft?.title ?? '';
+    content = draft?.content ?? '';
     confirm = undefined;
+    error = '';
     dialog.showModal();
-    void load();
+    if (!draft) void load();
+  }
+
+  function queueDraft() {
+    if (!target || !original || !canSave) return;
+    if (onDraft({ chapter: target.chapter, original, title, content })) dialog.close();
   }
 
   async function load() {
@@ -74,7 +85,7 @@
   function close() {
     if (pending) return;
     if (confirm) confirm = undefined;
-    else if (dirty) confirm = 'discard';
+    else if (staged ? staged.title !== title || staged.content !== content : dirty) confirm = 'discard';
     else dialog.close();
   }
 
@@ -90,7 +101,7 @@
       });
       dialog.close();
       toast('success', 'Đã lưu chương trên Wikidich.');
-      onSaved();
+      onSaved(target.chapter.url);
     } catch (cause) {
       error = String(cause);
     } finally {
@@ -123,11 +134,11 @@
         {/if}
         {#if error}
           <p role="alert" class="notice error">{error}</p>
-          {#if original}
-            <div><button type="button" class="button icon-label" disabled={pending} onclick={compareWithServer}>
-              <StudioIcon name="refresh" size={16} /> Đối chiếu với Wikidich
-            </button></div>
-          {/if}
+        {/if}
+        {#if original && (staged || error) && !serverCopy}
+          <div><button type="button" class="button icon-label" disabled={pending || !!confirm} onclick={compareWithServer}>
+            <StudioIcon name="refresh" size={16} /> Đối chiếu với Wikidich
+          </button></div>
         {/if}
         {#if serverCopy}
           <section class="server-copy" aria-label="Bản hiện tại trên Wikidich">
@@ -160,7 +171,9 @@
       {:else}
         <footer class="edit-actions">
           {#if original}
-            {#if dirty}<span class="field-help" role="status">{pending ? 'Đang lưu…' : 'Chưa lưu'}</span>{/if}
+            <button type="button" class="button icon-label" disabled={!canSave} onclick={queueDraft}>
+              <StudioIcon name="layers" size={17} /> {staged ? 'Cập nhật bản nháp' : 'Đưa vào đợt lưu'}
+            </button>
             <button type="button" class="button icon-label primary" disabled={!canSave}
               onclick={() => { confirm = 'save'; }}><StudioIcon name="save" size={17} /> Lưu</button>
           {:else if error}

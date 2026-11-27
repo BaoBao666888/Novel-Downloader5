@@ -5,7 +5,8 @@ use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
 use novel_studio_core::wiki_works::{
-    WikiChapterEdit, WikiChapterSave, WorksBatchKind, WorksStore, WorksView,
+    WikiChapterBatchReport, WikiChapterDraft, WikiChapterEdit, WikiChapterSave, WorksBatchKind,
+    WorksStore, WorksView,
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -365,4 +366,27 @@ pub async fn compare_wiki_chapter_titles(
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn save_wiki_chapter_batch(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    drafts: Vec<WikiChapterDraft>,
+) -> Result<WikiChapterBatchReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_wiki_chapter_session(&app, |store, http, cancel| {
+            store.save_chapter_batch(
+                &account,
+                &book_id,
+                drafts,
+                http,
+                cancel,
+                Duration::from_millis(500),
+            )
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

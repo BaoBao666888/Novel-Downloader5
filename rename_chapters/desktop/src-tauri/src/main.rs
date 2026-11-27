@@ -883,6 +883,7 @@ fn main() {
             wikidich::works::compare_wiki_chapter_titles,
             wikidich::works::load_wiki_chapter_edit,
             wikidich::works::save_wiki_chapter_edit,
+            wikidich::works::save_wiki_chapter_batch,
             shared_browser::shared_browser_state,
             shared_browser::shared_browser_checkpoint,
             shared_browser::shared_browser_set_viewport,

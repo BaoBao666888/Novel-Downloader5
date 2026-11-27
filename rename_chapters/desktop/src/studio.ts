@@ -170,6 +170,15 @@ export const previewWikiChapter = (account: string, bookId: string, chapterUrl: 
 export type WikiChapterEdit = { title: string; content: string; revision: string };
 export const loadWikiChapterEdit = (account: string, bookId: string, chapterUrl: string) =>
   invoke<WikiChapterEdit>('load_wiki_chapter_edit', { account, bookId, chapterUrl });
+export type WikiChapterDraft = { chapter: WikiChapterLink; original: WikiChapterEdit; title: string; content: string };
+export type WikiChapterBatchReport = {
+  saved: string[];
+  failure: { chapter_url: string; message: string } | null;
+  canceled: boolean;
+};
+export const saveWikiChapterBatch = (account: string, bookId: string, drafts: WikiChapterDraft[]) =>
+  invoke<WikiChapterBatchReport>('save_wiki_chapter_batch', { account, bookId, drafts: drafts.map(({ chapter, original, title, content }) =>
+    ({ chapter_url: chapter.url, revision: original.revision, title, content })) });
 export const saveWikiChapterEdit = (draft: WikiChapterEdit & { account: string; book_id: string; chapter_url: string }) =>
   invoke<void>('save_wiki_chapter_edit', { draft });
 export const refreshWikiBookDetail = (account: string, bookId: string) =>
