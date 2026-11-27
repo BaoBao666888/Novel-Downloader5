@@ -226,7 +226,7 @@
             }
           }}></textarea>
         <button class="button primary chat-send" type="submit" aria-label="Gửi câu hỏi" title="Gửi"
-          disabled={busy || !draft.trim()}><StudioIcon name="send" size={19} /></button>
+          disabled={busy || loading || !draft.trim()}><StudioIcon name="send" size={19} /></button>
       </div>
     </form>
   {/if}
