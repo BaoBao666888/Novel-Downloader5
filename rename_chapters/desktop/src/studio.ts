@@ -171,9 +171,16 @@ export type WikiChapterEdit = { title: string; content: string; revision: string
 export const loadWikiChapterEdit = (account: string, bookId: string, chapterUrl: string) =>
   invoke<WikiChapterEdit>('load_wiki_chapter_edit', { account, bookId, chapterUrl });
 export type WikiChapterDraft = { chapter: WikiChapterLink; original: WikiChapterEdit; title: string; content: string };
+export type WikiChapterBatchFailure = { chapter_url: string; message: string };
+export type WikiChapterCheckStatus = 'ready' | 'already_saved' | 'conflict';
+export type WikiChapterCheckReport = {
+  rows: { chapter_url: string; status: WikiChapterCheckStatus }[];
+  failure: WikiChapterBatchFailure | null;
+  canceled: boolean;
+};
 export type WikiChapterBatchReport = {
   saved: string[];
-  failure: { chapter_url: string; message: string } | null;
+  failure: WikiChapterBatchFailure | null;
   canceled: boolean;
   local_warning: string | null;
 };
@@ -187,6 +194,8 @@ export const storeWikiChapterDraft = (account: string, bookId: string, draft: Wi
   invoke<WikiChapterDraft[]>('store_wiki_chapter_draft', { account, bookId, draft });
 export const removeWikiChapterDraft = (account: string, bookId: string, chapterUrl: string) =>
   invoke<void>('remove_wiki_chapter_draft', { account, bookId, chapterUrl });
+export const checkWikiChapterBatch = (account: string, bookId: string, chapterUrls: string[]) =>
+  invoke<WikiChapterCheckReport>('check_wiki_chapter_batch', { account, bookId, chapterUrls });
 export const saveWikiChapterBatch = (account: string, bookId: string, chapterUrls: string[]) =>
   invoke<WikiChapterBatchReport>('save_wiki_chapter_batch', { account, bookId, chapterUrls });
 export const saveWikiChapterEdit = (draft: WikiChapterEdit & { account: string; book_id: string; chapter_url: string }) =>

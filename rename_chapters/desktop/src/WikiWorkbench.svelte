@@ -15,7 +15,8 @@
     cancelWikiSync,
     discardWikiDetailBatch,
     getUploadRuntimeStatus, getUploadSessionStatus, checkUploadSession,
-    loadWikiWorks, listWikiChapters, previewWikiChapter, saveWikiChapterBatch,
+    loadWikiWorks, listWikiChapters, previewWikiChapter, checkWikiChapterBatch, saveWikiChapterBatch,
+    type WikiChapterCheckStatus,
     listWikiChapterDrafts, storeWikiChapterDraft, removeWikiChapterDraft,
     exportWikiChapterDrafts, importWikiChapterDrafts,
     type WikiChapterDraft, type WikiChapterLink, type WikiChapterPage, type WikiChapterPreview,
@@ -96,8 +97,13 @@
   const selectedDrafts = $derived(chapterDrafts.filter(draft => selectedDraftUrls.has(draft.chapter.url)));
   const allDraftsSelected = $derived(chapterDrafts.length > 0 && selectedDrafts.length === chapterDrafts.length);
   let savingDrafts = $state(false);
+  let checkingDrafts = $state(false);
   let stoppingDrafts = $state(false);
-  const draftBusy = $derived(savingDrafts || removingDraft || transferringDrafts);
+  let draftChecks = $state.raw(new Map<string, WikiChapterCheckStatus>());
+  const draftBusy = $derived(savingDrafts || checkingDrafts || removingDraft || transferringDrafts);
+  const draftCheckLabel: Record<WikiChapterCheckStatus, string> = {
+    ready: 'Có thể lưu', already_saved: 'Đã khớp', conflict: 'Cần đối chiếu',
+  };
   let draftResult = $state('');
   let failedDraft = $state<{ chapter_url: string; message: string } | null>(null);
 
@@ -115,10 +121,16 @@
   async function queueChapterDraft(draft: WikiChapterDraft) {
     if (!chapterBook) return;
     chapterDrafts = await storeWikiChapterDraft(account.trim(), chapterBook.id, draft);
+    forgetDraftChecks([draft.chapter.url]);
     if (failedDraft?.chapter_url === draft.chapter.url) failedDraft = null;
   }
 
+  function forgetDraftChecks(urls: string[]) {
+    draftChecks = new Map([...draftChecks].filter(([url]) => !urls.includes(url)));
+  }
+
   function forgetChapterDrafts(urls: string[]) {
+    forgetDraftChecks(urls);
     chapterDrafts = chapterDrafts.filter(item => !urls.includes(item.chapter.url));
     selectedDraftUrls = new Set([...selectedDraftUrls].filter(url => !urls.includes(url)));
     if (failedDraft && urls.includes(failedDraft.chapter_url)) failedDraft = null;
@@ -185,6 +197,27 @@
     chapterBatch.showModal();
   }
 
+  async function checkChapterDrafts() {
+    const book = chapterBook;
+    if (!book || draftBusy || confirmingDrafts || !selectedDrafts.length) return;
+    const urls = selectedDrafts.map(draft => draft.chapter.url);
+    checkingDrafts = true;
+    failedDraft = null;
+    draftResult = '';
+    forgetDraftChecks(urls);
+    try {
+      const report = await checkWikiChapterBatch(account.trim(), book.id, urls);
+      draftChecks = new Map([...draftChecks, ...report.rows.map(row => [row.chapter_url, row.status] as const)]);
+      failedDraft = report.failure;
+      const count = 'Đã kiểm tra ' + quantity.format(report.rows.length) + ' chương.';
+      draftResult = report.canceled ? 'Đã dừng. ' + count : count;
+    } catch (cause) {
+      draftResult = String(cause);
+    } finally {
+      checkingDrafts = false;
+    }
+  }
+
   async function saveChapterDrafts() {
     const book = chapterBook;
     if (!book || draftBusy || !confirmingDrafts || !selectedDrafts.length) return;
@@ -193,6 +226,7 @@
     savingDrafts = true;
     failedDraft = null;
     draftResult = '';
+    forgetDraftChecks(chapterUrls);
     try {
       const report = await saveWikiChapterBatch(account.trim(), book.id, chapterUrls);
       if (report.local_warning) toast('warning', report.local_warning);
@@ -208,7 +242,7 @@
     }
   }
 
-  async function stopChapterDrafts() {
+  async function stopDraftOperation() {
     if (stoppingDrafts) return;
     stoppingDrafts = true;
     try {
@@ -572,6 +606,7 @@
     draftResult = '';
     failedDraft = null;
     chapterDrafts = [];
+    draftChecks = new Map();
     chaptersDialog.showModal();
     void readChapterDrafts(book);
     void readChapters(0);
@@ -1061,6 +1096,7 @@
     </div>
     <ul class="wiki-draft-list reader-scrollbar" aria-label="Chương chờ lưu" aria-busy={draftBusy}>
       {#each chapterDrafts as draft (draft.chapter.url)}
+        {@const check = draftChecks.get(draft.chapter.url)}
         <li>
           <div class="wiki-draft-row">
             <label class="wiki-draft-choice">
@@ -1068,7 +1104,12 @@
                 checked={selectedDraftUrls.has(draft.chapter.url)} disabled={draftBusy || confirmingDrafts}
                 onchange={event => selectDraft(draft.chapter.url, event.currentTarget.checked)} />
               <small>{draft.chapter.number}</small>
-              <span title={draft.title}>{draft.title}</span>
+              <span class="wiki-draft-title">
+                <span title={draft.title}>{draft.title}</span>
+                {#if check}
+                  <small class:wiki-draft-conflict={check === 'conflict'}>{draftCheckLabel[check]}</small>
+                {/if}
+              </span>
             </label>
             <button type="button" class="studio-icon-btn" aria-label={'Sửa bản nháp chương ' + draft.chapter.number} title="Sửa bản nháp"
               disabled={draftBusy || confirmingDrafts} onclick={() => openChapterEditor(draft.chapter)}><StudioIcon name="edit" size={17} /></button>
@@ -1082,19 +1123,23 @@
   {:else if !draftResult}
     <p class="field-help">Chưa có bản nháp.</p>
   {/if}
-  {#if draftResult || savingDrafts}
-    <p class="wiki-draft-status" role="status">{savingDrafts ? 'Đang lưu từng chương…' : draftResult}</p>
+  {#if draftResult || savingDrafts || checkingDrafts}
+    <p class="wiki-draft-status" role="status">{savingDrafts ? 'Đang lưu từng chương…' : checkingDrafts ? 'Đang kiểm tra bản trên Wikidich…' : draftResult}</p>
   {/if}
   {#if confirmingDrafts}
     <p class="wiki-draft-status">Cập nhật tên và nội dung gốc của {quantity.format(selectedDrafts.length)} chương trên Wikidich?</p>
   {/if}
   <footer class="dialog-actions">
-    {#if savingDrafts}
-      <button type="button" class="button" disabled={stoppingDrafts} onclick={stopChapterDrafts}>Dừng lưu</button>
+    {#if savingDrafts || checkingDrafts}
+      <button type="button" class="button" disabled={stoppingDrafts}
+        onclick={stopDraftOperation}>{savingDrafts ? 'Dừng lưu' : 'Dừng kiểm tra'}</button>
     {:else if confirmingDrafts}
       <button type="button" class="button" onclick={() => { confirmingDrafts = false; }}>Quay lại</button>
       <button type="button" class="button primary icon-label" onclick={saveChapterDrafts}><StudioIcon name="check" size={17} /> Lưu lên Wikidich</button>
     {:else if chapterDrafts.length}
+      <button type="button" class="button icon-label" disabled={draftBusy || !selectedDrafts.length} onclick={checkChapterDrafts}>
+        <StudioIcon name="search" size={16} /> Kiểm tra
+      </button>
       <button type="button" class="button primary icon-label" disabled={draftBusy || !selectedDrafts.length} onclick={() => { confirmingDrafts = true; }}>
         <StudioIcon name="save" size={17} /> Lưu {quantity.format(selectedDrafts.length)} chương
       </button>
@@ -1306,6 +1351,9 @@
   }
   .wiki-draft-row span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wiki-draft-row small { color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+  .wiki-draft-title { min-width: 0; display: grid; gap: 3px; }
+  .wiki-draft-title small { font-weight: 500; text-align: start; }
+  .wiki-draft-title .wiki-draft-conflict { color: var(--warning); }
   .wiki-draft-status { margin: 10px 0; color: var(--muted); overflow-wrap: anywhere; }
   .wiki-chapter-batch .dialog-actions { flex-wrap: wrap; }
   .wiki-chapters .comparison-header { justify-content: start; align-items: center; }

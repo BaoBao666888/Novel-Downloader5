@@ -5,8 +5,8 @@ use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
 use novel_studio_core::wiki_works::{
-    StoredWikiChapterDraft, WikiChapterBatchReport, WikiChapterEdit, WikiChapterSave,
-    WikiDraftImport, WorksBatchKind, WorksStore, WorksView,
+    StoredWikiChapterDraft, WikiChapterBatchReport, WikiChapterCheckReport, WikiChapterEdit,
+    WikiChapterSave, WikiDraftImport, WorksBatchKind, WorksStore, WorksView,
 };
 use tauri::{AppHandle, Emitter, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
@@ -507,6 +507,30 @@ pub async fn compare_wiki_chapter_titles(
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn check_wiki_chapter_batch(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    chapter_urls: Vec<String>,
+) -> Result<WikiChapterCheckReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_wiki_chapter_session(&app, |store, http, cancel| {
+            let drafts = store.prepare_chapter_draft_batch(&account, &book_id, &chapter_urls)?;
+            store.check_chapter_batch(
+                &account,
+                &book_id,
+                drafts,
+                http,
+                cancel,
+                Duration::from_millis(500),
+            )
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

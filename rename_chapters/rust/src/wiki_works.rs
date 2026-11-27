@@ -4,7 +4,8 @@ mod title_compare;
 
 pub use chapter_drafts::{StoredWikiChapterDraft, WikiDraftImport};
 pub use chapter_edit::{
-    WikiChapterBatchReport, WikiChapterDraft, WikiChapterEdit, WikiChapterSave,
+    WikiChapterBatchReport, WikiChapterCheckReport, WikiChapterDraft, WikiChapterEdit,
+    WikiChapterSave,
 };
 pub use title_compare::ChapterTitleComparison;
 

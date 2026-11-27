@@ -884,6 +884,7 @@ fn main() {
             wikidich::works::load_wiki_chapter_edit,
             wikidich::works::save_wiki_chapter_edit,
             wikidich::works::save_wiki_chapter_batch,
+            wikidich::works::check_wiki_chapter_batch,
             wikidich::works::list_wiki_chapter_drafts,
             wikidich::works::store_wiki_chapter_draft,
             wikidich::works::remove_wiki_chapter_draft,
