@@ -206,6 +206,12 @@ pub struct Item {
     pub(crate) notes: Option<String>,
 }
 
+impl Item {
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct BookStorage {
     pub id: u32,

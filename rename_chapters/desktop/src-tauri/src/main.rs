@@ -18,6 +18,7 @@ mod app_storage;
 mod legacy_recovery;
 mod library_commands;
 mod quick_translate;
+mod reader_ai;
 mod reader_cache;
 mod reader_cleanup;
 mod reader_edits;

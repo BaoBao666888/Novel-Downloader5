@@ -1,0 +1,297 @@
+//! Read-only vBook AI tool contract. A host binds the tool set to one open book.
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::CoreError;
+
+const CHAPTER_CHARS: usize = 16_000;
+const MAX_CHAPTER_READS: usize = 96;
+
+pub struct ReaderAiBook {
+    pub info: Value,
+    pub toc: Vec<ReaderAiChapter>,
+    pub current: Option<usize>,
+    pub percent: u8,
+}
+
+pub struct ReaderAiChapter {
+    pub position: usize,
+    pub title: String,
+    pub locator: String,
+    pub section: bool,
+}
+
+pub struct ReaderAiText {
+    pub text: String,
+    pub truncated: bool,
+}
+
+type ReadChapter =
+    Box<dyn Fn(&ReaderAiChapter) -> Result<Option<ReaderAiText>, CoreError> + Send + Sync>;
+
+pub struct ReaderAiTools {
+    book: ReaderAiBook,
+    read_chapter: ReadChapter,
+    budget: Mutex<usize>,
+}
+
+impl ReaderAiTools {
+    pub fn new(
+        book: ReaderAiBook,
+        read_chapter: impl Fn(&ReaderAiChapter) -> Result<Option<ReaderAiText>, CoreError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        Self {
+            book,
+            read_chapter: Box::new(read_chapter),
+            budget: Mutex::new(MAX_CHAPTER_READS),
+        }
+    }
+
+    pub fn list(&self) -> Value {
+        let integer = |description| json!({"type":"INTEGER","description":description});
+        let page = json!({"offset":integer("Start at this 0-based TOC position."),
+                          "limit":integer("Maximum number of entries.")});
+        json!([
+            spec(
+                "get_book_info",
+                "Get metadata for the current book.",
+                json!({}),
+                &[]
+            ),
+            spec(
+                "get_reading_position",
+                "Get the current chapter index, title, and reading progress.",
+                json!({}),
+                &[]
+            ),
+            spec(
+                "get_table_of_content",
+                "Get the current book's TOC with original titles and 0-based positions.",
+                page.clone(),
+                &[]
+            ),
+            spec(
+                "get_chapter_content",
+                "Get text from one locally available chapter.",
+                json!({"position":integer("0-based TOC position.")}),
+                &["position"]
+            ),
+            spec(
+                "get_chapters_content",
+                "Get up to four locally available chapters within an inclusive range.",
+                json!({
+                    "from":integer("First 0-based TOC position."), "to":integer("Last 0-based TOC position, inclusive.")
+                }),
+                &["from", "to"]
+            ),
+            spec(
+                "search_in_book",
+                "Find a literal string in locally available original chapter text. Check how many chapters were searched.",
+                json!({
+                    "query":{"type":"STRING", "description":"Literal text to find."}, "offset":page["offset"], "limit":page["limit"]
+                }),
+                &["query"]
+            )
+        ])
+    }
+
+    pub fn execute(&self, name: &str, args: &Value) -> Value {
+        match name {
+            "get_book_info" => json!({"book": self.book.info}),
+            "get_reading_position" => self.reading_position(),
+            "get_table_of_content" => {
+                let offset = number(args, "offset").unwrap_or(0);
+                let limit = number(args, "limit").unwrap_or(5000).clamp(1, 5000);
+                let (toc, next) = self.toc(offset, limit);
+                json!({"toc": toc, "total": self.book.toc.len(), "next_offset": next})
+            }
+            "get_chapter_content" => match number(args, "position") {
+                Some(position) => self.chapter(position),
+                None => invalid_args(),
+            },
+            "get_chapters_content" => match (number(args, "from"), number(args, "to")) {
+                (Some(from), Some(to)) if to >= from && to - from < 4 => {
+                    let chapters: Vec<_> =
+                        (from..=to).map(|position| self.chapter(position)).collect();
+                    json!({"chapters": chapters, "truncated": chapters.iter().any(|x| x["truncated"] == true)})
+                }
+                _ => invalid_args(),
+            },
+            "search_in_book" => self.search(args),
+            _ => json!({"error":"tool_unavailable"}),
+        }
+    }
+
+    pub fn local_book(&self, name: &str, args: &Value) -> Value {
+        match name {
+            "getInfo" => self.book.info.clone(),
+            "getTableOfContent" => json!(self.toc(0, 5000).0),
+            "getChapterContent" => {
+                let chapter = self.execute("get_chapter_content", args);
+                if chapter.get("error").is_some() {
+                    Value::Null
+                } else {
+                    chapter
+                }
+            }
+            _ => Value::Null,
+        }
+    }
+
+    fn reading_position(&self) -> Value {
+        let Some(chapter) = self.book.current.and_then(|pos| self.by_position(pos)) else {
+            return json!({"error":"no_reading_position"});
+        };
+        json!({
+            "chapterIndex": chapter.position, "chapterTitle": chapter.title,
+            "chapterPercent": self.book.percent, "totalChapter": self.book.info["totalChapter"],
+        })
+    }
+
+    fn by_position(&self, position: usize) -> Option<&ReaderAiChapter> {
+        self.book
+            .toc
+            .binary_search_by_key(&position, |chapter| chapter.position)
+            .ok()
+            .map(|index| &self.book.toc[index])
+    }
+
+    fn toc(&self, offset: usize, limit: usize) -> (Vec<Value>, Option<usize>) {
+        let start = self
+            .book
+            .toc
+            .partition_point(|entry| entry.position < offset);
+        let end = start.saturating_add(limit).min(self.book.toc.len());
+        let rows = self.book.toc[start..end]
+            .iter()
+            .map(|entry| {
+                json!({
+                    "id": entry.position.to_string(),
+                    "title": {"raw": clip(&entry.title, 300).0},
+                    "position": entry.position,
+                    "type": if entry.section {"section"} else {"chapter"},
+                })
+            })
+            .collect();
+        (rows, self.book.toc.get(end).map(|entry| entry.position))
+    }
+
+    fn read(&self, chapter: &ReaderAiChapter) -> Result<Option<ReaderAiText>, &'static str> {
+        let mut budget = self.budget.lock().map_err(|_| "chapter_unavailable")?;
+        if *budget == 0 {
+            return Err("tool_limit");
+        }
+        *budget -= 1;
+        drop(budget);
+        (self.read_chapter)(chapter).map_err(|_| "chapter_unavailable")
+    }
+
+    fn chapter(&self, position: usize) -> Value {
+        let Some(chapter) = self.by_position(position).filter(|entry| !entry.section) else {
+            return json!({"error":"chapter_not_found","position":position});
+        };
+        match self.read(chapter) {
+            Ok(Some(value)) => {
+                let (text, trimmed) = clip(&value.text, CHAPTER_CHARS);
+                json!({"bookId":self.book.info["id"],"position":position,
+                    "title":{"raw":chapter.title}, "content":{"raw":text},
+                    "truncated":value.truncated || trimmed})
+            }
+            Ok(None) => json!({"error":"chapter_not_downloaded","position":position,
+                "message":"Open the chapter in the reader or download it first."}),
+            Err(error) => json!({"error":error,"position":position}),
+        }
+    }
+
+    fn search(&self, args: &Value) -> Value {
+        let Some(query) = args
+            .get("query")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty() && text.chars().take(241).count() <= 240)
+        else {
+            return invalid_args();
+        };
+        let limit = number(args, "limit").unwrap_or(10).clamp(1, 20);
+        let offset = number(args, "offset").unwrap_or(0);
+        let start = self
+            .book
+            .toc
+            .partition_point(|entry| entry.position < offset);
+        let mut hits = Vec::new();
+        let mut searched = 0;
+        let mut next = None;
+        let mut incomplete = false;
+        let until = Instant::now() + Duration::from_secs(3);
+        for (index, chapter) in self.book.toc[start..]
+            .iter()
+            .filter(|entry| !entry.section)
+            .enumerate()
+        {
+            if index >= 48 || hits.len() == limit || Instant::now() >= until {
+                next = Some(chapter.position);
+                break;
+            }
+            let text = match self.read(chapter) {
+                Ok(Some(text)) => text,
+                Ok(None) => continue,
+                Err("tool_limit") => {
+                    incomplete = true;
+                    break;
+                }
+                Err(_) => {
+                    incomplete = true;
+                    continue;
+                }
+            };
+            searched += 1;
+            incomplete |= text.truncated;
+            if let Some(at) = text.text.find(query) {
+                let start = text.text[..at]
+                    .char_indices()
+                    .rev()
+                    .nth(89)
+                    .map_or(0, |(idx, _)| idx);
+                let after = at + query.len();
+                let end = after
+                    + text.text[after..]
+                        .char_indices()
+                        .nth(90)
+                        .map_or(text.text.len() - after, |(idx, _)| idx);
+                hits.push(json!({"position":chapter.position, "title":chapter.title,
+                    "snippet": &text.text[start..end]}));
+            }
+        }
+        json!({"results":hits, "searched_chapters":searched, "total_chapters": self.book.info["totalChapter"],
+            "next_offset":next, "truncated":incomplete || next.is_some()})
+    }
+}
+
+fn spec(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({"name":name, "description":description,
+        "parameters":{"type":"OBJECT","properties":properties,"required":required}})
+}
+
+fn number(value: &Value, key: &str) -> Option<usize> {
+    let field = value.get(key)?;
+    field
+        .as_u64()
+        .and_then(|x| usize::try_from(x).ok())
+        .or_else(|| field.as_str()?.parse().ok())
+}
+
+fn invalid_args() -> Value {
+    json!({"error":"invalid_args"})
+}
+
+fn clip(text: &str, limit: usize) -> (&str, bool) {
+    match text.char_indices().nth(limit) {
+        Some((end, _)) => (&text[..end], true),
+        None => (text, false),
+    }
+}

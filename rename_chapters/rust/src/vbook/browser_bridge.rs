@@ -67,6 +67,7 @@ const MAX_SCOPED_SESSIONS: usize = 8;
 struct RunnerScope {
     sessions: HashSet<String>,
     source: Option<url::Url>,
+    ai_tools: Option<Arc<super::ai_tools::ReaderAiTools>>,
 }
 
 struct BridgeSessions {
@@ -87,6 +88,20 @@ impl VBookBrowserScope {
 
     pub fn token(&self) -> &str {
         &self.token
+    }
+
+    pub(crate) fn bind_ai_tools(
+        &self,
+        tools: Arc<super::ai_tools::ReaderAiTools>,
+    ) -> Result<(), CoreError> {
+        self.sessions
+            .owners
+            .lock()
+            .map_err(|_| "Runner scope unavailable")?
+            .get_mut(&self.token)
+            .ok_or("Runner scope has ended")?
+            .ai_tools = Some(tools);
+        Ok(())
     }
 
     pub(crate) fn bind_source(&self, value: &str) -> Result<bool, CoreError> {
@@ -143,6 +158,24 @@ impl BridgeSessions {
             let Some(owned) = owners.get_mut(token) else {
                 return json!({"ok": false, "error": "WebView runner has ended"});
             };
+            if matches!(
+                op,
+                "GET_AI_TOOL_LIST" | "EXECUTE_AI_TOOL" | "READ_LOCAL_BOOK"
+            ) {
+                let tools = owned.ai_tools.clone();
+                drop(owners);
+                let Some(tools) = tools else {
+                    return json!({"ok": false, "error": "Reader tools unavailable for this request"});
+                };
+                let name = req_str(payload, "name");
+                let args = &payload["args"];
+                let value = match op {
+                    "GET_AI_TOOL_LIST" => tools.list(),
+                    "EXECUTE_AI_TOOL" => tools.execute(name, args),
+                    _ => tools.local_book(name, args),
+                };
+                return json!({"ok": true, "value": value});
+            }
             if matches!(op, "GET_SOURCE_COOKIE" | "SET_SOURCE_COOKIE") {
                 let Some(source) = owned.source.clone() else {
                     return json!({"ok": false, "error": "WebView runner has no source"});
@@ -863,6 +896,99 @@ mod tests {
             .1["ok"],
             json!(true)
         );
+    }
+
+    #[test]
+    fn reader_tools_are_bound_to_one_live_runner_scope() {
+        use crate::vbook::ai_tools::{ReaderAiBook, ReaderAiChapter, ReaderAiText, ReaderAiTools};
+        let server =
+            VBookBrowserBridgeServer::start(Arc::new(MemoryBrowserBackend::default())).unwrap();
+        let scope = server.open_runner_scope().unwrap();
+        let other = server.open_runner_scope().unwrap();
+        let tools = ReaderAiTools::new(
+            ReaderAiBook {
+                info: json!({"id":"fixture","totalChapter":2}),
+                toc: vec![
+                    ReaderAiChapter {
+                        position: 0,
+                        title: "Đầu 第二章".into(),
+                        locator: "first".into(),
+                        section: false,
+                    },
+                    ReaderAiChapter {
+                        position: 1,
+                        title: "Chưa tải".into(),
+                        locator: "later".into(),
+                        section: false,
+                    },
+                ],
+                current: Some(0),
+                percent: 50,
+            },
+            |chapter| {
+                Ok((chapter.locator == "first").then(|| ReaderAiText {
+                    text: "Bản đồ ở dưới cây mơ 第二章".into(),
+                    truncated: false,
+                }))
+            },
+        );
+        scope.bind_ai_tools(Arc::new(tools)).unwrap();
+        let post = |token: &str, request: Value| raw_post(server.endpoint_url(), token, &request);
+        let list = json!({"op":"GET_AI_TOOL_LIST"});
+        assert_eq!(
+            post(scope.token(), list.clone()).1["value"]
+                .as_array()
+                .unwrap()
+                .len(),
+            6
+        );
+        assert_eq!(post(other.token(), list.clone()).1["ok"], false);
+        assert_eq!(post(server.token(), list.clone()).1["ok"], false);
+        let execute = |name, args| {
+            post(
+                scope.token(),
+                json!({"op":"EXECUTE_AI_TOOL","name":name,"args":args}),
+            )
+            .1["value"]
+                .clone()
+        };
+        assert_eq!(
+            execute("get_reading_position", json!({}))["chapterIndex"],
+            0
+        );
+        assert_eq!(
+            execute(
+                "get_chapter_content",
+                json!({"position":"0","bookId":"another"})
+            )["bookId"],
+            "fixture"
+        );
+        assert_eq!(
+            execute("get_chapter_content", json!({"position":1}))["error"],
+            "chapter_not_downloaded"
+        );
+        assert_eq!(
+            execute("add_bookmark", json!({}))["error"],
+            "tool_unavailable"
+        );
+        let search = execute("search_in_book", json!({"query":"第二章"}));
+        assert_eq!(search["searched_chapters"], 1);
+        assert_eq!(search["total_chapters"], 2);
+        assert_eq!(
+            search["results"][0]["snippet"],
+            "Bản đồ ở dưới cây mơ 第二章"
+        );
+        assert_eq!(
+            post(
+                scope.token(),
+                json!({"op":"READ_LOCAL_BOOK","name":"getChapterContent","args":{"position":1}})
+            )
+            .1["value"],
+            Value::Null
+        );
+        let token = scope.token().to_owned();
+        drop(scope);
+        assert_eq!(post(&token, list).0, 403);
     }
 
     #[test]

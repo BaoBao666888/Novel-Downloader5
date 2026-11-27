@@ -1,3 +1,4 @@
+pub mod ai_tools;
 pub mod browser_bridge;
 pub mod catalog;
 pub mod customize;

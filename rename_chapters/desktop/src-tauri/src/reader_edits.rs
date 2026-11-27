@@ -37,7 +37,7 @@ pub fn online_folder(root: &Path, extension: &str, book: &str) -> PathBuf {
         .join(content_key(format!("{extension}\0{book}").as_bytes()))
 }
 
-fn online_path(
+pub(crate) fn online_path(
     root: &Path,
     extension: &str,
     book: &str,

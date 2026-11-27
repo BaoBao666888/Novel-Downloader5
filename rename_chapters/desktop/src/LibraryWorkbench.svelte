@@ -96,6 +96,9 @@
       book: readerLabel(current.title),
       chapter: chapter ? readerLabel(displayedChapterTitle) : readerLabel(current.title),
       text: chapter ? displayedChapterText : readerLabel(page?.text ?? ''),
+      tools: chapter
+        ? { source: 'local', id: current.id, position: chapter.index, percent: Math.round(readProgress) }
+        : undefined,
     });
   }
 

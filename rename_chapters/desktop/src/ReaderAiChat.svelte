@@ -1,9 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import StudioIcon from './StudioIcon.svelte';
-  import { vbookAiChat, vbookGetSnapshot, type InstalledExtension, type VBookChatMessage } from './studio';
+  import { vbookAiChat, vbookGetSnapshot, type InstalledExtension, type ReaderAiToolContext, type VBookChatMessage } from './studio';
 
-  type ReadingContext = { key: string; book: string; chapter: string; text: string };
+  type ReadingContext = { key: string; book: string; chapter: string; text: string; tools?: ReaderAiToolContext };
 
   const id = $props.id();
   const excerptLimit = 7000;
@@ -15,6 +15,7 @@
   let providerId = $state('');
   let selectedModel = $state('');
   let attach = $state(false);
+  let allowTools = $state(false);
   let messages = $state<VBookChatMessage[]>([]);
   let partial = $state('');
   let draft = $state('');
@@ -45,7 +46,11 @@
   }
 
   function chooseProvider(next: string) {
-    if (next !== providerId) reset();
+    if (next !== providerId) {
+      reset();
+      attach = false;
+      allowTools = false;
+    }
     providerId = next;
     selectedModel = readModels(providers.find(item => item.id === next)).initial;
   }
@@ -54,6 +59,7 @@
     if (next.key !== context?.key) {
       reset();
       attach = false;
+      allowTools = false;
     }
     context = { ...next, text: Array.from(next.text.trim().slice(0, excerptLimit * 2)).slice(0, excerptLimit).join('') };
     if (!dialog.open) dialog.showModal();
@@ -108,11 +114,12 @@
     messages = next;
     scrollToReply(true);
     try {
+      const tools = allowTools ? context?.tools : undefined;
       const reply = await vbookAiChat(provider.id, history, selectedModel, token => {
         if (!busy || run !== generation) return;
         scrollToReply();
         partial += token;
-      });
+      }, tools);
       if (run !== generation) return;
       const answer = reply.text.trim() || partial.trim();
       if (!answer) throw new Error('Nguồn AI chưa trả lời.');
@@ -185,6 +192,12 @@
         <label class="chat-context" title="Gửi tối đa 7.000 ký tự đầu của phần đang hiển thị tới nguồn AI đã chọn">
           <input type="checkbox" role="switch" class="preference-switch" bind:checked={attach} disabled={busy} />
           <StudioIcon name="reader" size={16} /> Gửi đoạn đang đọc
+        </label>
+      {/if}
+      {#if context?.tools}
+        <label class="chat-context" title="Cho nguồn AI đã chọn tra mục lục và chương có sẵn trên máy của truyện này. Cần bộ chạy Rust.">
+          <input type="checkbox" role="switch" class="preference-switch" bind:checked={allowTools} disabled={busy} />
+          <StudioIcon name="search" size={16} /> Cho AI tra truyện này
         </label>
       {/if}
       <div class="compose-row">

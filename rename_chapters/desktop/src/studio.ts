@@ -1913,17 +1913,22 @@ export const vbookTranslateText = (
   model: string,
   style: string,
 ) => invoke<VBookTranslateResult>('vbook_translate_text', { installedId, text, from, to, source, model, style });
+export type ReaderAiToolContext =
+  | { source: 'local'; id: number; position: number; percent: number }
+  | { source: 'online'; extension: string; book: string; chapter: string; percent: number };
+
 export const vbookAiChat = (
   installedId: string,
   messages: VBookChatMessage[],
   selectedModel: string,
   onToken?: (token: string) => void,
+  readerContext?: ReaderAiToolContext,
 ) => {
   const args = { installedId, messages, selectedModel };
   if (!onToken) return invoke<VBookAiReply>('vbook_ai_chat', args);
   const channel = new Channel<string>();
   channel.onmessage = onToken;
-  return invoke<VBookAiReply>('vbook_ai_chat_stream', { ...args, onToken: channel });
+  return invoke<VBookAiReply>('vbook_ai_chat_stream', { ...args, onToken: channel, readerContext });
 };
 export type VBookDownloadItem = {
   index: number;

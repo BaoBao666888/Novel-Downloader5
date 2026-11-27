@@ -401,11 +401,15 @@
   function openReaderAi() {
     if (!exploreChap || !chapterUrl) return;
     chapterTools.close();
+    const entry = onlineEntry();
     void readerAiChat.open({
       key: JSON.stringify([exploreTarget?.id, chapterUrl]),
       book: displayed(exploreDetail?.name ?? ''),
       chapter: displayed(chapterTitle),
       text: exploreChap.kind === 'novel' ? chapterDisplay : '',
+      tools: entry && exploreChap.kind === 'novel' && exploreToc.length
+        ? { source: 'online', extension: entry.extension, book: entry.url, chapter: chapterUrl, percent: Math.round(readProgress) }
+        : undefined,
     });
   }
 

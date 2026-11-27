@@ -344,6 +344,7 @@ type ChatTokenHandler = Box<dyn Fn(String) + Send + Sync>;
 pub struct SidecarVBookRunnerExecutor {
     binary: PathBuf,
     chat_tokens: Option<ChatTokenHandler>,
+    ai_tools: Option<Arc<super::ai_tools::ReaderAiTools>>,
     web: ProcessWebContext,
     open_browser_scope: Box<dyn Fn() -> Result<Option<VBookBrowserScope>, CoreError> + Send + Sync>,
 }
@@ -508,6 +509,12 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
         let mut request = self
             .web
             .request(plugin, script_key, args, &config, scope.as_ref())?;
+        if matches!(script_key, "chat" | "chatStream")
+            && let (Some(scope), Some(tools)) = (&scope, &self.ai_tools)
+        {
+            scope.bind_ai_tools(Arc::clone(tools))?;
+            request["config"]["reader_ai_tools"] = json!(true);
+        }
         let on_token = self
             .chat_tokens
             .as_deref()
@@ -1656,11 +1663,19 @@ impl CoreVBookExecutor {
             Self::Java(runner) => Self::Sidecar(SidecarVBookRunnerExecutor {
                 binary,
                 chat_tokens: None,
+                ai_tools: None,
                 web: runner.web,
                 open_browser_scope: Box::new(open_browser_scope),
             }),
             runner => runner,
         }
+    }
+
+    pub fn with_reader_ai_tools(mut self, tools: super::ai_tools::ReaderAiTools) -> Self {
+        if let Self::Sidecar(runner) = &mut self {
+            runner.ai_tools = Some(Arc::new(tools));
+        }
+        self
     }
 
     pub fn with_chat_tokens(mut self, on_token: impl Fn(String) + Send + Sync + 'static) -> Self {
