@@ -721,6 +721,8 @@ fn main() {
                 shared_browser::before_close(_window, api);
             }
         })
+        .manage(vbook_browser::PlayerPages::default())
+        .register_uri_scheme_protocol("studio-player", vbook_browser::serve_player_page)
         .manage(vbook_media::TrackMedia::default())
         .register_asynchronous_uri_scheme_protocol("studio-media", vbook_media::handle)
         .setup(|app| {

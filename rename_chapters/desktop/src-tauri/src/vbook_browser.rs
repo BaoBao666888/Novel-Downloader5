@@ -687,6 +687,52 @@ pub async fn vbook_auto_media(app: AppHandle, url: String) -> Result<String, Str
 
 static PLAYER_NUMBER: AtomicU64 = AtomicU64::new(1);
 
+#[derive(Default)]
+pub struct PlayerPages(Mutex<HashMap<String, Vec<u8>>>);
+
+pub fn serve_player_page(
+    context: tauri::UriSchemeContext<'_, tauri::Wry>,
+    request: tauri::http::Request<Vec<u8>>,
+) -> tauri::http::Response<Vec<u8>> {
+    use tauri::http::{Method, Response, StatusCode, header};
+    let label = context.webview_label();
+    let root = format!("/{label}");
+    let pages = context.app_handle().state::<PlayerPages>();
+    let body = if request.method() == Method::GET && label.starts_with("vbook-player-") {
+        pages.0.lock().ok().and_then(|pages| {
+            let content = pages.get(label)?;
+            if request.uri().path() == root {
+                Some((
+                    format!(r#"<!doctype html><meta charset="utf-8"><title>Trình phát vBook</title>
+<style>html,body{{margin:0;height:100%;background:#101216;overflow:hidden}}iframe{{width:100%;height:100%;border:0}}</style>
+<iframe title="Trình phát vBook" src="{root}/content" sandbox="allow-scripts" allow="fullscreen; autoplay" allowfullscreen></iframe>"#).into_bytes(),
+                    "default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; base-uri 'none'",
+                ))
+            } else if request.uri().path() == format!("{root}/content") {
+                Some((content.clone(), "sandbox allow-scripts"))
+            } else {
+                None
+            }
+        })
+    } else {
+        None
+    };
+    match body {
+        Some((body, policy)) => Response::builder()
+            .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+            .header(header::CONTENT_SECURITY_POLICY, policy)
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+            .header(header::REFERRER_POLICY, "no-referrer")
+            .body(body)
+            .expect("valid player response"),
+        None => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Vec::new())
+            .expect("valid response status"),
+    }
+}
+
 #[tauri::command]
 pub async fn vbook_webview_player(
     app: AppHandle,
@@ -698,7 +744,7 @@ pub async fn vbook_webview_player(
         if html.len() > 500_000 || html.trim().is_empty() {
             return Err("Trang phát trống hoặc quá dài.".into());
         }
-        let root = if base.trim().is_empty() {
+        let base_tag = if base.trim().is_empty() {
             String::new()
         } else {
             let url = crate::shared_browser::parse_web_url(&base)?;
@@ -707,54 +753,53 @@ pub async fn vbook_webview_player(
                 .replace('&', "&amp;")
                 .replace('"', "&quot;")
                 .replace('<', "&lt;");
-            format!("<base href=\"{escaped}\">")
+            format!(r#"<base href="{escaped}">"#)
         };
-        let title: String = title.chars().take(150).collect();
-        let source =
-            serde_json::to_string(&format!("{root}{html}")).map_err(|err| err.to_string())?;
-        let script = format!(
-            r#"
-            (() => {{
-              if (window.self !== window.top || location.href !== 'about:blank') return;
-              const mountPlayer = () => {{
-                if (document.querySelector('iframe[data-studio-player]')) return;
-                const player = document.createElement('iframe');
-                player.title = 'Trình phát vBook';
-                player.dataset.studioPlayer = '';
-                player.setAttribute('sandbox', 'allow-scripts');
-                player.setAttribute('allow', 'fullscreen; autoplay');
-                player.setAttribute('allowfullscreen', '');
-                player.style.cssText = 'width:100vw;height:100vh;border:0';
-                player.srcdoc = {source};
-                document.body.style.cssText = 'margin:0;background:#101216;overflow:hidden';
-                document.body.replaceChildren(player);
-              }};
-              if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountPlayer, {{ once: true }});
-              else mountPlayer();
-            }})();
-        "#
-        );
         let label = format!(
             "vbook-player-{}",
             PLAYER_NUMBER.fetch_add(1, Ordering::Relaxed)
         );
-        let blank = Url::parse("about:blank").map_err(|err| err.to_string())?;
-        let window = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(blank))
-            .title(title)
+        let url = Url::parse(&format!("studio-player://localhost/{label}"))
+            .map_err(|err| err.to_string())?;
+        let data_dir = crate::shared_browser::shared_browser_webview_dir(&app)?;
+        let pages = app.state::<PlayerPages>();
+        pages
+            .0
+            .lock()
+            .map_err(|_| "Trình phát đang bận.")?
+            .insert(label.clone(), format!("{base_tag}{html}").into_bytes());
+
+        let player = WebviewWindowBuilder::new(&app, &label, WebviewUrl::CustomProtocol(url))
+            .title(title.chars().take(150).collect::<String>())
             .inner_size(950.0, 605.0)
-            .data_directory(crate::shared_browser::shared_browser_webview_dir(&app)?)
-            .initialization_script(&script)
+            .data_directory(data_dir)
             .on_navigation(|url| {
-                url.as_str() == "about:blank"
-                    || url.as_str() == "about:srcdoc"
-                    || crate::shared_browser::parse_web_url(url.as_str()).is_ok()
+                url.scheme() == "studio-player"
+                    || url.as_str() == "about:blank"
+                    || crate::shared_browser::is_allowed_web_url(url)
             })
             .on_new_window(|_, _| NewWindowResponse::Deny)
-            .build()
-            .map_err(|err| err.to_string())?;
-        window.eval(&script).map_err(|err| err.to_string())?;
-        let _ = window.set_focus();
-        Ok(())
+            .build();
+        match player {
+            Ok(player) => {
+                let event_app = app.clone();
+                player.on_window_event(move |event| {
+                    if matches!(event, tauri::WindowEvent::Destroyed)
+                        && let Ok(mut pages) = event_app.state::<PlayerPages>().0.lock()
+                    {
+                        pages.remove(&label);
+                    }
+                });
+                let _ = player.set_focus();
+                Ok(())
+            }
+            Err(error) => {
+                if let Ok(mut pages) = pages.0.lock() {
+                    pages.remove(&label);
+                }
+                Err(error.to_string())
+            }
+        }
     })
     .await
     .map_err(|err| err.to_string())?
