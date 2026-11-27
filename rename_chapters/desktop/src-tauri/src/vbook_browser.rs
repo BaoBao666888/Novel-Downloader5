@@ -715,6 +715,7 @@ pub async fn vbook_webview_player(
         let script = format!(
             r#"
             (() => {{
+              if (window.self !== window.top || location.href !== 'about:blank') return;
               const mountPlayer = () => {{
                 if (document.querySelector('iframe[data-studio-player]')) return;
                 const player = document.createElement('iframe');
