@@ -320,6 +320,35 @@ mod tests {
     }
 
     #[test]
+    fn bulk_discard_validates_the_whole_selection_before_removing_any_drafts() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = WorksStore::new(folder.path().join("works"));
+        seed_catalog(&store, &folder.path().join("legacy.json"), "beta", BOOK);
+        let second = format!("{BOOK}/chuong-2-cd");
+        let third = format!("{BOOK}/chuong-3-ef");
+        for url in [CHAPTER, &second, &third] {
+            store
+                .store_chapter_draft("beta", "b1", make_draft(url, "Bản nháp"))
+                .unwrap();
+        }
+
+        let foreign = "https://wikicv.org/truyen/khac/chuong-1".to_owned();
+        assert!(
+            store
+                .remove_chapter_drafts("beta", "b1", &[CHAPTER.into(), foreign])
+                .is_err()
+        );
+        assert_eq!(store.list_chapter_drafts("beta", "b1").unwrap().len(), 3);
+
+        store
+            .remove_chapter_drafts("beta", "b1", &[CHAPTER.into(), third])
+            .unwrap();
+        let drafts = store.list_chapter_drafts("beta", "b1").unwrap();
+        assert_eq!(drafts.len(), 1);
+        assert_eq!(drafts[0].chapter.url, second);
+    }
+
+    #[test]
     fn local_drafts_reopen_are_scoped_and_remove_only_confirmed_rows() {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().join("works");

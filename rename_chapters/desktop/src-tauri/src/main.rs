@@ -888,7 +888,7 @@ fn main() {
             wikidich::works::check_wiki_chapter_batch,
             wikidich::works::list_wiki_chapter_drafts,
             wikidich::works::store_wiki_chapter_draft,
-            wikidich::works::remove_wiki_chapter_draft,
+            wikidich::works::remove_wiki_chapter_drafts,
             wikidich::works::export_wiki_chapter_drafts,
             wikidich::works::import_wiki_chapter_drafts,
             shared_browser::shared_browser_state,

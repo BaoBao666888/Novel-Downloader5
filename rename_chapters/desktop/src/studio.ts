@@ -192,8 +192,8 @@ export const importWikiChapterDrafts = (account: string, bookId: string) =>
   invoke<{ added: number; kept: number; drafts: WikiChapterDraft[] } | null>('import_wiki_chapter_drafts', { account, bookId });
 export const storeWikiChapterDraft = (account: string, bookId: string, draft: WikiChapterDraft) =>
   invoke<WikiChapterDraft[]>('store_wiki_chapter_draft', { account, bookId, draft });
-export const removeWikiChapterDraft = (account: string, bookId: string, chapterUrl: string) =>
-  invoke<void>('remove_wiki_chapter_draft', { account, bookId, chapterUrl });
+export const removeWikiChapterDrafts = (account: string, bookId: string, chapterUrls: string[]) =>
+  invoke<void>('remove_wiki_chapter_drafts', { account, bookId, chapterUrls });
 export const checkWikiChapterBatch = (account: string, bookId: string, chapterUrls: string[]) =>
   invoke<WikiChapterCheckReport>('check_wiki_chapter_batch', { account, bookId, chapterUrls });
 export const saveWikiChapterBatch = (account: string, bookId: string, chapterUrls: string[]) =>

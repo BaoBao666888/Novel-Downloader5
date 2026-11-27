@@ -402,11 +402,11 @@ pub async fn store_wiki_chapter_draft(
 }
 
 #[tauri::command]
-pub async fn remove_wiki_chapter_draft(
+pub async fn remove_wiki_chapter_drafts(
     app: AppHandle,
     account: String,
     book_id: String,
-    chapter_url: String,
+    chapter_urls: Vec<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let runtime = app.state::<WikiWorksRuntime>();
@@ -415,7 +415,7 @@ pub async fn remove_wiki_chapter_draft(
             .try_lock()
             .map_err(|_| "Đang xử lý dữ liệu Wikidich.")?;
         store(&app)?
-            .remove_chapter_drafts(&account, &book_id, &[chapter_url])
+            .remove_chapter_drafts(&account, &book_id, &chapter_urls)
             .map_err(|err| err.to_string())
     })
     .await

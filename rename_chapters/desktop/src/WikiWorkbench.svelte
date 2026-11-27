@@ -17,7 +17,7 @@
     getUploadRuntimeStatus, getUploadSessionStatus, checkUploadSession,
     loadWikiWorks, listWikiChapters, previewWikiChapter, checkWikiChapterBatch, saveWikiChapterBatch,
     type WikiChapterCheckStatus,
-    listWikiChapterDrafts, storeWikiChapterDraft, removeWikiChapterDraft,
+    listWikiChapterDrafts, storeWikiChapterDraft, removeWikiChapterDrafts,
     exportWikiChapterDrafts, importWikiChapterDrafts,
     type WikiChapterDraft, type WikiChapterLink, type WikiChapterPage, type WikiChapterPreview,
     refreshWikiBookDetail,
@@ -92,7 +92,7 @@
   let loadingDrafts = $state(false);
   let removingDraft = $state(false);
   let transferringDrafts = $state(false);
-  let confirmingDrafts = $state(false);
+  let draftConfirmation = $state.raw<{ action: 'save' | 'discard'; urls: string[] }>();
   let selectedDraftUrls = $state.raw(new Set<string>());
   const selectedDrafts = $derived(chapterDrafts.filter(draft => selectedDraftUrls.has(draft.chapter.url)));
   const allDraftsSelected = $derived(chapterDrafts.length > 0 && selectedDrafts.length === chapterDrafts.length);
@@ -136,12 +136,21 @@
     if (failedDraft && urls.includes(failedDraft.chapter_url)) failedDraft = null;
   }
 
-  async function removeChapterDraft(url: string) {
-    if (!chapterBook || removingDraft) return;
+  function confirmDraftAction(action: 'save' | 'discard', urls = selectedDrafts.map(draft => draft.chapter.url)) {
+    if (!draftBusy && !draftConfirmation && urls.length) draftConfirmation = { action, urls };
+  }
+
+  async function removeChapterDrafts() {
+    const book = chapterBook;
+    const confirmation = draftConfirmation;
+    if (!book || draftBusy || confirmation?.action !== 'discard') return;
     removingDraft = true;
+    draftResult = '';
     try {
-      await removeWikiChapterDraft(account.trim(), chapterBook.id, url);
-      forgetChapterDrafts([url]);
+      await removeWikiChapterDrafts(account.trim(), book.id, confirmation.urls);
+      forgetChapterDrafts(confirmation.urls);
+      draftConfirmation = undefined;
+      draftResult = 'Đã bỏ ' + quantity.format(confirmation.urls.length) + ' bản nháp.';
     } catch (cause) {
       toast('error', String(cause));
     } finally {
@@ -151,7 +160,7 @@
 
   async function transferChapterDrafts(importing: boolean) {
     const book = chapterBook;
-    if (!book || draftBusy || confirmingDrafts) return;
+    if (!book || draftBusy || draftConfirmation) return;
     transferringDrafts = true;
     try {
       if (importing) {
@@ -192,14 +201,14 @@
   }
 
   function showChapterBatch() {
-    confirmingDrafts = false;
+    draftConfirmation = undefined;
     selectAllDrafts(true);
     chapterBatch.showModal();
   }
 
   async function checkChapterDrafts() {
     const book = chapterBook;
-    if (!book || draftBusy || confirmingDrafts || !selectedDrafts.length) return;
+    if (!book || draftBusy || draftConfirmation || !selectedDrafts.length) return;
     const urls = selectedDrafts.map(draft => draft.chapter.url);
     checkingDrafts = true;
     failedDraft = null;
@@ -220,9 +229,9 @@
 
   async function saveChapterDrafts() {
     const book = chapterBook;
-    if (!book || draftBusy || !confirmingDrafts || !selectedDrafts.length) return;
-    const chapterUrls = selectedDrafts.map(draft => draft.chapter.url);
-    confirmingDrafts = false;
+    if (!book || draftBusy || draftConfirmation?.action !== 'save') return;
+    const chapterUrls = draftConfirmation.urls;
+    draftConfirmation = undefined;
     savingDrafts = true;
     failedDraft = null;
     draftResult = '';
@@ -1068,7 +1077,12 @@
   if (wikiChapter?.url === url) void readChapter(wikiChapter);
 }} />
 <dialog bind:this={chapterBatch} class="wiki-chapter-batch" aria-labelledby="wiki-chapter-batch-title"
-  oncancel={event => { if (draftBusy) event.preventDefault(); }}>
+  oncancel={event => {
+    if (draftBusy || draftConfirmation) {
+      event.preventDefault();
+      if (!draftBusy) draftConfirmation = undefined;
+    }
+  }}>
   <header class="comparison-header">
     <div>
       <h2 id="wiki-chapter-batch-title">Bản nháp chương</h2>
@@ -1076,9 +1090,9 @@
     </div>
     <div class="wiki-draft-tools">
       <button type="button" class="studio-icon-btn" aria-label="Nhập bản nháp" title="Nhập bản nháp"
-        disabled={draftBusy || confirmingDrafts} onclick={() => void transferChapterDrafts(true)}><StudioIcon name="upload" size={18} /></button>
+        disabled={draftBusy || Boolean(draftConfirmation)} onclick={() => void transferChapterDrafts(true)}><StudioIcon name="upload" size={18} /></button>
       <button type="button" class="studio-icon-btn" aria-label="Xuất bản nháp" title="Xuất bản nháp"
-        disabled={draftBusy || confirmingDrafts || !chapterDrafts.length}
+        disabled={draftBusy || Boolean(draftConfirmation) || !chapterDrafts.length}
         onclick={() => void transferChapterDrafts(false)}><StudioIcon name="download" size={18} /></button>
       <button type="button" class="studio-icon-btn" aria-label="Đóng bản nháp" title="Đóng"
         disabled={draftBusy} onclick={() => chapterBatch.close()}><StudioIcon name="close" size={18} /></button>
@@ -1088,7 +1102,7 @@
     <div class="wiki-draft-selection">
       <label>
         <input type="checkbox" checked={allDraftsSelected}
-          indeterminate={selectedDrafts.length > 0 && !allDraftsSelected} disabled={draftBusy || confirmingDrafts}
+          indeterminate={selectedDrafts.length > 0 && !allDraftsSelected} disabled={draftBusy || Boolean(draftConfirmation)}
           onchange={event => selectAllDrafts(event.currentTarget.checked)} />
         Chọn tất cả
       </label>
@@ -1101,7 +1115,7 @@
           <div class="wiki-draft-row">
             <label class="wiki-draft-choice">
               <input type="checkbox" aria-label={'Chọn chương ' + draft.chapter.number + ' ' + draft.title}
-                checked={selectedDraftUrls.has(draft.chapter.url)} disabled={draftBusy || confirmingDrafts}
+                checked={selectedDraftUrls.has(draft.chapter.url)} disabled={draftBusy || Boolean(draftConfirmation)}
                 onchange={event => selectDraft(draft.chapter.url, event.currentTarget.checked)} />
               <small>{draft.chapter.number}</small>
               <span class="wiki-draft-title">
@@ -1112,9 +1126,9 @@
               </span>
             </label>
             <button type="button" class="studio-icon-btn" aria-label={'Sửa bản nháp chương ' + draft.chapter.number} title="Sửa bản nháp"
-              disabled={draftBusy || confirmingDrafts} onclick={() => openChapterEditor(draft.chapter)}><StudioIcon name="edit" size={17} /></button>
+              disabled={draftBusy || Boolean(draftConfirmation)} onclick={() => openChapterEditor(draft.chapter)}><StudioIcon name="edit" size={17} /></button>
             <button type="button" class="studio-icon-btn" aria-label={'Bỏ bản nháp chương ' + draft.chapter.number} title="Bỏ bản nháp"
-              disabled={draftBusy || confirmingDrafts} onclick={() => void removeChapterDraft(draft.chapter.url)}><StudioIcon name="trash" size={17} /></button>
+              disabled={draftBusy || Boolean(draftConfirmation)} onclick={() => confirmDraftAction('discard', [draft.chapter.url])}><StudioIcon name="trash" size={17} /></button>
           </div>
           {#if failedDraft?.chapter_url === draft.chapter.url}<p class="notice error" role="alert">{failedDraft.message}</p>{/if}
         </li>
@@ -1126,21 +1140,38 @@
   {#if draftResult || savingDrafts || checkingDrafts}
     <p class="wiki-draft-status" role="status">{savingDrafts ? 'Đang lưu từng chương…' : checkingDrafts ? 'Đang kiểm tra bản trên Wikidich…' : draftResult}</p>
   {/if}
-  {#if confirmingDrafts}
-    <p class="wiki-draft-status">Cập nhật tên và nội dung gốc của {quantity.format(selectedDrafts.length)} chương trên Wikidich?</p>
+  {#if draftConfirmation}
+    {@const count = quantity.format(draftConfirmation.urls.length)}
+    <p class="wiki-draft-status" role="status">
+      {draftConfirmation.action === 'discard'
+        ? 'Bỏ ' + count + ' bản nháp khỏi máy?'
+        : 'Cập nhật tên và nội dung gốc của ' + count + ' chương trên Wikidich?'}
+    </p>
   {/if}
   <footer class="dialog-actions">
     {#if savingDrafts || checkingDrafts}
       <button type="button" class="button" disabled={stoppingDrafts}
         onclick={stopDraftOperation}>{savingDrafts ? 'Dừng lưu' : 'Dừng kiểm tra'}</button>
-    {:else if confirmingDrafts}
-      <button type="button" class="button" onclick={() => { confirmingDrafts = false; }}>Quay lại</button>
-      <button type="button" class="button primary icon-label" onclick={saveChapterDrafts}><StudioIcon name="check" size={17} /> Lưu lên Wikidich</button>
+    {:else if draftConfirmation}
+      <button type="button" class="button" disabled={draftBusy} onclick={() => { draftConfirmation = undefined; }}>Quay lại</button>
+      {#if draftConfirmation.action === 'discard'}
+        <button type="button" class="button icon-label wiki-draft-remove" disabled={draftBusy} onclick={removeChapterDrafts}>
+          <StudioIcon name="trash" size={17} /> {removingDraft ? 'Đang bỏ bản nháp…' : 'Bỏ bản nháp'}
+        </button>
+      {:else}
+        <button type="button" class="button primary icon-label" onclick={saveChapterDrafts}>
+          <StudioIcon name="check" size={17} /> Lưu lên Wikidich
+        </button>
+      {/if}
     {:else if chapterDrafts.length}
+      <button type="button" class="studio-icon-btn" aria-label="Bỏ các bản nháp đã chọn" title="Bỏ các bản nháp đã chọn"
+        disabled={draftBusy || !selectedDrafts.length} onclick={() => confirmDraftAction('discard')}>
+        <StudioIcon name="trash" size={17} />
+      </button>
       <button type="button" class="button icon-label" disabled={draftBusy || !selectedDrafts.length} onclick={checkChapterDrafts}>
         <StudioIcon name="search" size={16} /> Kiểm tra
       </button>
-      <button type="button" class="button primary icon-label" disabled={draftBusy || !selectedDrafts.length} onclick={() => { confirmingDrafts = true; }}>
+      <button type="button" class="button primary icon-label" disabled={draftBusy || !selectedDrafts.length} onclick={() => confirmDraftAction('save')}>
         <StudioIcon name="save" size={17} /> Lưu {quantity.format(selectedDrafts.length)} chương
       </button>
     {/if}
@@ -1354,6 +1385,7 @@
   .wiki-draft-title { min-width: 0; display: grid; gap: 3px; }
   .wiki-draft-title small { font-weight: 500; text-align: start; }
   .wiki-draft-title .wiki-draft-conflict { color: var(--warning); }
+  .wiki-draft-remove { color: var(--warning); }
   .wiki-draft-status { margin: 10px 0; color: var(--muted); overflow-wrap: anywhere; }
   .wiki-chapter-batch .dialog-actions { flex-wrap: wrap; }
   .wiki-chapters .comparison-header { justify-content: start; align-items: center; }
