@@ -92,6 +92,9 @@
   let removingDraft = $state(false);
   let transferringDrafts = $state(false);
   let confirmingDrafts = $state(false);
+  let selectedDraftUrls = $state.raw(new Set<string>());
+  const selectedDrafts = $derived(chapterDrafts.filter(draft => selectedDraftUrls.has(draft.chapter.url)));
+  const allDraftsSelected = $derived(chapterDrafts.length > 0 && selectedDrafts.length === chapterDrafts.length);
   let savingDrafts = $state(false);
   let stoppingDrafts = $state(false);
   const draftBusy = $derived(savingDrafts || removingDraft || transferringDrafts);
@@ -117,6 +120,7 @@
 
   function forgetChapterDrafts(urls: string[]) {
     chapterDrafts = chapterDrafts.filter(item => !urls.includes(item.chapter.url));
+    selectedDraftUrls = new Set([...selectedDraftUrls].filter(url => !urls.includes(url)));
     if (failedDraft && urls.includes(failedDraft.chapter_url)) failedDraft = null;
   }
 
@@ -141,6 +145,9 @@
       if (importing) {
         const result = await importWikiChapterDrafts(account.trim(), book.id);
         if (result) {
+          const previousUrls = new Set(chapterDrafts.map(draft => draft.chapter.url));
+          selectedDraftUrls = new Set(result.drafts.map(draft => draft.chapter.url)
+            .filter(url => !previousUrls.has(url) || selectedDraftUrls.has(url)));
           chapterDrafts = result.drafts;
           const added = 'Đã nhập ' + quantity.format(result.added) + ' bản nháp.';
           draftResult = result.kept ? added + ' Giữ ' + quantity.format(result.kept) + ' bản đã có.' : added;
@@ -161,20 +168,33 @@
     chapterEditor.open(account.trim(), chapterBook, item, chapterDrafts.find(draft => draft.chapter.url === item.url));
   }
 
+  function selectDraft(url: string, selected: boolean) {
+    const next = new Set(selectedDraftUrls);
+    if (selected) next.add(url);
+    else next.delete(url);
+    selectedDraftUrls = next;
+  }
+
+  function selectAllDrafts(selected: boolean) {
+    selectedDraftUrls = new Set(selected ? chapterDrafts.map(draft => draft.chapter.url) : []);
+  }
+
   function showChapterBatch() {
     confirmingDrafts = false;
+    selectAllDrafts(true);
     chapterBatch.showModal();
   }
 
   async function saveChapterDrafts() {
     const book = chapterBook;
-    if (!book || savingDrafts || !confirmingDrafts || !chapterDrafts.length) return;
+    if (!book || draftBusy || !confirmingDrafts || !selectedDrafts.length) return;
+    const chapterUrls = selectedDrafts.map(draft => draft.chapter.url);
     confirmingDrafts = false;
     savingDrafts = true;
     failedDraft = null;
     draftResult = '';
     try {
-      const report = await saveWikiChapterBatch(account.trim(), book.id);
+      const report = await saveWikiChapterBatch(account.trim(), book.id, chapterUrls);
       if (report.local_warning) toast('warning', report.local_warning);
       else forgetChapterDrafts(report.saved);
       failedDraft = report.failure;
@@ -1030,12 +1050,26 @@
     </div>
   </header>
   {#if chapterDrafts.length}
+    <div class="wiki-draft-selection">
+      <label>
+        <input type="checkbox" checked={allDraftsSelected}
+          indeterminate={selectedDrafts.length > 0 && !allDraftsSelected} disabled={draftBusy || confirmingDrafts}
+          onchange={event => selectAllDrafts(event.currentTarget.checked)} />
+        Chọn tất cả
+      </label>
+      <small>{quantity.format(selectedDrafts.length)}/{quantity.format(chapterDrafts.length)} đã chọn</small>
+    </div>
     <ul class="wiki-draft-list reader-scrollbar" aria-label="Chương chờ lưu" aria-busy={draftBusy}>
       {#each chapterDrafts as draft (draft.chapter.url)}
         <li>
           <div class="wiki-draft-row">
-            <small>{draft.chapter.number}</small>
-            <span title={draft.title}>{draft.title}</span>
+            <label class="wiki-draft-choice">
+              <input type="checkbox" aria-label={'Chọn chương ' + draft.chapter.number + ' ' + draft.title}
+                checked={selectedDraftUrls.has(draft.chapter.url)} disabled={draftBusy || confirmingDrafts}
+                onchange={event => selectDraft(draft.chapter.url, event.currentTarget.checked)} />
+              <small>{draft.chapter.number}</small>
+              <span title={draft.title}>{draft.title}</span>
+            </label>
             <button type="button" class="studio-icon-btn" aria-label={'Sửa bản nháp chương ' + draft.chapter.number} title="Sửa bản nháp"
               disabled={draftBusy || confirmingDrafts} onclick={() => openChapterEditor(draft.chapter)}><StudioIcon name="edit" size={17} /></button>
             <button type="button" class="studio-icon-btn" aria-label={'Bỏ bản nháp chương ' + draft.chapter.number} title="Bỏ bản nháp"
@@ -1052,7 +1086,7 @@
     <p class="wiki-draft-status" role="status">{savingDrafts ? 'Đang lưu từng chương…' : draftResult}</p>
   {/if}
   {#if confirmingDrafts}
-    <p class="wiki-draft-status">Cập nhật tên và nội dung gốc của {quantity.format(chapterDrafts.length)} chương trên Wikidich?</p>
+    <p class="wiki-draft-status">Cập nhật tên và nội dung gốc của {quantity.format(selectedDrafts.length)} chương trên Wikidich?</p>
   {/if}
   <footer class="dialog-actions">
     {#if savingDrafts}
@@ -1061,8 +1095,8 @@
       <button type="button" class="button" onclick={() => { confirmingDrafts = false; }}>Quay lại</button>
       <button type="button" class="button primary icon-label" onclick={saveChapterDrafts}><StudioIcon name="check" size={17} /> Lưu lên Wikidich</button>
     {:else if chapterDrafts.length}
-      <button type="button" class="button primary icon-label" disabled={draftBusy} onclick={() => { confirmingDrafts = true; }}>
-        <StudioIcon name="save" size={17} /> Lưu {quantity.format(chapterDrafts.length)} chương
+      <button type="button" class="button primary icon-label" disabled={draftBusy || !selectedDrafts.length} onclick={() => { confirmingDrafts = true; }}>
+        <StudioIcon name="save" size={17} /> Lưu {quantity.format(selectedDrafts.length)} chương
       </button>
     {/if}
   </footer>
@@ -1259,14 +1293,18 @@
   .wiki-chapter-batch { width: min(94vw, 540px); }
   .wiki-chapter-batch .comparison-header > div { min-width: 0; }
   .wiki-draft-tools { display: flex; flex: 0 0 auto; gap: 2px; align-items: center; }
+  .wiki-draft-selection { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-inline: 6px; }
+  .wiki-draft-selection label, .wiki-draft-choice { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
+  .wiki-draft-selection small { color: var(--muted); }
+  .wiki-draft-selection input, .wiki-draft-choice input { flex: 0 0 auto; accent-color: var(--accent); }
   .wiki-chapter-batch .comparison-header small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wiki-draft-list { list-style: none; margin: 12px 0; padding: 0; max-height: 47dvh; overflow: auto; }
-  .wiki-draft-list li { border-block-end: 1px solid var(--line); }
+  .wiki-draft-list li { padding: 0; border: 0; border-block-end: 1px solid var(--line); }
   .wiki-draft-row {
-    min-height: 48px; display: grid; grid-template-columns: minmax(24px, auto) minmax(0, 1fr) auto auto;
+    min-height: 48px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center; gap: 6px;
   }
-  .wiki-draft-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wiki-draft-row span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wiki-draft-row small { color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
   .wiki-draft-status { margin: 10px 0; color: var(--muted); overflow-wrap: anywhere; }
   .wiki-chapter-batch .dialog-actions { flex-wrap: wrap; }

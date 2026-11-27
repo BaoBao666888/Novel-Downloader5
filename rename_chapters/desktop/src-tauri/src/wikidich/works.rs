@@ -5,8 +5,8 @@ use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
 use novel_studio_core::wiki_works::{
-    StoredWikiChapterDraft, WikiChapterBatchReport, WikiChapterDraft, WikiChapterEdit,
-    WikiChapterSave, WikiDraftImport, WorksBatchKind, WorksStore, WorksView,
+    StoredWikiChapterDraft, WikiChapterBatchReport, WikiChapterEdit, WikiChapterSave,
+    WikiDraftImport, WorksBatchKind, WorksStore, WorksView,
 };
 use tauri::{AppHandle, Emitter, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
@@ -514,19 +514,11 @@ pub async fn save_wiki_chapter_batch(
     app: AppHandle,
     account: String,
     book_id: String,
+    chapter_urls: Vec<String>,
 ) -> Result<WikiChapterBatchReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
         with_wiki_chapter_session(&app, |store, http, cancel| {
-            let drafts = store
-                .list_chapter_drafts(&account, &book_id)?
-                .into_iter()
-                .map(|draft| WikiChapterDraft {
-                    chapter_url: draft.chapter.url,
-                    revision: draft.original.revision,
-                    title: draft.title,
-                    content: draft.content,
-                })
-                .collect();
+            let drafts = store.prepare_chapter_draft_batch(&account, &book_id, &chapter_urls)?;
             let mut report = store.save_chapter_batch(
                 &account,
                 &book_id,

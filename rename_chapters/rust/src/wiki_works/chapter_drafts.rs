@@ -13,7 +13,7 @@ use crate::upload::protocol::DEFAULT_WIKI_HOST;
 
 use super::WorksStore;
 use super::chapter_edit::{
-    MAX_BATCH_BYTES, MAX_BATCH_CHAPTERS, WikiChapterEdit, validate_edit_fields,
+    MAX_BATCH_BYTES, MAX_BATCH_CHAPTERS, WikiChapterDraft, WikiChapterEdit, validate_edit_fields,
 };
 
 const MAX_STORED_BYTES: u64 = 64 * 1024 * 1024;
@@ -62,6 +62,41 @@ impl WorksStore {
     ) -> Result<Vec<StoredWikiChapterDraft>, CoreError> {
         let book_path = self.saved_book_path(account, book_id)?;
         read_drafts(&self.chapter_drafts_path(account, book_id, &book_path)?)
+    }
+
+    pub fn prepare_chapter_draft_batch(
+        &self,
+        account: &str,
+        book_id: &str,
+        selected_urls: &[String],
+    ) -> Result<Vec<WikiChapterDraft>, CoreError> {
+        if selected_urls.is_empty() || selected_urls.len() > MAX_BATCH_CHAPTERS {
+            return Err("Chọn từ 1 đến 50 bản nháp để lưu.".into());
+        }
+        let book_path = self.saved_book_path(account, book_id)?;
+        let mut selected = HashSet::new();
+        for url in selected_urls {
+            if !selected.insert(wiki_chapter_url(url, &book_path, DEFAULT_WIKI_HOST)?) {
+                return Err("Có chương trùng trong đợt lưu.".into());
+            }
+        }
+        let path = self.chapter_drafts_path(account, book_id, &book_path)?;
+        let drafts = read_drafts(&path)?
+            .into_iter()
+            .filter(|draft| selected.remove(&draft.chapter.url))
+            .map(|draft| WikiChapterDraft {
+                chapter_url: draft.chapter.url,
+                revision: draft.original.revision,
+                title: draft.title,
+                content: draft.content,
+            })
+            .collect();
+        if !selected.is_empty() {
+            return Err(
+                "Danh sách bản nháp đã thay đổi. Hãy mở lại và chọn chương cần lưu.".into(),
+            );
+        }
+        Ok(drafts)
     }
 
     pub fn store_chapter_draft(
@@ -341,6 +376,67 @@ mod tests {
                 .list_chapter_drafts("beta", "b1")
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn draft_batch_accepts_only_existing_selected_chapters_in_queue_order() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("works");
+        let store = WorksStore::new(root);
+        seed_catalog(&store, &folder.path().join("works.json"), "beta", BOOK);
+        let second = format!("{BOOK}/chuong-2-cd");
+        let third = format!("{BOOK}/chuong-3-ef");
+        for (url, title) in [(CHAPTER, "Một"), (&second, "Hai"), (&third, "Ba")] {
+            store
+                .store_chapter_draft("beta", "b1", make_draft(url, title))
+                .unwrap();
+        }
+        let selection = [third.clone(), CHAPTER.into()];
+        let batch = store
+            .prepare_chapter_draft_batch("beta", "b1", &selection)
+            .unwrap();
+        assert_eq!(
+            batch
+                .iter()
+                .map(|draft| draft.chapter_url.as_str())
+                .collect::<Vec<_>>(),
+            [CHAPTER, third.as_str()]
+        );
+        assert_eq!(batch[0].content, "Bản đang sửa\n\n第一章");
+        assert_eq!(batch[1].title, "Ba");
+
+        let unknown = format!("{BOOK}/chuong-4-gh");
+        for invalid in [
+            vec![],
+            vec![third.clone(), third.clone()],
+            vec![third.clone(), unknown],
+            vec![
+                third.clone(),
+                "https://wikicv.org/truyen/khac/chuong-1".into(),
+            ],
+        ] {
+            assert!(
+                store
+                    .prepare_chapter_draft_batch("beta", "b1", &invalid)
+                    .is_err()
+            );
+        }
+        store
+            .remove_chapter_drafts("beta", "b1", &[CHAPTER.into()])
+            .unwrap();
+        assert!(
+            store
+                .prepare_chapter_draft_batch("beta", "b1", &selection)
+                .is_err()
+        );
+        let saved = store.list_chapter_drafts("beta", "b1").unwrap();
+        assert_eq!(
+            saved
+                .into_iter()
+                .map(|row| row.chapter.url)
+                .collect::<Vec<_>>(),
+            [second, third]
         );
     }
 
