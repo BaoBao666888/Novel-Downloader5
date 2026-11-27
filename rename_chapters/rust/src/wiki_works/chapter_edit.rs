@@ -14,7 +14,10 @@ use crate::upload::verifier::ReadCancellation;
 
 use super::WorksStore;
 
-#[derive(Debug, Serialize)]
+pub(super) const MAX_BATCH_CHAPTERS: usize = 50;
+pub(super) const MAX_BATCH_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Deserialize, Serialize)]
 pub struct WikiChapterEdit {
     pub title: String,
     pub content: String,
@@ -44,6 +47,7 @@ pub struct WikiChapterBatchReport {
     pub saved: Vec<String>,
     pub failure: Option<WikiChapterBatchFailure>,
     pub canceled: bool,
+    pub local_warning: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -89,7 +93,7 @@ impl WorksStore {
         cancel: &ReadCancellation,
         delay: Duration,
     ) -> Result<WikiChapterBatchReport, CoreError> {
-        if drafts.is_empty() || drafts.len() > 50 {
+        if drafts.is_empty() || drafts.len() > MAX_BATCH_CHAPTERS {
             return Err("Chọn từ 1 đến 50 chương cho mỗi đợt lưu.".into());
         }
         let path = self.saved_book_path(account, book_id)?;
@@ -102,7 +106,7 @@ impl WorksStore {
                 return Err("Có chương trùng trong đợt lưu.".into());
             }
             bytes += draft.title.len() + draft.content.len();
-            if bytes > 16 * 1024 * 1024 {
+            if bytes > MAX_BATCH_BYTES {
                 return Err("Đợt lưu quá lớn. Hãy chọn ít chương hơn.".into());
             }
         }
@@ -175,7 +179,11 @@ impl WorksStore {
     }
 }
 
-fn validate_edit_fields(revision: &str, title: &str, content: &str) -> Result<(), CoreError> {
+pub(super) fn validate_edit_fields(
+    revision: &str,
+    title: &str,
+    content: &str,
+) -> Result<(), CoreError> {
     if revision.len() != 64 || !revision.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err("Hãy tải bản hiện tại của chương trước khi lưu.".into());
     }

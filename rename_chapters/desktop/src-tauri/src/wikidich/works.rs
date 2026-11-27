@@ -5,8 +5,8 @@ use novel_studio_core::upload::protocol::DEFAULT_WIKI_HOST;
 use novel_studio_core::upload::runner::TransportReadAdapter;
 use novel_studio_core::upload::verifier::ReadCancellation;
 use novel_studio_core::wiki_works::{
-    WikiChapterBatchReport, WikiChapterDraft, WikiChapterEdit, WikiChapterSave, WorksBatchKind,
-    WorksStore, WorksView,
+    StoredWikiChapterDraft, WikiChapterBatchReport, WikiChapterDraft, WikiChapterEdit,
+    WikiChapterSave, WorksBatchKind, WorksStore, WorksView,
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -334,12 +334,88 @@ pub async fn load_wiki_chapter_edit(
     .map_err(|err| err.to_string())?
 }
 
+fn draft_cleanup_warning(result: Result<(), novel_studio_core::CoreError>) -> Option<String> {
+    result
+        .err()
+        .map(|err| format!("Đã lưu trên Wikidich nhưng chưa dọn được bản nháp trên máy. {err}"))
+}
+
 #[tauri::command]
-pub async fn save_wiki_chapter_edit(app: AppHandle, draft: WikiChapterSave) -> Result<(), String> {
+pub async fn save_wiki_chapter_edit(
+    app: AppHandle,
+    draft: WikiChapterSave,
+) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         with_wiki_chapter_session(&app, |store, http, cancel| {
-            store.save_chapter_edit(draft, http, cancel)
+            let (account, book, url) = (
+                draft.account.clone(),
+                draft.book_id.clone(),
+                draft.chapter_url.clone(),
+            );
+            store.save_chapter_edit(draft, http, cancel)?;
+            Ok(draft_cleanup_warning(store.remove_chapter_drafts(
+                &account,
+                &book,
+                &[url],
+            )))
         })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_wiki_chapter_drafts(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+) -> Result<Vec<StoredWikiChapterDraft>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        store(&app)?
+            .list_chapter_drafts(&account, &book_id)
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn store_wiki_chapter_draft(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    draft: StoredWikiChapterDraft,
+) -> Result<Vec<StoredWikiChapterDraft>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<WikiWorksRuntime>();
+        let _guard = runtime
+            .write
+            .try_lock()
+            .map_err(|_| "Đang xử lý dữ liệu Wikidich.")?;
+        store(&app)?
+            .store_chapter_draft(&account, &book_id, draft)
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn remove_wiki_chapter_draft(
+    app: AppHandle,
+    account: String,
+    book_id: String,
+    chapter_url: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<WikiWorksRuntime>();
+        let _guard = runtime
+            .write
+            .try_lock()
+            .map_err(|_| "Đang xử lý dữ liệu Wikidich.")?;
+        store(&app)?
+            .remove_chapter_drafts(&account, &book_id, &[chapter_url])
+            .map_err(|err| err.to_string())
     })
     .await
     .map_err(|err| err.to_string())?
@@ -373,18 +449,33 @@ pub async fn save_wiki_chapter_batch(
     app: AppHandle,
     account: String,
     book_id: String,
-    drafts: Vec<WikiChapterDraft>,
 ) -> Result<WikiChapterBatchReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
         with_wiki_chapter_session(&app, |store, http, cancel| {
-            store.save_chapter_batch(
+            let drafts = store
+                .list_chapter_drafts(&account, &book_id)?
+                .into_iter()
+                .map(|draft| WikiChapterDraft {
+                    chapter_url: draft.chapter.url,
+                    revision: draft.original.revision,
+                    title: draft.title,
+                    content: draft.content,
+                })
+                .collect();
+            let mut report = store.save_chapter_batch(
                 &account,
                 &book_id,
                 drafts,
                 http,
                 cancel,
                 Duration::from_millis(500),
-            )
+            )?;
+            report.local_warning = draft_cleanup_warning(store.remove_chapter_drafts(
+                &account,
+                &book_id,
+                &report.saved,
+            ));
+            Ok(report)
         })
     })
     .await

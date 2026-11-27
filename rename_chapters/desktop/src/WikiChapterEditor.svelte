@@ -6,8 +6,8 @@
   import { toast } from './toasts';
 
   let { onDraft, onSaved }: {
-    onDraft: (draft: WikiChapterDraft) => boolean;
-    onSaved: (chapterUrl: string) => void;
+    onDraft: (draft: WikiChapterDraft) => Promise<void>;
+    onSaved: (chapterUrl: string, removedDraft: boolean) => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
@@ -37,9 +37,18 @@
     if (!draft) void load();
   }
 
-  function queueDraft() {
+  async function queueDraft() {
     if (!target || !original || !canSave) return;
-    if (onDraft({ chapter: target.chapter, original, title, content })) dialog.close();
+    pending = true;
+    error = '';
+    try {
+      await onDraft({ chapter: target.chapter, original, title, content });
+      dialog.close();
+    } catch (cause) {
+      error = String(cause);
+    } finally {
+      pending = false;
+    }
   }
 
   async function load() {
@@ -95,13 +104,14 @@
     confirm = undefined;
     error = '';
     try {
-      await saveWikiChapterEdit({
+      const warning = await saveWikiChapterEdit({
         account: target.account, book_id: target.book.id, chapter_url: target.chapter.url,
         revision: original.revision, title, content,
       });
       dialog.close();
-      toast('success', 'Đã lưu chương trên Wikidich.');
-      onSaved(target.chapter.url);
+      if (warning) toast('warning', warning);
+      else toast('success', 'Đã lưu chương trên Wikidich.');
+      onSaved(target.chapter.url, !warning);
     } catch (cause) {
       error = String(cause);
     } finally {

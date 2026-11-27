@@ -1281,7 +1281,7 @@ pub fn parse_index_page(html: &str, start: usize) -> (usize, usize) {
     (index_links(&root).len(), index_last(&root, start))
 }
 
-#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WikiChapterLink {
     pub number: usize,
     pub title: String,

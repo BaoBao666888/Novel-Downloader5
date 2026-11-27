@@ -1,6 +1,8 @@
+mod chapter_drafts;
 mod chapter_edit;
 mod title_compare;
 
+pub use chapter_drafts::StoredWikiChapterDraft;
 pub use chapter_edit::{
     WikiChapterBatchReport, WikiChapterDraft, WikiChapterEdit, WikiChapterSave,
 };

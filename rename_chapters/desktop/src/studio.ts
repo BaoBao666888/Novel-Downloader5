@@ -175,12 +175,18 @@ export type WikiChapterBatchReport = {
   saved: string[];
   failure: { chapter_url: string; message: string } | null;
   canceled: boolean;
+  local_warning: string | null;
 };
-export const saveWikiChapterBatch = (account: string, bookId: string, drafts: WikiChapterDraft[]) =>
-  invoke<WikiChapterBatchReport>('save_wiki_chapter_batch', { account, bookId, drafts: drafts.map(({ chapter, original, title, content }) =>
-    ({ chapter_url: chapter.url, revision: original.revision, title, content })) });
+export const listWikiChapterDrafts = (account: string, bookId: string) =>
+  invoke<WikiChapterDraft[]>('list_wiki_chapter_drafts', { account, bookId });
+export const storeWikiChapterDraft = (account: string, bookId: string, draft: WikiChapterDraft) =>
+  invoke<WikiChapterDraft[]>('store_wiki_chapter_draft', { account, bookId, draft });
+export const removeWikiChapterDraft = (account: string, bookId: string, chapterUrl: string) =>
+  invoke<void>('remove_wiki_chapter_draft', { account, bookId, chapterUrl });
+export const saveWikiChapterBatch = (account: string, bookId: string) =>
+  invoke<WikiChapterBatchReport>('save_wiki_chapter_batch', { account, bookId });
 export const saveWikiChapterEdit = (draft: WikiChapterEdit & { account: string; book_id: string; chapter_url: string }) =>
-  invoke<void>('save_wiki_chapter_edit', { draft });
+  invoke<string | null>('save_wiki_chapter_edit', { draft });
 export const refreshWikiBookDetail = (account: string, bookId: string) =>
   invoke<WikiWorks>('refresh_wiki_book_detail', { account, bookId });
 
