@@ -37,7 +37,6 @@ export function pressTime(value: unknown) {
 export function pressContent(source: unknown, format: unknown, base: string, translations = new Map<string, string>()) {
   const result = document.createElement('div');
   const text: string[] = [];
-  const spoken: string[] = [];
   const inert = document.createElement('template');
   const body = typeof source === 'string' ? source : '';
   try {
@@ -53,9 +52,8 @@ export function pressContent(source: unknown, format: unknown, base: string, tra
       const value = raw.trim();
       if (value && !parent.closest('pre,code')) text.push(value);
       const translated = parent.closest('pre,code') ? undefined : translations.get(value);
-      const display = translated === undefined ? raw : raw.replace(value, translated);
+      const display = translated === undefined ? raw : raw.replace(value, () => translated);
       parent.append(document.createTextNode(display));
-      spoken.push(display);
       return;
     }
     if (!(node instanceof Element) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
@@ -67,6 +65,7 @@ export function pressContent(source: unknown, format: unknown, base: string, tra
       if (url) {
         const link = document.createElement('a');
         link.href = url;
+        link.dataset.pressSkipSpeech = '';
         link.textContent = 'Mở nội dung nhúng';
         parent.append(link);
       }
@@ -88,9 +87,66 @@ export function pressContent(source: unknown, format: unknown, base: string, tra
       parent.append(element);
     }
     for (const child of node.childNodes) copy(child, element, depth + 1);
-    if (lineBreak.has(tag)) spoken.push('\n');
   }
 
   for (const node of inert.content.childNodes) copy(node, result, 0);
-  return { html: result.innerHTML, inputs: text, spoken: spoken.join('').trim() };
+  return { html: result.innerHTML, inputs: text };
+}
+
+export function pressSpeech(root: HTMLElement) {
+  const spans: { node: Text; start: number }[] = [];
+  const parts: string[] = [];
+  let length = 0;
+  const append = (value: string) => {
+    parts.push(value);
+    length += value.length;
+  };
+  function collect(node: Node, bodyStart: number) {
+    if (node instanceof Text) {
+      if (node.length && (length > bodyStart || node.data.trim())) {
+        spans.push({ node, start: length });
+        append(node.data);
+      }
+      return;
+    }
+    if (!(node instanceof HTMLElement) || node.hidden || node.hasAttribute('data-press-skip-speech')) return;
+    const breakLine = lineBreak.has(node.localName);
+    if (breakLine && length > bodyStart && !parts.at(-1)?.endsWith('\n')) append('\n');
+    const children = node instanceof HTMLDetailsElement && !node.open ? [...node.children].filter(child => child.localName === 'summary').slice(0, 1) : node.childNodes;
+    for (const child of children) collect(child, bodyStart);
+    if (breakLine && length > bodyStart && !parts.at(-1)?.endsWith('\n')) append('\n');
+  }
+
+  for (const body of root.querySelectorAll<HTMLElement>('[data-press-speech]')) {
+    if (!body.textContent?.trim()) continue;
+    if (length) append('\n\n');
+    const author = body.closest('.forum-post')?.querySelector<HTMLElement>('[data-press-author]');
+    if (author?.textContent?.trim()) {
+      collect(author, length);
+      append(': ');
+    }
+    const bodyStart = length;
+    for (const child of body.childNodes) collect(child, bodyStart);
+  }
+
+  const raw = parts.join('');
+  const text = raw.trim();
+  const leading = raw.length - raw.trimStart().length;
+  return {
+    text,
+    ranges(from: number, to: number) {
+      const ranges: Range[] = [];
+      for (const { node, start } of spans) {
+        if (start >= to + leading) break;
+        const left = Math.max(0, from + leading - start);
+        const right = Math.min(node.length, to + leading - start);
+        if (left >= right || !node.isConnected) continue;
+        const range = document.createRange();
+        range.setStart(node, left);
+        range.setEnd(node, right);
+        ranges.push(range);
+      }
+      return ranges;
+    },
+  };
 }

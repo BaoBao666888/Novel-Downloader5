@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import BackButton from './BackButton.svelte';
   import ReaderLoading from './ReaderLoading.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import VBookComments from './VBookComments.svelte';
   import { readerPrefs } from './reader-preferences';
-  import { listeningRequest } from './reader-listening';
+  import { listeningPosition, listeningRequest } from './reader-listening';
   import { observeReadingTime } from './reading-time.svelte';
   import type { OnlineVisit } from './reader-history';
   import { toast } from './toasts';
-  import { pressContent, pressLink, pressTime, pressTitle } from './vbook-press';
+  import { pressContent, pressLink, pressSpeech, pressTime, pressTitle } from './vbook-press';
   import {
     vbookArticle, vbookForumPosts, vbookOpenWebsite,
     type InstalledExtension, type VBookArticle, type VBookForumPage, type VBookForumPost, type VBookListSource,
@@ -38,6 +38,12 @@
   let translations = $state.raw(new Map<string, string>());
   let authorTranslations = $state.raw(new Map<string, string>());
   let heading: HTMLHeadingElement;
+  let speechRoot = $state<HTMLDivElement>();
+  let speech = $state.raw<ReturnType<typeof pressSpeech>>();
+  let spokenRanges = $state.raw<Range[]>([]);
+  let detached = $state(false);
+  let awayFromSpeech = $state(false);
+  const speechAnchor = $derived(JSON.stringify(['press', extension.id, visit.url, token]));
   let currentRequest = 0;
   const pages = new Map<string, VBookForumPage>();
   const rawTitle = $derived(article?.name ? pressTitle(article.name) : visit.title);
@@ -124,14 +130,70 @@
     openWebsite(link.href);
   }
 
+  function visibleSpeechRect() {
+    return spokenRanges.flatMap(range => Array.from(range.getClientRects())).find(rect => rect.width && rect.height);
+  }
+
+  function syncSpeechScroll() {
+    const rect = visibleSpeechRect();
+    if (!rect) return;
+    const bottom = window.innerHeight - (window.matchMedia('(max-width: 760px)').matches ? 68 : 16);
+    awayFromSpeech = rect.top < 16 || rect.bottom > bottom;
+    if (!awayFromSpeech) detached = false;
+  }
+
+  function revealSpeech() {
+    const rect = visibleSpeechRect();
+    if (rect && awayFromSpeech) window.scrollBy({ top: rect.top - window.innerHeight * .3, behavior: 'instant' });
+  }
+
+  function onSpeechScroll() {
+    if (!spokenRanges.length) return;
+    syncSpeechScroll();
+    detached = awayFromSpeech;
+  }
+
+  function detachSpeech() {
+    if (spokenRanges.length) detached = true;
+  }
+
+  $effect(() => {
+    // Refresh the node map after changes to the rendered page or its translation.
+    const root = speechRoot;
+    if (active && !pending && !error && (article || page)) {
+      void translations;
+      void authorTranslations;
+      speech = root && pressSpeech(root);
+    } else {
+      speech = undefined;
+    }
+  });
+
+  $effect(() => {
+    const position = $listeningPosition;
+    const source = speech;
+    const ranges = position && source && position.anchor === speechAnchor && position.text === source.text
+      ? source.ranges(position.start, position.end) : [];
+    spokenRanges = ranges;
+    if (!ranges.length) {
+      awayFromSpeech = false;
+      return;
+    }
+    const registry = globalThis.CSS?.highlights;
+    if (registry && typeof Highlight === 'function') registry.set('studio-press-listening', new Highlight(...ranges));
+    untrack(() => {
+      const pausedFollow = detached;
+      syncSpeechScroll();
+      if (!pausedFollow) revealSpeech();
+    });
+    return () => { registry?.delete('studio-press-listening'); };
+  });
+
   function readAloud() {
-    const spoken = article ? pressContent(article.content, article.content_format, visit.url, translations).spoken
-      : postBodies.map(({ post, body }) => [
-        authorTranslations.get(post.user?.name ?? '') ?? post.user?.name,
-        translations.size ? pressContent(post.content, post.content_format, visit.url, translations).spoken : body.spoken,
-      ].filter(Boolean).join(': ')).join('\n\n');
-    if (!spoken.trim()) return;
-    const current = { title, text: spoken, anchor: JSON.stringify([extension.id, visit.url, token]) };
+    speech = speechRoot && pressSpeech(speechRoot);
+    if (!speech?.text) return;
+    detached = false;
+    const current = { title, text: speech.text, anchor: speechAnchor };
     listeningRequest.set({ title, cover, index: 0, total: 1, current, load: async () => current });
   }
 </script>
@@ -139,6 +201,8 @@
 {#snippet richText(source: unknown, format: unknown, fallback: {html: string})}
   {@html translations.size ? pressContent(source, format, visit.url, translations).html : fallback.html}
 {/snippet}
+
+<svelte:window onscroll={onSpeechScroll} onwheel={detachSpeech} ontouchmove={detachSpeech} />
 
 <section class="press-reader reader-paper" class:forum data-paper={$readerPrefs.paper}
   data-width={$readerPrefs.width} data-font={$readerPrefs.font}
@@ -152,7 +216,7 @@
         sourceLanguage={extension.locale} chapterIdentity={forum ? token : visit.url} controlLabel="Dịch bài viết"
         kind="chapterContent" text={inputs} titles={[rawTitle]} {authors}
         onResult={value => translations = value} onAuthors={value => authorTranslations = value} />
-      <button type="button" class="studio-icon-btn" title="Nghe bài viết" aria-label="Nghe bài viết" onclick={readAloud}>
+      <button type="button" class="studio-icon-btn" title="Nghe bài viết" aria-label="Nghe bài viết" disabled={!speech?.text} onclick={readAloud}>
         <StudioIcon name="headphones" size={19} />
       </button>
     {/if}
@@ -161,7 +225,7 @@
     </button>
   </header>
 
-  <div class="press-content">
+  <div class="press-content" bind:this={speechRoot}>
     <h1 bind:this={heading} tabindex="-1">{title}</h1>
     {#if pending}
       <div class="press-placeholder"><ReaderLoading message="Đang tải bài viết" /></div>
@@ -184,7 +248,7 @@
         {/if}
         {#if cover}<img class="press-hero" src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="reader-prose press-prose" onclick={openContentLink}>
+        <div class="reader-prose press-prose" data-press-speech onclick={openContentLink}>
           {@render richText(article.content, article.content_format, articleBody)}
         </div>
         {#if article.tags.length}
@@ -223,8 +287,8 @@
               {#if avatar}<img class="press-avatar" src={avatar} alt="" loading="lazy" referrerpolicy="no-referrer" />
               {:else}<span class="press-avatar" aria-hidden="true"><StudioIcon name="account" size={18} /></span>{/if}
               <div class="forum-author">
-                {#if profile}<button type="button" class="press-text-link" onclick={() => openWebsite(profile)}>{name}</button>
-                {:else}<strong>{name}</strong>{/if}
+                {#if profile}<button type="button" class="press-text-link" data-press-author onclick={() => openWebsite(profile)}>{name}</button>
+                {:else}<strong data-press-author>{name}</strong>{/if}
                 <small>{[post.user?.role, post.user?.title, pressTime(post.time)].filter(Boolean).join(' · ')}</small>
               </div>
               {#if post.is_op}<small class="press-badge">Chủ đề</small>{/if}
@@ -235,7 +299,7 @@
             </header>
             {#if post.reply_to?.floor || post.reply_to?.user}<small class="press-reply">Trả lời {[post.reply_to.floor, post.reply_to.user].filter(Boolean).join(' · ')}</small>{/if}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="reader-prose press-prose" onclick={openContentLink}>{@render richText(post.content, post.content_format, body)}</div>
+            <div class="reader-prose press-prose" data-press-speech onclick={openContentLink}>{@render richText(post.content, post.content_format, body)}</div>
             {#if Array.isArray(post.attachments) && post.attachments.length}
               <ul class="press-attachments" aria-label="Tệp đính kèm">
                 {#each post.attachments as file}
@@ -286,9 +350,22 @@
       {/if}
     {/if}
   </div>
+  {#if spokenRanges.length && detached && awayFromSpeech}
+    <button type="button" class="button icon-label press-resume" onclick={() => { detached = false; revealSpeech(); }}>
+      <StudioIcon name="headphones" size={17} /> Về đoạn đang nghe
+    </button>
+  {/if}
 </section>
 
 <style>
+  :global(.press-reader ::highlight(studio-press-listening)) {
+    color: var(--reader-ink);
+    background-color: color-mix(in srgb, var(--accent) 31%, var(--reader-page));
+  }
+  .press-resume {
+    position: fixed; z-index: 12; left: 50%; bottom: calc(var(--studio-dock, 0px) + 58px);
+    transform: translateX(-50%); white-space: nowrap; background: var(--sheet); box-shadow: 0 3px 18px #0003;
+  }
   .press-reader { border: 1px solid var(--reader-rule); border-radius: 16px; min-inline-size: 0; margin-block-end: 16px; }
   .press-toolbar { display: flex; gap: clamp(2px, 1vw, 12px); align-items: center; padding: 8px clamp(8px, 2vw, 24px); border-block-end: 1px solid var(--reader-rule); }
   .press-toolbar > span { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 620; }
