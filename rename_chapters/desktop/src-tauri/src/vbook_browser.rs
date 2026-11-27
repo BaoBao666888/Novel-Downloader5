@@ -403,6 +403,18 @@ impl Drop for DesktopVBookBrowserBackend {
 }
 
 impl VBookBrowserBackend for DesktopVBookBrowserBackend {
+    fn source_cookie(&self, source: &str) -> Result<String, CoreError> {
+        Ok(crate::shared_browser::export_cookies_for_url(
+            &self.app, source,
+        )?)
+    }
+
+    fn set_source_cookie(&self, source: &str, value: &str) -> Result<(), CoreError> {
+        Ok(crate::shared_browser::set_site_cookie(
+            &self.app, source, value,
+        )?)
+    }
+
     fn create_session(&self) -> Result<String, CoreError> {
         let id = format!("vb-{}", self.next_session.fetch_add(1, Ordering::Relaxed));
         let label = format!("vbook-bridge-{id}");

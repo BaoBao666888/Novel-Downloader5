@@ -39,13 +39,25 @@ pub trait VBookBrowserBackend: Send + Sync {
         timeout_ms: u64,
     ) -> Result<(), CoreError>;
     fn close_session(&self, session_id: &str) -> Result<(), CoreError>;
+    fn source_cookie(&self, _source: &str) -> Result<String, CoreError> {
+        Err("Shared browser cookie store unavailable".into())
+    }
+    fn set_source_cookie(&self, _source: &str, _value: &str) -> Result<(), CoreError> {
+        Err("Shared browser cookie store unavailable".into())
+    }
 }
 
 const MAX_SCOPED_SESSIONS: usize = 8;
 
+#[derive(Default)]
+struct RunnerScope {
+    sessions: HashSet<String>,
+    source: Option<url::Url>,
+}
+
 struct BridgeSessions {
     backend: Arc<dyn VBookBrowserBackend>,
-    owners: Mutex<HashMap<String, HashSet<String>>>,
+    owners: Mutex<HashMap<String, RunnerScope>>,
 }
 
 pub struct VBookBrowserScope {
@@ -62,6 +74,27 @@ impl VBookBrowserScope {
     pub fn token(&self) -> &str {
         &self.token
     }
+
+    pub(crate) fn bind_source(&self, value: &str) -> Result<bool, CoreError> {
+        let Ok(url) = url::Url::parse(value) else {
+            return Ok(false);
+        };
+        if !matches!(url.scheme(), "http" | "https")
+            || url.host_str().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return Ok(false);
+        }
+        self.sessions
+            .owners
+            .lock()
+            .map_err(|_| "WebView session state unavailable")?
+            .get_mut(&self.token)
+            .ok_or("WebView runner has ended")?
+            .source = Some(url);
+        Ok(true)
+    }
 }
 
 impl Drop for VBookBrowserScope {
@@ -72,7 +105,7 @@ impl Drop for VBookBrowserScope {
             .lock()
             .ok()
             .and_then(|mut owners| owners.remove(&self.token));
-        for id in owned.into_iter().flatten() {
+        for id in owned.into_iter().flat_map(|scope| scope.sessions) {
             let _ = self.sessions.backend.close_session(&id);
         }
     }
@@ -96,22 +129,55 @@ impl BridgeSessions {
             let Some(owned) = owners.get_mut(token) else {
                 return json!({"ok": false, "error": "WebView runner has ended"});
             };
+            if matches!(op, "GET_SOURCE_COOKIE" | "SET_SOURCE_COOKIE") {
+                let Some(source) = owned.source.clone() else {
+                    return json!({"ok": false, "error": "WebView runner has no source"});
+                };
+                drop(owners);
+                let source = match payload.get("url").and_then(Value::as_str) {
+                    Some(raw) => match url::Url::parse(raw) {
+                        Ok(url)
+                            if matches!(url.scheme(), "http" | "https")
+                                && url.origin() == source.origin()
+                                && url.username().is_empty()
+                                && url.password().is_none() =>
+                        {
+                            url
+                        }
+                        _ => {
+                            return json!({"ok": false, "error": "Cookie URL must match the source"});
+                        }
+                    },
+                    None => source,
+                };
+                let reply = if op == "GET_SOURCE_COOKIE" {
+                    self.backend
+                        .source_cookie(source.as_str())
+                        .map(|value| json!({"ok": true, "value": value}))
+                } else {
+                    self.backend
+                        .set_source_cookie(source.as_str(), req_str(payload, "value"))
+                        .map(|()| json!({"ok": true}))
+                };
+                return reply
+                    .unwrap_or_else(|error| json!({"ok": false, "error": error.to_string()}));
+            }
             if op == "CREATE_SESSION" {
-                if owned.len() >= MAX_SCOPED_SESSIONS {
+                if owned.sessions.len() >= MAX_SCOPED_SESSIONS {
                     return json!({"ok": false, "error": "Too many open WebView sessions"});
                 }
                 // Keep registration and creation together so revocation also collects sessions
                 // whose CREATE_SESSION reply has not reached the runner.
                 let reply = dispatch_bridge_op(payload, self.backend.as_ref());
                 if let Some(id) = reply.get("session_id").and_then(Value::as_str) {
-                    owned.insert(id.to_owned());
+                    owned.sessions.insert(id.to_owned());
                 }
                 return reply;
             }
-            if !owned.contains(id) {
+            if !owned.sessions.contains(id) {
                 return json!({"ok": false, "error": "WebView session does not belong to this runner"});
             }
-        } else if !id.is_empty() && owners.values().any(|owned| owned.contains(id)) {
+        } else if !id.is_empty() && owners.values().any(|owned| owned.sessions.contains(id)) {
             return json!({"ok": false, "error": "WebView session belongs to another runner"});
         }
 
@@ -124,7 +190,7 @@ impl BridgeSessions {
             && let Ok(mut owners) = self.owners.lock()
             && let Some(owned) = owners.get_mut(token)
         {
-            owned.remove(id);
+            owned.sessions.remove(id);
         }
         response
     }
@@ -197,7 +263,7 @@ impl VBookBrowserBridgeServer {
             .owners
             .lock()
             .map_err(|_| "WebView session state unavailable")?
-            .insert(token.clone(), HashSet::new());
+            .insert(token.clone(), RunnerScope::default());
         Ok(VBookBrowserScope {
             endpoint_url: self.endpoint_url.clone(),
             token,
@@ -769,6 +835,48 @@ mod tests {
             )
             .1["ok"],
             json!(true)
+        );
+    }
+
+    #[test]
+    fn source_cookie_bridge_requires_a_matching_runner_origin() {
+        let server =
+            VBookBrowserBridgeServer::start(Arc::new(MemoryBrowserBackend::default())).unwrap();
+        let scope = server.open_runner_scope().unwrap();
+        let send = |token, request| raw_post(server.endpoint_url(), token, &request).1;
+        let get = json!({"op": "GET_SOURCE_COOKIE"});
+        assert_eq!(
+            send(scope.token(), get.clone())["error"],
+            "WebView runner has no source"
+        );
+        assert!(!scope.bind_source("https://user@source.example/").unwrap());
+        assert!(
+            scope
+                .bind_source("https://source.example:9443/start")
+                .unwrap()
+        );
+        assert_eq!(send(server.token(), get.clone())["ok"], false);
+        for url in [
+            "https://other.example:9443/",
+            "https://source.example/",
+            "http://source.example:9443/",
+            "https://user@source.example:9443/",
+            "blob:https://source.example:9443/example",
+        ] {
+            assert_eq!(
+                send(
+                    scope.token(),
+                    json!({"op": "GET_SOURCE_COOKIE", "url": url})
+                )["error"],
+                "Cookie URL must match the source"
+            );
+        }
+        assert_eq!(
+            send(
+                scope.token(),
+                json!({"op": "GET_SOURCE_COOKIE", "url": "https://source.example:9443/chapter"})
+            )["error"],
+            "Shared browser cookie store unavailable"
         );
     }
 

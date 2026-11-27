@@ -1216,6 +1216,44 @@ pub fn site_cookie_header(
         .join("; "))
 }
 
+/// Apply a single Set-Cookie value without replacing the other cookies of the source.
+pub(crate) fn set_site_cookie(app: &AppHandle, raw_url: &str, value: &str) -> Result<(), String> {
+    const INVALID: &str = "Cookie không hợp lệ.";
+    const SAVE_ERROR: &str = "Không lưu được cookie của trang web.";
+    if value.trim().is_empty() {
+        return Ok(());
+    }
+    if value.len() > 4096 || !value.bytes().all(|byte| (32..127).contains(&byte)) {
+        return Err(INVALID.into());
+    }
+    let target = parse_web_url(raw_url)?;
+    let host = target.host_str().ok_or(INVALID)?;
+    let mut cookie = Cookie::parse(value.to_owned()).map_err(|_| INVALID)?;
+    if cookie
+        .domain()
+        .is_some_and(|domain| !domain.eq_ignore_ascii_case(host))
+        || (cookie.secure() == Some(true) && target.scheme() != "https")
+    {
+        return Err(INVALID.into());
+    }
+    cookie.set_domain(host.to_owned());
+    if !cookie.path().is_some_and(|path| path.starts_with('/')) {
+        let (directory, _) = target.path().rsplit_once('/').unwrap_or(("", ""));
+        cookie.set_path(if directory.is_empty() { "/" } else { directory }.to_owned());
+    }
+    note_cookie_target(app, &target);
+    let state = app.state::<SharedBrowserState>();
+    let _guard = state.cookies.lock().map_err(|_| "Kho cookie đang bận.")?;
+    let view = cookie_webview(app)?;
+    if cookie.max_age().is_some_and(|age| !age.is_positive()) {
+        view.delete_cookie(cookie).map_err(|_| SAVE_ERROR)?;
+    } else {
+        view.set_cookie(cookie).map_err(|_| SAVE_ERROR)?;
+    }
+    schedule_cookie_checkpoint(app);
+    Ok(())
+}
+
 pub fn export_cookies_for_url(app: &AppHandle, raw_url: &str) -> Result<String, String> {
     site_cookie_header(app, raw_url, None, None)
 }
