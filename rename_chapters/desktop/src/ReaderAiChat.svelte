@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import StudioIcon from './StudioIcon.svelte';
   import { vbookAiChat, vbookGetSnapshot, type InstalledExtension, type ReaderAiToolContext, type VBookChatMessage } from './studio';
 
   type ReadingContext = { key: string; book: string; chapter: string; text: string; tools?: ReaderAiToolContext };
 
+  let { embedded = false, active = true, onSettings }: {
+    embedded?: boolean; active?: boolean; onSettings?: () => void;
+  } = $props();
   const id = $props.id();
   const excerptLimit = 7000;
-  let dialog: HTMLDialogElement;
+  let dialog = $state<HTMLDialogElement>();
   let input = $state<HTMLTextAreaElement>();
   let transcript: HTMLDivElement;
   let context = $state<ReadingContext | null>(null);
@@ -62,7 +65,15 @@
       allowTools = false;
     }
     context = { ...next, text: Array.from(next.text.trim().slice(0, excerptLimit * 2)).slice(0, excerptLimit).join('') };
-    if (!dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) dialog.showModal();
+    await loadProviders();
+  }
+
+  $effect(() => {
+    if (embedded && active) untrack(() => void loadProviders());
+  });
+
+  async function loadProviders() {
     if (loading || busy) return;
     loading = true;
     error = '';
@@ -78,7 +89,7 @@
     } finally {
       loading = false;
       await tick();
-      if (dialog.open) input?.focus();
+      if (dialog?.open) input?.focus();
     }
   }
 
@@ -139,16 +150,22 @@
   }
 </script>
 
-<dialog class="chapter-chat" bind:this={dialog} aria-labelledby={id}>
+{#snippet chatPanel()}
   <header class="chat-header">
     <span class="chat-mark"><StudioIcon name="chat" size={21} /></span>
     <div>
-      <h2 id={id}>Hỏi AI</h2>
+      <h2 id={id}>{embedded ? 'AI Chat' : 'Hỏi AI'}</h2>
       {#if context?.chapter}<p title={context.chapter}>{context.chapter}</p>{/if}
     </div>
-    <button type="button" class="studio-icon-btn" title="Đóng" aria-label="Đóng" onclick={() => dialog.close()}>
-      <StudioIcon name="close" size={19} />
-    </button>
+    {#if embedded && onSettings}
+      <button type="button" class="studio-icon-btn" title="Quyền công cụ AI" aria-label="Quyền công cụ AI" onclick={onSettings}>
+        <StudioIcon name="settings" size={19} />
+      </button>
+    {:else if !embedded}
+      <button type="button" class="studio-icon-btn" title="Đóng" aria-label="Đóng" onclick={() => dialog?.close()}>
+        <StudioIcon name="close" size={19} />
+      </button>
+    {/if}
   </header>
 
   {#if providers.length}
@@ -178,7 +195,7 @@
           <strong>Chưa có nguồn AI</strong>
           <p>Cài nguồn Trợ lý AI từ Kho nguồn vBook.</p>
         {:else}
-          <p>Hỏi về nhân vật, tình tiết hoặc một đoạn khó hiểu.</p>
+          <p>{embedded ? 'Đặt câu hỏi hoặc tra cứu Thư viện.' : 'Hỏi về nhân vật, tình tiết hoặc một đoạn khó hiểu.'}</p>
         {/if}
       </div>
     {/each}
@@ -213,10 +230,16 @@
       </div>
     </form>
   {/if}
-</dialog>
+{/snippet}
+
+{#if embedded}
+  <section class="chapter-chat inline-chat" aria-labelledby={id}>{@render chatPanel()}</section>
+{:else}
+  <dialog class="chapter-chat" bind:this={dialog} aria-labelledby={id}>{@render chatPanel()}</dialog>
+{/if}
 
 <style>
-  .chapter-chat[open] {
+  .chapter-chat[open], .inline-chat {
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr) auto auto;
     width: min(456px, calc(100vw - 24px));
@@ -228,6 +251,15 @@
     background: var(--paper);
     color: var(--ink);
     animation: chat-enter 160ms ease-out;
+  }
+  .inline-chat {
+    width: min(100%, 820px);
+    height: max(360px, calc(100dvh - var(--studio-dock, 0px) - 72px));
+    max-height: 780px;
+    margin-inline: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    animation: none;
   }
   @keyframes chat-enter { from { opacity: 0; transform: translateX(10px); } }
   .chat-header {

@@ -34,6 +34,9 @@
   import { readerBehavior } from './reader-behavior';
   import { onMount, tick } from 'svelte';
   import VBookSourceBrowser from './VBookSourceBrowser.svelte';
+  import VBookPressReader from './VBookPressReader.svelte';
+  import { isPress, pressTitle } from './vbook-press';
+  import type { VBookSearchItem } from './studio';
   import VBookComments from './VBookComments.svelte';
   import VBookPlayback from './VBookPlayback.svelte';
   import { declaredAudio, isHls, makePlayable, mediaUrl, subtitleHeaders, webviewPayload, type Playable } from './vbook-playback';
@@ -193,7 +196,8 @@
   let actionPending = $state(false);
 
   // Browse installed sources and their book pages.
-  type ReaderPage = 'sources' | 'extension' | 'book' | 'chapter' | 'engine' | 'history';
+  type ReaderPage = 'sources' | 'extension' | 'book' | 'chapter' | 'engine' | 'history' | 'press';
+  let pressVisit = $state<OnlineVisit | null>(null);
   let shortFeed = $state<(ShortList & { current: number; exhausted: boolean })>();
   let shortFetching: Promise<void> | undefined;
   let shortWheel = 0;
@@ -1242,6 +1246,10 @@
 
   async function loadExploreBookByUrl(bookUrl: string, readStandalone = true) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
+    if (isPress(exploreTarget.ext_type)) {
+      openPress(exploreTarget, bookUrl);
+      return;
+    }
     if (bookAddress !== bookUrl) shuffledEpisodes.clear();
     bookAddress = bookUrl;
     bookTocSearch = '';
@@ -1427,8 +1435,27 @@
     stepShort(Math.sign(event.deltaY));
   }
 
-  async function openExploreItem(url: string, itemType?: string) {
+  function openPress(extension: InstalledExtension, url: string, name = '', cover = '') {
+    pressVisit = {
+      extension: extension.id, source: extension.name, url, chapterUrl: '', chapter: '',
+      title: pressTitle(name) || extension.name, cover, contentType: extension.ext_type,
+    };
+    savePressVisit(pressVisit, extension);
+    showReaderPage('press');
+  }
+
+  function savePressVisit(visit: OnlineVisit, extension: InstalledExtension) {
+    const keep = extension.config_schema.ignore !== true &&
+      extension.user_config.ignore !== true && extension.user_config.ignore !== 'true';
+    if (keep) void rememberReading(visit, true).catch(cause => toast('error', String(cause)));
+  }
+
+  async function openExploreItem(url: string, itemType?: string, item?: VBookSearchItem) {
     if (!exploreTarget || exploreBusy || batchBusy) return;
+    if (isPress(exploreTarget.ext_type)) {
+      openPress(exploreTarget, url, item?.name, item?.cover);
+      return;
+    }
     if (itemType === 'short') {
       openShort({ items: [{ url, title: '' }], selected: url, more: async () => [] });
       return;
@@ -1478,7 +1505,7 @@
       url = new URL(exploreDirectUrl.trim());
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
     } catch {
-      toast('error', 'Hãy dán địa chỉ truyện bắt đầu bằng http hoặc https.');
+      toast('error', 'Hãy dán một liên kết bắt đầu bằng http hoặc https.');
       return;
     }
     const matches = extensionsForUrl(url, snapshot?.installed ?? []);
@@ -1620,6 +1647,11 @@
       browseId = null;
       setReaderPage('sources');
       fromLibrary = true;
+    }
+    if (isPress(ext.ext_type)) {
+      selectSource(ext);
+      openPress(ext, visit.url, visit.title, visit.cover);
+      return;
     }
     const [manifest, local] = await Promise.all([
       readSavedManifest(visit).catch(() => null),
@@ -2704,13 +2736,13 @@
 
 
 <dialog class="vbook-dialog url-dialog" bind:this={urlDialog} aria-labelledby="vbook-url-title">
-  <h2 id="vbook-url-title">Mở truyện từ link</h2>
+  <h2 id="vbook-url-title">Mở liên kết</h2>
 <form class="reader-url" onsubmit={openExploreByUrl} novalidate>
-  <label for="vbook-direct-url-input">Link truyện</label>
+  <label for="vbook-direct-url-input">Liên kết</label>
   <div class="repo-form-row">
-    <input id="vbook-direct-url-input" type="url" placeholder="Dán link truyện…" bind:value={exploreDirectUrl}
+    <input id="vbook-direct-url-input" type="url" placeholder="Dán liên kết…" bind:value={exploreDirectUrl}
       oninput={() => { urlMatches = []; }} />
-    <button id="vbook-direct-url-btn" class="button primary" type="submit" disabled={!snapshot || !exploreDirectUrl.trim() || exploreBusy || batchBusy}>Mở truyện</button>
+    <button id="vbook-direct-url-btn" class="button primary" type="submit" disabled={!snapshot || !exploreDirectUrl.trim() || exploreBusy || batchBusy}>Mở</button>
   </div>
     {#if urlMatches.length}
     <div class="detail-links" aria-label="Nguồn hỗ trợ">
@@ -3320,9 +3352,9 @@
         </ul>
 {/snippet}
 
-{#if (readerPage === 'extension' || readerPage === 'book' || readerPage === 'chapter') && exploreTarget}
+{#if (readerPage === 'extension' || readerPage === 'book' || readerPage === 'chapter' || readerPage === 'press') && exploreTarget}
 <section class="vbook-reader-page" class:has-book-actions={readerPage === 'book' && Boolean(exploreDetail || exploreToc.length)}>
-  {#if readerPage !== 'chapter'}
+  {#if readerPage === 'book' || readerPage === 'extension'}
   <header class="reader-page-header">
     <BackButton onclick={goBack} disabled={batchBusy || exploreBusy} />
     <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? displayed(exploreDetail?.name || exploreTarget.name) : currentBrowse?.list?.title || exploreTarget.name}</h1>
@@ -3353,6 +3385,11 @@
         <StudioIcon name="link" size={17} /> Mở link truyện
       </button>
     {/if}
+  {:else if readerPage === 'press' && pressVisit}
+    {#key pressVisit.url}
+      <VBookPressReader extension={exploreTarget} visit={pressVisit} {active} onBack={goBack}
+        onMetadata={(visit, extension) => savePressVisit(visit, extension)} />
+    {/key}
   {:else if readerPage === 'book'}
     {#if exploreDetail || exploreToc.length}
             <div class="book-actions" role="group" aria-label="Thao tác truyện">

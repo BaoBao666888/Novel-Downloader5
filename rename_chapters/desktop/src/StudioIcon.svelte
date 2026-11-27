@@ -1,5 +1,6 @@
 <script module lang="ts">
   const paths = {
+    home: 'M3 10 12 3l9 7 M5 9v12h5v-7h4v7h5V9',
     library: 'M4 5h4v14H4z M8 19h5V5H8 M15 6l4-1 4 13-4 1z',
     edit: 'm4 16 11-11 4 4L8 20l-5 1z M13 7l4 4 M12 20h8',
     files: 'M3 19V5h7l2 3h9v11z',

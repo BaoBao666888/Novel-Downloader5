@@ -383,7 +383,7 @@ main.browser-main {
     border-block-start: 1px solid var(--line);
   }
   .masthead :is(.brand, .rail-theme) { display: none; }
-  .area-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+  .area-nav { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
   .area-nav button { flex-direction: column; gap: 2px; padding-inline: 3px; min-width: 0; }
   .area-nav button[aria-current="page"]::before { content: none; }
   .area-nav .rail-label { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; opacity: 1; }

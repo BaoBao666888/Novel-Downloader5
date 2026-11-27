@@ -1419,6 +1419,39 @@ pub async fn vbook_detail(
 }
 
 #[tauri::command]
+pub async fn vbook_article(
+    app: AppHandle,
+    installed_id: String,
+    url: String,
+) -> Result<novel_studio_core::vbook::press::Article, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store(&app)?;
+        VBookRunnerService::new(&store)
+            .article(&installed_id, &url, &mut open_executor(&app))
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_forum_posts(
+    app: AppHandle,
+    installed_id: String,
+    url: String,
+    page: String,
+) -> Result<novel_studio_core::vbook::press::ForumPage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store(&app)?;
+        VBookRunnerService::new(&store)
+            .forum_posts(&installed_id, &url, &page, &mut open_executor(&app))
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
 pub async fn vbook_toc(
     app: AppHandle,
     installed_id: String,
@@ -1659,7 +1692,16 @@ pub async fn vbook_ai_chat(
     messages: Vec<VBookChatMessage>,
     selected_model: String,
 ) -> Result<VBookAiReply, String> {
-    run_ai_chat(app, installed_id, messages, selected_model, None, None).await
+    run_ai_chat(
+        app,
+        installed_id,
+        messages,
+        selected_model,
+        None,
+        None,
+        false,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -1670,6 +1712,7 @@ pub async fn vbook_ai_chat_stream(
     selected_model: String,
     on_token: tauri::ipc::Channel<String>,
     reader_context: Option<crate::reader_ai::ReaderAiContext>,
+    use_library_tools: Option<bool>,
 ) -> Result<VBookAiReply, String> {
     run_ai_chat(
         app,
@@ -1678,6 +1721,7 @@ pub async fn vbook_ai_chat_stream(
         selected_model,
         Some(on_token),
         reader_context,
+        use_library_tools.unwrap_or(false),
     )
     .await
 }
@@ -1689,6 +1733,7 @@ async fn run_ai_chat(
     selected_model: String,
     on_token: Option<tauri::ipc::Channel<String>>,
     reader_context: Option<crate::reader_ai::ReaderAiContext>,
+    use_library_tools: bool,
 ) -> Result<VBookAiReply, String> {
     if messages.len() > 64
         || messages
@@ -1702,11 +1747,15 @@ async fn run_ai_chat(
     tauri::async_runtime::spawn_blocking(move || {
         let store = open_store(&app)?;
         let mut exec = open_executor(&app);
-        if let Some(context) = reader_context {
-            if !matches!(exec, CoreVBookExecutor::Sidecar(_)) {
-                return Err("Hãy chọn bộ chạy Rust trong Cài đặt để AI tra truyện.".into());
-            }
-            let tools = context.tools(app.clone()).map_err(|err| err.to_string())?;
+        if reader_context.is_some() && !matches!(exec, CoreVBookExecutor::Sidecar(_)) {
+            return Err("Hãy chọn bộ chạy Rust trong Cài đặt để AI tra truyện.".into());
+        }
+        if matches!(exec, CoreVBookExecutor::Sidecar(_))
+            && (reader_context.is_some() || use_library_tools)
+            && let Some(tools) =
+                crate::reader_ai::tool_set(app.clone(), reader_context, use_library_tools)
+                    .map_err(|err| err.to_string())?
+        {
             exec = exec.with_reader_ai_tools(tools);
         }
         if let Some(channel) = on_token {

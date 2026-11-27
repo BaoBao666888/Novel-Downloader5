@@ -1728,10 +1728,55 @@ export type VBookSearchItem = {
   item_type: string;
   tag: string;
   action: VBookItemAction | null;
+  press?: {
+    author: string; time: string; avatar: string; replies: string; views: string; board: string;
+    latest_author: string; latest_time: string; pinned: boolean; locked: boolean; hot: boolean;
+    threads: string; posts: string;
+  };
 };
 
 export type VBookSearchPage = {
   items: VBookSearchItem[];
+  next: string | null;
+};
+
+export type VBookArticle = {
+  name: string;
+  author: string;
+  cover: string;
+  time: string;
+  edited_time: string;
+  source_name: string;
+  tags: string[];
+  content: string;
+  content_format: string;
+  comments: VBookListSource[];
+};
+
+type PressScalar = string | number;
+export type VBookForumPost = {
+  id?: PressScalar;
+  floor?: PressScalar;
+  url?: string;
+  is_op?: boolean;
+  time?: PressScalar;
+  user?: { name?: string; avatar?: string; link?: string; role?: string; title?: string; badges?: string[] };
+  content?: string;
+  content_format?: string;
+  signature?: string;
+  signature_format?: string;
+  edited?: { time?: PressScalar; by?: string; reason?: string };
+  likes?: PressScalar;
+  dislikes?: PressScalar;
+  reactions?: { type?: string; count?: PressScalar; icon?: string; users?: string[] }[];
+  reply_to?: { floor?: PressScalar; user?: string };
+  attachments?: { type?: string; link?: string; name?: string; size?: PressScalar }[];
+};
+
+export type VBookForumPage = {
+  posts: VBookForumPost[];
+  page: number | null;
+  total_pages: number | null;
   next: string | null;
 };
 
@@ -1883,6 +1928,11 @@ export const vbookSourceScreen = (installedId: string, request: VBookSourceReque
 
 export const vbookSearch = (installedId: string, query: string, page: string | null = null) =>
   invoke<VBookSearchPage>('vbook_search', { installedId, query, page });
+export const vbookArticle = (installedId: string, url: string) =>
+  invoke<VBookArticle>('vbook_article', { installedId, url });
+export const vbookForumPosts = (installedId: string, url: string, page: string) =>
+  invoke<VBookForumPage>('vbook_forum_posts', { installedId, url, page });
+
 export const vbookDetail = (installedId: string, url: string) =>
   invoke<VBookDetail>('vbook_detail', { installedId, url });
 export const vbookToc = (installedId: string, bookUrl: string) =>
@@ -1913,6 +1963,10 @@ export const vbookTranslateText = (
   model: string,
   style: string,
 ) => invoke<VBookTranslateResult>('vbook_translate_text', { installedId, text, from, to, source, model, style });
+export const getAiToolPermissions = () => invoke<string[]>('get_ai_tool_permissions');
+export const setAiToolPermission = (tool: string, enabled: boolean) =>
+  invoke<string[]>('set_ai_tool_permission', { tool, enabled });
+
 export type ReaderAiToolContext =
   | { source: 'local'; id: number; position: number; percent: number }
   | { source: 'online'; extension: string; book: string; chapter: string; percent: number };
@@ -1928,7 +1982,7 @@ export const vbookAiChat = (
   if (!onToken) return invoke<VBookAiReply>('vbook_ai_chat', args);
   const channel = new Channel<string>();
   channel.onmessage = onToken;
-  return invoke<VBookAiReply>('vbook_ai_chat_stream', { ...args, onToken: channel, readerContext });
+  return invoke<VBookAiReply>('vbook_ai_chat_stream', { ...args, onToken: channel, readerContext, useLibraryTools: true });
 };
 export type VBookDownloadItem = {
   index: number;

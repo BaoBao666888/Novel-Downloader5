@@ -23,6 +23,44 @@ pub enum ItemAction {
     Detail { url: String },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PressListMeta {
+    pub author: String,
+    pub time: String,
+    pub avatar: String,
+    pub replies: String,
+    pub views: String,
+    pub board: String,
+    pub latest_author: String,
+    pub latest_time: String,
+    pub pinned: bool,
+    pub locked: bool,
+    pub hot: bool,
+    pub threads: String,
+    pub posts: String,
+}
+
+impl PressListMeta {
+    fn from_item(item: &Value, host: &str) -> Self {
+        use super::press::scalar;
+        Self {
+            author: field(item, "author"),
+            time: scalar(&item["time"]),
+            avatar: normalize_vbook_link(host, &field(item, "avatar")),
+            replies: scalar(&item["replies"]),
+            views: scalar(&item["views"]),
+            board: field(item, "board"),
+            latest_author: field(&item["last_post"], "user"),
+            latest_time: scalar(&item["last_post"]["time"]),
+            pinned: item["pinned"].as_bool().unwrap_or(false),
+            locked: item["locked"].as_bool().unwrap_or(false),
+            hot: item["hot"].as_bool().unwrap_or(false),
+            threads: scalar(&item["threads"]),
+            posts: scalar(&item["posts"]),
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct ExploreSection {
     pub layout: String,
@@ -179,7 +217,6 @@ pub(super) fn parse_items(
                 cover: normalize_vbook_link(&host, &field(node, "cover")),
                 link,
                 description: html_to_plain_text(&field(node, "description")),
-                host,
                 tag: field(node, "tag"),
                 item_type: if item_type.is_empty() {
                     fallback_type.to_owned()
@@ -187,6 +224,9 @@ pub(super) fn parse_items(
                     item_type
                 },
                 action,
+                press: matches!(fallback_type, "news" | "forum")
+                    .then(|| PressListMeta::from_item(node, &host)),
+                host,
             })
         })
         .collect()
@@ -200,7 +240,16 @@ fn sections(data: &Value, host: &str, fallback_type: &str) -> Vec<ExploreSection
             let layout = field(node, "type").to_ascii_lowercase();
             if !matches!(
                 layout.as_str(),
-                "banner" | "horizontal_list" | "grid" | "list" | "ranking" | "chip"
+                "banner"
+                    | "horizontal_list"
+                    | "grid"
+                    | "list"
+                    | "ranking"
+                    | "chip"
+                    | "news_hero"
+                    | "news_list"
+                    | "board_list"
+                    | "thread_list"
             ) {
                 return None;
             }

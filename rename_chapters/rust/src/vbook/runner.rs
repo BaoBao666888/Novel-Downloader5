@@ -1,4 +1,6 @@
-use super::discovery::{ItemAction, ListSource, list_source, list_sources, parse_items};
+use super::discovery::{
+    ItemAction, ListSource, PressListMeta, list_source, list_sources, parse_items,
+};
 use std::collections::BTreeMap;
 use std::env;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -31,6 +33,8 @@ pub struct VBookSearchItem {
     pub tag: String,
     #[serde(default)]
     pub action: Option<ItemAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<PressListMeta>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,7 +348,7 @@ type ChatTokenHandler = Box<dyn Fn(String) + Send + Sync>;
 pub struct SidecarVBookRunnerExecutor {
     binary: PathBuf,
     chat_tokens: Option<ChatTokenHandler>,
-    ai_tools: Option<Arc<super::ai_tools::ReaderAiTools>>,
+    ai_tools: Option<Arc<super::ai_tools::AiToolSet>>,
     web: ProcessWebContext,
     open_browser_scope: Box<dyn Fn() -> Result<Option<VBookBrowserScope>, CoreError> + Send + Sync>,
 }
@@ -1671,7 +1675,7 @@ impl CoreVBookExecutor {
         }
     }
 
-    pub fn with_reader_ai_tools(mut self, tools: super::ai_tools::ReaderAiTools) -> Self {
+    pub fn with_reader_ai_tools(mut self, tools: super::ai_tools::AiToolSet) -> Self {
         if let Self::Sidecar(runner) = &mut self {
             runner.ai_tools = Some(Arc::new(tools));
         }

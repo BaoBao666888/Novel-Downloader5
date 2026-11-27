@@ -11,7 +11,7 @@ function sourceHost(value: string): string {
 
 export function extensionsForUrl(url: URL, installed: InstalledExtension[]) {
   const host = sourceHost(url.href);
-  const candidates = installed.filter(ext => ext.scripts.detail || ext.scripts.toc || ext.scripts.chap);
+  const candidates = installed.filter(ext => ext.scripts.detail || ext.scripts.toc || ext.scripts.chap || ext.scripts.article || ext.scripts.posts);
   const fallback: InstalledExtension[] = [];
   const matches: InstalledExtension[] = [];
   for (const ext of candidates) {

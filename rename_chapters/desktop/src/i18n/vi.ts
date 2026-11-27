@@ -1,6 +1,7 @@
 export const vi = {
   'app.name': 'Novel Studio',
   'nav.aria': 'Khu vực chính',
+  'nav.home': 'Chính',
   'nav.library': 'Thư viện',
   'nav.edit': 'Biên tập',
   'nav.files': 'Tệp',
@@ -35,6 +36,7 @@ export const vi = {
   'settings.group_translation': 'Dịch thuật',
   'settings.group_web': 'Dịch vụ web',
   'settings.group_downloads': 'Tải xuống',
+  'settings.group_ai': 'AI',
   'settings.group_reader': 'Đọc truyện',
   'settings.group_storage': 'Nơi lưu trữ',
   'settings.group_runtime': 'Môi trường chạy',

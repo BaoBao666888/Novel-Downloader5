@@ -1,6 +1,7 @@
 <script lang="ts">
   import BackButton from './BackButton.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
+  import { isPress } from './vbook-press';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
   import { removeVBookReading, historyKey, vbookReading, type OnlineVisit } from './reader-history';
@@ -40,14 +41,14 @@
   async function share(entry: OnlineVisit) {
     try {
       await navigator.clipboard.writeText(entry.url);
-      toast('success', 'Đã sao chép liên kết truyện.');
+      toast('success', 'Đã sao chép liên kết.');
     } catch (cause) { toast('error', String(cause)); }
   }
 
   async function forget(entry: OnlineVisit) {
     try {
       await removeVBookReading(entry, false);
-      toast('success', 'Đã xóa truyện và dữ liệu đã lưu.');
+      toast('success', 'Đã xóa khỏi lịch sử.');
     } catch (cause) { toast('error', String(cause)); }
   }
 
@@ -58,7 +59,7 @@
   <header class="heading">
     <h1>Lịch sử</h1>
     <ReaderTranslateButton {active} text={inputs} kind="discovery" onResult={values => { translations = values; }} />
-    {#if $vbookReading?.history.length}<input type="search" bind:value={query} placeholder="Tìm truyện đã xem…" aria-label="Tìm truyện đã xem" />{/if}
+    {#if $vbookReading?.history.length}<input type="search" bind:value={query} placeholder="Tìm trong lịch sử…" aria-label="Tìm trong lịch sử" />{/if}
   </header>
   {#if !$vbookReading}
     <Skeleton variant="covers" />
@@ -70,7 +71,7 @@
             <BookCover title={entry.title} url={entry.cover} />
             <div class="history-meta">
               <strong class="reader-card-title" title={shown(entry.title)}>{shown(entry.title)}</strong>
-              <span class="reader-card-title" title={shown(entry.chapter)}>{shown(entry.chapter) || 'Chưa đọc'}</span>
+              <span class="reader-card-title" title={shown(entry.chapter)}>{shown(entry.chapter) || (entry.contentType === 'news' ? 'Tin tức' : entry.contentType === 'forum' ? 'Diễn đàn' : 'Chưa đọc')}</span>
               <small class="reader-card-title" title={entry.source}>{entry.source}{entry.time ? ' · ' + date.format(entry.time) : ''}</small>
             </div>
           </button>
@@ -81,25 +82,27 @@
       {/each}
     </ul>
   {:else}
-    <p class="empty">{$vbookReading.history.length ? 'Không tìm thấy truyện.' : 'Truyện vBook đã xem sẽ hiện ở đây trong 30 ngày.'}</p>
+    <p class="empty">{$vbookReading.history.length ? 'Không tìm thấy kết quả.' : 'Nội dung vBook đã xem sẽ hiện ở đây trong 30 ngày.'}</p>
   {/if}
 </section>
 
 
 
 <dialog class="history-action-dialog" bind:this={actionDialog} aria-labelledby="history-actions-title">
-  <h2 id="history-actions-title">{confirmRemove ? 'Xóa truyện khỏi máy?' : selected?.title}</h2>
+  <h2 id="history-actions-title">{confirmRemove ? 'Xóa khỏi lịch sử?' : selected?.title}</h2>
   {#if confirmRemove}
     <p>{selected?.title}</p>
-    <p>Mục lục, chương đã tải và ảnh đã lưu của truyện sẽ bị xóa.</p>
+    {#if !isPress(selected?.contentType)}<p>Mục lục, chương đã tải và ảnh đã lưu của truyện sẽ bị xóa.</p>{/if}
     <div class="dialog-actions">
       <BackButton onclick={() => { confirmRemove = false; }} />
       <button class="button primary" type="button" onclick={() => doAction(forget)}>Xóa</button>
     </div>
   {:else}
     <div class="history-actions">
+      {#if !isPress(selected?.contentType)}
       <button class="button" type="button" onclick={() => doAction(onAdd)}>Thêm vào thư viện</button>
       <button class="button" type="button" onclick={() => doAction(onDownload)}>Tải xuống</button>
+      {/if}
       <button class="button" type="button" onclick={() => doAction(share)}>Chia sẻ</button>
       <button class="button" type="button" onclick={() => confirmRemove = true}>Xóa khỏi lịch sử</button>
     </div>

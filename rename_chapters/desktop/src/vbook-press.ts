@@ -1,0 +1,96 @@
+import { marked } from 'marked';
+
+const allowed = new Set('a b blockquote br caption code dd del details div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i img li ol p pre s small span strong sub summary sup table tbody td th thead tr ul'.split(' '));
+const blocked = new Set('audio base button embed form input link math meta noscript object script select style svg template textarea video'.split(' '));
+const lineBreak = new Set('blockquote br dd div figcaption h1 h2 h3 h4 h5 h6 hr li p pre tr'.split(' '));
+
+export function isPress(type?: string) {
+  return type === 'news' || type === 'forum';
+}
+
+export function pressLink(value: unknown, base: string) {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  try {
+    const url = new URL(value.trim(), base);
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+  } catch { /* Invalid extension link. */ }
+  return undefined;
+}
+
+export function pressTitle(value: string) {
+  const inert = document.createElement('template');
+  inert.innerHTML = value;
+  inert.content.querySelectorAll('script,style').forEach(node => node.remove());
+  return (inert.content.textContent ?? '').trim() || value.trim();
+}
+
+export function pressTime(value: unknown) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (!/^\d{9,13}$/.test(String(value))) return String(value);
+  const epoch = Number(value);
+  const date = new Date(epoch < 1e12 ? epoch * 1000 : epoch);
+  return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium', timeStyle: 'short',
+  }).format(date);
+}
+
+export function pressContent(source: unknown, format: unknown, base: string, translations = new Map<string, string>()) {
+  const result = document.createElement('div');
+  const text: string[] = [];
+  const spoken: string[] = [];
+  const inert = document.createElement('template');
+  const body = typeof source === 'string' ? source : '';
+  try {
+    inert.innerHTML = format === 'markdown' ? marked.parse(body, { async: false }) : body;
+  } catch {
+    inert.content.append(document.createTextNode(body));
+  }
+
+  function copy(node: Node, parent: HTMLElement, depth: number) {
+    if (depth > 64) return;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const raw = node.textContent ?? '';
+      const value = raw.trim();
+      if (value && !parent.closest('pre,code')) text.push(value);
+      const translated = parent.closest('pre,code') ? undefined : translations.get(value);
+      const display = translated === undefined ? raw : raw.replace(value, translated);
+      parent.append(document.createTextNode(display));
+      spoken.push(display);
+      return;
+    }
+    if (!(node instanceof Element) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
+    const tag = node.localName;
+    if (blocked.has(tag)) return;
+    if (tag === 'iframe' || node.matches('div.fb-post,div.fb-video,blockquote.tiktok-embed')) {
+      const url = pressLink(node.getAttribute('data-src') || node.getAttribute('data-s9e-mediaembed-src') ||
+        node.getAttribute('src') || node.getAttribute('data-href') || node.getAttribute('cite'), base);
+      if (url) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.textContent = 'Mở nội dung nhúng';
+        parent.append(link);
+      }
+      return;
+    }
+    const element = allowed.has(tag) ? document.createElement(tag) : parent;
+    if (element !== parent) {
+      if (element instanceof HTMLAnchorElement) {
+        const url = pressLink(node.getAttribute('href'), base);
+        if (url) element.href = url;
+      } else if (element instanceof HTMLImageElement) {
+        const url = pressLink(node.getAttribute('data-src') || node.getAttribute('src'), base);
+        if (!url) return;
+        element.src = url;
+        element.alt = node.getAttribute('alt') ?? '';
+        element.loading = 'lazy';
+        element.referrerPolicy = 'no-referrer';
+      }
+      parent.append(element);
+    }
+    for (const child of node.childNodes) copy(child, element, depth + 1);
+    if (lineBreak.has(tag)) spoken.push('\n');
+  }
+
+  for (const node of inert.content.childNodes) copy(node, result, 0);
+  return { html: result.innerHTML, inputs: text, spoken: spoken.join('').trim() };
+}

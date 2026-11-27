@@ -14,6 +14,8 @@
   import type { ShelfAction } from './LibraryBookActions.svelte';
   import MergeWorkbench from './MergeWorkbench.svelte';
   import ReaderStorageWorkbench from './ReaderStorageWorkbench.svelte';
+  import AiToolSettings from './AiToolSettings.svelte';
+  import ReaderAiChat from './ReaderAiChat.svelte';
   import ReaderListeningPlayer from "./ReaderListeningPlayer.svelte";
   import SharedBrowserPanel from './SharedBrowserPanel.svelte';
   import StorageLocationSettings from './StorageLocationSettings.svelte';
@@ -39,6 +41,7 @@
 
   const defaultFormat = '第{num}章 {title}.txt';
   const areas = [
+    { id: 'home', labelKey: 'nav.home' as I18nKey },
     { id: 'library', labelKey: 'nav.library' as I18nKey },
     { id: 'edit', labelKey: 'nav.edit' as I18nKey },
     { id: 'files', labelKey: 'nav.files' as I18nKey },
@@ -60,9 +63,9 @@
   type EditTool = typeof editTools[number]['id'];
   type FileTool = typeof fileTools[number]['id'];
   type LibraryTool = 'library' | 'vbook' | 'storage';
-  type Mode = EditTool | FileTool | LibraryTool | 'browser' | 'wikidich' | 'settings';
+  type Mode = EditTool | FileTool | LibraryTool | 'home' | 'browser' | 'wikidich' | 'settings';
   let folder = $state('');
-  let area = $state<Area>('edit');
+  let area = $state<Area>('home');
   let editTool = $state<EditTool>('rename');
   let fileTool = $state<FileTool>('archive');
   let libraryTool = $state<LibraryTool>('library');
@@ -91,7 +94,7 @@
   let mode: Mode = $derived(
     area === 'edit' ? editTool : area === 'files' ? fileTool : area === 'library' ? libraryTool : area,
   );
-  let visited = $state(new Set<Mode>());
+  let visited = $state(new Set<Mode>(['home']));
   let python = $state('');
   let editFirstLine = $state(false);
   let forceEditFirstLine = $state(false);
@@ -122,10 +125,10 @@
   let formatInput = $state<HTMLInputElement | undefined>(undefined);
   let confirmation = $state<HTMLDialogElement | undefined>(undefined);
   let lineConfirmation = $state<HTMLDialogElement | undefined>(undefined);
-  const settingsGroups = ['general', 'appearance', 'translation', 'downloads', 'reader', 'storage', 'web', 'runtime'] as const;
+  const settingsGroups = ['general', 'appearance', 'ai', 'translation', 'downloads', 'reader', 'storage', 'web', 'runtime'] as const;
   type SettingsGroup = typeof settingsGroups[number];
   const settingsIcons: Record<SettingsGroup, IconName> = {
-    general: 'sliders', appearance: 'sun', translation: 'translate', downloads: 'download',
+    general: 'sliders', appearance: 'sun', ai: 'chat', translation: 'translate', downloads: 'download',
     reader: 'reader', storage: 'storage', web: 'browser', runtime: 'runtime',
   };
   let settingsGroup = $state<SettingsGroup>('general');
@@ -711,6 +714,9 @@
   {#if visited.has('wikidich')}
     <div hidden={mode !== 'wikidich'}><WikiWorkspace onRecover={() => recovery.open()} {recoveredWiki} active={mode === 'wikidich'} parentBusy={busy !== null} /></div>
   {/if}
+  {#if visited.has('home')}
+    <div hidden={mode !== 'home'}><ReaderAiChat embedded active={mode === 'home'} onSettings={() => showSettings('ai')} /></div>
+  {/if}
   {#if mode === 'settings'}
 <section class="settings-page" aria-labelledby="studio-settings-title">
   <header class="heading">
@@ -925,6 +931,8 @@
       </div>
     {/if}
   </section>
+  {:else if settingsGroup === 'ai'}
+    <AiToolSettings />
   {:else if settingsGroup === 'downloads' || settingsGroup === 'reader'}
     <ReaderBehaviorSettings section={settingsGroup} />
   {:else if settingsGroup === 'storage'}

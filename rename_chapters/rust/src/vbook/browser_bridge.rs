@@ -67,7 +67,7 @@ const MAX_SCOPED_SESSIONS: usize = 8;
 struct RunnerScope {
     sessions: HashSet<String>,
     source: Option<url::Url>,
-    ai_tools: Option<Arc<super::ai_tools::ReaderAiTools>>,
+    ai_tools: Option<Arc<super::ai_tools::AiToolSet>>,
 }
 
 struct BridgeSessions {
@@ -92,7 +92,7 @@ impl VBookBrowserScope {
 
     pub(crate) fn bind_ai_tools(
         &self,
-        tools: Arc<super::ai_tools::ReaderAiTools>,
+        tools: Arc<super::ai_tools::AiToolSet>,
     ) -> Result<(), CoreError> {
         self.sessions
             .owners
@@ -932,7 +932,15 @@ mod tests {
                 }))
             },
         );
-        scope.bind_ai_tools(Arc::new(tools)).unwrap();
+        scope
+            .bind_ai_tools(Arc::new(crate::vbook::ai_tools::AiToolSet::new(
+                Some(tools),
+                crate::vbook::ai_tools::BOOK_TOOLS
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect(),
+            )))
+            .unwrap();
         let post = |token: &str, request: Value| raw_post(server.endpoint_url(), token, &request);
         let list = json!({"op":"GET_AI_TOOL_LIST"});
         assert_eq!(

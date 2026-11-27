@@ -7,6 +7,7 @@ pub mod download;
 pub mod model;
 pub mod offline;
 pub mod package;
+pub mod press;
 pub mod reading;
 pub mod runner;
 pub mod store;

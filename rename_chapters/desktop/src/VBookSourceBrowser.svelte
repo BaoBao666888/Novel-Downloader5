@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { shortItems, shortUrl, type ShortList } from './vbook-shorts';
+  import { pressLink, pressTime, pressTitle } from './vbook-press';
   import BookCover from './BookCover.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -16,7 +17,7 @@
     blocked: boolean;
     initialList?: VBookListSource | null;
     active?: boolean;
-    onOpen: (url: string, itemType?: string) => void;
+    onOpen: (url: string, itemType?: string, item?: VBookSearchItem) => void;
     onOpenWebsite: () => void;
     onShort: (list: ShortList) => void;
   };
@@ -238,16 +239,16 @@
     }
   }
 
-  function openAction(action: VBookItemAction | null, fallback = '', itemType?: string) {
+  function openAction(action: VBookItemAction | null, fallback = '', itemType?: string, item?: VBookSearchItem) {
     if (action?.type === 'list') openList(action.source, true);
-    else if (action?.type === 'detail') onOpen(action.url, itemType);
-    else if (fallback) onOpen(fallback, itemType);
+    else if (action?.type === 'detail') onOpen(action.url, itemType, item);
+    else if (fallback) onOpen(fallback, itemType, item);
   }
 
   function openCard(item: VBookSearchItem, section?: VBookExploreSection) {
     const selected = shortUrl(item);
     if (item.item_type !== 'short' || !selected || item.action?.type === 'list') {
-      openAction(item.action, item.link, item.item_type);
+      openAction(item.action, item.link, item.item_type, item);
       return;
     }
     const initial = shortItems(section?.items ?? items);
@@ -292,16 +293,17 @@
   let translations = $state.raw(new Map<string, string>());
   const displayed = (text: string) => translations.get(text) ?? text;
   const visibleText = $derived([
-    ...items.flatMap(item => [item.name, item.description, item.tag]),
+    ...items.flatMap(item => [item.press ? pressTitle(item.name) : item.name, item.description, item.tag]),
     ...sections.flatMap(section => [section.title, section.subtitle,
-      ...section.items.flatMap(item => [item.name, item.description, item.tag])]),
+      ...section.items.flatMap(item => [item.press ? pressTitle(item.name) : item.name, item.description, item.tag])]),
     ...groups.map(group => group.title), list?.title ?? '',
   ]);
 </script>
 
-{#snippet card(item: VBookSearchItem, shape = extension.ext_type === "video" ? "movie" : "book", rank = 0, chip = false, section?: VBookExploreSection)}
-  <button type="button" class="source-card" title={displayed(item.name)} class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openCard(item, section)} disabled={blocked}>
-    {#if !chip}
+{#snippet card(item: VBookSearchItem, shape = ['video', 'news'].includes(extension.ext_type) ? 'movie' : 'book', rank = 0, chip = false, section?: VBookExploreSection)}
+  {@const title = displayed(item.press ? pressTitle(item.name) : item.name)}
+  <button type="button" class="source-card" title={title} class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openCard(item, section)} disabled={blocked}>
+    {#if !chip && extension.ext_type !== 'forum'}
       <div class="source-cover">
         <BookCover title={displayed(item.name)} url={item.cover} />
         {#if rank || item.tag}
@@ -313,18 +315,41 @@
       </div>
     {/if}
     <span class="source-card-meta">
-      <strong class="reader-card-title" title={displayed(item.name)}>{displayed(item.name)}</strong>
+      <strong class="reader-card-title" title={title}>
+        {#if item.press?.pinned}<span title="Đã ghim"><StudioIcon name="pin" size={14} /></span>{/if}
+        {#if item.press?.locked}<span title="Đã khóa"><StudioIcon name="shield" size={14} /></span>{/if}
+        {title}
+      </strong>
       <span class="source-description" title={displayed(item.description)}>{displayed(item.description) || '\u00a0'}</span>
+      {#if item.press}
+        {@const meta = item.press}
+        {@const byline = [meta.author, pressTime(meta.time), meta.board].filter(Boolean).join(' · ')}
+        {@const latest = [meta.latest_author, pressTime(meta.latest_time)].filter(Boolean).join(' · ')}
+        {@const avatar = pressLink(meta.avatar, item.link || extension.source)}
+        {#if byline}
+          <small class="press-summary reader-card-title" title={byline}>
+            {#if avatar}<img class="source-avatar" src={avatar} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
+            {byline}
+          </small>
+        {/if}
+        {#if meta.replies || meta.views || meta.threads || meta.posts}
+          <small class="press-summary reader-card-title" class:hot={meta.hot}>
+            {[meta.replies && meta.replies + ' trả lời', meta.views && meta.views + ' lượt xem',
+              meta.threads && meta.threads + ' chủ đề', meta.posts && meta.posts + ' bài đăng'].filter(Boolean).join(' · ')}
+          </small>
+        {/if}
+        {#if latest}<small class="press-summary reader-card-title" title={latest}>Mới nhất · {latest}</small>{/if}
+      {/if}
       {#if item.tag}<small class="text-tag">{displayed(item.tag)}</small>{/if}
     </span>
   </button>
 {/snippet}
 
-{#snippet loadingCards(count: number, shape = extension.ext_type === 'video' ? 'movie' : 'book')}
+{#snippet loadingCards(count: number, shape = ['video', 'news'].includes(extension.ext_type) ? 'movie' : 'book')}
 
     {#each Array.from({ length: count }) as _, index}
       <div class="source-card" class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} aria-hidden="true">
-        <div class="source-cover source-cover-placeholder skeleton-block"></div>
+        {#if extension.ext_type !== 'forum'}<div class="source-cover source-cover-placeholder skeleton-block"></div>{/if}
         <div class="source-card-meta">
           <div class="source-line skeleton-block" style:--placeholder-width={(58 + index % 3 * 11) + '%'}></div>
           <div class="source-line short-line skeleton-block"></div>
@@ -421,12 +446,12 @@
             </div>
           {/if}
           {#if section.subtitle}<p class="source-note">{displayed(section.subtitle)}</p>{/if}
-          <div class="source-list" class:horizontal={['banner', 'horizontal_list'].includes(section.layout)} class:banner={section.layout === 'banner'} class:chips={section.layout === 'chip'}>
+          <div class="source-list" class:horizontal={['banner', 'horizontal_list', 'news_hero'].includes(section.layout)} class:banner={['banner', 'news_hero'].includes(section.layout)} class:chips={section.layout === 'chip'}>
             {#each section.items as item, index}
-              {@render card(item, section.shape || (section.layout === 'banner' ? 'movie' : 'book'),
+              {@render card(item, section.shape || (['banner', 'news_hero', 'news_list'].includes(section.layout) ? 'movie' : 'book'),
                 section.layout === 'ranking' ? index + 1 : 0, section.layout === 'chip', section)}
             {/each}
-            {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, section.shape || (section.layout === 'banner' ? 'movie' : 'book'))}{/if}
+            {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, section.shape || (['banner', 'news_hero', 'news_list'].includes(section.layout) ? 'movie' : 'book'))}{/if}
           </div>
           {#if failed.includes(index)}
             <div class="reader-source-empty">

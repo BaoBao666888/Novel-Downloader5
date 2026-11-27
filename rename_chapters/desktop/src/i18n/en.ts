@@ -3,6 +3,7 @@ import type { I18nKey } from './vi';
 export const en: Record<I18nKey, string> = {
   'app.name': 'Novel Studio',
   'nav.aria': 'Primary workspaces',
+  'nav.home': 'Home',
   'nav.library': 'Library',
   'nav.edit': 'Editor',
   'nav.files': 'Files',
@@ -37,6 +38,7 @@ export const en: Record<I18nKey, string> = {
   'settings.group_translation': 'Translation',
   'settings.group_web': 'Web sharing',
   'settings.group_downloads': 'Downloads',
+  'settings.group_ai': 'AI',
   'settings.group_reader': 'Reading',
   'settings.group_storage': 'Storage',
   'settings.group_runtime': 'Runtime',

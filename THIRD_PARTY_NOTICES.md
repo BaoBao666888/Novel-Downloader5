@@ -22,6 +22,7 @@ retain their own copyright and license. This notice does not relicense them.
 | PaddleOCR Chinese/English model archive `assets/ch.zip` | [eSearch OCR model releases](https://github.com/xushengfeng/eSearch-OCR/releases/tag/4.0.0), [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | Apache-2.0. Copyright (c) 2016 PaddlePaddle Authors |
 | ONNX Runtime Web 1.18.0 bundled in TM Extension Helper | [Microsoft ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT. Copyright (c) Microsoft Corporation |
 | JSZip 3.10.1 and its bundled Pako dependency | [Stuk/jszip](https://github.com/Stuk/jszip), [nodeca/pako](https://github.com/nodeca/pako) | MIT option used for JSZip, MIT for Pako |
+| Marked 18.3.0, used by the Novel Studio news and forum reader | [MarkedJS](https://github.com/markedjs/marked/blob/v18.3.0/LICENSE) | MIT. Copyright (c) 2018+ MarkedJS and (c) 2011–2018 Christopher Jeffrey. See the bundled Marked notice. |
 
 Full permissive license texts: [MIT notices](LICENSES/MIT-third-party.txt),
 [Baidu LAC / Apache-2.0](LICENSES/Apache-2.0.txt).

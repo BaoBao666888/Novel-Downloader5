@@ -201,16 +201,27 @@ fn update_with(
     update_locked(root, action)
 }
 
+fn read_state(path: &Path) -> Result<ReadingState, CoreError> {
+    match fs::read(path) {
+        Ok(data) => Ok(serde_json::from_slice(&data)?),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(ReadingState::default()),
+        Err(err) => Err(err.into()),
+    }
+}
+
+pub fn snapshot(root: &Path) -> Result<ReadingState, CoreError> {
+    let _lock = lock(root)?;
+    let mut state = read_state(&root.join("vbook-reading.json"))?;
+    state.prune(current_time());
+    Ok(state)
+}
+
 fn update_locked(
     root: &Path,
     action: impl FnOnce(&mut ReadingState) -> Result<bool, CoreError>,
 ) -> Result<ReadingState, CoreError> {
     let path = root.join("vbook-reading.json");
-    let mut state = match fs::read(&path) {
-        Ok(data) => serde_json::from_slice::<ReadingState>(&data)?,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => ReadingState::default(),
-        Err(err) => return Err(err.into()),
-    };
+    let mut state = read_state(&path)?;
     let now = current_time();
     let expired: Vec<_> = state
         .history

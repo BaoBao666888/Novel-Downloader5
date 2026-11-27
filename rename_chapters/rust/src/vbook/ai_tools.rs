@@ -1,4 +1,4 @@
-//! Read-only vBook AI tool contract. A host binds the tool set to one open book.
+//! Read-only vBook AI tools with per-request access to the library and current book.
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -293,5 +293,184 @@ fn clip(text: &str, limit: usize) -> (&str, bool) {
     match text.char_indices().nth(limit) {
         Some((end, _)) => (&text[..end], true),
         None => (text, false),
+    }
+}
+
+pub const BOOK_TOOLS: &[&str] = &[
+    "get_book_info",
+    "get_reading_position",
+    "get_table_of_content",
+    "get_chapter_content",
+    "get_chapters_content",
+    "search_in_book",
+];
+pub const LIBRARY_TOOLS: &[&str] = &[
+    "get_library",
+    "search_library",
+    "get_categories",
+    "get_reading_history",
+    "get_reading_stats",
+];
+
+type LibraryTool = Box<dyn Fn(&str, &Value) -> Result<Value, CoreError> + Send + Sync>;
+
+/// The same allowlist gates tool discovery, direct execution, and the localBook aliases.
+pub struct AiToolSet {
+    book: Option<ReaderAiTools>,
+    library: Option<LibraryTool>,
+    enabled: std::collections::BTreeSet<String>,
+}
+
+impl AiToolSet {
+    pub fn new(book: Option<ReaderAiTools>, enabled: std::collections::BTreeSet<String>) -> Self {
+        Self {
+            book,
+            library: None,
+            enabled,
+        }
+    }
+
+    pub fn with_library(
+        mut self,
+        execute: impl Fn(&str, &Value) -> Result<Value, CoreError> + Send + Sync + 'static,
+    ) -> Self {
+        self.library = Some(Box::new(execute));
+        self
+    }
+
+    pub fn list(&self) -> Value {
+        let mut tools = self
+            .book
+            .as_ref()
+            .map(|book| book.list().as_array().cloned().unwrap_or_default())
+            .unwrap_or_default();
+        if self.library.is_some() {
+            let limit =
+                json!({"limit":{"type":"INTEGER","description":"Maximum number of results."}});
+            let mut page = limit.clone();
+            page["offset"] = json!({"type":"INTEGER","description":"Skip this many matches. Use next_offset from a previous result."});
+            tools.extend([
+                spec(
+                    "get_library",
+                    "List books saved in Novel Studio's library.",
+                    limit.clone(),
+                    &[],
+                ),
+                spec(
+                    "search_library",
+                    "Find saved books by title or author.",
+                    json!({
+                        "query":{"type":"STRING","description":"Title or author to find."},
+                        "offset":page["offset"], "limit":page["limit"]
+                    }),
+                    &["query"],
+                ),
+                spec(
+                    "get_categories",
+                    "List library categories and their book counts.",
+                    json!({}),
+                    &[],
+                ),
+                spec(
+                    "get_reading_history",
+                    "List recent visits to vBook sources.",
+                    limit,
+                    &[],
+                ),
+                spec(
+                    "get_reading_stats",
+                    "Count books in the library.",
+                    json!({}),
+                    &[],
+                ),
+            ]);
+        }
+        tools.retain(|tool| {
+            tool["name"]
+                .as_str()
+                .is_some_and(|name| self.enabled.contains(name))
+        });
+        Value::Array(tools)
+    }
+
+    pub fn execute(&self, name: &str, args: &Value) -> Value {
+        if self.enabled.contains(name) {
+            if BOOK_TOOLS.contains(&name)
+                && let Some(book) = &self.book
+            {
+                return book.execute(name, args);
+            }
+            if LIBRARY_TOOLS.contains(&name)
+                && let Some(library) = &self.library
+            {
+                return library(name, args)
+                    .unwrap_or_else(|_| json!({"error":"library_unavailable"}));
+            }
+        }
+        json!({"error":"tool_unavailable"})
+    }
+
+    pub fn local_book(&self, name: &str, args: &Value) -> Value {
+        let tool = match name {
+            "getInfo" => "get_book_info",
+            "getTableOfContent" => "get_table_of_content",
+            "getChapterContent" => "get_chapter_content",
+            _ => return Value::Null,
+        };
+        match &self.book {
+            Some(book) if self.enabled.contains(tool) => book.local_book(name, args),
+            _ => Value::Null,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_access_requires_permission_and_context() {
+        let enabled = ["get_book_info", "get_library"]
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+        let main = AiToolSet::new(None, enabled).with_library(|name, _| Ok(json!({"called":name})));
+        let schemas = main.list();
+        assert_eq!(schemas.as_array().unwrap().len(), 1);
+        assert_eq!(schemas[0]["name"], "get_library");
+        assert_eq!(
+            main.execute("get_library", &Value::Null)["called"],
+            "get_library"
+        );
+        assert_eq!(
+            main.execute("get_categories", &Value::Null)["error"],
+            "tool_unavailable"
+        );
+        assert_eq!(
+            main.execute("get_book_info", &Value::Null)["error"],
+            "tool_unavailable"
+        );
+        assert!(main.local_book("getInfo", &Value::Null).is_null());
+
+        let book = ReaderAiTools::new(
+            ReaderAiBook {
+                info: json!({"id":"book"}),
+                toc: vec![],
+                current: None,
+                percent: 0,
+            },
+            |_| panic!("disabled chapter reader must not run"),
+        );
+        let reader = AiToolSet::new(Some(book), ["get_book_info".into()].into_iter().collect());
+        assert_eq!(reader.local_book("getInfo", &Value::Null)["id"], "book");
+        assert!(
+            reader
+                .local_book("getChapterContent", &json!({"position":0}))
+                .is_null()
+        );
+        assert_eq!(
+            reader.execute("get_chapter_content", &json!({"position":0}))["error"],
+            "tool_unavailable"
+        );
     }
 }

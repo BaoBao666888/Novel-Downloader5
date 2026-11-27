@@ -198,3 +198,173 @@ fn online_tools(
 fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
+
+pub(crate) const PERMISSIONS_FILE: &str = "ai-tool-permissions.json";
+static PERMISSIONS_LOCK: Mutex<()> = Mutex::new(());
+
+type Permissions = std::collections::BTreeSet<String>;
+
+fn read_permissions(path: &std::path::Path) -> Result<Permissions, CoreError> {
+    use vbook::ai_tools::{BOOK_TOOLS, LIBRARY_TOOLS};
+    let mut permissions = match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice::<Permissions>(&bytes)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            BOOK_TOOLS.iter().map(|tool| (*tool).to_owned()).collect()
+        }
+        Err(error) => return Err(error.into()),
+    };
+    permissions.retain(|tool| {
+        BOOK_TOOLS.contains(&tool.as_str()) || LIBRARY_TOOLS.contains(&tool.as_str())
+    });
+    Ok(permissions)
+}
+
+#[tauri::command]
+pub fn get_ai_tool_permissions(app: AppHandle) -> Result<Permissions, String> {
+    read_permissions(&crate::app_storage::root(&app)?.join(PERMISSIONS_FILE))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn set_ai_tool_permission(
+    app: AppHandle,
+    tool: String,
+    enabled: bool,
+) -> Result<Permissions, String> {
+    use vbook::ai_tools::{BOOK_TOOLS, LIBRARY_TOOLS};
+    if !BOOK_TOOLS.contains(&tool.as_str()) && !LIBRARY_TOOLS.contains(&tool.as_str()) {
+        return Err("Công cụ AI này chưa có.".into());
+    }
+    let _lock = PERMISSIONS_LOCK
+        .lock()
+        .map_err(|_| "Cài đặt AI đang bận.")?;
+    let path = crate::app_storage::root(&app)?.join(PERMISSIONS_FILE);
+    let mut permissions = read_permissions(&path).map_err(|error| error.to_string())?;
+    if enabled {
+        permissions.insert(tool);
+    } else {
+        permissions.remove(&tool);
+    }
+    crate::app_storage::write_json(&path, &permissions).map_err(|error| error.to_string())?;
+    Ok(permissions)
+}
+
+pub(crate) fn tool_set(
+    app: AppHandle,
+    context: Option<ReaderAiContext>,
+    allow_library: bool,
+) -> Result<Option<vbook::ai_tools::AiToolSet>, CoreError> {
+    use vbook::ai_tools::{AiToolSet, BOOK_TOOLS, LIBRARY_TOOLS};
+    let permissions = read_permissions(&crate::app_storage::root(&app)?.join(PERMISSIONS_FILE))?;
+    let have_book = context.is_some() && BOOK_TOOLS.iter().any(|tool| permissions.contains(*tool));
+    let have_library =
+        allow_library && LIBRARY_TOOLS.iter().any(|tool| permissions.contains(*tool));
+    if !have_book && !have_library {
+        return Ok(None);
+    }
+    let book = if have_book {
+        context
+            .map(|context| context.tools(app.clone()))
+            .transpose()?
+    } else {
+        None
+    };
+    let mut tools = AiToolSet::new(book, permissions);
+    if have_library {
+        tools = tools.with_library(move |name, args| library_tool(&app, name, args));
+    }
+    Ok(Some(tools))
+}
+
+fn limit(args: &Value, default: usize, max: usize) -> usize {
+    args["limit"]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(default)
+        .clamp(1, max)
+}
+
+fn library_tool(app: &AppHandle, name: &str, args: &Value) -> Result<Value, CoreError> {
+    let state = vbook::reading::snapshot(&crate::app_storage::root(app)?)?;
+    if name == "get_reading_history" {
+        let history: Vec<_> = state.history.iter().take(limit(args, 20, 50)).map(|entry| json!({
+            "name":{"raw":entry.title}, "source":entry.source, "chapter":entry.chapter,
+            "lastReadChapterName":entry.chapter, "type":entry.content_type, "time":entry.time,
+        })).collect();
+        return Ok(json!({"history":history, "total":state.history.len()}));
+    }
+    let library = library::Library::new(crate::translate_commands::library_workspace_dir(app)?);
+    let local = library.list_overview()?;
+    if name == "get_reading_stats" {
+        return Ok(json!({"shelfBooks":local.len() + state.saved.len()}));
+    }
+    let local: Vec<_> = local
+        .into_iter()
+        .map(serde_json::to_value)
+        .collect::<Result<_, _>>()?;
+    if name == "get_categories" {
+        let mut counts = std::collections::BTreeMap::<String, usize>::new();
+        for names in local
+            .iter()
+            .map(|item| {
+                item["profile"]["categories"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+            })
+            .chain(state.saved.iter().map(|entry| {
+                entry
+                    .profile
+                    .iter()
+                    .flat_map(|profile| profile.categories.iter().map(String::as_str))
+                    .collect()
+            }))
+        {
+            for name in names {
+                *counts.entry(name.to_owned()).or_default() += 1;
+            }
+        }
+        return Ok(
+            json!({"categories": counts.into_iter().map(|(name, count)| json!({"name":name,"bookCount":count})).collect::<Vec<_>>() }),
+        );
+    }
+    let query = if name == "search_library" {
+        let query = text(&args["query"]).trim();
+        if query.is_empty() || query.chars().take(201).count() > 200 {
+            return Ok(json!({"error":"invalid_args"}));
+        }
+        Some(query.to_lowercase())
+    } else {
+        None
+    };
+    let offset = args["offset"]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or_default();
+    let cap = limit(args, 20, 50);
+    let matches = |title: &str, author: &str| {
+        query.as_ref().is_none_or(|query| {
+            title.to_lowercase().contains(query) || author.to_lowercase().contains(query)
+        })
+    };
+    let mut results = local.iter().filter_map(|item| {
+        let title = text(&item["title"]);
+        let author = text(&item["profile"]["author"]);
+        matches(title, author).then(|| json!({
+            "id":format!("local:{}", item["id"]), "name":{"raw":title}, "author":{"raw":author},
+            "type":"novel", "format":item["kind"], "lastReadChapterIndex":item["last_chapter"],
+        }))
+    }).chain(state.saved.iter().filter_map(|entry| {
+        let author = entry.profile.as_ref().map_or("", |profile| profile.author.as_str());
+        matches(&entry.title, author).then(|| json!({
+            "id":vbook::package::content_key(format!("{}\0{}", entry.extension, entry.url).as_bytes()),
+            "name":{"raw":entry.title}, "author":{"raw":author}, "type":entry.content_type,
+            "lastReadChapterName":entry.chapter,
+        }))
+    })).skip(offset);
+    let books: Vec<_> = results.by_ref().take(cap).collect();
+    let next_offset = results.next().map(|_| offset + books.len());
+    Ok(json!({"books":books,"next_offset":next_offset}))
+}
