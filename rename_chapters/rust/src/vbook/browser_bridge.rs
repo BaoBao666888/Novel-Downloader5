@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -41,9 +41,99 @@ pub trait VBookBrowserBackend: Send + Sync {
     fn close_session(&self, session_id: &str) -> Result<(), CoreError>;
 }
 
+const MAX_SCOPED_SESSIONS: usize = 8;
+
+struct BridgeSessions {
+    backend: Arc<dyn VBookBrowserBackend>,
+    owners: Mutex<HashMap<String, HashSet<String>>>,
+}
+
+pub struct VBookBrowserScope {
+    endpoint_url: String,
+    token: String,
+    sessions: Arc<BridgeSessions>,
+}
+
+impl VBookBrowserScope {
+    pub fn endpoint_url(&self) -> &str {
+        &self.endpoint_url
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+}
+
+impl Drop for VBookBrowserScope {
+    fn drop(&mut self) {
+        let owned = self
+            .sessions
+            .owners
+            .lock()
+            .ok()
+            .and_then(|mut owners| owners.remove(&self.token));
+        for id in owned.into_iter().flatten() {
+            let _ = self.sessions.backend.close_session(&id);
+        }
+    }
+}
+
+impl BridgeSessions {
+    fn authenticate(&self, token: &str) -> bool {
+        self.owners
+            .lock()
+            .is_ok_and(|owners| owners.contains_key(token))
+    }
+
+    fn dispatch(&self, token: Option<&str>, payload: &Value) -> Value {
+        let op = req_str(payload, "op");
+        let id = req_str(payload, "session_id");
+        let Ok(mut owners) = self.owners.lock() else {
+            return json!({"ok": false, "error": "WebView session state unavailable"});
+        };
+
+        if let Some(token) = token {
+            let Some(owned) = owners.get_mut(token) else {
+                return json!({"ok": false, "error": "WebView runner has ended"});
+            };
+            if op == "CREATE_SESSION" {
+                if owned.len() >= MAX_SCOPED_SESSIONS {
+                    return json!({"ok": false, "error": "Too many open WebView sessions"});
+                }
+                // Keep registration and creation together so revocation also collects sessions
+                // whose CREATE_SESSION reply has not reached the runner.
+                let reply = dispatch_bridge_op(payload, self.backend.as_ref());
+                if let Some(id) = reply.get("session_id").and_then(Value::as_str) {
+                    owned.insert(id.to_owned());
+                }
+                return reply;
+            }
+            if !owned.contains(id) {
+                return json!({"ok": false, "error": "WebView session does not belong to this runner"});
+            }
+        } else if !id.is_empty() && owners.values().any(|owned| owned.contains(id)) {
+            return json!({"ok": false, "error": "WebView session belongs to another runner"});
+        }
+
+        // Navigation can wait on WebView. It must not hold up other runners or session cleanup.
+        drop(owners);
+        let response = dispatch_bridge_op(payload, self.backend.as_ref());
+        if op == "CLOSE_SESSION"
+            && response["ok"] == true
+            && let Some(token) = token
+            && let Ok(mut owners) = self.owners.lock()
+            && let Some(owned) = owners.get_mut(token)
+        {
+            owned.remove(id);
+        }
+        response
+    }
+}
+
 pub struct VBookBrowserBridgeServer {
     endpoint_url: String,
     token: String,
+    sessions: Arc<BridgeSessions>,
     stop: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
@@ -58,6 +148,11 @@ impl VBookBrowserBridgeServer {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_loop = Arc::clone(&stop);
         let expected_token = token.clone();
+        let sessions = Arc::new(BridgeSessions {
+            backend,
+            owners: Mutex::new(HashMap::new()),
+        });
+        let active_sessions = Arc::clone(&sessions);
 
         let join = thread::Builder::new()
             .name("vbook-browser-bridge".to_owned())
@@ -65,10 +160,10 @@ impl VBookBrowserBridgeServer {
                 while !stop_loop.load(Ordering::Relaxed) {
                     match listener.accept() {
                         Ok((stream, _)) => {
-                            let backend_ref = Arc::clone(&backend);
+                            let sessions = Arc::clone(&active_sessions);
                             let token_ref = expected_token.clone();
                             thread::spawn(move || {
-                                let _ = handle_connection(stream, &token_ref, backend_ref.as_ref());
+                                let _ = handle_connection(stream, &token_ref, &sessions);
                             });
                         }
                         Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
@@ -82,6 +177,7 @@ impl VBookBrowserBridgeServer {
         Ok(Self {
             endpoint_url,
             token,
+            sessions,
             stop,
             join: Some(join),
         })
@@ -93,6 +189,20 @@ impl VBookBrowserBridgeServer {
 
     pub fn token(&self) -> &str {
         &self.token
+    }
+
+    pub fn open_runner_scope(&self) -> Result<VBookBrowserScope, CoreError> {
+        let token = generate_bridge_token();
+        self.sessions
+            .owners
+            .lock()
+            .map_err(|_| "WebView session state unavailable")?
+            .insert(token.clone(), HashSet::new());
+        Ok(VBookBrowserScope {
+            endpoint_url: self.endpoint_url.clone(),
+            token,
+            sessions: Arc::clone(&self.sessions),
+        })
     }
 }
 
@@ -133,7 +243,7 @@ fn generate_bridge_token() -> String {
 fn handle_connection(
     mut stream: TcpStream,
     expected_token: &str,
-    backend: &dyn VBookBrowserBackend,
+    sessions: &BridgeSessions,
 ) -> Result<(), CoreError> {
     // Trên Windows Winsock, TcpStream từ listener non-blocking kế thừa trạng thái non-blocking.
     stream.set_nonblocking(false)?;
@@ -161,6 +271,29 @@ fn handle_connection(
         }
     }
 
+    if !method.eq_ignore_ascii_case("POST") || !path.starts_with("/vbook-browser") {
+        write_json_response(
+            &mut stream,
+            "404 Not Found",
+            &json!({ "ok": false, "error": "Not found" }),
+        )?;
+        return Ok(());
+    }
+
+    let presented = headers
+        .get("x-rc-bridge-token")
+        .map(String::as_str)
+        .unwrap_or("");
+    let scoped_token = (presented != expected_token).then_some(presented);
+    if scoped_token.is_some_and(|token| !sessions.authenticate(token)) {
+        write_json_response(
+            &mut stream,
+            "403 Forbidden",
+            &json!({ "ok": false, "error": "Invalid bridge token" }),
+        )?;
+        return Ok(());
+    }
+
     let body_bytes = if headers
         .get("transfer-encoding")
         .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"))
@@ -177,28 +310,6 @@ fn handle_connection(
         Vec::new()
     };
 
-    if !method.eq_ignore_ascii_case("POST") || !path.starts_with("/vbook-browser") {
-        write_json_response(
-            &mut stream,
-            "404 Not Found",
-            &json!({ "ok": false, "error": "Not found" }),
-        )?;
-        return Ok(());
-    }
-
-    let presented = headers
-        .get("x-rc-bridge-token")
-        .map(String::as_str)
-        .unwrap_or("");
-    if presented != expected_token {
-        write_json_response(
-            &mut stream,
-            "403 Forbidden",
-            &json!({ "ok": false, "error": "Invalid bridge token" }),
-        )?;
-        return Ok(());
-    }
-
     let payload: Value = match serde_json::from_slice(&body_bytes) {
         Ok(v) => v,
         Err(err) => {
@@ -211,7 +322,7 @@ fn handle_connection(
         }
     };
 
-    let response = dispatch_bridge_op(&payload, backend);
+    let response = sessions.dispatch(scoped_token, &payload);
     write_json_response(&mut stream, "200 OK", &response)?;
     Ok(())
 }
@@ -659,6 +770,59 @@ mod tests {
             .1["ok"],
             json!(true)
         );
+    }
+
+    #[test]
+    fn runner_exit_revokes_its_token_and_closes_only_its_sessions() {
+        let backend = Arc::new(MemoryBrowserBackend::default());
+        let server = VBookBrowserBridgeServer::start(backend.clone()).unwrap();
+        let first = server.open_runner_scope().unwrap();
+        let second = server.open_runner_scope().unwrap();
+        let create = |token| {
+            let (code, body) = raw_post(
+                server.endpoint_url(),
+                token,
+                &json!({"op": "CREATE_SESSION"}),
+            );
+            assert_eq!(code, 200);
+            body["session_id"].as_str().unwrap().to_owned()
+        };
+        let left = create(first.token());
+        let right = create(second.token());
+        let legacy = create(server.token());
+        let drop_left = json!({"op": "CLOSE_SESSION", "session_id": left});
+        assert_eq!(
+            raw_post(server.endpoint_url(), second.token(), &drop_left).1["ok"],
+            false
+        );
+        assert_eq!(
+            raw_post(server.endpoint_url(), server.token(), &drop_left).1["ok"],
+            false
+        );
+        let token = first.token().to_owned();
+        drop(first);
+
+        assert_eq!(
+            raw_post(
+                server.endpoint_url(),
+                &token,
+                &json!({"op": "CREATE_SESSION"})
+            )
+            .0,
+            403
+        );
+        assert!(backend.urls(&left).is_err());
+        assert!(backend.urls(&right).is_ok());
+        assert!(backend.urls(&legacy).is_ok());
+
+        let current = json!({"op": "CLOSE_SESSION", "session_id": right});
+        assert_eq!(
+            raw_post(server.endpoint_url(), second.token(), &current).1["ok"],
+            true
+        );
+        assert!(backend.urls(&right).is_err());
+        drop(second);
+        assert!(backend.urls(&legacy).is_ok());
     }
 
     #[test]

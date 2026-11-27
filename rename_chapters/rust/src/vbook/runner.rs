@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use super::browser_bridge::VBookBrowserScope;
 use crate::CoreError;
 use crate::vbook::catalog::resolve_relative_url;
 use crate::vbook::model::{ExtensionType, InstalledExtension};
@@ -331,6 +332,7 @@ pub struct JavaVBookRunnerExecutor {
 pub struct SidecarVBookRunnerExecutor {
     binary: PathBuf,
     web: ProcessWebContext,
+    open_browser_scope: Box<dyn Fn() -> Result<Option<VBookBrowserScope>, CoreError> + Send + Sync>,
 }
 
 impl JavaVBookRunnerExecutor {
@@ -477,9 +479,17 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
         }
         let plugin = std::path::absolute(plugin_dir)?;
         let plugin = plugin.to_str().ok_or("Đường dẫn nguồn không hợp lệ.")?;
-        let request = self
-            .web
-            .request(plugin, script_key, args, &self.web.merge(config))?;
+        let scope = (self.open_browser_scope)()?;
+        let mut config = config.clone();
+        config.browser_bridge_url = scope
+            .as_ref()
+            .map_or("", VBookBrowserScope::endpoint_url)
+            .to_owned();
+        config.browser_bridge_token = scope
+            .as_ref()
+            .map_or("", VBookBrowserScope::token)
+            .to_owned();
+        let request = self.web.request(plugin, script_key, args, &config)?;
         let mut command = Command::new(binary);
         command.arg("run-stdin").stdin(Stdio::piped());
         run_process(command, Some(request))
@@ -1560,11 +1570,19 @@ impl CoreVBookExecutor {
         self
     }
 
-    pub fn with_sidecar(self, binary: PathBuf) -> Self {
+    pub fn with_sidecar(
+        self,
+        binary: PathBuf,
+        open_browser_scope: impl Fn() -> Result<Option<VBookBrowserScope>, CoreError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
         match self {
             Self::Java(runner) => Self::Sidecar(SidecarVBookRunnerExecutor {
                 binary,
                 web: runner.web,
+                open_browser_scope: Box::new(open_browser_scope),
             }),
             runner => runner,
         }

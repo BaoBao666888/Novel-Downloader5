@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use novel_studio_core::CoreError;
 use novel_studio_core::vbook::browser_bridge::{
-    VBookBrowserBackend, VBookBrowserBridgeServer, url_matches_any_pattern,
+    VBookBrowserBackend, VBookBrowserBridgeServer, VBookBrowserScope, url_matches_any_pattern,
 };
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -56,6 +56,14 @@ impl VBookBrowserBridgeState {
             ),
             None => (None, None),
         }
+    }
+
+    pub fn open_runner_scope(&self) -> Result<Option<VBookBrowserScope>, CoreError> {
+        let guard = self.server.lock().map_err(|_| "Trình duyệt đang bận.")?;
+        guard
+            .as_ref()
+            .map(|(srv, _)| srv.open_runner_scope())
+            .transpose()
     }
 
     fn backend(&self) -> Result<Arc<DesktopVBookBrowserBackend>, String> {
@@ -301,10 +309,17 @@ impl DesktopVBookBrowserBackend {
             .build()
             .map_err(|err| format!("Không tạo được WebView2 bridge session: {err}"))?;
 
-        if let Ok(mut guard) = self.sessions.lock()
-            && let Some(sess) = guard.get_mut(session_id)
-        {
-            sess.window_created = true;
+        let registered = self.sessions.lock().is_ok_and(|mut sessions| {
+            if let Some(sess) = sessions.get_mut(session_id) {
+                sess.window_created = true;
+                true
+            } else {
+                false
+            }
+        });
+        if !registered {
+            let _ = win.destroy();
+            return Err("Phiên WebView đã kết thúc.".into());
         }
         Ok((win, load_signal, nav_urls))
     }

@@ -147,7 +147,15 @@ fn open_executor_with_java(
         })
     });
     let executor = match std::env::var_os("NOVEL_STUDIO_VBOOK_RUST_RUNNER") {
-        Some(path) if !path.is_empty() => executor.with_sidecar(PathBuf::from(path)),
+        Some(path) if !path.is_empty() => {
+            let app = app.clone();
+            executor.with_sidecar(PathBuf::from(path), move || {
+                app.try_state::<VBookBrowserBridgeState>()
+                    .map(|state| state.open_runner_scope())
+                    .transpose()
+                    .map(Option::flatten)
+            })
+        }
         _ => executor,
     };
     (executor, bridge_ready)
