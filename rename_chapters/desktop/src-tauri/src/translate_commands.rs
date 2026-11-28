@@ -915,21 +915,30 @@ pub async fn export_translated_text_file(
     window: Window,
     text: String,
     default_name: Option<String>,
+    webvtt: Option<bool>,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let (title, label, extension, suggested) = if webvtt == Some(true) {
+            if text.len() > 16 * 1024 * 1024 || !text.starts_with("WEBVTT\n") {
+                return Err("Tệp phụ đề WebVTT không hợp lệ.".into());
+            }
+            ("Xuất phụ đề", "Phụ đề WebVTT", "vtt", "phu-de.vtt")
+        } else {
+            ("Xuất kết quả dịch", "Tệp văn bản TXT", "txt", "ket-qua-dich.txt")
+        };
         let file_name = default_name
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or("ket-qua-dich.txt")
+            .unwrap_or(suggested)
             .to_owned();
         let Some(file) = window
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Xuất kết quả dịch")
+            .set_title(title)
             .set_file_name(&file_name)
-            .add_filter("Tệp văn bản TXT", &["txt"])
+            .add_filter(label, &[extension])
             .blocking_save_file()
         else {
             return Ok(None);

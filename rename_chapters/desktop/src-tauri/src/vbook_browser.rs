@@ -136,11 +136,28 @@ impl DesktopVBookBrowserBackend {
         }
     }
 
-    fn find_playable(&self, location: &str) -> Result<String, CoreError> {
+    fn find_playable(
+        &self,
+        location: &str,
+        user_agent: Option<&str>,
+        referer: Option<&str>,
+    ) -> Result<String, CoreError> {
         let page = crate::shared_browser::parse_web_url(location)?;
         let id = self.create_session()?;
         let result = (|| {
-            let (window, _, _) = self.ensure_window(&id, page.clone())?;
+            if let Some(agent) = user_agent.and_then(player_user_agent) {
+                self.set_user_agent(&id, agent)?;
+            }
+            let referer = player_referer(referer);
+            let initial = if referer.is_some() {
+                Url::parse("about:blank")?
+            } else {
+                page.clone()
+            };
+            let (window, _, _) = self.ensure_window(&id, initial)?;
+            if let Some(referer) = referer {
+                navigate_player(&window, page.clone(), referer)?;
+            }
             let deadline = Instant::now() + Duration::from_secs(9);
             let script = r#"JSON.stringify({
                 base: location.href,
@@ -679,12 +696,70 @@ pub fn open_visible_page(
     crate::shared_browser::show_in_shared_browser(app, location, Some(title), player).map(|_| ())
 }
 
+fn player_user_agent(value: &str) -> Option<&str> {
+    let value = value.trim();
+    (!value.is_empty() && value.len() <= 512 && value.bytes().all(|byte| (32..127).contains(&byte)))
+        .then_some(value)
+}
+
+fn player_referer(referer: Option<&str>) -> Option<Url> {
+    let mut url = crate::shared_browser::parse_web_url(referer?).ok()?;
+    url.set_fragment(None);
+    Some(url)
+}
+
+fn navigate_player(window: &WebviewWindow, url: Url, referer: Url) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_2, ICoreWebView2Environment2,
+        };
+        use windows::core::{HSTRING, Interface};
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        window
+            .with_webview(move |platform| {
+                let result = (|| -> windows::core::Result<()> {
+                    unsafe {
+                        let environment =
+                            platform.environment().cast::<ICoreWebView2Environment2>()?;
+                        let webview = platform
+                            .controller()
+                            .CoreWebView2()?
+                            .cast::<ICoreWebView2_2>()?;
+                        let request = environment.CreateWebResourceRequest(
+                            &HSTRING::from(url.as_str()),
+                            &HSTRING::from("GET"),
+                            None,
+                            &HSTRING::from(format!("Referer: {referer}\r\n")),
+                        )?;
+                        webview.NavigateWithWebResourceRequest(&request)
+                    }
+                })();
+                let _ = sender.send(result.map_err(|err| err.to_string()));
+            })
+            .map_err(|err| err.to_string())?;
+        receiver
+            .recv_timeout(CALLBACK_TIMEOUT)
+            .map_err(|_| "Không mở được trang phát WebView.")?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = referer;
+        window.navigate(url).map_err(|err| err.to_string())
+    }
+}
+
 #[tauri::command]
-pub async fn vbook_auto_media(app: AppHandle, url: String) -> Result<String, String> {
+pub async fn vbook_auto_media(
+    app: AppHandle,
+    url: String,
+    user_agent: Option<String>,
+    referer: Option<String>,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<VBookBrowserBridgeState>()
             .backend()?
-            .find_playable(&url)
+            .find_playable(&url, user_agent.as_deref(), referer.as_deref())
             .map_err(|err| err.to_string())
     })
     .await
@@ -745,12 +820,19 @@ pub async fn vbook_webview_player(
     title: String,
     html: String,
     base: String,
+    url: Option<String>,
+    referer: Option<String>,
+    user_agent: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if html.len() > 500_000 || html.trim().is_empty() {
+        let remote = url
+            .as_deref()
+            .map(crate::shared_browser::parse_web_url)
+            .transpose()?;
+        if remote.is_none() && (html.len() > 500_000 || html.trim().is_empty()) {
             return Err("Trang phát trống hoặc quá dài.".into());
         }
-        let base_tag = if base.trim().is_empty() {
+        let base_tag = if remote.is_some() || base.trim().is_empty() {
             String::new()
         } else {
             let url = crate::shared_browser::parse_web_url(&base)?;
@@ -765,17 +847,30 @@ pub async fn vbook_webview_player(
             "vbook-player-{}",
             PLAYER_NUMBER.fetch_add(1, Ordering::Relaxed)
         );
-        let url = Url::parse(&format!("studio-player://localhost/{label}"))
-            .map_err(|err| err.to_string())?;
+        crate::shared_browser::prepare_shared_profile(&app)?;
         let data_dir = crate::shared_browser::shared_browser_webview_dir(&app)?;
         let pages = app.state::<PlayerPages>();
-        pages
-            .0
-            .lock()
-            .map_err(|_| "Trình phát đang bận.")?
-            .insert(label.clone(), format!("{base_tag}{html}").into_bytes());
+        let referer = player_referer(referer.as_deref());
+        let location = if let Some(url) = remote.clone() {
+            let initial = if referer.is_some() {
+                Url::parse("about:blank").map_err(|err| err.to_string())?
+            } else {
+                url
+            };
+            WebviewUrl::External(initial)
+        } else {
+            let local = Url::parse(&format!("studio-player://localhost/{label}"))
+                .map_err(|err| err.to_string())?;
+            pages
+                .0
+                .lock()
+                .map_err(|_| "Trình phát đang bận.")?
+                .insert(label.clone(), format!("{base_tag}{html}").into_bytes());
+            WebviewUrl::CustomProtocol(local)
+        };
 
-        let player = WebviewWindowBuilder::new(&app, &label, WebviewUrl::CustomProtocol(url))
+        let checkpoint_app = app.clone();
+        let mut builder = WebviewWindowBuilder::new(&app, &label, location)
             .title(title.chars().take(150).collect::<String>())
             .inner_size(950.0, 605.0)
             .data_directory(data_dir)
@@ -785,9 +880,25 @@ pub async fn vbook_webview_player(
                     || crate::shared_browser::is_allowed_web_url(url)
             })
             .on_new_window(|_, _| NewWindowResponse::Deny)
-            .build();
-        match player {
+            .on_page_load(move |_, payload| {
+                if matches!(payload.event(), PageLoadEvent::Finished)
+                    && crate::shared_browser::is_allowed_web_url(payload.url())
+                {
+                    crate::shared_browser::note_cookie_target(&checkpoint_app, payload.url());
+                    crate::shared_browser::schedule_cookie_checkpoint(&checkpoint_app);
+                }
+            });
+        if let Some(agent) = user_agent.as_deref().and_then(player_user_agent) {
+            builder = builder.user_agent(agent);
+        }
+        match builder.build() {
             Ok(player) => {
+                if let (Some(url), Some(referer)) = (remote, referer)
+                    && let Err(err) = navigate_player(&player, url, referer)
+                {
+                    let _ = player.destroy();
+                    return Err(err);
+                }
                 let event_app = app.clone();
                 player.on_window_event(move |event| {
                     if matches!(event, tauri::WindowEvent::Destroyed)

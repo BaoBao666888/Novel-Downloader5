@@ -2316,8 +2316,14 @@
       const headers = subtitleHeaders(track.raw, result?.headers);
       const page = type === 'webview' || type === 'auto' && /^\s*(?:<|\{|data:text\/html)/i.test(data) ? webviewPayload(data, host) : null;
       if (type === 'webview' || type === 'auto' && page?.html) {
-        if (page && (page.url || page.html)) playerWebview = page;
-        else throw Error('Nguồn chưa cung cấp địa chỉ phát trong WebView.');
+        if (!page || (!page.url && !page.html)) throw Error('Nguồn chưa cung cấp địa chỉ phát trong WebView.');
+        playerWebview = page;
+        if (type === 'webview' && page.url && !page.direct) {
+          try {
+            const stream = await vbookAutoMedia(page.url, headers['user-agent'], headers.referer || chapterUrl);
+            playerSource = makePlayable(stream, page.url, { referer: page.url, ...headers }, mime === 'text/html' ? '' : mime);
+          } catch { /* The source can still play inside its own WebView. */ }
+        }
         return;
       }
       const choice = exploreChap?.kind === 'media_tracks' && exploreChap.media_kind === 'audio'
@@ -2348,8 +2354,9 @@
   async function startWebviewPlayback() {
     if (!exploreTarget || !playerWebview) return;
     try {
-      if (playerWebview.url) await vbookOpenWebsite(exploreTarget.id, playerWebview.url);
-      else await vbookWebviewPlayer(chapterTitle, playerWebview.html, playerWebview.host);
+      const page = playerWebview;
+      await vbookWebviewPlayer(chapterTitle, page.html, page.host, page.url || undefined,
+        page.direct ? chapterUrl : mediaHeaders.referer || chapterUrl, mediaHeaders['user-agent']);
     } catch (cause) {
       chapterError = String(cause);
     }

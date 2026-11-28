@@ -461,29 +461,29 @@ export function webviewPayload(data: string, base: string) {
   let host = http(base);
   try {
     const decoded = JSON.parse(payload) as { data?: unknown; url?: unknown; embed?: unknown; html?: unknown; host?: unknown };
+    const embed = typeof decoded.embed === 'string' ? http(decoded.embed) : '';
+    if (embed) return { url: embed, html: '', host, direct: true };
     if (typeof decoded.host === 'string') host = http(decoded.host, host || undefined) || host;
-    const value = decoded.embed || decoded.html || decoded.data || decoded.url;
+    const value = decoded.html ?? decoded.data ?? decoded.url;
     if (typeof value === 'string') payload = value.trim();
   } catch { /* A plain URL or HTML is also accepted. */ }
-  const inline = payload.match(/^data:text\/html(?:;charset=[^;,]+)?(;base64)?,(.*)$/is);
-  if (inline && inline[2].length <= 2_000_000) {
-    try {
-      payload = inline[1] ? new TextDecoder().decode(Uint8Array.from(atob(inline[2]), c => c.charCodeAt(0))) : decodeURIComponent(inline[2]);
-    } catch { return { url: '', html: '', host }; }
-    return { url: '', html: payload, host };
+  const inline = /^data:text\/html(?:;[^,]*)?,/i.test(payload);
+  if (inline) {
+    payload = payload.length <= 2_000_000 ? inlineTextPayload(payload)?.trimStart() ?? '' : '';
   }
   if (payload.startsWith('<')) {
     const markup = document.createElement('template');
     markup.innerHTML = payload;
-    const frame = markup.content.querySelector('iframe[src]')?.getAttribute('src') ?? '';
-    return { url: frame ? http(frame, host || undefined) : '', html: payload, host };
+    const frame = markup.content.querySelector('iframe[src]')?.getAttribute('src')?.trim() ?? '';
+    const url = /^https?:\/\//i.test(frame) ? http(frame) : '';
+    return { url, html: payload, host, direct: false };
   }
   if (mediaUrl(payload).startsWith('data:')) {
     const escaped = payload.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
     const tag = payload.startsWith('data:audio') ? 'audio' : 'video';
-    return { url: '', html: `<${tag} src="${escaped}" controls autoplay playsinline style="width:100%;height:98vh"></${tag}>`, host };
+    return { url: '', html: `<${tag} src="${escaped}" controls autoplay playsinline style="width:100%;height:98vh"></${tag}>`, host, direct: false };
   }
-  return { url: payload ? http(payload, host || undefined) : '', html: '', host };
+  return { url: !inline && payload ? http(payload, host || undefined) : '', html: '', host, direct: false };
 }
 
 const vvcCodec = /^(?:vvc1|vvi1|h\.?266|bvc2|bytevc2)(?:[.\s]|$)/i;

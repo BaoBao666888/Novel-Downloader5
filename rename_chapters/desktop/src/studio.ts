@@ -1665,6 +1665,8 @@ export const vbookExtensionActions = (installedId: string) =>
   invoke<{ actions: VBookExtensionAction[]; warning: string | null }>('vbook_extension_actions', { installedId });
 export const vbookRunExtensionAction = (installedId: string, key: string) =>
   invoke<string>('vbook_run_extension_action', { installedId, key });
+export const exportVideoSubtitles = (text: string) =>
+  invoke<string | null>('export_translated_text_file', { text, webvtt: true });
 export type SubtitleBookContext = { extension: string; book_url: string; chapter_url: string; title: string; book_title: string };
 export type OfflineAsrStatus = { supported: boolean; ready: boolean; bytes: number };
 type OfflineAsrClip = { track: string; language: string; window: number };
@@ -1673,8 +1675,8 @@ export const offlineAsrStatus = () => invoke<OfflineAsrStatus>('offline_asr_stat
 export const offlineAsrInstall = () => invoke<OfflineAsrStatus>('offline_asr_install');
 export const offlineAsrStart = () => invoke<string>('offline_asr_start');
 export const offlineAsrStop = (session: string) => invoke<void>('offline_asr_stop', { session });
-export const offlineAsrWindow = (book: SubtitleBookContext, clip: OfflineAsrClip, url: string, session: string, generation: number, headers: Record<string, string>) =>
-  invoke<OfflineAsrCue[]>('offline_asr_window', { book, clip, url, session, generation, headers });
+export const offlineAsrWindow = (book: SubtitleBookContext, clip: OfflineAsrClip, url: string, session: string, generation: number, headers: Record<string, string>, conversionKey?: string) =>
+  invoke<OfflineAsrCue[]>('offline_asr_window', { book, clip, url, session, generation, headers, conversionKey });
 export const offlineAsrCached = (book: SubtitleBookContext, clip: OfflineAsrClip) =>
   invoke<{ generation: number; cues: OfflineAsrCue[] | null }>('offline_asr_cached', { book, clip });
 export const offlineAsrDecode = (book: SubtitleBookContext, clip: OfflineAsrClip, generation: number, pcm: string, session?: string) =>
@@ -2131,9 +2133,10 @@ export const vbookQueueCancel = (id: number) => invoke<void>('vbook_queue_cancel
 export const vbookQueueRemove = (id: number) => invoke<VBookQueueJob[]>('vbook_queue_remove', { id });
 export const vbookQueueClearHistory = () => invoke<VBookQueueJob[]>('vbook_queue_clear_history');
 export const vbookQueueLimit = (limit: number) => invoke<void>('vbook_queue_limit', { limit });
-export const vbookAutoMedia = (url: string) => invoke<string>('vbook_auto_media', { url });
-export const vbookWebviewPlayer = (title: string, html: string, base: string) =>
-  invoke<void>('vbook_webview_player', { title, html, base });
+export const vbookAutoMedia = (url: string, userAgent?: string, referer?: string) =>
+  invoke<string>('vbook_auto_media', { url, userAgent, referer });
+export const vbookWebviewPlayer = (title: string, html: string, base: string, url?: string, referer?: string, userAgent?: string) =>
+  invoke<void>('vbook_webview_player', { title, html, base, url, referer, userAgent });
 export const vbookRegisterMedia = (url: string, mime: string, headers: Record<string, string>) =>
   invoke<[string, string]>('vbook_register_media', { url, mime, headers });
 export const vbookReleaseMedia = (key: string) => invoke<void>('vbook_release_media', { key });

@@ -1242,14 +1242,22 @@ impl<'a> VBookRunnerService<'a> {
         let obj = data
             .as_object()
             .ok_or("Dữ liệu resolve track phải là JSON object.")?;
-        let url_or_payload = read_str_any(obj, &["data", "url"]);
+        let track_type = first_non_empty(&[read_str_any(obj, &["type"]), "auto".to_owned()]);
+        let mut url_or_payload = read_str_any(obj, &["data", "url"]);
+        if url_or_payload.is_empty() && track_type.eq_ignore_ascii_case("webview") {
+            if let Some(payload) = obj.get("data").filter(|value| value.is_object()) {
+                url_or_payload = serde_json::to_string(payload)?;
+            } else if obj.get("embed").is_some_and(Value::is_string) {
+                url_or_payload = serde_json::to_string(obj)?;
+            }
+        }
         if url_or_payload.is_empty() {
             return Err("track.js trả về rỗng.".into());
         }
         Ok(VBookResolvedTrack {
             data: url_or_payload,
             title: read_str_any(obj, &["title"]),
-            track_type: first_non_empty(&[read_str_any(obj, &["type"]), "auto".to_owned()]),
+            track_type,
             mime_type: read_str_any(obj, &["mimeType", "mime_type"]),
             headers: parse_header_map(obj.get("headers")),
             subtitles: track_subtitles(obj),

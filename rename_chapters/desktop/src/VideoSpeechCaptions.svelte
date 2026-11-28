@@ -10,11 +10,13 @@
   import type { SubtitleCue } from './video-subtitles';
   import { readHlsCaptionWindow } from './hls-caption-audio';
 
-  let { source, book, media, hlsTrack = -1, active = true, cache = false, locale, manager = false, onEnable, onCues }: {
+  let { source, book, media, conversionKey, trackIdentity = '', hlsTrack = -1, active = true, cache = false, locale, manager = false, onEnable, onCues }: {
     source?: Playable | null;
     book?: SubtitleBookContext;
     media?: HTMLMediaElement;
     hlsTrack?: number;
+    conversionKey?: string;
+    trackIdentity?: string;
     active?: boolean;
     cache?: boolean;
     manager?: boolean;
@@ -80,7 +82,9 @@
     const track = source;
     const context = book;
     const from = language;
-    const stream = hls;
+    const converted = conversionKey;
+    const stream = hls && !converted;
+    const identityHint = trackIdentity;
     const audioTrack = hlsTrack;
     if (!active || !enabled || !cache || !video || !available || !track || !context || !status?.ready) return;
     let live = true;
@@ -91,8 +95,9 @@
     let failed = false;
     let session: string | undefined;
     const parsed = new URL(track.url);
-    const identity = [parsed.origin + parsed.pathname, parsed.searchParams.get('itag') || '', track.mimeType].join('|');
-    const trackKey = stream ? `${identity}|hls:${audioTrack}` : identity;
+    const address = track.playlist ? [parsed.origin, identityHint].join('|') : parsed.origin + parsed.pathname;
+    const identity = [address, parsed.searchParams.get('itag') || '', track.mimeType].join('|');
+    const trackKey = converted ? `${identity}|converted` : stream ? `${identity}|hls:${audioTrack}` : identity;
     const windows = new Map<number, SubtitleCue[]>();
     const completed = new Set<number>();
 
@@ -128,7 +133,7 @@
           fetchingAudio = false;
           cues = await offlineAsrDecode(context, clip, generation, pcm, session);
         } else if (!cues) {
-          cues = await offlineAsrWindow(context, clip, track.url, session, generation, track.headers);
+          cues = await offlineAsrWindow(context, clip, track.url, session, generation, track.headers, converted);
         }
         if (!live) return;
         if (!cached.cues) {

@@ -212,6 +212,7 @@
   let lyricsBox = $state<HTMLElement>();
   let loading = $state(false);
   let preparingCompat = $state(false);
+  let convertedMedia = $state<string>();
   let playing = $state(false);
   let current = $state(0);
   let duration = $state(0);
@@ -445,7 +446,10 @@
         if (!runtime) throw Error(t('runtime.ffmpeg_missing'));
         return candidate.prepare(signal.signal, key => { conversionKey = key; });
       }).then(url => {
-        if (live) element.src = url;
+        if (live) {
+          if (element === media) convertedMedia = conversionKey;
+          element.src = url;
+        }
       }).catch(error => { if (live) failure(error instanceof Error ? error.message : String(error)); })
         .finally(() => { if (live && element === media) preparingCompat = false; });
       return true;
@@ -504,7 +508,10 @@
     return () => {
       live = false;
       signal.abort();
-      if (element === media) preparingCompat = false;
+      if (element === media) {
+        preparingCompat = false;
+        convertedMedia = undefined;
+      }
       if (conversionKey) void closeCompatibleMedia(conversionKey);
       player?.destroy();
       element.pause();
@@ -1542,7 +1549,9 @@
             {t('media.asr_cache')}
           </label>
           {#key captionScope}
-            <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media} {active}
+            <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media}
+              active={active && (Boolean(external) || !preparingCompat)}
+              conversionKey={external ? undefined : convertedMedia} trackIdentity={selected?.title}
               hlsTrack={external ? -1 : hlsCaptionTrack}
               cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={cues => { recognized = cues; }} />
           {/key}

@@ -1,8 +1,9 @@
 <script lang="ts">
   import StudioIcon from './StudioIcon.svelte';
   import { mediaTime } from './vbook-playback';
-  import { subtitleCueId, type SubtitleCue } from './video-subtitles';
-  import type { VideoCaptionEdits } from './studio';
+  import { cuesToWebVtt, subtitleCueId, type SubtitleCue } from './video-subtitles';
+  import { exportVideoSubtitles, type VideoCaptionEdits } from './studio';
+  import { toast } from './toasts';
 
   let { cues, current, display, edits, onSave, onSeek }: {
     cues: SubtitleCue[];
@@ -21,6 +22,7 @@
   let from = $state('');
   let to = $state('');
   let busy = $state(false);
+  let exporting = $state(false);
   let error = $state('');
   let page = $state(0);
   const pageSize = 100;
@@ -49,6 +51,16 @@
     finally { busy = false; }
   }
 
+  async function exportCues() {
+    const text = cuesToWebVtt(cues, display);
+    if (text === 'WEBVTT\n') return;
+    exporting = true;
+    try {
+      if (await exportVideoSubtitles(text)) toast('success', 'Đã xuất phụ đề.');
+    } catch (issue) { error = String(issue); }
+    finally { exporting = false; }
+  }
+
   function applyCue(remove: boolean) {
     if (!editing) return;
     const key = subtitleCueId(editing);
@@ -72,6 +84,8 @@
 <dialog bind:this={dialog} class="transcript" aria-label="Lời phụ đề">
   <header>
     <h2>Lời phụ đề</h2>
+    <button type="button" class="studio-icon-btn" aria-label="Xuất phụ đề hiện có" title="Xuất phụ đề hiện có (WebVTT)"
+      disabled={!cues.length || exporting} onclick={exportCues}><StudioIcon name="download" size={18} /></button>
     <button type="button" class="studio-icon-btn" aria-label="Sửa từ" title="Sửa tên hoặc từ trong cả video" aria-pressed={replacement}
       onclick={() => { replacement = !replacement; editing = undefined; }}><StudioIcon name="edit" size={18} /></button>
     <button type="button" class="studio-icon-btn" aria-label="Đóng" onclick={() => dialog.close()}><StudioIcon name="close" /></button>

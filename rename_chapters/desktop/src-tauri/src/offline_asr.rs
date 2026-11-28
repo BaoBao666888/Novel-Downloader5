@@ -55,11 +55,11 @@ pub async fn offline_asr_window(
     session: String,
     generation: u64,
     headers: Option<std::collections::BTreeMap<String, String>>,
+    conversion_key: Option<String>,
 ) -> Result<Vec<Cue>, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         let token = get_session(&app, &session)?;
-        let url = crate::shared_browser::parse_web_url(&url)?;
         tauri::async_runtime::spawn_blocking(move || {
             if generation != crate::reader_cache::generation() {
                 return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
@@ -68,12 +68,21 @@ pub async fn offline_asr_window(
             if let Some(cues) = crate::reader_cache::load(Some(&slot)) {
                 return Ok(cues);
             }
-            let data = crate::caption_audio::read_window(
-                url.as_str(),
-                headers.unwrap_or_default(),
-                clip.window,
-                &token,
-            )?;
+            let data = if let Some(key) = conversion_key.as_deref() {
+                // Hold the conversion so its temporary file remains available until this window ends.
+                let conversion =
+                    crate::media_compat::lookup(&app, key).ok_or("Phiên phát video đã đóng.")?;
+                let path = conversion.output().ok_or("Video chưa chuẩn bị xong.")?;
+                crate::caption_audio::read_local_window(&path, clip.window, &token)?
+            } else {
+                let url = crate::shared_browser::parse_web_url(&url)?;
+                crate::caption_audio::read_window(
+                    url.as_str(),
+                    headers.unwrap_or_default(),
+                    clip.window,
+                    &token,
+                )?
+            };
             if token.load(Ordering::Acquire) {
                 return Err("Lượt nhận dạng đã dừng.".into());
             }
@@ -93,7 +102,16 @@ pub async fn offline_asr_window(
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (app, book, clip, url, session, generation, headers);
+        let _ = (
+            app,
+            book,
+            clip,
+            url,
+            session,
+            generation,
+            headers,
+            conversion_key,
+        );
         Err("Tạo phụ đề theo đoạn hiện dùng trên Windows x64.".into())
     }
 }

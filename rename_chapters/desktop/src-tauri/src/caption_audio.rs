@@ -37,23 +37,47 @@ pub fn read_window(
         Some(RangeProxy::start(url, headers, cancelled.clone())?)
     };
     let url = proxy.as_ref().map_or(url, |proxy| proxy.local.as_str());
+    read_worker(url.as_ref(), window, cancelled, false)
+}
+
+pub fn read_local_window(
+    path: &Path,
+    window: u16,
+    cancelled: &Arc<AtomicBool>,
+) -> Result<Vec<u8>, String> {
+    read_worker(path.as_os_str(), window, cancelled, true)
+}
+
+fn read_worker(
+    source: &std::ffi::OsStr,
+    window: u16,
+    cancelled: &Arc<AtomicBool>,
+    local: bool,
+) -> Result<Vec<u8>, String> {
+    if cancelled.load(Ordering::Acquire) {
+        return Err(STOPPED.into());
+    }
     let dir = tempfile::tempdir().map_err(|err| err.to_string())?;
     let pcm = dir.path().join("clip.pcm");
-    let mut child = Command::new(std::env::current_exe().map_err(|err| err.to_string())?)
-        .arg(WORKER)
-        .arg(&pcm)
-        .arg(window.to_string())
+    let mut command = Command::new(std::env::current_exe().map_err(|err| err.to_string())?);
+    command.arg(WORKER).arg(&pcm).arg(window.to_string());
+    if local {
+        command.arg(source);
+    }
+    let mut child = command
         .creation_flags(0x0800_0000)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|err| err.to_string())?;
-    let sent = child
-        .stdin
-        .take()
-        .expect("piped worker stdin")
-        .write_all(url.as_bytes());
+    let mut stdin = child.stdin.take().expect("piped worker stdin");
+    let sent = if local {
+        Ok(())
+    } else {
+        stdin.write_all(source.to_string_lossy().as_bytes())
+    };
+    drop(stdin);
     let deadline = Instant::now() + Duration::from_secs(35);
     loop {
         match child.try_wait() {
@@ -283,8 +307,17 @@ pub fn worker() -> Option<i32> {
     let result = (|| {
         let output = args.next()?;
         let window: u16 = args.next()?.to_str()?.parse().ok()?;
-        if args.next().is_some() {
-            return None;
+        if let Some(local) = args.next() {
+            let local = Path::new(&local);
+            if args.next().is_some() || !local.is_absolute() || !local.is_file() {
+                return None;
+            }
+            return decode(
+                &HSTRING::from(local.as_os_str()),
+                window,
+                Path::new(&output),
+            )
+            .ok();
         }
         let mut url = String::new();
         std::io::stdin().take(8193).read_to_string(&mut url).ok()?;
@@ -292,7 +325,7 @@ pub fn worker() -> Option<i32> {
             return None;
         }
         let url = crate::shared_browser::parse_web_url(&url).ok()?;
-        decode(url.as_str(), window, Path::new(&output)).ok()
+        decode(&HSTRING::from(url.as_str()), window, Path::new(&output)).ok()
     })();
     Some(if result.is_some() { 0 } else { 1 })
 }
@@ -319,11 +352,9 @@ impl Drop for MediaFoundation {
     }
 }
 
-fn decode(url: &str, window: u16, output: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn decode(source: &HSTRING, window: u16, output: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let _platform = MediaFoundation::open()?;
-    let reader = unsafe {
-        mf::MFCreateSourceReaderFromURL(&HSTRING::from(url), None::<&mf::IMFAttributes>)?
-    };
+    let reader = unsafe { mf::MFCreateSourceReaderFromURL(source, None::<&mf::IMFAttributes>)? };
     let stream = mf::MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
     let start = i64::from(window) * SPAN * TICKS;
     let end = start + SPAN * TICKS;
