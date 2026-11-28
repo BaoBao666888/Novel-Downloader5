@@ -189,6 +189,23 @@ impl DesktopVBookTransport {
     }
 }
 
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub(crate) fn download_voice_asset(
+    url: &str,
+    max_bytes: usize,
+    mut write: impl FnMut(&[u8]) -> Result<(), CoreError>,
+) -> Result<(), CoreError> {
+    win_impl::WinHttpVBookTransport::new()?.fetch_checked(
+        url,
+        60,
+        None,
+        true,
+        |request, _, _, _| {
+            win_impl::stream_winhttp_body(request, None, max_bytes, &mut write)
+        },
+    )
+}
+
 pub fn read_vbook_auxiliary(
     url: &str,
     headers: std::collections::BTreeMap<String, String>,
@@ -386,7 +403,7 @@ mod win_impl {
         WINHTTP_OPTION_DECOMPRESSION, WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_QUERY_FLAG_NUMBER,
         WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_QUERY_STATUS_CODE, WinHttpAddRequestHeaders,
         WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
-        WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
+        WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
         WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts, WinHttpWriteData,
     };
 
@@ -668,35 +685,41 @@ mod win_impl {
         cancel: Option<&ReadCancellation>,
         max_bytes: usize,
     ) -> Result<Vec<u8>, CoreError> {
-        let mut out = Vec::new();
+        let mut bytes = Vec::new();
+        stream_winhttp_body(req, cancel, max_bytes, |chunk| {
+            bytes.extend_from_slice(chunk);
+            Ok(())
+        })?;
+        Ok(bytes)
+    }
+
+    pub(super) fn stream_winhttp_body(
+        req: *mut c_void,
+        cancel: Option<&ReadCancellation>,
+        max_bytes: usize,
+        mut write: impl FnMut(&[u8]) -> Result<(), CoreError>,
+    ) -> Result<(), CoreError> {
+        let mut total = 0usize;
+        let mut buffer = vec![0u8; 64 * 1024];
         loop {
             if let Some(token) = cancel {
                 token.check()?;
             }
-            let mut avail: u32 = 0;
-            if unsafe { WinHttpQueryDataAvailable(req, &mut avail) } == 0 {
-                return Err(last_win_err("Không kiểm tra được dữ liệu phản hồi").into());
-            }
-            if avail == 0 {
-                break;
-            }
-            let chunk = avail.min(64 * 1024) as usize;
-            if out.len().saturating_add(chunk) > max_bytes {
-                return Err("Response quá lớn.".into());
-            }
-            let mut buf = vec![0u8; chunk];
-            let mut read_len: u32 = 0;
-            if unsafe { WinHttpReadData(req, buf.as_mut_ptr().cast(), chunk as u32, &mut read_len) }
-                == 0
-            {
+            let mut count = 0u32;
+            if unsafe {
+                WinHttpReadData(req, buffer.as_mut_ptr().cast(), buffer.len() as u32, &mut count)
+            } == 0 {
                 return Err(last_win_err("Lỗi đọc phản hồi từ server").into());
             }
-            if read_len == 0 {
-                break;
+            if count == 0 {
+                return Ok(());
             }
-            out.extend_from_slice(&buf[..read_len as usize]);
+            total += count as usize;
+            if total > max_bytes {
+                return Err("Dữ liệu tải về quá lớn.".into());
+            }
+            write(&buffer[..count as usize])?;
         }
-        Ok(out)
     }
 
     struct WinHttpBodyWriter {
@@ -1037,6 +1060,24 @@ mod win_impl {
             max_bytes: usize,
             media_headers: Option<&[(String, String)]>,
         ) -> Result<super::VBookMediaReply, CoreError> {
+            self.fetch_checked(url, timeout_sec, media_headers, false, |request, status, content_type, content_range| {
+                Ok(super::VBookMediaReply {
+                    status,
+                    content_type,
+                    content_range,
+                    body: read_winhttp_body_limited(request, None, max_bytes)?,
+                })
+            })
+        }
+
+        pub(super) fn fetch_checked<T>(
+            &self,
+            url: &str,
+            timeout_sec: u64,
+            media_headers: Option<&[(String, String)]>,
+            release_asset: bool,
+            consume: impl FnOnce(*mut c_void, u32, Option<String>, Option<String>) -> Result<T, CoreError>,
+        ) -> Result<T, CoreError> {
             use novel_studio_core::vbook::catalog::resolve_relative_url;
 
             let mut current = url.trim().to_owned();
@@ -1044,6 +1085,15 @@ mod win_impl {
                 .map(|_| crate::shared_browser::parse_web_url(&current))
                 .transpose()?;
             for _ in 0..=MAX_REDIRECTS {
+                if release_asset {
+                    let target = crate::shared_browser::parse_web_url(&current)?;
+                    if target.scheme() != "https" || !matches!(
+                        target.host_str(),
+                        Some("github.com" | "release-assets.githubusercontent.com" | "objects.githubusercontent.com")
+                    ) || target.port().is_some() {
+                        return Err("Máy chủ tải giọng đọc không hợp lệ.".into());
+                    }
+                }
                 let send_media_headers = if let Some(initial) = &media_url {
                     let target = crate::shared_browser::parse_web_url(&current)?;
                     target.origin() == initial.origin()
@@ -1186,12 +1236,7 @@ mod win_impl {
                             .then(|| value.trim().to_owned())
                     })
                 };
-                return Ok(super::VBookMediaReply {
-                    status,
-                    content_type: header("content-type"),
-                    content_range: header("content-range"),
-                    body: read_winhttp_body_limited(req.0, None, max_bytes)?,
-                });
+                return consume(req.0, status, header("content-type"), header("content-range"));
             }
             Err("Quá nhiều lần chuyển hướng HTTP từ kho vBook.".into())
         }

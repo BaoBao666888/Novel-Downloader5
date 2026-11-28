@@ -39,6 +39,7 @@ export const en: Record<I18nKey, string> = {
   'settings.group_web': 'Web sharing',
   'settings.group_downloads': 'Downloads',
   'settings.group_ai': 'AI',
+  'settings.group_voice': 'AI Voices',
   'settings.group_reader': 'Reading',
   'settings.group_storage': 'Storage',
   'settings.group_runtime': 'Runtime',

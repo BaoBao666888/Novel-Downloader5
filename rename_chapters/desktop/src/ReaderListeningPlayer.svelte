@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
-  import { configureOfflineTts, offlineTtsStatus, offlineTtsSynthesize, vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type VBookTtsVoice } from './studio';
+  import { offlineTtsStatus, offlineTtsSynthesize, vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type VBookTtsVoice } from './studio';
   import {
     extensionSpeechLimits, extensionSpeechMode, listeningPosition, listeningPreferences, listeningRequest, listeningWindow,
     maxSpeechRules, saveListeningPreferences, speechChunks, speechLimit, speechRuleLength,
@@ -11,14 +11,13 @@
   import type { VBookTtsAudio } from './studio';
   import { observeReadingTime } from './reading-time.svelte';
 
-  let { inBrowser = false, onSourceSettings }: {
-    inBrowser?: boolean; onSourceSettings: (id: string) => Promise<void> | void;
+  let { inBrowser = false, onSourceSettings, onOfflineSettings }: {
+    inBrowser?: boolean; onOfflineSettings: () => void; onSourceSettings: (id: string) => Promise<void> | void;
   } = $props();
   const segmentPause = 300;
   const aiEngine = 'offline-ai';
   const aiVoice: VBookTtsVoice = { id: 'vais1000', name: 'Tiếng Việt', language: 'vi-VN' };
   let offline = $state({ supported: false, configured: false });
-  let configuringAI = $state(false);
   const sample = 'Chào bạn. Đây là giọng đọc thử trong Novel Studio.';
   const sourceLabels = { offline: 'Ngoại tuyến', online: 'Trực tuyến' };
   let prefs = $state(listeningPreferences().common);
@@ -496,17 +495,6 @@
     ]);
   }
 
-  async function chooseOfflineVoice() {
-    configuringAI = true;
-    try {
-      if (await configureOfflineTts()) {
-        offline = await offlineTtsStatus();
-        issue = '';
-      }
-    } catch (cause) { issue = String(cause); }
-    finally { configuringAI = false; }
-  }
-
   async function openSettings() {
     quickPanel = undefined;
     configuration = !configuration;
@@ -629,8 +617,8 @@
               <StudioIcon name={previewing ? 'pause' : 'volume'} size={16} /> {previewing ? 'Dừng nghe thử' : 'Nghe thử'}
             </button>
             {#if prefs.engine === aiEngine && offline.supported}
-              <button type="button" class="button icon-label" disabled={configuringAI} onclick={chooseOfflineVoice}>
-                <StudioIcon name="files" size={16} /> {offline.configured ? 'Đổi thư mục giọng' : 'Chọn thư mục giọng'}
+              <button type="button" class="button icon-label" onclick={() => { minimize(); onOfflineSettings(); }}>
+                <StudioIcon name="files" size={16} /> Quản lý giọng AI
               </button>
             {/if}
             {#if selectedSource}<button type="button" class="button icon-label" onclick={openSourceSettings}>
@@ -638,7 +626,7 @@
             </button>{/if}
           </div>
           {#if prefs.engine === aiEngine && !offline.configured}
-            <small class="scope-note ai-note">Cần Sherpa-ONNX 1.12.40 x64 và model tiếng Việt vais1000-medium đã giải nén.</small>
+            <small class="scope-note ai-note">Bật giọng đọc trong Cài đặt để dùng ngoại tuyến.</small>
           {/if}
           <label>Tốc độ · {prefs.speed.toFixed(2)}×
             <input type="range" class="studio-range" min=".65" max="2" step=".05" bind:value={prefs.speed}

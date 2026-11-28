@@ -758,10 +758,22 @@ fn normalize_punctuation(text: &str, keep_numbers: bool) -> String {
             && idx > 0
             && c3[idx - 1].is_ascii_digit()
             && c3.get(idx + 1).is_some_and(char::is_ascii_digit);
-        if !numeric
-            && matches!(ch, ',' | '.' | ';' | ':' | '!' | '?' | '…')
-            && idx + 1 < c3.len()
-            && !is_no_space_after(c3[idx + 1])
+        // A sentence ending inside closing quotation marks still needs a gap
+        // before the following narration. Limit this to QT's display pass.
+        let after_quoted_sentence = keep_numbers
+            && matches!(ch, '”' | '’' | '"' | '\'' | '»')
+            && c3.get(idx + 1).is_some_and(|next| next.is_alphabetic())
+            && c3[..idx]
+                .iter()
+                .rev()
+                .find(|previous| !matches!(previous, '”' | '’' | '"' | '\'' | '»'))
+                .is_some_and(|previous| matches!(previous, '.' | '!' | '?' | '…'));
+        if after_quoted_sentence
+            || (!numeric
+                && matches!(ch, ',' | '.' | ';' | ':' | '!' | '?' | '…')
+                && c3
+                    .get(idx + 1)
+                    .is_some_and(|next| !is_no_space_after(*next)))
         {
             s45.push(' ');
         }
@@ -1570,6 +1582,26 @@ mod tests {
         assert_eq!(
             display,
             "“Xin chào, tôi là tiêu viêm!” Hắn nói…\n\n“Thật sao?” 123 người đáp."
+        );
+    }
+
+    #[test]
+    fn qt_display_separates_quoted_sentences_from_narration() {
+        assert_eq!(
+            normalize_qt_display_text("“Hổ cô nàng.”Sông bình an vô ý thức đáp lại."),
+            "“Hổ cô nàng.” Sông bình an vô ý thức đáp lại."
+        );
+        assert_eq!(
+            normalize_qt_display_text("“‘Sao?’”hắn nói."),
+            "“‘Sao?’” Hắn nói."
+        );
+        assert_eq!(
+            normalize_qt_display_text("“Đúng.”\nHắn đáp."),
+            "“Đúng.”\nHắn đáp."
+        );
+        assert_eq!(
+            normalize_qt_display_text("“Từ”, chẳng hạn 1.25."),
+            "“Từ”, Chẳng hạn 1.25."
         );
     }
 

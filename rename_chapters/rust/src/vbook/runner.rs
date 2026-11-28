@@ -898,12 +898,7 @@ impl<'a> VBookRunnerService<'a> {
             .as_object()
             .ok_or("Chi tiết truyện phải là JSON object.")?;
         let host = first_non_empty(&[read_str_any(obj, &["host"]), ext.source.clone()]);
-        let raw_cover = read_str_any(obj, &["cover"]);
-        let cover = if raw_cover.is_empty() {
-            String::new()
-        } else {
-            resolve_relative_url(&host, &raw_cover)
-        };
+        let cover = super::catalog::resolve_cover_url(&host, &read_str_any(obj, &["cover"]));
         let detail_html = read_str_any(obj, &["detail", "description"]);
         let description = first_non_empty(&[
             read_str_any(obj, &["description"]),

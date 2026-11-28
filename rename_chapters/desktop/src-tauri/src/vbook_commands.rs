@@ -602,11 +602,17 @@ fn cover_bytes(url: &str, referer: Option<&str>) -> Result<(Vec<u8>, &'static st
         "Accept".into(),
         "image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5".into(),
     )]);
-    let read_cover = |headers| {
-        let bytes = crate::winhttp_transport::read_vbook_auxiliary(target.as_str(), headers)
+    let read_cover = |address: &tauri::Url, headers| {
+        let bytes = crate::winhttp_transport::read_vbook_auxiliary(address.as_str(), headers)
             .map_err(|error| error.to_string())?;
-        let ext = offline::image_suffix(&bytes).ok_or("Nguồn không trả ảnh bìa hợp lệ.")?;
-        Ok((bytes, ext))
+        if let Some(ext) = offline::image_suffix(&bytes) {
+            return Ok((bytes, ext));
+        }
+        #[cfg(windows)]
+        if offline::is_heif(&bytes) {
+            return crate::cover_image::decode_heif(&bytes).map(|png| (png, "png"));
+        }
+        Err("Nguồn không trả ảnh bìa hợp lệ.".to_owned())
     };
     if let Some(origin) = referer
         .filter(|value| !value.trim().is_empty())
@@ -614,12 +620,32 @@ fn cover_bytes(url: &str, referer: Option<&str>) -> Result<(Vec<u8>, &'static st
         .map(|url| url.origin())
     {
         headers.insert("Referer".into(), format!("{}/", origin.ascii_serialization()));
-        if let Ok(cover) = read_cover(headers.clone()) {
+        if let Ok(cover) = read_cover(&target, headers.clone()) {
             return Ok(cover);
         }
         headers.remove("Referer");
     }
-    read_cover(headers)
+    read_cover(&target, headers.clone()).or_else(|err| {
+        let public = fanqie_public_cover(&target).ok_or(err.clone())?;
+        read_cover(&public, headers).map_err(|_| err)
+    })
+}
+
+// The Fanqie source uses this public origin for unadorned artwork keys.
+fn fanqie_public_cover(source: &tauri::Url) -> Option<tauri::Url> {
+    let host = source.host_str()?
+        .strip_suffix("-reading-sign.fqnovelpic.com")?
+        .strip_prefix('p')?;
+    if host.is_empty() || !host.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let (key, transform) = source.path().strip_prefix('/')?.split_once("~tplv-")?;
+    if !transform.ends_with(".heic")
+        || !key.split('/').all(|part| !part.is_empty() && part != "." && part != ".."
+            && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))) {
+        return None;
+    }
+    tauri::Url::parse(&format!("https://p6-novel.byteimg.com/origin/{key}")).ok()
 }
 
 #[tauri::command]

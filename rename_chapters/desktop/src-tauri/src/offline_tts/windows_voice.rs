@@ -9,15 +9,19 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Window};
-use tauri_plugin_dialog::DialogExt;
+use tauri::AppHandle;
 use windows_sys::Win32::Foundation::{FreeLibrary, HMODULE};
 use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
     LoadLibraryExW,
 };
 
-use super::{OfflineTtsAudio, SETTINGS};
+use super::{
+    DIRECTORY, OfflineTtsAudio, OfflineVoiceModel, OfflineVoiceStatus, SETTINGS, VoicePerformance,
+};
+
+#[path = "packs.rs"]
+mod packs;
 
 const MODEL: &str = "vi_VN-vais1000-medium.onnx";
 const LIBRARY: &str = "sherpa-onnx-c-api.dll";
@@ -33,63 +37,154 @@ struct VoicePaths {
     voice: PathBuf,
 }
 
+#[derive(Default, Deserialize, Serialize)]
+struct VoiceSettings {
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    performance: VoicePerformance,
+    #[serde(default)]
+    enabled: Option<bool>,
+    #[serde(flatten)]
+    legacy: Option<VoicePaths>,
+}
+
 impl VoicePaths {
     fn complete(&self) -> bool {
         self.engine.is_absolute()
             && self.voice.is_absolute()
             && self.engine.join(LIBRARY).is_file()
             && self.engine.join("onnxruntime.dll").is_file()
-            && self.voice.join(MODEL).is_file()
-            && self.voice.join("tokens.txt").is_file()
-            && self.voice.join("espeak-ng-data").is_dir()
+            && packs::model_ready(&self.voice)
     }
 }
 
-fn read_paths(app: &AppHandle) -> Result<Option<VoicePaths>, String> {
-    let path = crate::app_storage::root(app)?.join(SETTINGS);
-    match fs::read(path) {
-        Ok(data) => serde_json::from_slice(&data)
-            .map(Some)
-            .map_err(|err| err.to_string()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err.to_string()),
+impl VoiceSettings {
+    fn read(root: &Path) -> Result<Self, String> {
+        match fs::read(root.join(SETTINGS)) {
+            Ok(data) => serde_json::from_slice(&data).map_err(|err| err.to_string()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(err) => Err(err.to_string()),
+        }
+    }
+
+    fn paths(&self, root: &Path) -> Option<VoicePaths> {
+        if self.enabled == Some(false) {
+            return None;
+        }
+        if let Some(model) = &self.model {
+            if !packs::MODELS.iter().any(|pack| pack.id == model) {
+                return None;
+            }
+            let managed = root.join(DIRECTORY);
+            return Some(VoicePaths {
+                engine: managed.join(packs::RUNTIME_DIR),
+                voice: managed.join(model),
+            });
+        }
+        self.legacy.as_ref().map(|paths| VoicePaths {
+            engine: paths.engine.clone(),
+            voice: paths.voice.clone(),
+        })
     }
 }
 
-pub(super) fn installed(app: &AppHandle) -> Result<bool, String> {
-    Ok(read_paths(app)?.is_some_and(|paths| paths.complete()))
-}
-
-pub(super) fn configure(window: Window) -> Result<bool, String> {
-    let pick = |title| {
-        window
-            .dialog()
-            .file()
-            .set_parent(&window)
-            .set_title(title)
-            .blocking_pick_folder()
-            .map(|path| path.into_path().map_err(|err| err.to_string()))
-            .transpose()
+fn hardware() -> (usize, bool) {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let mut memory = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..unsafe { std::mem::zeroed() }
     };
-    let Some(engine) = pick("Chọn thư mục lib của Sherpa-ONNX 1.12.40 x64")? else {
-        return Ok(false);
-    };
-    let Some(voice) = pick("Chọn thư mục model tiếng Việt vais1000-medium")? else {
-        return Ok(false);
-    };
-    let paths = VoicePaths { engine, voice };
-    if !paths.complete() {
-        return Err("Thiếu DLL, model hoặc dữ liệu phát âm trong thư mục đã chọn.".into());
-    }
-    let _guard = INFERENCE.lock().map_err(|err| err.to_string())?;
-    // Verify the actual runtime and files before replacing a previously selected voice.
-    worker_audio(&paths, "Chào bạn.")?;
-    crate::app_storage::write_json(
-        &crate::app_storage::root(window.app_handle())?.join(SETTINGS),
-        &paths,
+    let read = unsafe { GlobalMemoryStatusEx(&mut memory) } != 0;
+    (
+        threads,
+        !read || threads <= 4 || memory.ullTotalPhys < 8_000_000_000,
     )
-    .map_err(|err| err.to_string())?;
-    Ok(true)
+}
+
+fn threads(performance: VoicePerformance) -> usize {
+    let (logical, light) = hardware();
+    match performance {
+        VoicePerformance::Light => 1,
+        VoicePerformance::Auto if light => 1,
+        _ => (logical / 4).clamp(1, 2),
+    }
+}
+
+pub(super) fn status(app: &AppHandle) -> Result<OfflineVoiceStatus, String> {
+    let root = crate::app_storage::root(app)?;
+    let settings = VoiceSettings::read(&root)?;
+    let managed = root.join(DIRECTORY);
+    Ok(OfflineVoiceStatus {
+        supported: true,
+        configured: settings.paths(&root).is_some_and(|paths| paths.complete()),
+        runtime_ready: packs::runtime_ready(&managed.join(packs::RUNTIME_DIR)),
+        runtime_bytes: packs::RUNTIME.bytes,
+        selected: settings.model,
+        recommended: if hardware().1 {
+            packs::MODELS[0].id
+        } else {
+            packs::MODELS[1].id
+        },
+        performance: settings.performance,
+        threads: threads(settings.performance),
+        models: packs::MODELS
+            .iter()
+            .map(|pack| OfflineVoiceModel {
+                id: pack.id,
+                name: pack.name,
+                bytes: pack.bytes,
+                installed: packs::model_ready(&managed.join(pack.id)),
+            })
+            .collect(),
+    })
+}
+
+static CHANGE: Mutex<()> = Mutex::new(());
+
+pub(super) fn change(
+    app: &AppHandle,
+    model: &str,
+    enabled: bool,
+    performance: VoicePerformance,
+    allow_download: bool,
+) -> Result<OfflineVoiceStatus, String> {
+    let _change = CHANGE
+        .try_lock()
+        .map_err(|_| "Một thay đổi giọng AI đang chạy.")?;
+    let root = crate::app_storage::root(app)?;
+    let mut settings = VoiceSettings::read(&root)?;
+    settings.performance = performance;
+    if enabled {
+        let pack = packs::MODELS
+            .iter()
+            .find(|pack| pack.id == model)
+            .ok_or("Không tìm thấy giọng đọc này.")?;
+        let managed = root.join(DIRECTORY);
+        let runtime = managed.join(packs::RUNTIME_DIR);
+        let voice = managed.join(pack.id);
+        if !packs::runtime_ready(&runtime) || !packs::model_ready(&voice) {
+            if !allow_download {
+                return Err("Cần tải bộ giọng đã chọn.".into());
+            }
+            packs::install(app, &managed, &packs::RUNTIME).map_err(|err| err.to_string())?;
+            packs::install(app, &managed, pack).map_err(|err| err.to_string())?;
+        }
+        if settings.model.as_deref() != Some(model) || settings.enabled != Some(true) {
+            let paths = VoicePaths {
+                engine: runtime,
+                voice,
+            };
+            let _guard = INFERENCE.lock().map_err(|err| err.to_string())?;
+            worker_audio(&paths, "Chào bạn.", threads(performance))?;
+        }
+        settings.model = Some(model.to_owned());
+    }
+    settings.enabled = Some(enabled);
+    crate::app_storage::write_json(&root.join(SETTINGS), &settings)
+        .map_err(|err| err.to_string())?;
+    status(app)
 }
 
 pub(super) fn synthesize(app: AppHandle, text: String) -> Result<OfflineTtsAudio, String> {
@@ -98,10 +193,13 @@ pub(super) fn synthesize(app: AppHandle, text: String) -> Result<OfflineTtsAudio
         return Err("Đoạn đọc trống hoặc quá dài.".into());
     }
     let _guard = INFERENCE.lock().map_err(|err| err.to_string())?;
-    let paths = read_paths(&app)?
+    let root = crate::app_storage::root(&app)?;
+    let settings = VoiceSettings::read(&root)?;
+    let paths = settings
+        .paths(&root)
         .filter(VoicePaths::complete)
-        .ok_or("Hãy chọn bộ giọng AI trong cài đặt trình nghe.")?;
-    let bytes = worker_audio(&paths, text)?;
+        .ok_or("Hãy bật Giọng AI trong Cài đặt.")?;
+    let bytes = worker_audio(&paths, text, threads(settings.performance))?;
     Ok(OfflineTtsAudio {
         base64_data: novel_studio_core::vbook::package::encode_base64(&bytes),
         mime_type: "audio/wav",
@@ -109,7 +207,7 @@ pub(super) fn synthesize(app: AppHandle, text: String) -> Result<OfflineTtsAudio
     })
 }
 
-fn worker_audio(paths: &VoicePaths, text: &str) -> Result<Vec<u8>, String> {
+fn worker_audio(paths: &VoicePaths, text: &str, threads: usize) -> Result<Vec<u8>, String> {
     let stage = tempfile::tempdir().map_err(|err| err.to_string())?;
     let wav = stage.path().join("speech.wav");
     let mut child = Command::new(std::env::current_exe().map_err(|err| err.to_string())?)
@@ -117,6 +215,7 @@ fn worker_audio(paths: &VoicePaths, text: &str) -> Result<Vec<u8>, String> {
         .arg(&paths.engine)
         .arg(&paths.voice)
         .arg(&wav)
+        .arg(threads.to_string())
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -163,6 +262,10 @@ pub(crate) fn run_worker() -> Option<i32> {
             voice: args.next()?.into(),
         };
         let output = PathBuf::from(args.next()?);
+        let threads: i32 = args.next()?.to_str()?.parse().ok()?;
+        if !(1..=2).contains(&threads) {
+            return None;
+        }
         if args.next().is_some() || !paths.complete() {
             return None;
         }
@@ -174,7 +277,7 @@ pub(crate) fn run_worker() -> Option<i32> {
         if text.trim().is_empty() || text.len() > MAX_TEXT {
             return None;
         }
-        let wav = generate(&paths, &text)?;
+        let wav = generate(&paths, &text, threads)?;
         fs::write(output, wav).ok()?;
         Some(0)
     })();
@@ -245,7 +348,7 @@ fn load_library(path: &Path) -> Option<Library> {
     (!module.is_null()).then_some(Library(module))
 }
 
-fn generate(paths: &VoicePaths, text: &str) -> Option<Vec<u8>> {
+fn generate(paths: &VoicePaths, text: &str, threads: i32) -> Option<Vec<u8>> {
     let library = load_library(&paths.engine.join(LIBRARY))?;
     macro_rules! symbol {
         ($name:literal, $signature:ty) => {
@@ -297,7 +400,7 @@ fn generate(paths: &VoicePaths, text: &str) -> Option<Vec<u8>> {
         length_scale: 1.0,
         dict_dir: std::ptr::null(),
     };
-    config.model.num_threads = 2;
+    config.model.num_threads = threads;
     config.model.provider = c"cpu".as_ptr();
     config.max_num_sentences = 2;
     config.silence_scale = 0.2;

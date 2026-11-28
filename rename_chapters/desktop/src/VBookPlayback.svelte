@@ -4,6 +4,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { writable } from 'svelte/store';
   import { activeDanmaku, loadDanmaku, type DanmakuLine, type DanmakuSource } from './vbook-danmaku';
+  import VideoAiSubtitles from './VideoAiSubtitles.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import {
@@ -202,6 +203,7 @@
   let captionLines = $state<string[]>([]);
   let subtitleCorpus = $state.raw<string[]>([]);
   let subtitleTranslations = $state.raw(new Map<string, string>());
+  let aiSubtitleTranslations = $state.raw(new Map<string, string>());
   let translatingSubtitles = $state(false);
   let bulletSource = $state(0);
   const bulletsOn = $derived($prefs.bullets);
@@ -567,6 +569,7 @@
     captionLines = [];
     subtitleCorpus = [];
     subtitleTranslations = new Map();
+    aiSubtitleTranslations = new Map();
     translatingSubtitles = false;
     subtitleSet = new Set();
     seenCues = new WeakSet();
@@ -1100,8 +1103,8 @@
         <div class="captions-overlay" aria-hidden="true" data-caption-size={$prefs.captionSize}
           data-caption-color={$prefs.captionColor} data-caption-bg={$prefs.captionBg}>
           {#each captionLines as line}
-            {#if !translatingSubtitles || subtitleTranslations.has(line) || !/\p{Script=Han}/u.test(line)}
-              <span>{subtitleTranslations.get(line) ?? line}</span>
+            {#if !translatingSubtitles || aiSubtitleTranslations.has(line) || subtitleTranslations.has(line) || !/\p{Script=Han}/u.test(line)}
+              <span>{aiSubtitleTranslations.get(line) ?? subtitleTranslations.get(line) ?? line}</span>
             {/if}
           {/each}
         </div>
@@ -1326,6 +1329,12 @@
             kind="subtitles" stickyOnce controlLabel="Dịch phụ đề"
             onPending={pending => { translatingSubtitles = pending; }} onResult={values => { subtitleTranslations = values; }} />
         </div>
+        {#if caption !== 'off'}
+          {#key JSON.stringify([subtitleBook?.chapter_url ?? source?.url, caption, tracks[Number(caption.slice(5))]?.src])}
+            <VideoAiSubtitles lines={subtitleCorpus} language={captionLanguage}
+              onResult={values => { aiSubtitleTranslations = values; }} />
+          {/key}
+        {/if}
         <label>
           Cỡ phụ đề
           <select bind:value={$prefs.captionSize}>

@@ -139,11 +139,43 @@ pub fn image_suffix(bytes: &[u8]) -> Option<&'static str> {
         Some("gif")
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         Some("webp")
-    } else if matches!(bytes.get(4..12), Some(b"ftypavif" | b"ftypavis")) {
+    } else if avif_brand(bytes) {
         Some("avif")
     } else {
         None
     }
+}
+
+// The AVIF brand can appear as a compatible brand inside the ftyp box.
+fn avif_brand(bytes: &[u8]) -> bool {
+    has_image_brand(bytes, |brand| matches!(brand, b"avif" | b"avis"))
+}
+
+pub fn is_heif(bytes: &[u8]) -> bool {
+    has_image_brand(bytes, |brand| {
+        matches!(
+            brand,
+            b"heic" | b"heix" | b"hevc" | b"hevx" | b"mif1" | b"msf1"
+        )
+    })
+}
+
+fn has_image_brand(bytes: &[u8], matches_brand: impl Fn(&[u8]) -> bool) -> bool {
+    if bytes.get(4..8) != Some(b"ftyp") {
+        return false;
+    }
+    let Some(length) = bytes
+        .get(..4)
+        .and_then(|size| <[u8; 4]>::try_from(size).ok())
+    else {
+        return false;
+    };
+    let length = u32::from_be_bytes(length) as usize;
+    length >= 16
+        && (bytes.get(8..12).is_some_and(&matches_brand)
+            || bytes
+                .get(16..length.min(bytes.len()))
+                .is_some_and(|brands| brands.chunks_exact(4).any(matches_brand)))
 }
 
 pub fn save_comic(
@@ -233,6 +265,16 @@ pub fn export_comic(
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicBool;
+
+    #[test]
+    fn recognizes_avif_with_a_compatible_brand_without_accepting_heic() {
+        assert_eq!(
+            image_suffix(b"\0\0\0\x18ftypmif1\0\0\0\0mif1avif"),
+            Some("avif")
+        );
+        assert_eq!(image_suffix(b"\0\0\0\x18ftypmif1\0\0\0\0mif1heic"), None);
+        assert_eq!(image_suffix(b"\0\0\0\x10ftypmif1\0\0\0\0mif1avif"), None);
+    }
 
     #[test]
     fn comic_archives_keep_order_and_failed_writes_are_atomic() {

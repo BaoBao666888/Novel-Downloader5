@@ -16,6 +16,7 @@
   import ReaderStorageWorkbench from './ReaderStorageWorkbench.svelte';
   import AiToolSettings from './AiToolSettings.svelte';
   import ReaderAiChat from './ReaderAiChat.svelte';
+  import OfflineVoiceSettings from "./OfflineVoiceSettings.svelte";
   import ReaderListeningPlayer from "./ReaderListeningPlayer.svelte";
   import { forgetListeningBook } from "./reader-listening";
   import SharedBrowserPanel from './SharedBrowserPanel.svelte';
@@ -128,11 +129,11 @@
   let formatInput = $state<HTMLInputElement | undefined>(undefined);
   let confirmation = $state<HTMLDialogElement | undefined>(undefined);
   let lineConfirmation = $state<HTMLDialogElement | undefined>(undefined);
-  const settingsGroups = ['general', 'appearance', 'ai', 'translation', 'downloads', 'reader', 'storage', 'web', 'runtime'] as const;
+  const settingsGroups = ['general', 'appearance', 'ai', 'translation', 'downloads', 'reader', 'voice', 'storage', 'web', 'runtime'] as const;
   type SettingsGroup = typeof settingsGroups[number];
   const settingsIcons: Record<SettingsGroup, IconName> = {
     general: 'sliders', appearance: 'sun', ai: 'chat', translation: 'translate', downloads: 'download',
-    reader: 'reader', storage: 'storage', web: 'browser', runtime: 'runtime',
+    reader: 'reader', voice: 'headphones', storage: 'storage', web: 'browser', runtime: 'runtime',
   };
   let settingsGroup = $state<SettingsGroup>('general');
   let settingsMenuOpen = $state(false);
@@ -563,7 +564,7 @@
   </button>
 </header>
 
-<ReaderListeningPlayer inBrowser={mode === 'browser'} onSourceSettings={async (id) => {
+<ReaderListeningPlayer onOfflineSettings={() => showSettings('voice')} inBrowser={mode === 'browser'} onSourceSettings={async (id) => {
   changeArea('library');
   changeLibraryTool('vbook');
   await tick();
@@ -812,6 +813,8 @@
     <AiToolSettings />
   {:else if settingsGroup === 'downloads' || settingsGroup === 'reader'}
     <ReaderBehaviorSettings section={settingsGroup} />
+  {:else if settingsGroup === 'voice'}
+    <OfflineVoiceSettings />
   {:else if settingsGroup === 'storage'}
     <StorageLocationSettings onInventory={showReaderStorage} />
   {:else if settingsGroup === 'web'}

@@ -1949,8 +1949,15 @@ export const vbookChap = (
 ) => invoke<VBookChapterContent>('vbook_chap', { installedId, chapterUrl, contentTypeHint, chapterTitle, refresh, bookTitle, bookUrl });
 export const vbookResolveTrack = (installedId: string, trackData: string) =>
   invoke<VBookResolvedTrack>('vbook_resolve_track', { installedId, trackData });
-export const offlineTtsStatus = () => invoke<{ supported: boolean; configured: boolean }>('offline_tts_status');
-export const configureOfflineTts = () => invoke<boolean>('offline_tts_configure');
+export type VoicePerformance = 'auto' | 'light' | 'balanced';
+export type OfflineVoiceStatus = {
+  supported: boolean; configured: boolean; runtime_ready: boolean; runtime_bytes: number;
+  selected: string | null; recommended: string; performance: VoicePerformance; threads: number;
+  models: { id: string; name: string; bytes: number; installed: boolean }[];
+};
+export const offlineTtsStatus = () => invoke<OfflineVoiceStatus>('offline_tts_status');
+export const changeOfflineTts = (model: string, enabled: boolean, performance: VoicePerformance, allowDownload: boolean) =>
+  invoke<OfflineVoiceStatus>('offline_tts_change', { model, enabled, performance, allowDownload });
 export const offlineTtsSynthesize = (text: string) => invoke<VBookTtsAudio>('offline_tts_synthesize', { text });
 
 export const vbookTtsVoices = (installedId: string) =>

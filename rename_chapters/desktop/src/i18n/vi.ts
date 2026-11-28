@@ -37,6 +37,7 @@ export const vi = {
   'settings.group_web': 'Dịch vụ web',
   'settings.group_downloads': 'Tải xuống',
   'settings.group_ai': 'AI',
+  'settings.group_voice': 'Giọng AI',
   'settings.group_reader': 'Đọc truyện',
   'settings.group_storage': 'Nơi lưu trữ',
   'settings.group_runtime': 'Môi trường chạy',

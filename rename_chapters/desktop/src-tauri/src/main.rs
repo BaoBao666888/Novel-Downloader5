@@ -15,6 +15,8 @@ use workspace::{
 };
 
 mod app_storage;
+#[cfg(windows)]
+mod cover_image;
 mod legacy_recovery;
 mod library_commands;
 mod offline_tts;
@@ -1037,7 +1039,7 @@ fn main() {
             vbook_browser::vbook_auto_media,
             vbook_browser::vbook_webview_player,
             offline_tts::offline_tts_status,
-            offline_tts::offline_tts_configure,
+            offline_tts::offline_tts_change,
             offline_tts::offline_tts_synthesize,
             vbook_commands::vbook_tts_voices,
             vbook_commands::vbook_tts_synthesize,

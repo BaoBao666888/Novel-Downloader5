@@ -324,6 +324,26 @@ pub fn resolve_relative_url(base_url: &str, rel_or_abs: &str) -> String {
     }
 }
 
+/// Resolves artwork while preserving the path and signed query supplied by the source.
+pub(super) fn resolve_cover_url(base: &str, raw: &str) -> String {
+    let target = raw.trim();
+    if target.is_empty() || target.starts_with("data:") {
+        return target.to_owned();
+    }
+    if let Some((name, _)) = target.split_once('/')
+        && name.contains('.')
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
+    {
+        return format!("https://{target}");
+    }
+    resolve_relative_url(base, target)
+}
+
 fn read_opt_str(obj: &Map<String, Value>, key: &str) -> Option<String> {
     match obj.get(key) {
         Some(Value::String(s)) => Some(s.trim().to_owned()),
@@ -393,6 +413,20 @@ mod tests {
             path: "https://repo.test/ext/a.zip".to_owned(),
             repo_url: "https://repo.test/plugin.json".to_owned(),
         }
+    }
+
+    #[test]
+    fn cover_urls_preserve_trailing_slash_and_resolve_bare_cdn_domains() {
+        let base = "https://fanqienovel.com/page/1";
+        assert_eq!(
+            resolve_cover_url(base, "p3-novel.byteimg.com/origin/cover?signature=A+B/"),
+            "https://p3-novel.byteimg.com/origin/cover?signature=A+B/"
+        );
+        assert_eq!(
+            resolve_cover_url(base, "./art/cover.jpg"),
+            "https://fanqienovel.com/page/art/cover.jpg"
+        );
+        assert_eq!(resolve_cover_url(base, ""), "");
     }
 
     #[test]
