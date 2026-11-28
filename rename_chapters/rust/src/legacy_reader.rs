@@ -1,13 +1,12 @@
 use std::fs;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::CoreError;
 use crate::library::{LegacyImportResult, LegacyReaderBookEntry, Library};
-use crate::python;
-
-const LEGACY_READER_SCRIPT: &str = include_str!("legacy_reader_source.py");
+#[path = "legacy_reader_sqlite.rs"]
+mod sqlite;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,44 +41,6 @@ pub struct LegacyReaderInspect {
     pub missing_count: usize,
     pub unsupported_count: usize,
     pub books: Vec<LegacyBookPreview>,
-}
-
-#[derive(Serialize)]
-struct PythonInspectRequest<'a> {
-    db_path: &'a str,
-    recovery_dir: Option<&'a Path>,
-    restore: bool,
-}
-
-#[derive(Deserialize)]
-struct PythonBookRow {
-    book_id: String,
-    title: String,
-    #[serde(default)]
-    author: String,
-    #[serde(default)]
-    source_type: String,
-    #[serde(default)]
-    source_path: String,
-    #[serde(default)]
-    recoverable: bool,
-    #[serde(default)]
-    last_chapter: Option<usize>,
-    #[serde(default)]
-    last_read_ratio: Option<f32>,
-    #[serde(default)]
-    notes: Option<String>,
-    #[serde(default)]
-    chapter_count: Option<usize>,
-    #[serde(default)]
-    word_count: Option<u64>,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-enum PythonInspectResponse {
-    Ok { books: Vec<PythonBookRow> },
-    Error { message: String },
 }
 
 fn is_supported_reader_extension(path: &Path) -> bool {
@@ -125,27 +86,11 @@ pub fn inspect_sqlite(
 pub fn inspect_with_recovery(
     library: &Library,
     db_path: &Path,
-    interpreter: Option<&Path>,
+    _interpreter: Option<&Path>,
     recovery_dir: Option<&Path>,
     restore: bool,
 ) -> Result<LegacyReaderInspect, CoreError> {
-    let db_str = db_path
-        .to_str()
-        .ok_or("Đường dẫn tệp SQLite không dùng UTF-8 hợp lệ.")?;
-    let response: PythonInspectResponse = python::json(
-        LEGACY_READER_SCRIPT,
-        PythonInspectRequest {
-            db_path: db_str,
-            recovery_dir,
-            restore,
-        },
-        interpreter,
-    )?;
-    let rows = match response {
-        PythonInspectResponse::Ok { books } => books,
-        PythonInspectResponse::Error { message } => return Err(message.into()),
-    };
-
+    let rows = sqlite::read(db_path, recovery_dir, restore)?;
     let known = library.known_canonical_paths()?;
     let mut books = Vec::with_capacity(rows.len());
     let mut ready_count = 0usize;
@@ -269,20 +214,13 @@ mod tests {
             r#"{"username":"fixture","book_ids":["id"],"books":{}}"#,
         )
         .unwrap();
-        let seed = r#"
-import json, sqlite3, sys
-path = json.load(sys.stdin)['path']
-with sqlite3.connect(path) as db:
-    db.executescript("""
-    CREATE TABLE books (book_id TEXT, title TEXT, author TEXT, source_type TEXT, last_read_chapter_id TEXT, last_read_ratio REAL);
-    CREATE TABLE chapters (chapter_id TEXT, book_id TEXT, chapter_order INTEGER, raw_key TEXT, title_raw TEXT);
-    INSERT INTO books VALUES ('story','Truyện thử','Tác giả','txt','c2',.37);
-    INSERT INTO chapters VALUES ('c1','story',1,'raw_0000000000000000000000000000000000000001','Mở đầu');
-    INSERT INTO chapters VALUES ('c2','story',2,'raw_0000000000000000000000000000000000000002','Đoạn sau');
-    """)
-print("true")
-"#;
-        let _: bool = python::json(seed, serde_json::json!({"path": db}), None).unwrap();
+        rusqlite::Connection::open(&db).unwrap().execute_batch("
+            CREATE TABLE books (book_id TEXT, title TEXT, author TEXT, source_type TEXT, last_read_chapter_id TEXT, last_read_ratio REAL);
+            CREATE TABLE chapters (chapter_id TEXT, book_id TEXT, chapter_order INTEGER, raw_key TEXT, title_raw TEXT);
+            INSERT INTO books VALUES ('story','Truyện thử','Tác giả','txt','c2',.37);
+            INSERT INTO chapters VALUES ('c1','story',1,'raw_0000000000000000000000000000000000000001','Mở đầu');
+            INSERT INTO chapters VALUES ('c2','story',2,'raw_0000000000000000000000000000000000000002','Đoạn sau');
+        ").unwrap();
         for index in 1..=2 {
             fs::write(
                 local.join(format!("reader_cache/ra/raw_{index:040}.txt")),
@@ -344,74 +282,82 @@ print("true")
         let library = Library::new(data);
         library.import(vec![txt_existing.clone()]).unwrap();
 
-        let py_seed = r#"
-import sqlite3, sys
-db_path, txt_ready, txt_existing, missing_txt = sys.argv[1:5]
-conn = sqlite3.connect(db_path)
-conn.executescript("""
-CREATE TABLE books (
-    book_id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    title_vi TEXT,
-    author TEXT DEFAULT '',
-    source_type TEXT NOT NULL,
-    source_file_path TEXT DEFAULT '',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    chapter_count INTEGER NOT NULL DEFAULT 0,
-    last_read_chapter_id TEXT,
-    last_read_ratio REAL,
-    summary TEXT DEFAULT ''
-);
-CREATE TABLE chapters (
-    chapter_id TEXT PRIMARY KEY,
-    book_id TEXT NOT NULL,
-    chapter_order INTEGER NOT NULL,
-    word_count INTEGER NOT NULL DEFAULT 0,
-    deleted_at TEXT DEFAULT ''
-);
-""")
-conn.execute(
-    "INSERT INTO books VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ("b1", "凡人", "Phàm Nhân Tu Tiên", "Vong Ngữ", "txt", txt_ready, "2026-01-01", "2026-01-02", 3, "c2", 0.42, "Đọc dở chương 2")
-)
-conn.execute(
-    "INSERT INTO books VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ("b2", "Đã Có", "", "Tác Giả", "txt", txt_existing, "2026-01-01", "2026-01-01", 1, "e1", 0.1, "")
-)
-conn.execute(
-    "INSERT INTO books VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ("b3", "Mất Tệp", "", "", "txt", missing_txt, "2026-01-01", "2026-01-01", 0, None, None, "")
-)
-conn.execute(
-    "INSERT INTO books VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ("b4", "Nguồn Online", "", "", "vbook", "", "2026-01-01", "2026-01-01", 5, None, None, "")
-)
-conn.executemany(
-    "INSERT INTO chapters VALUES (?, ?, ?, ?, ?)",
-    [
-        ("c0_del", "b1", 0, 999, "2026-01-01"),
-        ("c1", "b1", 1, 100, ""),
-        ("c2", "b1", 2, 250, ""),
-        ("c3", "b1", 3, 300, ""),
-        ("e1", "b2", 1, 50, ""),
-    ]
-)
-conn.commit()
-conn.close()
-"#;
-        let py = if cfg!(windows) { "python" } else { "python3" };
-        assert!(
-            std::process::Command::new(py)
-                .args(["-I", "-B", "-c", py_seed])
-                .arg(&db_path)
-                .arg(&txt_ready)
-                .arg(&txt_existing)
-                .arg(&missing_txt)
-                .status()
-                .unwrap()
-                .success()
-        );
+        {
+            let db = rusqlite::Connection::open(&db_path).unwrap();
+            db.execute_batch("
+                CREATE TABLE books (
+                    book_id TEXT PRIMARY KEY, title TEXT NOT NULL, title_vi TEXT, author TEXT,
+                    source_type TEXT NOT NULL, source_file_path TEXT, created_at TEXT, updated_at TEXT,
+                    chapter_count INTEGER, last_read_chapter_id TEXT, last_read_ratio REAL, summary TEXT
+                );
+                CREATE TABLE chapters (
+                    chapter_id TEXT PRIMARY KEY, book_id TEXT NOT NULL, chapter_order INTEGER,
+                    word_count INTEGER, deleted_at TEXT
+                );
+                INSERT INTO chapters VALUES
+                    ('c0_del','b1',0,999,'2026-01-01'), ('c1','b1',1,100,''), ('c2','b1',2,250,''),
+                    ('c3','b1',3,300,''), ('e1','b2',1,50,'');
+            ").unwrap();
+            let store_book = |fields: &[&dyn rusqlite::ToSql]| {
+                db.execute(
+                    "INSERT INTO books VALUES (?, ?, ?, ?, ?, ?, '2026-01-01', ?, ?, ?, ?, ?)",
+                    fields,
+                )
+                .unwrap();
+            };
+            store_book(&[
+                &"b1",
+                &"凡人",
+                &"Phàm Nhân Tu Tiên",
+                &"Vong Ngữ",
+                &"txt",
+                &txt_ready.to_str(),
+                &"2026-01-02",
+                &3,
+                &"c2",
+                &0.42,
+                &"Đọc dở chương 2",
+            ]);
+            store_book(&[
+                &"b2",
+                &"Đã Có",
+                &"",
+                &"Tác Giả",
+                &"txt",
+                &txt_existing.to_str(),
+                &"2026-01-01",
+                &1,
+                &"e1",
+                &0.1,
+                &"",
+            ]);
+            store_book(&[
+                &"b3",
+                &"Mất Tệp",
+                &"",
+                &"",
+                &"txt",
+                &missing_txt.to_str(),
+                &"2026-01-01",
+                &0,
+                &None::<String>,
+                &None::<f64>,
+                &"",
+            ]);
+            store_book(&[
+                &"b4",
+                &"Nguồn Online",
+                &"",
+                &"",
+                &"vbook",
+                &"",
+                &"2026-01-01",
+                &5,
+                &None::<String>,
+                &None::<f64>,
+                &"",
+            ]);
+        }
 
         let db_bytes_before = fs::read(&db_path).unwrap();
 
