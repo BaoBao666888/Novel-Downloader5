@@ -35,6 +35,7 @@
     warning: 'M12 8v5 M12 16v.1 M12 3l10 17H2z',
     close: 'm6 6 12 12 M18 6 6 18',
     headphones: 'M4 14v-2a8 8 0 0 1 16 0v2 M4 13h2a2 2 0 0 1 2 2v4H6a2 2 0 0 1-2-2z M20 13h-2a2 2 0 0 0-2 2v4h2a2 2 0 0 0 2-2z',
+    clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z M12 6v6l4 2',
     swap: 'M4 8h15l-3-3m3 3-3 3M20 16H5l3-3m-3 3 3 3',
     copy: 'M8 7V3h13v13h-4 M4 7h13v14H4z',
     save: 'M4 4h13l3 3v13H4z M8 4v6h8V4 M8 20v-6h8v6',

@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
+  import BookCover from './BookCover.svelte';
+  import { readerTranslations, storedTranslation, translateReaderValues, quickDictionaryChanges,
+    dichNgayNamesChanged, externalReplacementsChanged } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
   import { changeReaderBehavior, readerBehavior } from './reader-behavior';
   import {
@@ -17,7 +20,39 @@
   let jobs = $state<VBookQueueJob[]>([]);
   let busyId = $state<number | null>(null);
   let clearing = $state(false);
-  let failedCovers = $state(new Set<number>());
+  let opened = $state(false);
+  let titles = $state.raw(new Map<number, string>());
+  const jobIdentity = $derived(JSON.stringify(jobs.map(job => [job.id, job.extension, job.url, job.title])));
+  $effect(() => {
+    if (!opened) return;
+    const entries = JSON.parse(jobIdentity) as [number, string, string, string][];
+    const settings = $readerTranslations;
+    const trust = $readerBehavior.trustSourceLanguage;
+    const revisions = [$quickDictionaryChanges, $dichNgayNamesChanged, $externalReplacementsChanged];
+    let current = true;
+    const next = new Map<number, string>();
+    const groups = new Map<string, { ids: [number, string][]; options: NonNullable<ReturnType<typeof storedTranslation>>['options']; book: string }>();
+    for (const [id, extension, url, title] of entries) {
+      const book = JSON.stringify([extension, url]);
+      const saved = storedTranslation(settings, book, extension);
+      if (!saved || saved.options.enabled === false || saved.options.engine === 'raw') continue;
+      const scopedBook = saved.scope === 'book' ? book : '';
+      const groupKey = JSON.stringify([saved.options, scopedBook, revisions]);
+      const group = groups.get(groupKey);
+      if (group) group.ids.push([id, title]);
+      else groups.set(groupKey, { ids: [[id, title]], options: saved.options, book: scopedBook });
+    }
+    const task = setTimeout(async () => {
+      for (const { ids, options, book } of groups.values()) {
+        if (!current) return;
+        const translated = await translateReaderValues(ids.map(([, title]) => title), options, 'detail', '', trust, () => current, book)
+          .catch(() => new Map<string, string>());
+        for (const [id, title] of ids) if (translated.has(title)) next.set(id, translated.get(title)!);
+      }
+      if (current) titles = next;
+    }, 80);
+    return () => { current = false; clearTimeout(task); };
+  });
 
   const pending = $derived(jobs.filter(job => job.status === 'waiting' || job.status === 'running').length);
   const finishedCount = $derived(jobs.filter(job => job.status !== 'waiting' && job.status !== 'running').length);
@@ -82,12 +117,7 @@
     }
   }
 
-  function mediaGlyph(kind: string) {
-    if (kind === 'comic') return 'image';
-    if (kind === 'video') return 'film';
-    if (kind === 'audio') return 'music';
-    return 'reader';
-  }
+
 
   function formatTimestamp(ms: number) {
     if (!ms) return '';
@@ -104,12 +134,12 @@
   }
 </script>
 
-<button class="queue-open studio-icon-btn" type="button" aria-label="Hàng đợi & lịch sử tải" title="Hàng đợi & lịch sử tải" onclick={() => dialog.showModal()}>
+<button class="queue-open studio-icon-btn" type="button" aria-label="Hàng đợi & lịch sử tải" title="Hàng đợi & lịch sử tải" onclick={() => { opened = true; dialog.showModal(); }}>
   <StudioIcon name="download" size={18} />
   {#if pending}<span class="queue-count">{pending}</span>{/if}
 </button>
 
-<dialog class="queue-dialog" bind:this={dialog} aria-labelledby="vbook-queue-title">
+<dialog class="queue-dialog" bind:this={dialog} onclose={() => { opened = false; }} aria-labelledby="vbook-queue-title">
   <header class="queue-head">
     <div class="queue-title-block">
       <h2 id="vbook-queue-title">Hàng đợi &amp; lịch sử tải</h2>
@@ -138,16 +168,13 @@
   <ul class="queue-jobs">
     {#each jobs as job (job.id)}
       {@const active = job.status === 'waiting' || job.status === 'running'}
+      {@const title = titles.get(job.id) ?? job.title}
       <li class="queue-row" data-status={job.status}>
         <div class="queue-thumb" aria-hidden="true">
-          {#if job.cover && /^(?:https:\/\/|data:image\/)/i.test(job.cover) && !failedCovers.has(job.id)}
-            <img src={job.cover} alt="" loading="lazy" onerror={() => { const next = new Set(failedCovers); next.add(job.id); failedCovers = next; }} />
-          {:else}
-            <StudioIcon name={mediaGlyph(job.content_type)} size={18} />
-          {/if}
+          <BookCover {title} url={job.cover} />
         </div>
         <div class="queue-book">
-          <strong title={job.title}>{job.title}</strong>
+          <strong {title}>{title}</strong>
           <small>
             <span class="queue-badge">{labels[job.status]}</span>
             · {job.source}
@@ -206,7 +233,7 @@
     background: var(--inset); color: var(--muted);
     display: grid; place-items: center; overflow: hidden; flex: none;
   }
-  .queue-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .queue-thumb { --book-ratio: 38 / 48; }
   .queue-book { min-width: 0; display: grid; gap: 4px; }
   .queue-book strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; }
   .queue-book small, .queue-progress-count, details { color: var(--muted); }

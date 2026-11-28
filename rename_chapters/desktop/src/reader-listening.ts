@@ -18,12 +18,14 @@ export type ReaderListening = {
 
 export type SpeechReplacement = { from: string; to: string };
 export type SpeechSplit = 'paragraph' | 'sentence' | 'length';
-export type EngineAvailability = 'online' | 'offline' | 'unknown';
+export type EngineAvailability = 'online' | 'offline';
+export type SleepTimer = { type: 'time' | 'chapter'; minutes: number; chapters: number; automatic: boolean };
 
 export type ListeningPreferences = {
   engine: string; voice: string; speed: number; volume: number; next: boolean;
   split: SpeechSplit; limit: number; prefetch: boolean; removeDecorations: boolean;
   replacements: SpeechReplacement[];
+  timer: SleepTimer;
 };
 
 export const listeningRequest = writable<ReaderListening | null>(null);
@@ -33,6 +35,7 @@ export const listeningPosition = writable<ListeningPosition | null>(null);
 export const defaultListeningPrefs: ListeningPreferences = {
   engine: 'system', voice: '', speed: 1, volume: .85, next: true,
   split: 'paragraph', limit: 420, prefetch: true, removeDecorations: true, replacements: [],
+  timer: { type: 'time', minutes: 20, chapters: 1, automatic: false },
 };
 export const maxSpeechRules = 150;
 export const speechRuleLength = 180;
@@ -59,6 +62,12 @@ function readPreferences(value: Partial<ListeningPreferences>): ListeningPrefere
     limit: speechLimit(value.limit),
     prefetch: value.prefetch !== false,
     removeDecorations: value.removeDecorations !== false,
+    timer: {
+      type: value.timer?.type === 'chapter' ? 'chapter' : 'time',
+      minutes: Math.round(bounded(value.timer?.minutes, 1, 240, 20)),
+      chapters: Math.round(bounded(value.timer?.chapters, 1, 50, 1)),
+      automatic: value.timer?.automatic === true,
+    },
     replacements: replacements.slice(0, maxSpeechRules).filter(item =>
       item && typeof item.from === 'string' && typeof item.to === 'string' && Boolean(item.from.trim()))
       .map(item => ({ from: item.from.slice(0, speechRuleLength), to: item.to.slice(0, speechRuleLength) })),
@@ -97,8 +106,7 @@ export function extensionSpeechMode(extension: { config_schema: Record<string, u
   const declared = extension.dynamic_config?.offline ?? extension.user_config.offline ??
     (schema && typeof schema === 'object' && 'default' in schema ? schema.default : schema);
   if (declared === true || declared === 'true') return 'offline';
-  if (declared === false || declared === 'false') return 'online';
-  return 'unknown';
+  return 'online';
 }
 
 export function extensionSpeechLimits(extension?: {

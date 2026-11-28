@@ -9,6 +9,8 @@
 <script lang="ts">
   import BookCover from './BookCover.svelte';
   import { tick } from 'svelte';
+  import { authorDisplay, readerTranslations, storedTranslation, translateReaderAuthors, translateReaderValues } from './reader-translation';
+  import { readerBehavior } from './reader-behavior';
   import { editSavedVBook, removeVBookReading } from './reader-history';
   import {
     EMPTY_BOOK_PROFILE, chooseLibraryCover, getReaderWebStatus, libraryDeleteBook,
@@ -16,8 +18,10 @@
   } from './studio';
   import { toast } from './toasts';
 
-  let { active, onUpdate, onCover, onOnline }: {
+  let { active, onUpdate, onCover, onOnline, displayTitle, displayAuthor }: {
     active: boolean;
+    displayTitle: (value: string) => string;
+    displayAuthor: (value: string) => string;
     onUpdate: (books: LibraryItem[]) => void;
     onCover: () => void;
     onOnline: (visit: OnlineVisit, action: ShelfAction) => void;
@@ -26,6 +30,31 @@
   let dialog: HTMLDialogElement;
   let trigger: HTMLElement | null = null;
   let selected = $state<ShelfBook | null>(null);
+  let scopedDisplay = $state<{ title?: string; author?: string }>();
+  const bookName = $derived(selected ? scopedDisplay?.title ?? displayTitle(selected.entry.title) : '');
+  const authorName = $derived(selected ? scopedDisplay?.author ?? displayAuthor(selected.entry.profile?.author ?? '') : '');
+  $effect(() => {
+    const book = selected;
+    const options = book && storedTranslation($readerTranslations,
+      book.type === 'file' ? 'local:' + book.entry.id : JSON.stringify([book.entry.extension, book.entry.url]),
+      book.type === 'online' ? book.entry.extension : '')?.options;
+    const trust = $readerBehavior.trustSourceLanguage;
+    scopedDisplay = undefined;
+    if (!book || !options || options.enabled === false || options.engine === 'raw') return;
+    let current = true;
+    const author = book.entry.profile?.author ?? '';
+    const sourceTitle = book.entry.title;
+    const active = () => current;
+    void Promise.all([
+      displayTitle(sourceTitle) === sourceTitle ? translateReaderValues([sourceTitle], options, 'detail', '', trust, active)
+        : Promise.resolve(new Map<string, string>()),
+      author && displayAuthor(author) === authorDisplay(author) ? translateReaderAuthors([author], options, '', trust, active)
+        : Promise.resolve(new Map<string, string>()),
+    ]).then(([titles, authors]) => {
+      if (current) scopedDisplay = { title: titles.get(sourceTitle), author: authors.get(author) };
+    }).catch(() => {});
+    return () => { current = false; };
+  });
   let folder = $state<'edit' | 'categories' | 'delete'>('edit');
   let title = $state('');
   let author = $state('');
@@ -159,8 +188,8 @@
       <div class="menu-cover"><BookCover title={selected.entry.title}
         id={selected.type === 'file' ? selected.entry.id : undefined}
         url={selected.type === 'file' ? selected.entry.cover_url : selected.entry.cover} /></div>
-      <div class="book-identity"><strong>{selected.entry.title}</strong>
-        {#if selected.entry.profile?.author}<span>{selected.entry.profile.author}</span>{/if}
+      <div class="book-identity"><strong>{bookName}</strong>
+        {#if selected.entry.profile?.author}<span>{authorName}</span>{/if}
       </div>
     </div>
   {/if}

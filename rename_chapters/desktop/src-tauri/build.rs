@@ -19,7 +19,11 @@ fn main() {
     if std::env::var_os("CARGO_FEATURE_CUSTOM_PROTOCOL").is_some() {
         println!("cargo:rerun-if-changed=../dist");
     }
-    let windows = tauri_build::WindowsAttributes::new().window_icon_path("../../icon.ico");
+    // The optional Sherpa library's narrow file APIs read paths in the process code page.
+    println!("cargo:rerun-if-changed=windows-app-manifest.xml");
+    let windows = tauri_build::WindowsAttributes::new()
+        .window_icon_path("../../icon.ico")
+        .app_manifest(include_str!("windows-app-manifest.xml"));
     tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
         .expect("failed to configure Novel Studio");
 }

@@ -4,7 +4,7 @@
   import { externalReplacementsChanged } from './reader-translation';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
-  import { translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import { authorDisplay, translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
   import { cleanupSelection, readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
@@ -254,7 +254,7 @@
   let translatingReader = $state(false);
   const awaitingTranslation = (text: string) => translatingReader && /\p{Script=Han}/u.test(text) && !readerTranslationText.has(text);
   const readerLabel = (text: string) => readerTranslationText.get(text) ?? (awaitingTranslation(text) ? '…' : text);
-  const readerAuthor = (text = '') => readerAuthorText.get(text) ?? text;
+  const readerAuthor = (text = '') => readerAuthorText.get(text) ?? authorDisplay(text);
 
   function updateShelf(next: LibraryItem[]) {
     books = next;
@@ -2082,7 +2082,7 @@
 </dialog>
 
 <LibraryBookActions bind:this={bookActions} {active} onUpdate={updateShelf}
-  onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />
+  displayTitle={readerLabel} displayAuthor={readerAuthor} onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />
 
 <dialog id="library-bookmarks-dialog" class="modal-box modal-wide" bind:this={bookmarksDialog} aria-labelledby="library-bookmarks-title">
   <div class="modal-head">

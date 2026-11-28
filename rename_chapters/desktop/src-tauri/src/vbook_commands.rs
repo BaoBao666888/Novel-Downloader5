@@ -598,27 +598,28 @@ pub async fn vbook_read_delay(
 
 fn cover_bytes(url: &str, referer: Option<&str>) -> Result<(Vec<u8>, &'static str), String> {
     let target = crate::shared_browser::parse_web_url(url)?;
-    let mut headers = BTreeMap::new();
-    if let Ok(origin) =
-        crate::shared_browser::parse_web_url(referer.unwrap_or_default()).map(|url| url.origin())
-        && referer.is_some_and(|value| !value.trim().is_empty())
+    let mut headers = BTreeMap::from([(
+        "Accept".into(),
+        "image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5".into(),
+    )]);
+    let read_cover = |headers| {
+        let bytes = crate::winhttp_transport::read_vbook_auxiliary(target.as_str(), headers)
+            .map_err(|error| error.to_string())?;
+        let ext = offline::image_suffix(&bytes).ok_or("Nguồn không trả ảnh bìa hợp lệ.")?;
+        Ok((bytes, ext))
+    };
+    if let Some(origin) = referer
+        .filter(|value| !value.trim().is_empty())
+        .and_then(|url| crate::shared_browser::parse_web_url(url).ok())
+        .map(|url| url.origin())
     {
-        headers.insert(
-            "Referer".into(),
-            format!("{}/", origin.ascii_serialization()),
-        );
+        headers.insert("Referer".into(), format!("{}/", origin.ascii_serialization()));
+        if let Ok(cover) = read_cover(headers.clone()) {
+            return Ok(cover);
+        }
+        headers.remove("Referer");
     }
-    let bytes = crate::winhttp_transport::read_vbook_auxiliary(target.as_str(), headers.clone())
-        .or_else(|error| {
-            if headers.is_empty() {
-                Err(error)
-            } else {
-                crate::winhttp_transport::read_vbook_auxiliary(target.as_str(), BTreeMap::new())
-            }
-        })
-        .map_err(|error| error.to_string())?;
-    let ext = offline::image_suffix(&bytes).ok_or("Nguồn không trả ảnh bìa hợp lệ.")?;
-    Ok((bytes, ext))
+    read_cover(headers)
 }
 
 #[tauri::command]

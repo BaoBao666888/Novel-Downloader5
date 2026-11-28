@@ -42,19 +42,29 @@
   let { title, url = '', referer, id, revision = 0 }: { title: string; url?: string; referer?: string; id?: number; revision?: number } = $props();
   let node = $state<HTMLDivElement>();
   let asset = $state('');
+  let awaitingAsset = $state(false);
   let failed = $state('');
-  let native = $state<{ url: string; data: string }>();
-  const remote = $derived(/^https?:\/\//i.test(url));
+  let loaded = $state('');
+  let native = $state<{ key: string; data: string }>();
+  const address = $derived(url.startsWith('//') ? 'https:' + url : url.trim());
+  const remote = $derived(/^https?:\/\//i.test(address));
+  const direct = $derived(/^(?:https:\/\/|data:image\/(?:png|jpeg|webp|gif|avif);base64,)/i.test(address) ? address : '');
+  const key = $derived(JSON.stringify([address, referer]));
+  const fetchNative = $derived(remote && (!direct || failed === direct));
+
   $effect(() => {
     const target = node;
-    const current = url;
+    const current = address;
     const base = referer;
-    if (!target || !remote || asset || !(/^http:/i.test(current) || failed === current)) return;
+    const requestKey = key;
+    if (!target || !fetchNative || asset) return;
     let live = true;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      void resolveCover(current, base).then(data => { if (live) native = { url: current, data }; }).catch(() => {});
+      void resolveCover(current, base)
+        .then(data => { if (live) native = { key: requestKey, data }; })
+        .catch(() => { if (live) native = { key: requestKey, data: '' }; });
     }, { rootMargin: '350px' });
     observer.observe(target);
     return () => { live = false; observer.disconnect(); };
@@ -63,35 +73,39 @@
   $effect(() => {
     const target = node;
     const bookId = id;
-    const request = revision;
+    revision;
     if (!target || bookId === undefined) return;
     let live = true;
+    asset = '';
+    awaitingAsset = true;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      void libraryCover(bookId).then(image => {
-        if (live) {
-          asset = image ?? '';
-          if (request) failed = '';
-        }
-      }).catch(() => {});
+      void libraryCover(bookId).then(image => { if (live) asset = image ?? ''; })
+        .catch(() => {}).finally(() => { if (live) awaitingAsset = false; });
     }, { rootMargin: '100px' });
     observer.observe(target);
     return () => { live = false; observer.disconnect(); };
   });
 
-  const image = $derived(asset || (native?.url === url ? native.data
-    : /^(?:https:\/\/|data:image\/(?:png|jpeg|webp|gif|avif);base64,)/i.test(url) ? url : ''));
+  const image = $derived(asset || (fetchNative ? (native?.key === key ? native.data : '') : direct));
+  const ready = $derived(Boolean(image && image === loaded && image !== failed));
+  const pending = $derived(!ready && (awaitingAsset || (fetchNative && native?.key !== key) || Boolean(image && failed !== image)));
   const mark = $derived([...title.trim()].slice(0, 1).join('').toLocaleUpperCase() || '·');
   const hue = $derived((title.codePointAt(0) ?? 0) * 27 % 360);
 
 </script>
 
-<div class="reader-cover" bind:this={node} style:--cover-hue={hue}>
-  <span aria-hidden="true">{mark}</span>
+<div class="reader-cover" bind:this={node} style:--cover-hue={hue} aria-busy={pending ? true : undefined}>
+  {#if !ready && pending}
+    <div class="cover-loading skeleton-block" aria-hidden="true"></div>
+  {:else if !ready}
+    <span aria-hidden="true">{mark}</span>
+  {/if}
   {#if image && failed !== image}
     {#key image}
-      <img src={image} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={() => failed = image} />
+      <img src={image} class:ready alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+        onload={() => loaded = image} onerror={() => failed = image} />
     {/key}
   {/if}
 </div>
@@ -108,5 +122,7 @@
     font-family: Georgia, serif; font-size: 49cqi; line-height: 1;
     color: color-mix(in srgb, hsl(var(--cover-hue) 44% 48%) 44%, var(--ink));
   }
-  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cover-loading { position: absolute; inset: 0; border-radius: 0; }
+  img { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  img.ready { opacity: 1; }
 </style>

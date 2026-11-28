@@ -21,9 +21,9 @@
   import StudioIcon from './StudioIcon.svelte';
   import { readerBehavior } from './reader-behavior';
   import { toast } from './toasts';
-  import { cleanReaderText, quickTranslateAuthors, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
+  import { cleanReaderText, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
   import {
-    defaultTranslation, externalReplacementsChanged, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderValues,
+    defaultTranslation, externalReplacementsChanged, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderAuthors, translateReaderValues,
     type ReaderTextKind, type ReaderTranslation, type TranslationScope,
   } from './reader-translation';
 
@@ -143,12 +143,7 @@
           if (!missing.length) continue;
           let values: Map<string, string>;
           if (kind === 'author') {
-            const hanViet = await quickTranslateAuthors(missing);
-            if (!current()) return;
-            const external = selection.engine !== 'qt' && selection.engine !== 'dichngay';
-            values = external ? await translateReaderValues(missing.filter((text, index) => text === hanViet[index]),
-              selection, 'detail', source, trusted, current, book) : new Map();
-            missing.forEach((text, index) => { if (!values.has(text)) values.set(text, hanViet[index] ?? text); });
+            values = await translateReaderAuthors(missing, selection, source, trusted, current, book);
           } else {
             values = await translateReaderValues(missing, selection, kind, source, trusted, current, book);
           }
@@ -242,7 +237,7 @@
 {#if active}
   <button type="button" class="studio-icon-btn reader-translate-button" aria-label={controlLabel}
     title={busy ? 'Đang dịch…' : controlLabel} aria-busy={busy} onclick={open}>
-    <StudioIcon name="translate" size={22} />
+    <span class="translation-glyph"><StudioIcon name="translate" size={22} /></span>
   </button>
 {/if}
 
@@ -326,7 +321,19 @@
 {/snippet}
 
 <style>
-  .reader-translate-button { color: var(--accent); }
+   .reader-translate-button { color: var(--accent); position: relative; isolation: isolate; }
+  .translation-glyph { display: grid; place-items: center; z-index: 1; }
+  .reader-translate-button[aria-busy='true']::before {
+    content: ''; position: absolute; inset: 3px; border-radius: 50%; padding: 2px;
+    background: conic-gradient(from 0deg, transparent 52%, var(--accent), #8cf3eb 98%, transparent);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    animation: translation-orbit 1s linear infinite; pointer-events: none;
+  }
+  :global([data-motion='none']) .reader-translate-button[aria-busy='true']::before { animation: none; }
+  @keyframes translation-orbit { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) {
+    .reader-translate-button[aria-busy='true']::before { animation: none; }
+  }
   .engine-toolbar, .translation-enabled { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .engine, .engine-option { display: flex; align-items: center; gap: 8px; padding: 5px 8px; min-height: 42px; border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); background: var(--sheet); min-width: 0; }
   .engine span:not(.engine-mark), .engine-option span:not(.engine-mark) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

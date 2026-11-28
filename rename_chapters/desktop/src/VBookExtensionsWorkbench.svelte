@@ -229,6 +229,7 @@
   let readerPage = $state<ReaderPage>('sources');
   type BrowseFrame = {
     id: number; extension: InstalledExtension; list: VBookListSource | null;
+    bookScope?: string;
     browser?: ReturnType<typeof VBookSourceBrowser>;
   };
   type ReaderLocation = { page: ReaderPage; browse: number | null; scroll: number; restore?: () => void };
@@ -319,6 +320,12 @@
 
 
   let initialSnapshot: Promise<void> | undefined;
+  let relatedInputs = $state<{ id: number; text: string[] }>();
+  let relatedDisplay = $state.raw<{ id: number; values: Map<string, string> }>();
+  let pendingRelated = $state(false);
+  const relatedValues = $derived(relatedDisplay?.id === browseId ? relatedDisplay?.values : undefined);
+  const downloadedUrls = $derived(new Set(offlineBook?.chapters.map(chapter => chapter.url)));
+  const canDownloadChapter = (chapter: VBookTocItem) => !chapter.pay && Boolean(chapter.url) && !downloadedUrls.has(chapter.url);
   let exploreTarget = $state<InstalledExtension | null>(null);
   let exploreDirectUrl = $state('');
   let commentSource = $state<VBookListSource | null>(null);
@@ -1263,9 +1270,9 @@
     }
   }
 
-  function browseSource(extension: InstalledExtension, list: VBookListSource | null) {
+  function browseSource(extension: InstalledExtension, list: VBookListSource | null, bookScope?: string) {
     browseId = ++nextBrowseId;
-    browseFrames = [...browseFrames, { id: browseId, extension, list }];
+    browseFrames = [...browseFrames, { id: browseId, extension, list, bookScope }];
   }
 
   function openSourcePage(ext: InstalledExtension) {
@@ -1294,7 +1301,7 @@
       tocReady = saved.tocReady;
       savedBookUrl = saved.savedBookUrl;
     });
-    browseSource(exploreTarget, source);
+    browseSource(exploreTarget, source, JSON.stringify([exploreTarget.id, currentBookUrl()]));
   }
 
   async function loadExploreBookByUrl(bookUrl: string, readStandalone = true, restore?: () => void) {
@@ -3388,7 +3395,7 @@
 {/snippet}
 
 {#snippet chapterDownload(chapter: VBookTocItem)}
-  {#if canDownload && !chapter.pay && chapter.url}
+  {#if canDownload && canDownloadChapter(chapter)}
     <button type="button" class="studio-icon-btn toc-download" title={'Tải ' + chapter.name}
       aria-label={'Tải ' + chapter.name} disabled={exploreBusy || batchBusy} onclick={() => downloadFromToc(chapter)}>
       <StudioIcon name="download" size={17} />
@@ -3397,7 +3404,7 @@
 {/snippet}
 
 {#snippet volumeDownload(section: VBookTocItem)}
-  {#if canDownload && volumes.find(group => group.section?.index === section.index)?.chapters.some(chapter => !chapter.pay && chapter.url)}
+  {#if canDownload && volumes.find(group => group.section?.index === section.index)?.chapters.some(canDownloadChapter)}
     <button type="button" class="studio-icon-btn toc-download" title={'Tải ' + section.name}
       aria-label={'Tải ' + section.name} disabled={exploreBusy || batchBusy} onclick={() => downloadFromToc(undefined, section)}>
       <StudioIcon name="download" size={17} />
@@ -3437,11 +3444,20 @@
   {#if readerPage === 'book' || readerPage === 'extension'}
   <header class="reader-page-header">
     <BackButton onclick={goBack} disabled={batchBusy || exploreBusy} />
-    <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? displayed(exploreDetail?.name || exploreTarget.name) : currentBrowse?.list?.title || exploreTarget.name}</h1>
+    <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? displayed(exploreDetail?.name || exploreTarget.name) : (currentBrowse?.list ? relatedValues?.get(currentBrowse.list.title) ?? (pendingRelated ? '…' : currentBrowse.list.title) : exploreTarget.name)}</h1>
     {#if readerPage === 'book'}
       {@render readerTranslate()}
     {/if}
     {#if readerPage === 'extension'}
+      {#if currentBrowse?.list}
+        {#key browseId}
+          {@const id = currentBrowse.id}
+          <ReaderTranslateButton {active} extension={exploreTarget.id} sourceLanguage={exploreTarget.locale}
+            scopeBook={currentBrowse.bookScope} text={relatedInputs?.id === id ? relatedInputs.text : []} kind="discovery" stickyOnce
+            onPending={pending => { pendingRelated = pending; }}
+            onResult={values => { relatedDisplay = { id, values }; }} />
+        {/key}
+      {/if}
       <button type="button" class="studio-icon-btn" aria-label="Cài đặt nguồn" title="Cài đặt nguồn"
         onclick={() => exploreTarget && openConfigDialog(exploreTarget)}><StudioIcon name="settings" size={19} /></button>
     {/if}
@@ -3455,7 +3471,8 @@
     {@const visible = readerPage === 'extension' && browseId === frame.id}
     <div hidden={!visible}>
       <VBookSourceBrowser extension={frame.extension} blocked={exploreBusy || batchBusy} active={visible}
-        onOpen={openExploreItem} onShort={openShort} onOpenWebsite={openSourceWebsite} initialList={frame.list} bind:this={frame.browser} />
+        onOpen={openExploreItem} onShort={openShort} onOpenWebsite={openSourceWebsite} initialList={frame.list} relatedTranslations={visible ? relatedValues : undefined} relatedPending={visible && pendingRelated}
+        onRelatedText={text => { if (visible) relatedInputs = { id: frame.id, text }; }} bind:this={frame.browser} />
     </div>
   {/each}
 

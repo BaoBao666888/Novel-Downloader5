@@ -19,10 +19,13 @@
     active?: boolean;
     onOpen: (url: string, itemType?: string, item?: VBookSearchItem) => void;
     onOpenWebsite: () => void;
+    relatedTranslations?: Map<string, string>;
+    relatedPending?: boolean;
+    onRelatedText?: (text: string[]) => void;
     onShort: (list: ShortList) => void;
   };
 
-  let { extension, blocked, initialList = null, active = true, onOpen, onOpenWebsite, onShort }: Props = $props();
+  let { extension, blocked, initialList = null, active = true, onOpen, onOpenWebsite, onShort, relatedTranslations, relatedPending, onRelatedText }: Props = $props();
   type View = 'home' | 'explore' | 'genre' | 'search';
   let view = $state<View | null>(null);
   const homeView = $derived<View | null>(extension.scripts.home ? 'home' : extension.scripts.explore ? 'explore' : null);
@@ -292,13 +295,15 @@
   observeToast("error", () => error);
   let translations = $state.raw(new Map<string, string>());
   let translatingSource = $state(false);
-  const displayed = (text: string) => translations.get(text) ?? (translatingSource && /\p{Script=Han}/u.test(text) ? '…' : text);
+  const displayed = (text: string) => (initialList ? relatedTranslations : translations)?.get(text) ??
+    ((initialList ? relatedPending : translatingSource) && /\p{Script=Han}/u.test(text) ? '…' : text);
   const visibleText = $derived([
     ...items.flatMap(item => [item.press ? pressTitle(item.name) : item.name, item.description, item.tag]),
     ...sections.flatMap(section => [section.title, section.subtitle,
       ...section.items.flatMap(item => [item.press ? pressTitle(item.name) : item.name, item.description, item.tag])]),
     ...groups.map(group => group.title), list?.title ?? '',
   ]);
+  $effect(() => { if (active && initialList) onRelatedText?.(visibleText); });
 </script>
 
 {#snippet card(item: VBookSearchItem, shape = ['video', 'news'].includes(extension.ext_type) ? 'movie' : 'book', rank = 0, chip = false, section?: VBookExploreSection)}
@@ -377,7 +382,7 @@
       {/if}
       {@render sourceTranslate()}
     </nav>
-  {:else}
+  {:else if !initialList}
     <div class="source-translate-only">{@render sourceTranslate()}</div>
   {/if}
 

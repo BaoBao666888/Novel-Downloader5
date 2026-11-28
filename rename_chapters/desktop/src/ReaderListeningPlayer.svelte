@@ -2,11 +2,11 @@
   import { onMount, tick, untrack } from 'svelte';
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
-  import { vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type VBookTtsVoice } from './studio';
+  import { configureOfflineTts, offlineTtsStatus, offlineTtsSynthesize, vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type VBookTtsVoice } from './studio';
   import {
     extensionSpeechLimits, extensionSpeechMode, listeningPosition, listeningPreferences, listeningRequest, listeningWindow,
     maxSpeechRules, saveListeningPreferences, speechChunks, speechLimit, speechRuleLength,
-    type ListenChapter, type ListeningPreferences, type ReaderListening, type SpeechChunk, type SpeechReplacement,
+    type ListenChapter, type ListeningPreferences, type ReaderListening, type SleepTimer, type SpeechChunk, type SpeechReplacement,
   } from './reader-listening';
   import type { VBookTtsAudio } from './studio';
   import { observeReadingTime } from './reading-time.svelte';
@@ -15,17 +15,20 @@
     inBrowser?: boolean; onSourceSettings: (id: string) => Promise<void> | void;
   } = $props();
   const segmentPause = 300;
+  const aiEngine = 'offline-ai';
+  const aiVoice: VBookTtsVoice = { id: 'vais1000', name: 'Tiếng Việt', language: 'vi-VN' };
+  let offline = $state({ supported: false, configured: false });
+  let configuringAI = $state(false);
   const sample = 'Chào bạn. Đây là giọng đọc thử trong Novel Studio.';
-  const sourceLabels = { offline: 'Ngoại tuyến', online: 'Trực tuyến', unknown: 'Chưa rõ' };
+  const sourceLabels = { offline: 'Ngoại tuyến', online: 'Trực tuyến' };
   let prefs = $state(listeningPreferences().common);
   let scope = $state<'common' | 'book'>('common');
   let ruleDraft = $state<SpeechReplacement[]>([]);
   let usingBookPreferences = $state(false);
   let previewing = $state(false);
   let waiting = false;
-  let timerType = $state<'time' | 'chapter'>('time');
-  let timerMinutes = $state(20);
-  let timerChapters = $state(1);
+  let timerDraft = $state<SleepTimer>({ ...listeningPreferences().common.timer });
+  let quickPanel = $state<'rules' | 'timer'>();
   let deadline = $state<number>();
   let finishChapters = $state<number>();
   let timerNotice = $state('');
@@ -108,10 +111,17 @@
     return () => { clearInterval(timer); clearTimeout(exact); };
   });
 
-  const timerLabel = $derived(deadline ? `${Math.max(0, Math.ceil((deadline - clock) / 60_000))} phút còn lại`
+  const timerLabel = $derived(deadline ? formatRemaining(Math.max(0, Math.ceil((deadline - clock) / 1000)))
     : finishChapters ? `${finishChapters} chương còn lại` : timerNotice);
+
+  function formatRemaining(seconds: number) {
+    const minutes = Math.floor(seconds / 60);
+    const remainder = String(seconds % 60).padStart(2, '0');
+    return minutes < 60 ? `${minutes}:${remainder}`
+      : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${remainder}`;
+  }
   const selectedSource = $derived(engines.find(item => item.id === prefs.engine));
-  const speechLimits = $derived(extensionSpeechLimits(selectedSource));
+  const speechLimits = $derived(prefs.engine === aiEngine ? { max: 480, preload: true } : extensionSpeechLimits(selectedSource));
 
   function clearTimer() {
     deadline = undefined;
@@ -119,14 +129,36 @@
     timerNotice = '';
   }
 
-  function armTimer() {
+  function startTimer(timer: SleepTimer) {
     clearTimer();
-    if (timerType === 'time') {
+    if (timer.type === 'time') {
       clock = Date.now();
-      deadline = clock + Math.min(240, Math.max(1, Math.round(timerMinutes || 20))) * 60_000;
+      deadline = clock + timer.minutes * 60_000;
     } else {
-      finishChapters = Math.min(50, Math.max(1, Math.round(timerChapters || 1)));
+      finishChapters = timer.chapters;
     }
+  }
+
+  function saveTimer(automatic: boolean) {
+    const timer: SleepTimer = {
+      ...timerDraft,
+      automatic,
+      minutes: Math.min(240, Math.max(1, Math.round(timerDraft.minutes || 20))),
+      chapters: Math.min(50, Math.max(1, Math.round(timerDraft.chapters || 1))),
+    };
+    timerDraft = timer;
+    updatePref({ timer });
+    return timer;
+  }
+
+  function armTimer() {
+    startTimer(saveTimer(timerDraft.automatic));
+  }
+
+  function openQuickPanel(panel: typeof quickPanel) {
+    configuration = false;
+    quickPanel = quickPanel === panel ? undefined : panel;
+    if (quickPanel === 'timer') timerDraft = { ...prefs.timer };
   }
 
   function finishTimer() {
@@ -152,7 +184,7 @@
       if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
       if (version !== prepareVersion) throw new Error('Lượt đọc đã thay đổi.');
       lastSynthesis = performance.now();
-      return vbookTtsSynthesize(engine, text, voice);
+      return engine === aiEngine ? offlineTtsSynthesize(text) : vbookTtsSynthesize(engine, text, voice);
     });
     synthQueue = result.then(() => {}, () => {});
     prepared = { key, result };
@@ -171,6 +203,7 @@
     discardPrepared();
     prefs = next === 'book' ? settings.book ?? settings.common : settings.common;
     ruleDraft = prefs.replacements.map(rule => ({ ...rule }));
+    timerDraft = { ...prefs.timer };
     try { if (chapter) prepareChapter(chapter, offset); }
     catch (cause) { fail(cause); return; }
     void loadVoices();
@@ -255,6 +288,7 @@
     wanting = false;
     expanded = false;
     configuration = false;
+    quickPanel = undefined;
     if (player?.open) player.close();
     session = null;
   }
@@ -273,9 +307,12 @@
     scope = settings.book ? 'book' : 'common';
     prefs = settings.book ?? settings.common;
     ruleDraft = prefs.replacements.map(rule => ({ ...rule }));
+    timerDraft = { ...prefs.timer };
     issue = '';
     wanting = true;
     configuration = false;
+    quickPanel = undefined;
+    if (prefs.timer.automatic && !deadline && !finishChapters) startTimer(prefs.timer);
     if (request.startAt === undefined) await expand();
     else if (expanded) minimize();
     if (prefs.engine !== 'system') {
@@ -296,6 +333,7 @@
   function minimize() {
     expanded = false;
     configuration = false;
+    quickPanel = undefined;
     player.close();
   }
 
@@ -308,6 +346,7 @@
   }
 
   function availableVoices(engine: string) {
+    if (engine === aiEngine) return Promise.resolve([aiVoice]);
     const cached = engineVoices.get(engine);
     if (cached) return cached;
     const loaded = vbookTtsVoices(engine);
@@ -451,10 +490,25 @@
   }
 
   async function loadEngines() {
-    engines = (await vbookGetSnapshot()).installed.filter(item => item.ext_type === 'tts');
+    await Promise.all([
+      vbookGetSnapshot().then(snapshot => { engines = snapshot.installed.filter(item => item.ext_type === 'tts'); }),
+      offlineTtsStatus().then(status => { offline = status; }),
+    ]);
+  }
+
+  async function chooseOfflineVoice() {
+    configuringAI = true;
+    try {
+      if (await configureOfflineTts()) {
+        offline = await offlineTtsStatus();
+        issue = '';
+      }
+    } catch (cause) { issue = String(cause); }
+    finally { configuringAI = false; }
   }
 
   async function openSettings() {
+    quickPanel = undefined;
     configuration = !configuration;
     if (!configuration) return;
     try {
@@ -523,6 +577,10 @@
   {#if session}
     <header>
       <span class="player-heading"><StudioIcon name="headphones" size={19} />Nghe truyện</span>
+      <button type="button" class="studio-icon-btn" title="Hẹn giờ dừng" aria-label="Hẹn giờ dừng" aria-expanded={quickPanel === 'timer'}
+        class:quick-active={!!deadline || !!finishChapters} onclick={() => openQuickPanel('timer')}><StudioIcon name="clock" size={19} /></button>
+      <button type="button" class="studio-icon-btn" title="Từ thay thế" aria-label="Từ thay thế" aria-expanded={quickPanel === 'rules'}
+        onclick={() => openQuickPanel('rules')}><StudioIcon name="swap" size={19} /></button>
       <button type="button" class="studio-icon-btn" title="Cài đặt giọng đọc" aria-label="Cài đặt giọng đọc" aria-expanded={configuration} onclick={openSettings}><StudioIcon name="settings" /></button>
       <button type="button" class="studio-icon-btn" title="Thu nhỏ" aria-label="Thu nhỏ" onclick={minimize}><StudioIcon name="minus" /></button>
       <button type="button" class="studio-icon-btn" title="Thoát trình nghe" aria-label="Thoát trình nghe" onclick={() => listeningRequest.set(null)}><StudioIcon name="close" /></button>
@@ -549,7 +607,8 @@
         <div class="voice-settings">
           <label>Công cụ đọc
             <select value={prefs.engine} onchange={engineChanged}>
-              <option value="system">Giọng hệ thống</option>
+              <option value="system">Giọng hệ thống · Ngoại tuyến</option>
+              {#if offline.supported || prefs.engine === aiEngine}<option value={aiEngine}>Giọng AI · Ngoại tuyến</option>{/if}
               {#each engines as item (item.id)}<option value={item.id}>{item.name} · {sourceLabels[extensionSpeechMode(item)]}</option>{/each}
             </select>
           </label>
@@ -566,13 +625,21 @@
             </select>
           </label>
           <div class="voice-actions">
-            <button type="button" class="button icon-label" disabled={jumping || voiceLoading} onclick={tryVoice}>
+            <button type="button" class="button icon-label" disabled={jumping || voiceLoading || (prefs.engine === aiEngine && !offline.configured)} onclick={tryVoice}>
               <StudioIcon name={previewing ? 'pause' : 'volume'} size={16} /> {previewing ? 'Dừng nghe thử' : 'Nghe thử'}
             </button>
+            {#if prefs.engine === aiEngine && offline.supported}
+              <button type="button" class="button icon-label" disabled={configuringAI} onclick={chooseOfflineVoice}>
+                <StudioIcon name="files" size={16} /> {offline.configured ? 'Đổi thư mục giọng' : 'Chọn thư mục giọng'}
+              </button>
+            {/if}
             {#if selectedSource}<button type="button" class="button icon-label" onclick={openSourceSettings}>
               <StudioIcon name="settings" size={16} /> Cài đặt nguồn
             </button>{/if}
           </div>
+          {#if prefs.engine === aiEngine && !offline.configured}
+            <small class="scope-note ai-note">Cần Sherpa-ONNX 1.12.40 x64 và model tiếng Việt vais1000-medium đã giải nén.</small>
+          {/if}
           <label>Tốc độ · {prefs.speed.toFixed(2)}×
             <input type="range" class="studio-range" min=".65" max="2" step=".05" bind:value={prefs.speed}
               onchange={() => updatePref({ speed: prefs.speed }, false, prefs.engine === 'system')} />
@@ -588,20 +655,24 @@
               <option value="length">Theo độ dài</option>
             </select>
           </label>
-          <label>Ký tự tối đa
+          {#if prefs.split === 'length'}<label>Ký tự tối đa
             <input type="number" min="40" max="1000" value={prefs.limit} onchange={event => {
               const limit = speechLimit(event.currentTarget.valueAsNumber);
               event.currentTarget.value = String(limit);
               updatePref({ limit }, true);
             }} />
           </label>
+          {/if}
           <label class="auto-next"><input type="checkbox" class="preference-switch" role="switch" checked={prefs.next}
             onchange={event => updatePref({ next: event.currentTarget.checked })} />Tự nghe chương sau</label>
           <label class="auto-next"><input type="checkbox" class="preference-switch" role="switch" checked={prefs.prefetch}
             onchange={event => updatePref({ prefetch: event.currentTarget.checked })} />Chuẩn bị trước đoạn kế</label>
         </div>
-        <details class="listen-details">
-          <summary>Từ thay thế</summary>
+      </div>
+    {/if}
+    {#if quickPanel === 'rules'}
+      <section class="listen-details" aria-label="Từ thay thế">
+          <h3>Từ thay thế</h3>
           <label class="auto-next"><input type="checkbox" class="preference-switch" role="switch" checked={prefs.removeDecorations}
             onchange={event => updatePref({ removeDecorations: event.currentTarget.checked }, true)} />Bỏ dấu trang trí và ký tự ẩn</label>
           <p class="scope-note">Để trống ô thay thế để trình nghe bỏ qua từ đó.</p>
@@ -624,25 +695,27 @@
               updatePref({ replacements }, true);
             }}><StudioIcon name="save" size={16} /> Lưu từ thay thế</button>
           </div>
-        </details>
-        <details class="listen-details">
-          <summary>Hẹn giờ dừng</summary>
+      </section>
+    {:else if quickPanel === 'timer'}
+      <section class="listen-details" aria-label="Hẹn giờ dừng">
+          <h3>Hẹn giờ dừng</h3>
           <div class="timer-fields">
-            <select aria-label="Cách hẹn giờ" bind:value={timerType}>
+            <select aria-label="Cách hẹn giờ" bind:value={timerDraft.type}>
               <option value="time">Theo thời gian</option><option value="chapter">Theo số chương</option>
             </select>
-            {#if timerType === 'time'}
-              <input type="number" bind:value={timerMinutes} aria-label="Số phút" min="1" max="240" />
+            {#if timerDraft.type === 'time'}
+              <input type="number" bind:value={timerDraft.minutes} aria-label="Số phút" min="1" max="240" />
             {:else}
-              <input type="number" bind:value={timerChapters} aria-label="Số chương" min="1" max="50" />
+              <input type="number" bind:value={timerDraft.chapters} aria-label="Số chương" min="1" max="50" />
             {/if}
             <button class="button" type="button" onclick={armTimer}>Đặt hẹn</button>
             {#if deadline || finishChapters}<button class="button subtle" type="button" onclick={clearTimer}>Hủy hẹn</button>{/if}
           </div>
-        </details>
-      </div>
+          <label class="auto-next timer-auto"><input type="checkbox" class="preference-switch" role="switch" checked={timerDraft.automatic}
+            onchange={event => saveTimer(event.currentTarget.checked)} />Tự hẹn mỗi khi bắt đầu nghe</label>
+      </section>
     {/if}
-    {#if timerLabel}<p class="timer-label" aria-live="polite">{timerLabel}</p>{/if}
+    {#if timerLabel}<p class="timer-label" role={timerNotice ? "status" : "timer"}>{timerLabel}</p>{/if}
     {#if issue}<p class="notice error" role="alert">{issue}</p>{/if}
     <div class="listen-progress">
       <input type="range" class="studio-range" min="0" max={Math.max(0, segments.length - 1)} bind:value={position}
@@ -673,10 +746,13 @@
   .scope-note, .timer-label { font-size: .84rem; color: var(--muted); margin: 6px 0; }
   .timer-label { text-align: center; color: var(--accent); }
   .voice-actions { grid-column: 1 / -1; }
+  .ai-note { grid-column: 1 / -1; margin: 0; }
   .voice-actions .button { font-size: .84rem; }
-  .listen-details { border-block-end: 1px solid var(--line); padding: 7px 2px; }
-  .listen-details summary { cursor: pointer; color: var(--ink); padding-block: 3px; }
-  .listen-details[open] > summary { margin-block-end: 8px; }
+  .listen-details { background: var(--inset); border-radius: var(--radius-md); padding: 10px; margin-block: 10px; }
+  .listen-details h3 { font-size: .92rem; margin: 0 0 8px; }
+  .timer-auto { margin-block-start: 10px; }
+  .timer-label { font-variant-numeric: tabular-nums; }
+  header button[aria-expanded='true'], .quick-active { color: var(--accent); background: var(--selection); }
   .rule-list { max-height: min(30vh, 230px); overflow-y: auto; }
   .speech-rule { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; margin-block-end: 5px; }
   .speech-rule input { min-width: 0; }

@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import { quickTranslateBatch, translateFreeText, vbookTranslateText } from './studio';
+import { quickTranslateAuthors, quickTranslateBatch, translateFreeText, vbookTranslateText } from './studio';
 
 export type ReaderTranslation = { engine: string; from: string; to: string; model: string; style: string; enabled?: boolean };
 export type TranslationScope = 'once' | 'book' | 'extension' | 'all';
@@ -55,6 +55,27 @@ export function languageCode(locale: string) {
   const code = locale.trim().toLowerCase().split(/[-_]/)[0];
   if (['cn', 'cmn', 'zho', 'chi'].includes(code) || ['chinese', '中文', '简体中文', '繁體中文'].includes(locale.trim().toLowerCase())) return 'zh';
   return /^[a-z]{2,3}$/.test(code) ? code : '';
+}
+
+export function authorDisplay(name: string) {
+  return name.replace(/(^|[^\p{L}\p{M}])(\p{Ll})/gu, (_, before: string, letter: string) =>
+    before + letter.toLocaleUpperCase('vi'));
+}
+
+export async function translateReaderAuthors(
+  values: string[], options: ReaderTranslation, source: string, trust: boolean, active: () => boolean, book?: string,
+) {
+  const chinese = values.filter(text => /\p{Script=Han}/u.test(text));
+  const readings = chinese.length ? await quickTranslateAuthors(chinese) : [];
+  const result = new Map(chinese.map((text, index) => [text, readings[index] || text]));
+  if (!active()) return result;
+  if (options.engine !== 'qt' && options.engine !== 'dichngay') {
+    const missing = values.filter(text => !result.has(text) || result.get(text) === text);
+    const translated = await translateReaderValues(missing, options, 'detail', source, trust, active, book);
+    for (const [text, value] of translated) result.set(text, value);
+  }
+  for (const name of values) result.set(name, authorDisplay(result.get(name) ?? name));
+  return result;
 }
 
 export async function translateReaderValues(

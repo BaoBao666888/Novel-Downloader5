@@ -15,6 +15,7 @@ const RECEIPT: &str = ".novel-studio-migration.json";
 pub(crate) const MANAGED: &[&str] = &[
     "library.json",
     "library.lock",
+    crate::offline_tts::SETTINGS,
     "library-covers",
     "legacy-reader-books",
     crate::reader_edits::DIRECTORY,

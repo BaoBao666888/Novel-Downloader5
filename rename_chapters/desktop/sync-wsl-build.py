@@ -18,7 +18,7 @@ FILES = {"LICENSE", "han_viet/output.json", "translate/zh_to_vi/HanViet.json", *
     "desktop/package-lock.json", "desktop/tsconfig.json", "desktop/vite.config.ts",
     "desktop/package-windows.py", "desktop/sync-wsl-build.py",
     "desktop/src-tauri/Cargo.toml", "desktop/src-tauri/Cargo.lock", "desktop/src-tauri/build.rs",
-    "desktop/src-tauri/tauri.conf.json", "desktop/src-tauri/tauri.nsis.conf.json",
+    "desktop/src-tauri/windows-app-manifest.xml", "desktop/src-tauri/tauri.conf.json", "desktop/src-tauri/tauri.nsis.conf.json",
 ))}
 DIRECTORIES = tuple(PREFIX + name for name in (
     "rust/src/", "rust/tests/", "desktop/src/", "desktop/public/",
