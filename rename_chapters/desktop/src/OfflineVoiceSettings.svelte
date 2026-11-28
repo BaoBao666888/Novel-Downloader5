@@ -1,9 +1,15 @@
 <script lang="ts">
+  import { translate as localize, type I18nKey } from './i18n';
+  import type { AppLocale } from './ui-prefs';
   import { onMount } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
   import StudioIcon from './StudioIcon.svelte';
   import { changeOfflineTts, offlineTtsStatus, type OfflineVoiceStatus, type VoicePerformance } from './studio';
 
+  let { locale = 'vi' }: { locale?: AppLocale } = $props();
+  const t = (key: I18nKey, params?: Record<string, string | number>) => localize(locale, key, params);
+  const voiceName = (pack: OfflineVoiceStatus['models'][number]) =>
+    pack.id === 'vais1000-light' ? t('voice.vi_light') : pack.id === 'vais1000-medium' ? t('voice.vi_full') : pack.name;
   let status = $state<OfflineVoiceStatus>();
   let model = $state('');
   let performance = $state<VoicePerformance>('auto');
@@ -14,7 +20,7 @@
   const downloadBytes = $derived((selected && !selected.installed ? selected.bytes : 0)
     + (status && !status.runtime_ready ? status.runtime_bytes : 0));
   const changed = $derived(status?.selected !== model || status.performance !== performance);
-  const mb = (bytes: number) => (bytes / 1_000_000).toLocaleString('vi', { maximumFractionDigits: 1 }) + ' MB';
+  const mb = (bytes: number) => (bytes / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 1 }) + ' MB';
 
   onMount(() => {
     let live = true;
@@ -47,56 +53,56 @@
 <section class="panel settings-panel voice-config" aria-labelledby="local-voice-title">
   <div class="voice-title">
     <span class="voice-mark"><StudioIcon name="headphones" size={22} /></span>
-    <div><h2 id="local-voice-title">Giọng AI tại máy</h2><p>Đọc truyện tiếng Việt ngoại tuyến.</p></div>
-    {#if status?.configured}<small class="voice-ready"><StudioIcon name="check" size={14} /> Đã bật</small>{/if}
+    <div><h2 id="local-voice-title">{t('voice.title')}</h2><p>{t('voice.description')}</p></div>
+    {#if status?.configured}<small class="voice-ready"><StudioIcon name="check" size={14} /> {t('voice.active')}</small>{/if}
   </div>
 
   {#if error}<p class="notice error" role="alert">{error}</p>{/if}
   {#if status?.supported}
     <div class="voice-fields">
-      <label>Giọng đọc
+      <label>{t('voice.name')}
         <select bind:value={model} disabled={busy}>
           {#each status.models as pack (pack.id)}
-            <option value={pack.id}>{pack.name} · {mb(pack.bytes)}{pack.installed ? ' · Đã tải' : ''}</option>
+            <option value={pack.id}>{voiceName(pack)} · {mb(pack.bytes)}{pack.installed ? ' · ' + t('voice.installed') : ''}</option>
           {/each}
         </select>
       </label>
-      <label>Hiệu năng
+      <label>{t('voice.performance')}
         <select bind:value={performance} disabled={busy}>
-          <option value="auto">Tự động theo máy</option>
-          <option value="light">Ưu tiên nhẹ</option>
-          <option value="balanced">Cân bằng</option>
+          <option value="auto">{t('voice.auto')}</option>
+          <option value="light">{t('voice.light')}</option>
+          <option value="balanced">{t('voice.balanced')}</option>
         </select>
       </label>
     </div>
     {#if busy}
       {#if progress}
         <label class="voice-progress">
-          {progress.id === model ? 'Đang tải giọng đọc' : 'Đang tải bộ chạy'} · {mb(progress.bytes)} / {mb(progress.total)}
+          {progress.id === model ? t('voice.model_progress') : t('voice.runtime_progress')} · {mb(progress.bytes)} / {mb(progress.total)}
           <progress max={progress.total} value={progress.bytes}></progress>
         </label>
       {:else}
-        <p role="status">Đang chuẩn bị giọng đọc…</p>
+        <p role="status">{t('voice.preparing')}</p>
       {/if}
     {:else if downloadBytes}
-      <p>Dữ liệu tải thêm {mb(downloadBytes)}. {status.runtime_ready ? '' : 'Đã tính bộ chạy dùng chung.'}</p>
+      <p>{t('voice.download_bytes', { size: mb(downloadBytes) })} {status.runtime_ready ? '' : t('voice.includes_runtime')}</p>
     {:else if status.configured}
-      <p>Đang đọc bằng {status.threads} luồng CPU.</p>
+      <p>{t('voice.threads', { threads: status.threads })}</p>
     {/if}
     <div class="voice-actions">
       {#if !status.configured || changed}
         <button type="button" class="button primary icon-label" disabled={busy || !model} onclick={() => apply(true)}>
-          <StudioIcon name={downloadBytes ? 'download' : 'check'} size={17} /> {downloadBytes ? 'Tải và bật' : status.configured ? 'Áp dụng' : 'Bật giọng AI'}
+          <StudioIcon name={downloadBytes ? 'download' : 'check'} size={17} /> {downloadBytes ? t('voice.download') : status.configured ? t('voice.apply') : t('voice.enable')}
         </button>
       {/if}
       {#if status.configured}
-        <button type="button" class="button subtle" disabled={busy} onclick={() => apply(false)}>Tắt giọng AI</button>
+        <button type="button" class="button subtle" disabled={busy} onclick={() => apply(false)}>{t('voice.disable')}</button>
       {/if}
     </div>
   {:else if status}
-    <p>Giọng AI tại máy hiện hỗ trợ Windows x64.</p>
+    <p>{t('voice.support')}</p>
   {:else if !error}
-    <p role="status">Đang kiểm tra giọng đọc…</p>
+    <p role="status">{t('voice.checking')}</p>
   {/if}
 </section>
 

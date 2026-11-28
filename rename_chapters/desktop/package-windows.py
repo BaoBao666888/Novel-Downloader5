@@ -77,6 +77,59 @@ def bundled_rust_runner():
     return {RUST_RUNNER_RESOURCE: RUST_RUNNER_RESOURCE}
 
 
+def file_entry(path):
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+            size += len(chunk)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+
+
+class ReleaseSigner:
+    def __init__(self):
+        default = Path.home() / ".local/share/novel-studio-signing"
+        directory = Path(os.environ.get("NOVEL_STUDIO_SIGNING_DIR", default))
+        self.key = directory / "ed25519-private.pem"
+        self.secret = directory / "signing-passphrase.txt"
+        self.public = directory / "ed25519-public.pem"
+        if not all(path.is_file() for path in (self.key, self.secret, self.public)):
+            raise RuntimeError("The local Ed25519 signing files are missing. See SECURITY.md.")
+        der = subprocess.check_output(["openssl", "pkey", "-pubin", "-in", self.public,
+                                       "-outform", "DER"])
+        pinned = (TAURI / "src/release-key.ed25519").read_bytes()
+        if der != bytes.fromhex("302a300506032b6570032100") + pinned:
+            raise RuntimeError("The signing public key does not match the release trust root.")
+
+    def sign(self, path, signature):
+        subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", self.key,
+                        "-passin", f"file:{self.secret}", "-in", path, "-out", signature], check=True)
+        subprocess.run(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin", "-inkey",
+                        self.public, "-in", path, "-sigfile", signature],
+                       stdout=subprocess.DEVNULL, check=True)
+
+
+def write_release_manifest(signer, work, version, executable):
+    files = {
+        "novel-studio-desktop.exe": executable,
+        RUST_RUNNER_RESOURCE: TAURI / RUST_RUNNER_RESOURCE,
+        "extensions/fanqie-bridge.zip": TAURI / FANQIE_RESOURCE,
+    }
+    for path in (TAURI / f"runtime/python-{VERSION}").iterdir():
+        files["runtime/python/" + path.name] = path
+    manifest = work / "release-manifest.json"
+    signature = work / "release-manifest.sig"
+    manifest.write_text(json.dumps({
+        "format": "novel-studio/windows-x64/v1",
+        "version": version,
+        "files": {name: file_entry(path) for name, path in sorted(files.items())},
+    }, separators=(",", ":")) + "\n", encoding="utf-8")
+    signer.sign(manifest, signature)
+    return {str(path.relative_to(TAURI)): "runtime/" + path.name
+            for path in (manifest, signature)}
+
+
 def package_windows():
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
@@ -87,10 +140,11 @@ def package_windows():
     # Tauri uses a single NSIS output file for this build tree.
     with (target_dir / ".novel-studio-package.lock").open("a+b") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        build_installer(target_dir / TARGET / "release/bundle/nsis")
+        build_installer(target_dir / TARGET / "release")
 
 
-def build_installer(output):
+def build_installer(release):
+    signer = ReleaseSigner()
     rust_runner = bundled_rust_runner()
     fanqie = TAURI / FANQIE_RESOURCE
     if not fanqie.is_file():
@@ -107,25 +161,33 @@ def build_installer(output):
     app = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
     base_name = f'{app["productName"]}_{app["version"]}_x64'
     common = ["--target", TARGET, "--config", "src-tauri/tauri.nsis.conf.json"]
-    with (TAURI / RUST_RUNNER_RESOURCE).open("rb") as runner:
-        runner_sha256 = hashlib.sha256(runner.read()).hexdigest()
     subprocess.run(
         ["tauri", "build", *common, "--runner", "cargo-xwin", "--no-bundle", "--", "--locked"],
         cwd=TAURI.parent,
-        env={**os.environ, "NOVEL_STUDIO_BUNDLED_RUNNER_SHA256": runner_sha256},
+        env={**os.environ, "NOVEL_STUDIO_REQUIRE_RELEASE_SIGNATURE": "1"},
         check=True,
     )
 
-    overlay = {"bundle": {"resources": {
-        FANQIE_RESOURCE: "extensions/fanqie-bridge.zip",
-        **rust_runner,
-    }}}
-    bundle = ["tauri", "bundle", *common, "--no-binary-patching", "--config", json.dumps(overlay)]
-    subprocess.run(bundle, cwd=TAURI.parent, check=True)
-    artifact = output / f"{base_name}-setup.exe"
-    if not artifact.is_file():
-        raise RuntimeError("The Windows installer was not produced")
+    artifact = release / "bundle/nsis" / f"{base_name}-setup.exe"
+    with TemporaryDirectory(dir=TAURI / "runtime", prefix=".release-sign-") as temp:
+        work = Path(temp)
+        signed = write_release_manifest(signer, work, app["version"], release / "novel-studio-desktop.exe")
+        overlay = {"bundle": {"resources": {
+            FANQIE_RESOURCE: "extensions/fanqie-bridge.zip",
+            **rust_runner,
+            **signed,
+        }}}
+        bundle = ["tauri", "bundle", *common, "--no-binary-patching", "--config", json.dumps(overlay)]
+        subprocess.run(bundle, cwd=TAURI.parent, check=True)
+        if not artifact.is_file():
+            raise RuntimeError("The Windows installer was not produced")
+        detached = artifact.with_suffix(".exe.sig")
+        with TemporaryDirectory(dir=artifact.parent) as signing_temp:
+            temporary = Path(signing_temp) / detached.name
+            signer.sign(artifact, temporary)
+            temporary.replace(detached)
     print(f"Installer: {artifact}")
+    print(f"Signature: {detached}")
 
 
 if __name__ == "__main__":

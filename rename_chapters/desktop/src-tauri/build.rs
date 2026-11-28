@@ -14,6 +14,7 @@ fn bundle_dich_ngay_dictionary() -> io::Result<()> {
 
 fn main() {
     println!("cargo:rerun-if-env-changed=NOVEL_STUDIO_BUNDLED_RUNNER_SHA256");
+    println!("cargo:rerun-if-env-changed=NOVEL_STUDIO_REQUIRE_RELEASE_SIGNATURE");
     bundle_dich_ngay_dictionary().expect("failed to package the reader Hán–Việt dictionary");
     println!("cargo:rerun-if-changed=../../icon.ico");
     if std::env::var_os("CARGO_FEATURE_CUSTOM_PROTOCOL").is_some() {

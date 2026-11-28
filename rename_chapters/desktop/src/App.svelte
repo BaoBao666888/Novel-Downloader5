@@ -32,7 +32,7 @@
   import WikiWorkspace from './WikiWorkspace.svelte';
   import {
     applyFirstLine, applyRename, applyRenameWithFirstLine, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
-    studioWebviewVersion, undoFirstLine, vbookRunnerStatus,
+    studioWebviewVersion, undoFirstLine, vbookRunnerStatus, releaseIntegrityStatus, type ReleaseIntegrityStatus,
     type LinePreview, type LineResult, type Outcome, type Preview, type Row, type VBookRunnerStatus,
   } from './studio';
   import {
@@ -138,6 +138,7 @@
   let settingsGroup = $state<SettingsGroup>('general');
   let settingsMenuOpen = $state(false);
   let runtimeStatus = $state<VBookRunnerStatus | null>(null);
+  let integrity = $state<ReleaseIntegrityStatus>();
   let settingsError = $state('');
   let settingsBusy = $state(false);
 
@@ -185,6 +186,7 @@
       const [status, webview] = await Promise.all([vbookRunnerStatus(), studioWebviewVersion()]);
       webviewVersion = webview;
       runtimeStatus = status;
+      integrity = await releaseIntegrityStatus();
     } catch (cause) {
       settingsError = String(cause);
     } finally {
@@ -610,7 +612,7 @@
   {/if}
   {#if visited.has('vbook')}
     <div hidden={mode !== 'vbook'}>
-      <VBookExtensionsWorkbench active={mode === 'vbook'} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} onSendTitlesToTextOps={sendOnlineTitlesToTextOps} />
+      <VBookExtensionsWorkbench locale={uiPrefs.locale} onAiSettings={() => showSettings('ai')} active={mode === 'vbook'} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} onSendTitlesToTextOps={sendOnlineTitlesToTextOps} />
     </div>
   {/if}
   {#if mode === 'storage'}
@@ -806,15 +808,32 @@
           <span>WebView</span>
           <strong>{webviewVersion ?? '—'}</strong>
         </div>
+        {#if integrity}
+          <div>
+            <span>{t('runtime.integrity')}</span>
+            <strong>{t(integrity.state === 'verified' ? 'runtime.verified' : integrity.state === 'failed' ? 'runtime.failed' : 'runtime.dev')}</strong>
+          </div>
+        {/if}
       </div>
     {/if}
+    {#if integrity?.detail}<p class="notice error" role="status">{integrity.detail}</p>{/if}
   </section>
   {:else if settingsGroup === 'ai'}
-    <AiToolSettings />
+    <AiToolSettings locale={uiPrefs.locale} onInstall={async () => {
+      changeArea('library');
+      changeLibraryTool('vbook');
+      await tick();
+      await online?.openAiCatalog();
+    }} onConfigure={async id => {
+      changeArea('library');
+      changeLibraryTool('vbook');
+      await tick();
+      await online?.openListeningExtensionSettings(id);
+    }} />
   {:else if settingsGroup === 'downloads' || settingsGroup === 'reader'}
     <ReaderBehaviorSettings section={settingsGroup} />
   {:else if settingsGroup === 'voice'}
-    <OfflineVoiceSettings />
+    <OfflineVoiceSettings locale={uiPrefs.locale} />
   {:else if settingsGroup === 'storage'}
     <StorageLocationSettings onInventory={showReaderStorage} />
   {:else if settingsGroup === 'web'}

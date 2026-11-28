@@ -4,6 +4,8 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { writable } from 'svelte/store';
   import { activeDanmaku, loadDanmaku, type DanmakuLine, type DanmakuSource } from './vbook-danmaku';
+  import { translate as localize, type I18nKey } from './i18n';
+  import type { AppLocale } from './ui-prefs';
   import VideoAiSubtitles from './VideoAiSubtitles.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
@@ -72,7 +74,7 @@
   }
 
   let {
-    source,
+    source, locale = 'vi', onAiSettings,
     kind,
     title,
     album,
@@ -109,6 +111,8 @@
     onDoubleTap,
     onError,
   }: {
+    locale?: AppLocale;
+    onAiSettings?: () => void;
     source: Playable | null;
     kind: string;
     title: string;
@@ -147,6 +151,7 @@
     onError: (message: string) => void;
   } = $props();
 
+  const t = (key: I18nKey) => localize(locale, key);
   const prefs = writable(loadPrefs());
   $effect(() => {
     const value = $prefs;
@@ -171,7 +176,14 @@
   let selectedHlsLevel = $state(-1);
   let hlsAudio = $state<string[]>([]);
   let hlsCaptions = $state<string[]>([]);
-  let tracks = $state<Array<{ src: string; label: string; language: string }>>([]);
+  type CaptionTrack = { src: string; label: string; language: string };
+  let sourceTracks = $state<CaptionTrack[]>([]);
+  let importedCaption = $state<{ scope: string; track: CaptionTrack }>();
+  let captionInput = $state<HTMLInputElement>();
+  let importRequest = 0;
+  const captionScope = $derived(subtitleBook?.chapter_url || source?.url || '');
+  const tracks = $derived(importedCaption?.scope === captionScope && importedCaption
+    ? [importedCaption.track, ...sourceTracks] : sourceTracks);
   let parsedLyrics = $state<LyricLine[]>([]);
   let audioMobileTab = $state<'disc' | 'lyrics'>('disc');
   let dashQualities = $state<{ label: string; url: string; mime: string }[]>([]);
@@ -780,7 +792,43 @@
     }
   }
 
+  function removeImportedCaption() {
+    if (!importedCaption) return;
+    URL.revokeObjectURL(importedCaption.track.src);
+    importedCaption = undefined;
+    caption = sourceTracks.length ? 'file:0' : 'off';
+  }
+
+  $effect(() => {
+    if (importedCaption && captionScope !== importedCaption.scope) {
+      untrack(removeImportedCaption);
+    }
+  });
+
+  async function attachCaption(file?: File) {
+    if (!file) return;
+    const request = ++importRequest;
+    const scope = captionScope;
+    try {
+      if (file.size > 4 * 1024 * 1024) throw Error(t('media.invalid_caption'));
+      const vtt = toWebVtt(await file.text());
+      if (!vtt) throw Error(t('media.invalid_caption'));
+      if (destroyed || request !== importRequest || captionScope !== scope) return;
+      removeImportedCaption();
+      importedCaption = { scope, track: { label: file.name, language: '', src: URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' })) } };
+      caption = 'file:0';
+    } catch (cause) { toast('error', String(cause)); }
+  }
+
+  async function openAiSettings() {
+    settings?.close();
+    media?.pause();
+    if (expanded) await expand();
+    onAiSettings?.();
+  }
+
   onDestroy(() => {
+    if (importedCaption) URL.revokeObjectURL(importedCaption.track.src);
     destroyed = true;
     clearTimeout(hideTimer);
     if (nativeFullscreen && !changingFullscreen) {
@@ -854,7 +902,7 @@
     const inputs = available && origin ? vbookSubtitles(subtitles, origin, available.headers) : [];
     const controller = new AbortController();
     const urls = new Set<string>();
-    tracks = [];
+    sourceTracks = [];
     void Promise.allSettled(
       inputs.map(async input => {
         let text = input.text ?? '';
@@ -874,8 +922,8 @@
       }),
     ).then(results => {
       if (controller.signal.aborted) return;
-      tracks = results.flatMap(result => (result.status === 'fulfilled' && result.value ? [result.value] : []));
-      if (tracks.length && caption === 'off') caption = 'file:0';
+      sourceTracks = results.flatMap(result => (result.status === 'fulfilled' && result.value ? [result.value] : []));
+      if (sourceTracks.length && caption === 'off') caption = 'file:0';
       if (results.some(result => result.status === 'rejected')) toast('warning', 'Không tải được một số phụ đề.');
     });
     return () => {
@@ -1312,6 +1360,27 @@
           </select>
         </label>
       {/if}
+      {#if !audioOnly}
+        <div class="caption-tools">
+          <button type="button" class="button subtle icon-label" onclick={openAiSettings}>
+            <StudioIcon name="settings" size={17} /> {t('media.ai_settings')}
+          </button>
+          <button type="button" class="button subtle icon-label" onclick={() => captionInput?.click()}>
+            <StudioIcon name="plus" size={17} /> {t('media.attach_caption')}
+          </button>
+          <input type="file" hidden accept=".vtt,.srt,.ass,.ssa" bind:this={captionInput} onchange={event => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            input.value = '';
+            void attachCaption(file);
+          }} />
+          {#if importedCaption}
+            <button type="button" class="studio-icon-btn" title={t('media.remove_caption')}
+              aria-label={t('media.remove_caption')} onclick={removeImportedCaption}><StudioIcon name="close" size={17} /></button>
+          {/if}
+          {#if !anyCaptions}<small>{t('media.no_captions')}</small>{/if}
+        </div>
+      {/if}
       {#if anyCaptions}
         <h3>Phụ đề</h3>
         <label>
@@ -1331,7 +1400,7 @@
         </div>
         {#if caption !== 'off'}
           {#key JSON.stringify([subtitleBook?.chapter_url ?? source?.url, caption, tracks[Number(caption.slice(5))]?.src])}
-            <VideoAiSubtitles lines={subtitleCorpus} language={captionLanguage}
+            <VideoAiSubtitles lines={subtitleCorpus} language={captionLanguage} {locale}
               onResult={values => { aiSubtitleTranslations = values; }} />
           {/key}
         {/if}
@@ -1411,6 +1480,8 @@
 </section>
 
 <style>
+  .caption-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .caption-tools small { color: var(--muted); inline-size: 100%; }
   .studio-player {
     position: relative;
     --player-bg: #0c121b;

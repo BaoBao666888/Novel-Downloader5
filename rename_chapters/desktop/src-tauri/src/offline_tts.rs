@@ -17,6 +17,7 @@ pub enum VoicePerformance {
 pub struct OfflineVoiceModel {
     id: &'static str,
     name: &'static str,
+    language: &'static str,
     bytes: usize,
     installed: bool,
 }

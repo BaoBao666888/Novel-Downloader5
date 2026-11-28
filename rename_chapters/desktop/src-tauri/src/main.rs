@@ -26,6 +26,7 @@ mod reader_cache;
 mod reader_cleanup;
 mod reader_edits;
 mod reader_web;
+mod release_trust;
 mod secret_store;
 mod shared_browser;
 mod storage_inventory;
@@ -737,6 +738,7 @@ fn main() {
                 app_storage::AppStorage::open(app.handle())
                     .map_err(|err| std::io::Error::other(err.to_string()))?,
             );
+            app.manage(release_trust::ReleaseTrust::load(app.handle()));
             vbook_commands::install_bundled_extensions(app.handle())
                 .map_err(std::io::Error::other)?;
             let bundled = app
@@ -746,7 +748,7 @@ fn main() {
                     tauri::path::BaseDirectory::Resource,
                 )
                 .ok()
-                .filter(|path| cfg!(windows) && path.is_file());
+                .filter(|path| cfg!(windows) && path.is_file() && app.state::<release_trust::ReleaseTrust>().python(path));
             app.manage(Mutex::new(Workspace::with_interpreter(bundled)));
             app.manage(Mutex::new(novel_studio_core::library::ReadCache::default()));
             app.manage(upload_runtime::UploadRuntime::default());
@@ -1014,6 +1016,7 @@ fn main() {
             vbook_media::vbook_register_media,
             vbook_media::vbook_release_media,
             vbook_commands::studio_webview_version,
+            release_trust::release_integrity_status,
             vbook_commands::vbook_runner_status,
             vbook_commands::vbook_save_chapter_to_library,
             vbook_commands::vbook_download_chapters_to_library,

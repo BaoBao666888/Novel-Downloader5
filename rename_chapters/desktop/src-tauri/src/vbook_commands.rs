@@ -148,12 +148,16 @@ fn bundled_rust_runner(app: &AppHandle) -> Option<PathBuf> {
             tauri::path::BaseDirectory::Resource,
         )
         .ok()?;
-    (binary.is_file() && verify_bundled_runner(&binary)).then_some(binary)
+    let verified = if crate::release_trust::required() {
+        app.state::<crate::release_trust::ReleaseTrust>().verify_file(crate::release_trust::RUNNER, &binary)
+    } else {
+        verify_bundled_runner(&binary)
+    };
+    (verified && binary.is_file()).then_some(binary)
 }
 
 fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
-    let dev_runner = BUNDLED_RUNNER_SHA256
-        .is_none()
+    let dev_runner = (!crate::release_trust::required() && BUNDLED_RUNNER_SHA256.is_none())
         .then(|| std::env::var_os("NOVEL_STUDIO_VBOOK_RUST_RUNNER"))
         .flatten()
         .filter(|path| !path.is_empty())
@@ -161,7 +165,7 @@ fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
     let rust_runner = dev_runner.or_else(|| bundled_rust_runner(app));
     let bridge_app = app.clone();
     let cookie_app = app.clone();
-    CoreVBookExecutor::open_sidecar(is_mock_runner_enabled(), rust_runner, move || {
+    CoreVBookExecutor::open_sidecar(!crate::release_trust::required() && is_mock_runner_enabled(), rust_runner, move || {
         bridge_app
             .try_state::<VBookBrowserBridgeState>()
             .map(|state| state.open_runner_scope())
@@ -197,9 +201,11 @@ pub fn install_bundled_extensions(app: &AppHandle) -> Result<(), String> {
         )
         .map_err(|err| err.to_string())?;
     match fs::read(archive) {
-        Ok(bytes) => open_store(app)?
-            .ensure_bundled_fanqie(&bytes)
-            .map_err(|err| err.to_string()),
+        Ok(bytes) if !crate::release_trust::required() || app.state::<crate::release_trust::ReleaseTrust>()
+            .verify_bytes(crate::release_trust::FANQIE, &bytes) => open_store(app)?
+                .ensure_bundled_fanqie(&bytes)
+                .map_err(|err| err.to_string()),
+        Ok(_) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(err) => Err(err.to_string()),
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AppLocale } from './ui-prefs';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
   import ReaderMiniHeader from './ReaderMiniHeader.svelte';
   import ReaderParagraphs from './ReaderParagraphs.svelte';
@@ -122,6 +123,8 @@
     onFullscreenChange: (enabled: boolean) => void;
     onStorage: () => void;
     onBackToLibrary: () => void;
+    onAiSettings?: () => void;
+    locale?: AppLocale;
     onUseTitles?: (titles: string[]) => boolean;
     onSendTitlesToTextOps?: (titles: string[]) => boolean;
   };
@@ -136,6 +139,7 @@
     onSendTitlesToTextOps,
     onStorage,
     onBackToLibrary,
+    onAiSettings, locale = 'vi',
     active,
     onFullscreenChange,
   }: Props = $props();
@@ -1107,6 +1111,15 @@
     storageBusy = false;
     selectStorageEntry(null);
     removeSource = false;
+  }
+
+  export async function openAiCatalog() {
+    await initialSnapshot;
+    activeTab = 'catalog';
+    filterType = 'ai';
+    catalogSearch = '';
+    catalogPage = 1;
+    showReaderPage('sources');
   }
 
   export async function openListeningExtensionSettings(id: string) {
@@ -3801,7 +3814,7 @@
               </div>
             {/key}
           {:else if exploreChap.kind === 'media_tracks'}
-            <VBookPlayback onPlayingChange={value => { mediaPlaying = value; }}
+            <VBookPlayback {locale} {onAiSettings} onPlayingChange={value => { mediaPlaying = value; }}
               {shortMode} repeatShort={!!shortFeed} onDoubleTap={shortMode ? saveShort : undefined} sourceExtension={exploreTarget.id}
               sourceBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
               subtitleBook={{ extension: exploreTarget.id, book_url: currentBookUrl(), chapter_url: chapterUrl, title: chapterTitle, book_title: exploreDetail?.name || chapterTitle }}

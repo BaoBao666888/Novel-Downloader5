@@ -1,6 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getAiToolPermissions, setAiToolPermission } from './studio';
+  import { getAiToolPermissions, setAiToolPermission, vbookGetSnapshot, type InstalledExtension } from './studio';
+
+  import { translate as localize, type I18nKey } from './i18n';
+  import type { AppLocale } from './ui-prefs';
+  import StudioIcon from './StudioIcon.svelte';
+
+  let { locale = 'vi', onInstall, onConfigure }: {
+    locale?: AppLocale;
+    onInstall: () => void;
+    onConfigure: (id: string) => void;
+  } = $props();
+  const t = (key: I18nKey) => localize(locale, key);
+  let providers = $state<InstalledExtension[]>();
 
   const groups = [
     { title: 'Toàn Thư viện', items: [
@@ -24,6 +36,8 @@
   let saving = $state('');
   let error = $state('');
   onMount(() => {
+    void vbookGetSnapshot().then(value => providers = value.installed.filter(item => item.ext_type === 'ai'))
+      .catch(cause => error = String(cause));
     void getAiToolPermissions().then(result => enabled = result)
       .catch(cause => error = String(cause)).finally(() => loading = false);
   });
@@ -43,6 +57,21 @@
 
 <section class="ai-settings settings-content">
   <h2>Công cụ AI</h2>
+  <div class="provider-settings">
+    <h3>{t('media.provider_list')}</h3>
+    <div class="provider-actions">
+      {#each providers ?? [] as provider (provider.id)}
+        <button type="button" class="button subtle icon-label" onclick={() => onConfigure(provider.id)}>
+          <StudioIcon name="settings" size={17} /> {provider.name}
+        </button>
+      {:else}
+        <p class="field-help">{t(providers ? 'media.no_provider' : 'media.loading_providers')}</p>
+      {/each}
+      <button type="button" class="button icon-label" onclick={onInstall}>
+        <StudioIcon name="plus" size={17} /> {t('media.install_provider')}
+      </button>
+    </div>
+  </div>
   <p class="field-help">Quyền Toàn Thư viện áp dụng cho AI Chat và Reader. Quyền của truyện đang đọc cần bật thêm trong chat.</p>
   {#if error}<p role="alert" class="notice error">{error}</p>{/if}
   {#if loading}
@@ -68,6 +97,8 @@
 </section>
 
 <style>
+  .provider-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .provider-actions p { margin: 0; }
   .ai-settings { max-width: 680px; }
   fieldset { border: 0; margin: 16px 0 22px; padding: 0; }
   legend { font-weight: 650; padding: 0 0 7px; }

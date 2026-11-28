@@ -1917,6 +1917,8 @@ export type LibraryStats = {
   elapsed_ms: number;
 };
 
+export type ReleaseIntegrityStatus = { state: 'development' | 'verified' | 'failed'; detail: string | null };
+export const releaseIntegrityStatus = () => invoke<ReleaseIntegrityStatus>('release_integrity_status');
 export const vbookRunnerStatus = () => invoke<VBookRunnerStatus>('vbook_runner_status');
 export const getLibraryStats = (refreshStale = false) =>
   invoke<LibraryStats>('library_stats', { refreshStale });
@@ -1953,7 +1955,7 @@ export type VoicePerformance = 'auto' | 'light' | 'balanced';
 export type OfflineVoiceStatus = {
   supported: boolean; configured: boolean; runtime_ready: boolean; runtime_bytes: number;
   selected: string | null; recommended: string; performance: VoicePerformance; threads: number;
-  models: { id: string; name: string; bytes: number; installed: boolean }[];
+  models: { id: string; name: string; language: string; bytes: number; installed: boolean }[];
 };
 export const offlineTtsStatus = () => invoke<OfflineVoiceStatus>('offline_tts_status');
 export const changeOfflineTts = (model: string, enabled: boolean, performance: VoicePerformance, allowDownload: boolean) =>

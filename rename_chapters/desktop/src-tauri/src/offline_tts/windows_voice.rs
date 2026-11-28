@@ -23,7 +23,6 @@ use super::{
 #[path = "packs.rs"]
 mod packs;
 
-const MODEL: &str = "vi_VN-vais1000-medium.onnx";
 const LIBRARY: &str = "sherpa-onnx-c-api.dll";
 const VERSION: &CStr = c"1.12.40";
 const WORKER: &str = "--novel-studio-offline-voice";
@@ -55,7 +54,7 @@ impl VoicePaths {
             && self.voice.is_absolute()
             && self.engine.join(LIBRARY).is_file()
             && self.engine.join("onnxruntime.dll").is_file()
-            && packs::model_ready(&self.voice)
+            && packs::voice_file(&self.voice).is_some()
     }
 }
 
@@ -134,8 +133,9 @@ pub(super) fn status(app: &AppHandle) -> Result<OfflineVoiceStatus, String> {
             .map(|pack| OfflineVoiceModel {
                 id: pack.id,
                 name: pack.name,
+                language: pack.language,
                 bytes: pack.bytes,
-                installed: packs::model_ready(&managed.join(pack.id)),
+                installed: packs::model_ready(&managed.join(pack.id), pack.model_file),
             })
             .collect(),
     })
@@ -164,7 +164,7 @@ pub(super) fn change(
         let managed = root.join(DIRECTORY);
         let runtime = managed.join(packs::RUNTIME_DIR);
         let voice = managed.join(pack.id);
-        if !packs::runtime_ready(&runtime) || !packs::model_ready(&voice) {
+        if !packs::runtime_ready(&runtime) || !packs::model_ready(&voice, pack.model_file) {
             if !allow_download {
                 return Err("Cần tải bộ giọng đã chọn.".into());
             }
@@ -386,7 +386,7 @@ fn generate(paths: &VoicePaths, text: &str, threads: i32) -> Option<Vec<u8>> {
 
     // eSpeak appends its own "/" separator, which the verbatim Windows prefix rejects.
     let voice = dunce::simplified(&paths.voice);
-    let model = CString::new(voice.join(MODEL).to_str()?).ok()?;
+    let model = CString::new(voice.join(packs::voice_file(voice)?).to_str()?).ok()?;
     let tokens = CString::new(voice.join("tokens.txt").to_str()?).ok()?;
     let data_dir = CString::new(voice.join("espeak-ng-data").to_str()?).ok()?;
     let text = CString::new(text).ok()?;

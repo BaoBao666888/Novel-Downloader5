@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
-  import { offlineTtsStatus, offlineTtsSynthesize, vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type VBookTtsVoice } from './studio';
+  import { offlineTtsStatus, offlineTtsSynthesize, vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type OfflineVoiceStatus, type VBookTtsVoice } from './studio';
   import {
     extensionSpeechLimits, extensionSpeechMode, listeningPosition, listeningPreferences, listeningRequest, listeningWindow,
     maxSpeechRules, saveListeningPreferences, speechChunks, speechLimit, speechRuleLength,
@@ -16,8 +16,11 @@
   } = $props();
   const segmentPause = 300;
   const aiEngine = 'offline-ai';
-  const aiVoice: VBookTtsVoice = { id: 'vais1000', name: 'Tiếng Việt', language: 'vi-VN' };
-  let offline = $state({ supported: false, configured: false });
+  let offline = $state<Pick<OfflineVoiceStatus, 'supported' | 'configured' | 'selected' | 'models'>>({
+    supported: false, configured: false, selected: null, models: [],
+  });
+  const aiVoice = $derived<VBookTtsVoice>(offline.models.find(model => model.id === offline.selected)
+    ?? { id: 'vais1000', name: 'Tiếng Việt', language: 'vi-VN' });
   const sample = 'Chào bạn. Đây là giọng đọc thử trong Novel Studio.';
   const sourceLabels = { offline: 'Ngoại tuyến', online: 'Trực tuyến' };
   let prefs = $state(listeningPreferences().common);
@@ -356,7 +359,8 @@
 
   async function speak() {
     const text = previewing
-      ? speechChunks(sample, { ...prefs, replacements: [] }, speechLimits.max)[0]?.text
+      ? speechChunks(prefs.engine === aiEngine && aiVoice.language.startsWith('en')
+        ? 'Hello. This is the offline reading voice in Novel Studio.' : sample, { ...prefs, replacements: [] }, speechLimits.max)[0]?.text
       : segments[position]?.text;
     if (!session || !wanting) return;
     if (!text) {

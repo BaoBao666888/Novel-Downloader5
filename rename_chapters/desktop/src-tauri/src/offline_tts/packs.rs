@@ -1,4 +1,3 @@
-use super::MODEL;
 use bzip2::read::BzDecoder;
 use novel_studio_core::CoreError;
 use serde::Serialize;
@@ -19,6 +18,8 @@ pub(super) const RUNTIME_FILES: [&str; 3] = [
 pub(super) struct Pack {
     pub id: &'static str,
     pub name: &'static str,
+    pub language: &'static str,
+    pub model_file: &'static str,
     pub url: &'static str,
     pub bytes: usize,
     pub sha256: &'static str,
@@ -27,15 +28,19 @@ pub(super) struct Pack {
 pub(super) const RUNTIME: Pack = Pack {
     id: RUNTIME_DIR,
     name: "Bộ chạy giọng AI",
+    language: "",
+    model_file: "",
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-v1.12.40-win-x64-shared-MD-MinSizeRel-lib.tar.bz2",
     bytes: 5_713_165,
     sha256: "fc6cb280a6052397ff801d48336866801cf84e1294ecdac120a1ae5017baa30d",
 };
 
-pub(super) const MODELS: [Pack; 2] = [
+pub(super) const MODELS: [Pack; 3] = [
     Pack {
         id: "vais1000-light",
         name: "Tiếng Việt · Nhẹ",
+        language: "vi-VN",
+        model_file: "vi_VN-vais1000-medium.onnx",
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vais1000-medium-int8.tar.bz2",
         bytes: 21_574_925,
         sha256: "60e8b82a27cfb9bfa527f5789f0879d02ec73a7397659973b937c823c326d5dd",
@@ -43,9 +48,20 @@ pub(super) const MODELS: [Pack; 2] = [
     Pack {
         id: "vais1000-medium",
         name: "Tiếng Việt · Đầy đủ",
+        language: "vi-VN",
+        model_file: "vi_VN-vais1000-medium.onnx",
         url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vais1000-medium.tar.bz2",
         bytes: 67_154_040,
         sha256: "fa1367710767d36ed5cf13b4a449e20c35ffd12791c2e47c2e64142bfa55551a",
+    },
+    Pack {
+        id: "amy-light",
+        name: "English (US) · Amy",
+        language: "en-US",
+        model_file: "en_US-amy-low.onnx",
+        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-low-int8.tar.bz2",
+        bytes: 21_099_246,
+        sha256: "93070ac9fadf512e56c46bdd0c5d2ce96b424fdc4e683d560167410bd2c4df7d",
     },
 ];
 
@@ -53,10 +69,18 @@ pub(super) fn runtime_ready(dir: &Path) -> bool {
     RUNTIME_FILES.iter().all(|name| dir.join(name).is_file())
 }
 
-pub(super) fn model_ready(dir: &Path) -> bool {
-    dir.join(MODEL).is_file()
+pub(super) fn model_ready(dir: &Path, model: &str) -> bool {
+    !model.is_empty()
+        && dir.join(model).is_file()
         && dir.join("tokens.txt").is_file()
         && dir.join("espeak-ng-data").is_dir()
+}
+
+pub(super) fn voice_file(dir: &Path) -> Option<&'static str> {
+    MODELS
+        .iter()
+        .find(|pack| model_ready(dir, pack.model_file))
+        .map(|pack| pack.model_file)
 }
 
 #[derive(Clone, Serialize)]
@@ -69,7 +93,13 @@ struct Progress {
 pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), CoreError> {
     let runtime = pack.id == RUNTIME_DIR;
     let destination = root.join(pack.id);
-    let ready = if runtime { runtime_ready } else { model_ready };
+    let ready = |directory: &Path| {
+        if runtime {
+            runtime_ready(directory)
+        } else {
+            model_ready(directory, pack.model_file)
+        }
+    };
     if ready(&destination) {
         return Ok(());
     }
@@ -110,7 +140,7 @@ pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), C
     report(received);
     let extracted = stage.path().join("files");
     fs::create_dir(&extracted)?;
-    unpack(&archive, &extracted, runtime)?;
+    unpack(&archive, &extracted, runtime, pack.model_file)?;
     if !ready(&extracted) {
         return Err("Gói giọng thiếu tệp cần thiết.".into());
     }
@@ -121,7 +151,7 @@ pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), C
     Ok(())
 }
 
-fn unpack(file: &Path, destination: &Path, runtime: bool) -> Result<(), CoreError> {
+fn unpack(file: &Path, destination: &Path, runtime: bool, model: &str) -> Result<(), CoreError> {
     let mut archive = tar::Archive::new(BzDecoder::new(File::open(file)?));
     let mut copied = 0u64;
     for entry in archive.entries()? {
@@ -149,7 +179,7 @@ fn unpack(file: &Path, destination: &Path, runtime: bool) -> Result<(), CoreErro
         let keep = if runtime {
             matches!(parts.as_slice(), ["lib", name] if RUNTIME_FILES.contains(name))
         } else {
-            matches!(parts.as_slice(), [name] if [MODEL, "tokens.txt", "MODEL_CARD", "vi_VN-vais1000-medium.onnx.json"].contains(name))
+            matches!(parts.as_slice(), [name] if *name == model || ["tokens.txt", "MODEL_CARD"].contains(name) || name.strip_suffix(".json") == Some(model))
                 || matches!(parts.as_slice(), ["espeak-ng-data", _, ..])
         };
         if !keep {
