@@ -1097,6 +1097,14 @@
     removeSource = false;
   }
 
+  export async function openListeningExtensionSettings(id: string) {
+    try {
+      const source = installed.find(item => item.id === id) ??
+        (await vbookGetSnapshot()).installed.find(item => item.id === id);
+      if (source) openConfigDialog(source);
+    } catch (cause) { toast('error', String(cause)); }
+  }
+
   function openConfigDialog(ext: InstalledExtension) {
     resetInspector();
     configTarget = snapshot?.installed.find(candidate => candidate.id === ext.id) ?? ext;
@@ -1970,7 +1978,7 @@
     const index = Math.max(0, chapterPosition);
     let lastRequest = performance.now();
     listeningRequest.set({
-      title, cover: exploreDetail?.cover, index, total: chapters.length || 1,
+      title, cover: exploreDetail?.cover, bookKey: book, index, total: chapters.length || 1,
       startAt: offset === undefined ? undefined : paragraphStart(chapterDisplay, offset),
       current: { title: displayed(chapterTitle), text: chapterDisplay, anchor: listeningAnchor(book, chapterUrl) },
       load: async next => {
@@ -3774,6 +3782,7 @@
             <VBookPlayback onPlayingChange={value => { mediaPlaying = value; }}
               {shortMode} repeatShort={!!shortFeed} onDoubleTap={shortMode ? saveShort : undefined} sourceExtension={exploreTarget.id}
               sourceBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
+              subtitleBook={{ extension: exploreTarget.id, book_url: currentBookUrl(), chapter_url: chapterUrl, title: chapterTitle, book_title: exploreDetail?.name || chapterTitle }}
               source={playerSource} kind={exploreChap.media_kind} title={displayed(chapterTitle)}
               album={displayed(exploreDetail?.name ?? '')} cover={imageUrl(exploreDetail?.cover || '')}
               subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}

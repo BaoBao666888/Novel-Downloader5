@@ -44,7 +44,7 @@ export type SharedBrowserSnapshot = {
 export const getSharedBrowserState = () => invoke<SharedBrowserSnapshot>('shared_browser_state');
 export const checkpointSharedBrowser = () => invoke<void>('shared_browser_checkpoint');
 export const studioBrowserTabLimit = 8;
-export type BrowserBounds = { x: number; y: number; width: number; height: number };
+export type BrowserBounds = { x: number; y: number; width: number; height: number; rightRadius?: number };
 export const sharedBrowserSetViewport = (bounds: BrowserBounds | null, occlusions?: BrowserBounds[]) =>
   invoke<void>('shared_browser_set_viewport', { bounds, occlusions });
 export const sharedBrowserOpen = (url: string, title?: string | null, newTab?: boolean, reveal?: boolean) =>
@@ -1664,8 +1664,9 @@ export const vbookExtensionActions = (installedId: string) =>
   invoke<{ actions: VBookExtensionAction[]; warning: string | null }>('vbook_extension_actions', { installedId });
 export const vbookRunExtensionAction = (installedId: string, key: string) =>
   invoke<string>('vbook_run_extension_action', { installedId, key });
-export const vbookFetchSubtitle = (url: string, headers: Record<string, string>) =>
-  invoke<string>('vbook_fetch_subtitle', { url, headers });
+export type SubtitleBookContext = { extension: string; book_url: string; chapter_url: string; title: string; book_title: string };
+export const vbookFetchSubtitle = (url: string, headers: Record<string, string>, book?: SubtitleBookContext) =>
+  invoke<string>('vbook_fetch_subtitle', { url, headers, book });
 export const vbookOpenWebsite = (installedId: string, playback?: string, page?: string) =>
   invoke<void>('vbook_open_website', { installedId, playback, page });
 export const vbookReadDelay = (installedId: string, preferences: DownloadPreferences) =>

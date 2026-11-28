@@ -158,15 +158,17 @@
         const navigation = header?.getBoundingClientRect();
         const bottom = navigation && compact.matches ? navigation.top : innerHeight;
         const occlusions: BrowserBounds[] = [];
-        function exclude(overlay?: DOMRect) {
+        function exclude(overlay?: DOMRect, rightRadius?: number) {
           if (overlay && overlay.right > rect.left && overlay.left < rect.right && overlay.bottom > rect.top && overlay.top < rect.bottom) {
-            occlusions.push({ x: overlay.left, y: overlay.top, width: overlay.width, height: overlay.height });
+            occlusions.push({ x: overlay.left, y: overlay.top, width: overlay.width, height: overlay.height, rightRadius });
           }
         }
         if (header && !compact.matches) {
           exclude(navigation);
-          const label = header.querySelector('.area-nav button:is(:hover, :focus-visible) .rail-label');
-          if (label && getComputedStyle(label).visibility === 'visible') exclude(label.getBoundingClientRect());
+          for (const label of header.querySelectorAll('.area-nav button:is(:hover, :focus-visible) .rail-label')) {
+            const style = getComputedStyle(label);
+            if (style.visibility === 'visible') exclude(label.getBoundingClientRect(), parseFloat(style.borderTopRightRadius) || 0);
+          }
         }
         const x = Math.max(0, Math.ceil(rect.left));
         const y = Math.max(0, Math.ceil(rect.top));

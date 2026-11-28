@@ -214,7 +214,7 @@
     if (!speech?.text) return;
     detached = false;
     const current = { title, text: speech.text, anchor: speechAnchor };
-    listeningRequest.set({ title, cover, index: 0, total: 1, current, load: async () => current });
+    listeningRequest.set({ title, cover, bookKey: JSON.stringify([extension.id, visit.url]), index: 0, total: 1, current, load: async () => current });
   }
 </script>
 

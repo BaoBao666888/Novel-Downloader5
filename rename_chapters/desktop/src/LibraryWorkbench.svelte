@@ -426,7 +426,7 @@
     if (!text.trim()) return;
     const trust = $readerBehavior.trustSourceLanguage;
     listeningRequest.set({
-      title: readerLabel(book.title), cover: book.cover_url, libraryId: book.id, index,
+      title: readerLabel(book.title), cover: book.cover_url, libraryId: book.id, bookKey: 'local:' + book.id, index,
       startAt: offset === undefined ? undefined : paragraphStart(text, offset),
       total: toc?.chapters.length || 1, current: { title: readerLabel(chapterTitle), text, anchor: listeningAnchor(book.id, chapter?.index) },
       load: async next => {

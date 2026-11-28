@@ -23,7 +23,7 @@
   } from './vbook-playback';
   import {
     vbookFetchMediaResource,
-    vbookFetchSubtitle,
+    vbookFetchSubtitle, type SubtitleBookContext,
     vbookRegisterMedia,
     vbookReleaseMedia,
     type VBookTrackEntry,
@@ -97,6 +97,7 @@
     onPlayingChange,
     sourceExtension = '',
     sourceBook = '',
+    subtitleBook,
     shortMode = false,
     repeatShort = false,
     onDoubleTap,
@@ -131,6 +132,7 @@
     onPlayingChange?: (playing: boolean) => void;
     sourceExtension?: string;
     sourceBook?: string;
+    subtitleBook?: SubtitleBookContext;
     shortMode?: boolean;
     repeatShort?: boolean;
     onDoubleTap?: () => void;
@@ -794,8 +796,8 @@
     void Promise.allSettled(
       inputs.map(async input => {
         let text = input.text ?? '';
-        if (input.url && (Object.keys(input.headers).length || input.url.startsWith('http:'))) {
-          text = await vbookFetchSubtitle(input.url, input.headers);
+        if (input.url && (subtitleBook || Object.keys(input.headers).length || input.url.startsWith('http:'))) {
+          text = await vbookFetchSubtitle(input.url, input.headers, subtitleBook);
         } else if (input.url) {
           const response = await fetch(input.url, { signal: controller.signal, credentials: 'omit' });
           if (!response.ok) throw Error('Phụ đề không phản hồi.');

@@ -17,6 +17,7 @@
   import AiToolSettings from './AiToolSettings.svelte';
   import ReaderAiChat from './ReaderAiChat.svelte';
   import ReaderListeningPlayer from "./ReaderListeningPlayer.svelte";
+  import { forgetListeningBook } from "./reader-listening";
   import SharedBrowserPanel from './SharedBrowserPanel.svelte';
   import StorageLocationSettings from './StorageLocationSettings.svelte';
   import ReaderWebSettings from './ReaderWebSettings.svelte';
@@ -65,7 +66,7 @@
   type LibraryTool = 'library' | 'vbook' | 'storage';
   type Mode = EditTool | FileTool | LibraryTool | 'chat' | 'browser' | 'wikidich' | 'settings';
   let folder = $state('');
-  let area = $state<Area>('edit');
+  let area = $state<Area>('library');
   let editTool = $state<EditTool>('rename');
   let fileTool = $state<FileTool>('archive');
   let libraryTool = $state<LibraryTool>('library');
@@ -79,9 +80,11 @@
     void migrateVBookHistory().catch(cause => toast('error', String(cause)));
     const expiry = setInterval(() => { void refreshVBookReading().catch(() => {}); }, 60 * 60 * 1000);
     const unlisten = listen('shared-browser-show', () => changeArea('browser'));
+    const forget = listen<string>('novel-studio-book-purged', ({ payload }) => forgetListeningBook(payload));
     return () => {
       clearInterval(expiry);
       void unlisten.then(stop => stop());
+      void forget.then(stop => stop());
     };
   });
 
@@ -94,7 +97,7 @@
   let mode: Mode = $derived(
     area === 'edit' ? editTool : area === 'files' ? fileTool : area === 'library' ? libraryTool : area,
   );
-  let visited = $state(new Set<Mode>());
+  let visited = $state(new Set<Mode>(['library']));
   let python = $state('');
   let editFirstLine = $state(false);
   let forceEditFirstLine = $state(false);
@@ -560,7 +563,12 @@
   </button>
 </header>
 
-<ReaderListeningPlayer inBrowser={mode === 'browser'} />
+<ReaderListeningPlayer inBrowser={mode === 'browser'} onSourceSettings={async (id) => {
+  changeArea('library');
+  changeLibraryTool('vbook');
+  await tick();
+  online?.openListeningExtensionSettings(id);
+}} />
 
 <LegacyRecoveryDialog bind:this={recovery} onRestored={result => {
   if (result.reader) void library?.reload();

@@ -596,13 +596,73 @@ pub async fn vbook_read_delay(
     .map_err(|err| err.to_string())?
 }
 
+#[derive(serde::Deserialize)]
+pub struct SubtitleBookContext {
+    extension: String,
+    book_url: String,
+    chapter_url: String,
+    title: String,
+    book_title: String,
+}
+
 #[tauri::command]
 pub async fn vbook_fetch_subtitle(
+    app: AppHandle,
     url: String,
     headers: BTreeMap<String, String>,
+    book: Option<SubtitleBookContext>,
 ) -> Result<String, String> {
+    use crate::reader_cache::{self, CHAPTERS, CacheLabel};
     tauri::async_runtime::spawn_blocking(move || {
-        crate::winhttp_transport::read_vbook_subtitle(&url, headers).map_err(|err| err.to_string())
+        let token = reader_cache::generation();
+        let store = book.as_ref().map(|_| open_store(&app)).transpose()?;
+        let slot = book.as_ref().zip(store.as_ref()).and_then(|(book, store)| {
+            if book.book_url.trim().is_empty()
+                || book.chapter_url.trim().is_empty()
+                || book.book_url.len() > 8192
+                || book.chapter_url.len() > 8192
+            {
+                return None;
+            }
+            let ext = store.get_installed(&book.extension).ok()?;
+            let slot = reader_cache::cache_slot(
+                &app,
+                CHAPTERS,
+                &ext,
+                &(
+                    "subtitle",
+                    &book.book_url,
+                    &book.chapter_url,
+                    &url,
+                    &headers,
+                ),
+            )?;
+            let label = CacheLabel {
+                source: ext.name,
+                book: book.book_title.chars().take(200).collect(),
+                book_url: book.book_url.clone(),
+                chapter_url: book.chapter_url.clone(),
+                chapter: format!(
+                    "Phụ đề · {}",
+                    book.title.chars().take(200).collect::<String>()
+                ),
+                page: None,
+            };
+            Some((slot, label))
+        });
+        if let Some((path, _)) = &slot
+            && let Some(text) = reader_cache::load(Some(path))
+        {
+            return Ok(text);
+        }
+        let text = crate::winhttp_transport::read_vbook_subtitle(&url, headers)
+            .map_err(|err| err.to_string())?;
+        if let Some((path, label)) = &slot
+            && (text.contains("-->") || text.contains("[Events]") && text.contains("Dialogue:"))
+        {
+            reader_cache::save(Some(path), label, &text, token);
+        }
+        Ok(text)
     })
     .await
     .map_err(|err| err.to_string())?
@@ -2107,6 +2167,7 @@ pub async fn vbook_remove_reading(
             reading::remove_book(&root, &extension, &url, saved).map_err(|err| err.to_string())?;
         app.state::<crate::vbook_queue::VBookQueue>()
             .remove_book_history(&extension, &url, Some(&app))?;
+        let _ = app.emit("novel-studio-book-purged", book_key);
         Ok(reading)
     })
     .await

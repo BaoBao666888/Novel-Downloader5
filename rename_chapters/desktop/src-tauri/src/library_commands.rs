@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use novel_studio_core::{CoreError, library};
-use tauri::{AppHandle, Manager, Window};
+use tauri::{AppHandle, Emitter, Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::translate_commands::library_workspace_dir;
@@ -139,6 +139,7 @@ pub(crate) fn purge_library_book(
     crate::quick_translate::purge_book(app, &format!("local:{id}"))?;
     crate::reader_cleanup::purge(app, &format!("local:{id}"))?;
     library::Library::new(directory).remove_storage_book(id)?;
+    let _ = app.emit("novel-studio-book-purged", format!("local:{id}"));
     if let Ok(mut cache) = app.state::<Mutex<library::ReadCache>>().lock() {
         cache.invalidate(id);
     }

@@ -3,25 +3,37 @@
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import { vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type VBookTtsVoice } from './studio';
-  import { listeningPosition, listeningRequest, listeningWindow, speechChunks, type ListenChapter, type ReaderListening, type SpeechChunk } from './reader-listening';
+  import {
+    extensionSpeechLimits, extensionSpeechMode, listeningPosition, listeningPreferences, listeningRequest, listeningWindow,
+    maxSpeechRules, saveListeningPreferences, speechChunks, speechLimit, speechRuleLength,
+    type ListenChapter, type ListeningPreferences, type ReaderListening, type SpeechChunk, type SpeechReplacement,
+  } from './reader-listening';
+  import type { VBookTtsAudio } from './studio';
   import { observeReadingTime } from './reading-time.svelte';
 
-  let { inBrowser = false }: { inBrowser?: boolean } = $props();
-  const defaultPrefs = { engine: 'system', voice: '', speed: 1, volume: .85, next: true };
-  const prefsKey = 'novel-studio-reading-audio';
-  function loadPrefs(): typeof defaultPrefs {
-    try {
-      const data = JSON.parse(localStorage.getItem(prefsKey) ?? '{}');
-      return {
-        engine: typeof data.engine === 'string' ? data.engine : 'system',
-        voice: typeof data.voice === 'string' ? data.voice : '',
-        speed: Math.min(2, Math.max(.65, Number(data.speed) || 1)),
-        volume: Number.isFinite(data.volume) ? Math.min(1, Math.max(0, data.volume)) : .85,
-        next: data.next !== false,
-      };
-    } catch { return { ...defaultPrefs }; }
-  }
-  let prefs = $state(loadPrefs());
+  let { inBrowser = false, onSourceSettings }: {
+    inBrowser?: boolean; onSourceSettings: (id: string) => Promise<void> | void;
+  } = $props();
+  const segmentPause = 300;
+  const sample = 'Chào bạn. Đây là giọng đọc thử trong Novel Studio.';
+  const sourceLabels = { offline: 'Ngoại tuyến', online: 'Trực tuyến', unknown: 'Chưa rõ' };
+  let prefs = $state(listeningPreferences().common);
+  let scope = $state<'common' | 'book'>('common');
+  let ruleDraft = $state<SpeechReplacement[]>([]);
+  let usingBookPreferences = $state(false);
+  let previewing = $state(false);
+  let waiting = false;
+  let timerType = $state<'time' | 'chapter'>('time');
+  let timerMinutes = $state(20);
+  let timerChapters = $state(1);
+  let deadline = $state<number>();
+  let finishChapters = $state<number>();
+  let timerNotice = $state('');
+  let clock = $state(Date.now());
+  let prepareVersion = 0;
+  let lastSynthesis = 0;
+  let synthQueue = Promise.resolve();
+  let prepared: { key: string; result: Promise<VBookTtsAudio> } | undefined;
   let player: HTMLDialogElement;
   let audio: HTMLAudioElement;
   let mini = $state<HTMLButtonElement>();
@@ -71,7 +83,6 @@
     listeningWindow.set({ active: !!session, expanded });
   });
   $effect(() => {
-    try { localStorage.setItem(prefsKey, JSON.stringify(prefs)); } catch { /* Keep current settings. */ }
     if (audio) {
       audio.volume = prefs.volume;
       audio.defaultPlaybackRate = prefs.speed;
@@ -80,13 +91,144 @@
   });
   $effect(() => {
     const chunk = segments[position];
-    listeningPosition.set(session && chapter && started && chunk
+    listeningPosition.set(session && chapter && started && chunk && !previewing
       ? { anchor: chapter.anchor, text: chapter.text, start: chunk.start, end: chunk.end } : null);
   });
-  observeReadingTime(() => playing ? 'listen' : undefined);
+  observeReadingTime(() => playing && !previewing ? 'listen' : undefined);
+
+  $effect(() => {
+    const target = deadline;
+    if (!target) return;
+    const update = () => {
+      clock = Date.now();
+      if (clock >= target && deadline === target) finishTimer();
+    };
+    const timer = setInterval(update, 1000);
+    const exact = setTimeout(update, Math.max(0, target - Date.now()));
+    return () => { clearInterval(timer); clearTimeout(exact); };
+  });
+
+  const timerLabel = $derived(deadline ? `${Math.max(0, Math.ceil((deadline - clock) / 60_000))} phút còn lại`
+    : finishChapters ? `${finishChapters} chương còn lại` : timerNotice);
+  const selectedSource = $derived(engines.find(item => item.id === prefs.engine));
+  const speechLimits = $derived(extensionSpeechLimits(selectedSource));
+
+  function clearTimer() {
+    deadline = undefined;
+    finishChapters = undefined;
+    timerNotice = '';
+  }
+
+  function armTimer() {
+    clearTimer();
+    if (timerType === 'time') {
+      clock = Date.now();
+      deadline = clock + Math.min(240, Math.max(1, Math.round(timerMinutes || 20))) * 60_000;
+    } else {
+      finishChapters = Math.min(50, Math.max(1, Math.round(timerChapters || 1)));
+    }
+  }
+
+  function finishTimer() {
+    clearTimer();
+    previewing = false;
+    wanting = false;
+    discardPrepared();
+    resetAudio();
+    timerNotice = 'Đã dừng theo hẹn giờ';
+  }
+
+  function discardPrepared() {
+    prepareVersion++;
+    prepared = undefined;
+  }
+
+  function requestedAudio(engine: string, voice: string, text: string) {
+    const key = JSON.stringify([engine, voice, text]);
+    if (prepared?.key === key) return prepared.result;
+    const version = prepareVersion;
+    const result = synthQueue.then(async () => {
+      const wait = segmentPause - (performance.now() - lastSynthesis);
+      if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+      if (version !== prepareVersion) throw new Error('Lượt đọc đã thay đổi.');
+      lastSynthesis = performance.now();
+      return vbookTtsSynthesize(engine, text, voice);
+    });
+    synthQueue = result.then(() => {}, () => {});
+    prepared = { key, result };
+    void result.catch(() => { if (prepared?.result === result) prepared = undefined; });
+    return result;
+  }
+
+  function applyScope(next: 'common' | 'book') {
+    const settings = listeningPreferences(session?.bookKey);
+    scope = next;
+    usingBookPreferences = !!settings.book;
+    const offset = segments[position]?.start ?? session?.startAt ?? 0;
+    const wasPlaying = wanting && !previewing;
+    resetAudio();
+    previewing = false;
+    discardPrepared();
+    prefs = next === 'book' ? settings.book ?? settings.common : settings.common;
+    ruleDraft = prefs.replacements.map(rule => ({ ...rule }));
+    try { if (chapter) prepareChapter(chapter, offset); }
+    catch (cause) { fail(cause); return; }
+    void loadVoices();
+    wanting = wasPlaying;
+    if (wasPlaying) void speak();
+  }
+
+  function saveProfile() {
+    const book = scope === 'book' ? session?.bookKey : undefined;
+    saveListeningPreferences($state.snapshot(prefs), book);
+    if (book) usingBookPreferences = true;
+  }
+
+  function updatePref(values: Partial<ListeningPreferences>, resplit = false, restart = false) {
+    prefs = { ...prefs, ...values };
+    saveProfile();
+    if (!resplit && !restart) return;
+    const offset = segments[position]?.start ?? 0;
+    const wasPlaying = wanting && !previewing;
+    resetAudio();
+    discardPrepared();
+    previewing = false;
+    try { if (resplit && chapter) prepareChapter(chapter, offset); }
+    catch (cause) { fail(cause); return; }
+    wanting = wasPlaying;
+    if (wasPlaying) void speak();
+  }
+
+  async function tryVoice() {
+    if (previewing) {
+      wanting = false;
+      previewing = false;
+      resetAudio();
+      return;
+    }
+    discardPrepared();
+    previewing = true;
+    wanting = true;
+    await speak();
+  }
+
+  async function openSourceSettings() {
+    const engine = prefs.engine;
+    engineVoices.delete(engine);
+    discardPrepared();
+    minimize();
+    await onSourceSettings(engine);
+  }
+
+  function prepareChapter(next: ListenChapter, startAt = 0) {
+    segments = speechChunks(next.text, prefs, speechLimits.max);
+    const found = segments.findIndex(segment => segment.end > startAt);
+    position = found >= 0 ? found : Math.max(0, segments.length - 1);
+  }
 
   function resetAudio() {
     ++speakEpoch;
+    waiting = false;
     if (utterance) {
       utterance = undefined;
       window.speechSynthesis?.cancel();
@@ -107,6 +249,9 @@
 
   function stop() {
     resetAudio();
+    discardPrepared();
+    clearTimer();
+    previewing = false;
     wanting = false;
     expanded = false;
     configuration = false;
@@ -115,19 +260,31 @@
   }
 
   async function begin(request: ReaderListening) {
+    const continueTimer = session?.bookKey === request.bookKey;
     resetAudio();
+    discardPrepared();
+    if (!continueTimer) clearTimer();
+    previewing = false;
     session = request;
     index = request.index;
     chapter = request.current;
-    segments = speechChunks(request.current.text);
-    const startAt = request.startAt ?? 0;
-    position = Math.max(0, segments.findIndex(segment => segment.end > startAt));
+    const settings = listeningPreferences(request.bookKey);
+    usingBookPreferences = !!settings.book;
+    scope = settings.book ? 'book' : 'common';
+    prefs = settings.book ?? settings.common;
+    ruleDraft = prefs.replacements.map(rule => ({ ...rule }));
     issue = '';
     wanting = true;
     configuration = false;
     if (request.startAt === undefined) await expand();
     else if (expanded) minimize();
-    if (session === request) await speak();
+    if (prefs.engine !== 'system') {
+      try { await loadEngines(); } catch { /* The voice lookup can report an unavailable extension. */ }
+    }
+    if (session !== request) return;
+    try { prepareChapter(request.current, request.startAt); }
+    catch (cause) { fail(cause); return; }
+    await speak();
   }
 
   async function expand() {
@@ -143,6 +300,7 @@
   }
 
   function fail(message: unknown) {
+    previewing = false;
     playing = false;
     wanting = false;
     loading = false;
@@ -159,10 +317,17 @@
   }
 
   async function speak() {
-    const text = segments[position]?.text;
+    const text = previewing
+      ? speechChunks(sample, { ...prefs, replacements: [] }, speechLimits.max)[0]?.text
+      : segments[position]?.text;
     if (!session || !wanting) return;
-    if (!text) { fail('Chương này chưa có nội dung để đọc.'); return; }
+    if (!text) {
+      if (prefs.next && index + 1 < session.total) { await ended(); return; }
+      fail('Chương này chưa có nội dung để đọc.');
+      return;
+    }
     const epoch = resetAudio();
+    const engine = prefs.engine;
     issue = '';
     loading = true;
     if (prefs.engine === 'system') {
@@ -186,18 +351,24 @@
       return;
     }
     try {
-      const list = await availableVoices(prefs.engine);
+      const list = await availableVoices(engine);
       if (epoch !== speakEpoch) return;
       const voice = list.find(entry => entry.id === prefs.voice) ?? list[0];
       if (!voice) throw new Error('Công cụ này chưa có giọng đọc.');
-      const result = await vbookTtsSynthesize(prefs.engine, text, voice.id);
+      const result = await requestedAudio(engine, voice.id, text);
       if (epoch !== speakEpoch) return;
       const bytes = Uint8Array.from(atob(result.base64_data), char => char.charCodeAt(0));
       if (!bytes.length) throw new Error('Không có âm thanh cho đoạn này.');
       url = URL.createObjectURL(new Blob([bytes], { type: result.mime_type }));
       audio.src = url;
       if (wanting) await audio.play();
-      if (epoch === speakEpoch) loading = false;
+      if (epoch === speakEpoch) {
+        loading = false;
+        const nextText = segments[position + 1]?.text;
+        if (wanting && prefs.prefetch && speechLimits.preload && !previewing && nextText) {
+          void requestedAudio(engine, voice.id, nextText).catch(() => {});
+        }
+      }
     } catch (cause) {
       if (epoch === speakEpoch) fail(cause);
     }
@@ -217,25 +388,48 @@
       playing = true;
     } else if (url && !audio.ended) {
       try { await audio.play(); } catch (cause) { fail(cause); }
-    } else if (!loading) await speak();
+    } else if (!loading && !waiting) await speak();
+  }
+
+  async function pauseBetweenSegments() {
+    const epoch = speakEpoch;
+    waiting = true;
+    await new Promise(resolve => setTimeout(resolve, segmentPause));
+    if (epoch !== speakEpoch) return false;
+    waiting = false;
+    return wanting;
   }
 
   async function ended() {
     if (!session) return;
+    if (previewing) {
+      previewing = false;
+      wanting = false;
+      resetAudio();
+      return;
+    }
+    playing = false;
     if (position + 1 < segments.length) {
       position += 1;
-      if (wanting) await speak();
+      if (wanting && await pauseBetweenSegments()) await speak();
+      return;
+    }
+    if (finishChapters !== undefined && --finishChapters <= 0) {
+      finishTimer();
     } else if (prefs.next && index + 1 < session.total && wanting) {
-      await jump(index + 1);
+      if (await pauseBetweenSegments()) await jump(index + 1);
     } else {
       resetAudio();
       wanting = false;
+      clearTimer();
     }
   }
 
   async function jump(next: number) {
     const book = session;
     if (!book || jumping || next < 0 || next >= book.total || next === index) return;
+    previewing = false;
+    discardPrepared();
     const epoch = resetAudio();
     loading = true;
     jumping = true;
@@ -243,12 +437,10 @@
     try {
       const found = await book.load(next);
       if (epoch !== speakEpoch || book !== session) return;
-      const chunks = speechChunks(found.text);
-      if (!chunks.length) throw new Error('Chương này chưa có nội dung để đọc.');
+      prepareChapter(found);
       index = next;
       chapter = found;
-      segments = chunks;
-      position = 0;
+      jumping = false;
       loading = false;
       if (wanting) await speak();
     } catch (cause) {
@@ -258,11 +450,15 @@
     }
   }
 
+  async function loadEngines() {
+    engines = (await vbookGetSnapshot()).installed.filter(item => item.ext_type === 'tts');
+  }
+
   async function openSettings() {
     configuration = !configuration;
     if (!configuration) return;
     try {
-      engines = (await vbookGetSnapshot()).installed.filter(item => item.ext_type === 'tts');
+      await loadEngines();
       await loadVoices();
     } catch (cause) { issue = String(cause); }
   }
@@ -284,18 +480,8 @@
   }
 
   function engineChanged(event: Event) {
-    prefs.engine = (event.currentTarget as HTMLSelectElement).value;
-    prefs.voice = '';
+    updatePref({ engine: (event.currentTarget as HTMLSelectElement).value, voice: '' }, !jumping, !jumping);
     void loadVoices();
-    if (jumping) return;
-    if (wanting) void speak();
-    else resetAudio();
-  }
-
-  function voiceChanged() {
-    if (jumping) return;
-    if (wanting) void speak();
-    else resetAudio();
   }
 
   function moveMini(event: PointerEvent) {
@@ -348,38 +534,121 @@
     </div>
     <div class="listen-titles"><h2 title={chapter?.title ?? ''}>{chapter?.title ?? ''}</h2><p title={session.title}>{session.title}</p></div>
     {#if configuration}
-      <div class="voice-settings">
-        <label>Công cụ đọc
-          <select value={prefs.engine} onchange={engineChanged}>
-            <option value="system">Giọng hệ thống</option>
-            {#each engines as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-          </select>
-        </label>
-        <label>Giọng đọc
-          <select value={prefs.voice} onchange={event => { prefs.voice = event.currentTarget.value; voiceChanged(); }} disabled={voiceLoading}>
-            <option value="">Tự động</option>
-            {#if prefs.engine === 'system'}
-              {#each systemVoices as item (item.voiceURI)}<option value={item.voiceURI}>{item.name} · {item.lang}</option>{/each}
+      <div class="listen-settings">
+        <div class="scope-tabs" role="group" aria-label="Phạm vi cài đặt giọng đọc">
+          <button type="button" aria-pressed={scope === 'common'} onclick={() => applyScope('common')}>Cài đặt chung</button>
+          <button type="button" aria-pressed={scope === 'book'} onclick={() => applyScope('book')}>Riêng truyện này</button>
+        </div>
+        {#if scope === 'book'}
+          <p class="scope-note">{usingBookPreferences ? 'Đang dùng cấu hình riêng.' : 'Đang kế thừa cài đặt chung.'}
+            {#if usingBookPreferences}<button type="button" class="button subtle" onclick={() => {
+              saveListeningPreferences(null, session?.bookKey); applyScope('common');
+            }}>Dùng cấu hình chung</button>{/if}
+          </p>
+        {/if}
+        <div class="voice-settings">
+          <label>Công cụ đọc
+            <select value={prefs.engine} onchange={engineChanged}>
+              <option value="system">Giọng hệ thống</option>
+              {#each engines as item (item.id)}<option value={item.id}>{item.name} · {sourceLabels[extensionSpeechMode(item)]}</option>{/each}
+            </select>
+          </label>
+          <label>Giọng đọc
+            <select value={prefs.voice} onchange={event => updatePref({ voice: event.currentTarget.value }, false, !jumping)} disabled={voiceLoading}>
+              <option value="">Tự động</option>
+              {#if prefs.engine === 'system'}
+                {#each systemVoices as item (item.voiceURI)}
+                  <option value={item.voiceURI}>{item.name} · {item.lang} · {item.localService ? 'Ngoại tuyến' : 'Trực tuyến'}</option>
+                {/each}
+              {:else}
+                {#each voices as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+              {/if}
+            </select>
+          </label>
+          <div class="voice-actions">
+            <button type="button" class="button icon-label" disabled={jumping || voiceLoading} onclick={tryVoice}>
+              <StudioIcon name={previewing ? 'pause' : 'volume'} size={16} /> {previewing ? 'Dừng nghe thử' : 'Nghe thử'}
+            </button>
+            {#if selectedSource}<button type="button" class="button icon-label" onclick={openSourceSettings}>
+              <StudioIcon name="settings" size={16} /> Cài đặt nguồn
+            </button>{/if}
+          </div>
+          <label>Tốc độ · {prefs.speed.toFixed(2)}×
+            <input type="range" class="studio-range" min=".65" max="2" step=".05" bind:value={prefs.speed}
+              onchange={() => updatePref({ speed: prefs.speed }, false, prefs.engine === 'system')} />
+          </label>
+          <label>Âm lượng
+            <input type="range" class="studio-range" min="0" max="1" step=".05" bind:value={prefs.volume}
+              onchange={() => updatePref({ volume: prefs.volume }, false, prefs.engine === 'system')} />
+          </label>
+          <label>Chia nội dung
+            <select value={prefs.split} onchange={event => updatePref({ split: event.currentTarget.value as ListeningPreferences['split'] }, true)}>
+              <option value="paragraph">Theo đoạn</option>
+              <option value="sentence">Theo câu</option>
+              <option value="length">Theo độ dài</option>
+            </select>
+          </label>
+          <label>Ký tự tối đa
+            <input type="number" min="40" max="1000" value={prefs.limit} onchange={event => {
+              const limit = speechLimit(event.currentTarget.valueAsNumber);
+              event.currentTarget.value = String(limit);
+              updatePref({ limit }, true);
+            }} />
+          </label>
+          <label class="auto-next"><input type="checkbox" class="preference-switch" role="switch" checked={prefs.next}
+            onchange={event => updatePref({ next: event.currentTarget.checked })} />Tự nghe chương sau</label>
+          <label class="auto-next"><input type="checkbox" class="preference-switch" role="switch" checked={prefs.prefetch}
+            onchange={event => updatePref({ prefetch: event.currentTarget.checked })} />Chuẩn bị trước đoạn kế</label>
+        </div>
+        <details class="listen-details">
+          <summary>Từ thay thế</summary>
+          <label class="auto-next"><input type="checkbox" class="preference-switch" role="switch" checked={prefs.removeDecorations}
+            onchange={event => updatePref({ removeDecorations: event.currentTarget.checked }, true)} />Bỏ dấu trang trí và ký tự ẩn</label>
+          <p class="scope-note">Để trống ô thay thế để trình nghe bỏ qua từ đó.</p>
+          <div class="rule-list">
+            {#each ruleDraft as rule, i (rule)}
+              <div class="speech-rule">
+                <input aria-label={'Từ gốc ' + (i + 1)} placeholder="Từ gốc" maxlength={speechRuleLength} bind:value={rule.from} />
+                <input aria-label={'Thay thế ' + (i + 1)} placeholder="Thay bằng" maxlength={speechRuleLength} bind:value={rule.to} />
+                <button type="button" class="studio-icon-btn" aria-label={'Bỏ quy tắc ' + (i + 1)} title="Bỏ quy tắc"
+                  onclick={() => { ruleDraft = ruleDraft.filter((_, j) => i !== j); }}><StudioIcon name="close" size={16} /></button>
+              </div>
+            {/each}
+          </div>
+          <div class="voice-actions">
+            <button type="button" class="button icon-label" disabled={ruleDraft.length >= maxSpeechRules}
+              onclick={() => { ruleDraft = [...ruleDraft, { from: '', to: '' }]; }}><StudioIcon name="plus" size={16} /> Thêm từ</button>
+            <button type="button" class="button icon-label" onclick={() => {
+              const replacements = ruleDraft.filter(rule => rule.from.trim()).map(rule => ({ ...rule }));
+              ruleDraft = replacements.map(rule => ({ ...rule }));
+              updatePref({ replacements }, true);
+            }}><StudioIcon name="save" size={16} /> Lưu từ thay thế</button>
+          </div>
+        </details>
+        <details class="listen-details">
+          <summary>Hẹn giờ dừng</summary>
+          <div class="timer-fields">
+            <select aria-label="Cách hẹn giờ" bind:value={timerType}>
+              <option value="time">Theo thời gian</option><option value="chapter">Theo số chương</option>
+            </select>
+            {#if timerType === 'time'}
+              <input type="number" bind:value={timerMinutes} aria-label="Số phút" min="1" max="240" />
             {:else}
-              {#each voices as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+              <input type="number" bind:value={timerChapters} aria-label="Số chương" min="1" max="50" />
             {/if}
-          </select>
-        </label>
-        <label>Tốc độ · {prefs.speed.toFixed(2)}×
-          <input type="range" class="studio-range" min=".65" max="2" step=".05" bind:value={prefs.speed} onchange={() => { if (prefs.engine === 'system') void tick().then(voiceChanged); }} />
-        </label>
-        <label>Âm lượng
-          <input type="range" class="studio-range" min="0" max="1" step=".05" bind:value={prefs.volume} onchange={() => { if (prefs.engine === 'system') void tick().then(voiceChanged); }} />
-        </label>
-        <label class="auto-next"><input type="checkbox" class="preference-switch" role="switch" bind:checked={prefs.next} />Tự nghe chương sau</label>
+            <button class="button" type="button" onclick={armTimer}>Đặt hẹn</button>
+            {#if deadline || finishChapters}<button class="button subtle" type="button" onclick={clearTimer}>Hủy hẹn</button>{/if}
+          </div>
+        </details>
       </div>
     {/if}
+    {#if timerLabel}<p class="timer-label" aria-live="polite">{timerLabel}</p>{/if}
     {#if issue}<p class="notice error" role="alert">{issue}</p>{/if}
     <div class="listen-progress">
       <input type="range" class="studio-range" min="0" max={Math.max(0, segments.length - 1)} bind:value={position}
         aria-label="Vị trí đoạn đọc" disabled={loading || segments.length <= 1}
         style:--range-fill={Math.round((position + 1) * 100 / Math.max(1, segments.length)) + '%'}
-        onchange={() => { resetAudio(); if (wanting) void speak(); }} />
+        onchange={() => { previewing = false; discardPrepared(); resetAudio(); if (wanting) void speak(); }} />
       <small>{segments.length ? position + 1 : 0} / {segments.length} đoạn</small>
     </div>
     <div class="listen-controls">
@@ -393,7 +662,27 @@
 </dialog>
 
 <style>
-  .listen-player { width: min(95vw, 410px); max-height: 90dvh; }
+  .listen-player { width: min(95vw, 410px); max-height: 91dvh; }
+  .listen-player:has(.listen-settings) { width: min(95vw, 545px); }
+  .listen-player:has(.listen-settings) .record { width: 64px; margin-block: 4px 6px; }
+  .listen-player:has(.listen-settings) .record > span { display: none; }
+  .scope-tabs, .voice-actions, .timer-fields { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scope-tabs { padding: 4px; background: var(--inset); border-radius: var(--radius-md); }
+  .scope-tabs button { flex: 1; min-height: 38px; border-color: transparent; background: transparent; }
+  .scope-tabs button[aria-pressed='true'] { background: var(--sheet); color: var(--accent); border-color: var(--line); }
+  .scope-note, .timer-label { font-size: .84rem; color: var(--muted); margin: 6px 0; }
+  .timer-label { text-align: center; color: var(--accent); }
+  .voice-actions { grid-column: 1 / -1; }
+  .voice-actions .button { font-size: .84rem; }
+  .listen-details { border-block-end: 1px solid var(--line); padding: 7px 2px; }
+  .listen-details summary { cursor: pointer; color: var(--ink); padding-block: 3px; }
+  .listen-details[open] > summary { margin-block-end: 8px; }
+  .rule-list { max-height: min(30vh, 230px); overflow-y: auto; }
+  .speech-rule { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; margin-block-end: 5px; }
+  .speech-rule input { min-width: 0; }
+  .timer-fields input { width: 5ch; }
+  .timer-fields select { flex: 1; min-width: 8em; }
+
   header, .player-heading, .listen-progress, .listen-controls, .auto-next { display: flex; align-items: center; gap: 6px; }
   .player-heading { margin-inline-end: auto; color: var(--accent); font-weight: 650; }
   .record { display: grid; place-items: center; position: relative; width: 128px; aspect-ratio: 1; margin: 10px auto 12px; border-radius: 50%; overflow: hidden; border: 3px solid var(--line-strong); background: var(--inset); }

@@ -132,6 +132,8 @@ pub struct BrowserBounds {
     y: f64,
     width: f64,
     height: f64,
+    #[serde(default, rename = "rightRadius")]
+    right_radius: f64,
 }
 
 #[derive(Default)]
@@ -565,7 +567,10 @@ fn clip_viewport(
 ) -> Result<(), String> {
     use windows_sys::Win32::{
         Foundation::RECT,
-        Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, RGN_DIFF, SetWindowRgn},
+        Graphics::Gdi::{
+            CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_DIFF, RGN_OR,
+            SetWindowRgn,
+        },
         UI::WindowsAndMessaging::GetClientRect,
     };
 
@@ -591,12 +596,29 @@ fn clip_viewport(
             return;
         }
         for rect in excluded {
-            let hole = CreateRectRgn(
-                ((rect.x - bounds.x) * scale).floor() as i32,
-                ((rect.y - bounds.y) * scale).floor() as i32,
-                ((rect.x + rect.width - bounds.x) * scale).ceil() as i32,
-                ((rect.y + rect.height - bounds.y) * scale).ceil() as i32,
-            );
+            let left = ((rect.x - bounds.x) * scale).floor() as i32;
+            let top = ((rect.y - bounds.y) * scale).floor() as i32;
+            let right = ((rect.x + rect.width - bounds.x) * scale).ceil() as i32;
+            let bottom = ((rect.y + rect.height - bounds.y) * scale).ceil() as i32;
+            let radius = (rect
+                .right_radius
+                .clamp(0.0, rect.width.min(rect.height) / 2.0)
+                * scale)
+                .round() as i32;
+            let hole = if radius > 0 {
+                // The label merges into the square rail at its left edge.
+                let rounded = CreateRoundRectRgn(left, top, right, bottom, radius * 2, radius * 2);
+                let leading = CreateRectRgn(left, top, (left + radius).min(right), bottom);
+                if !rounded.is_null() && !leading.is_null() {
+                    CombineRgn(rounded, rounded, leading, RGN_OR);
+                }
+                if !leading.is_null() {
+                    DeleteObject(leading);
+                }
+                rounded
+            } else {
+                CreateRectRgn(left, top, right, bottom)
+            };
             if !hole.is_null() {
                 CombineRgn(region, region, hole, RGN_DIFF);
                 DeleteObject(hole);
@@ -679,9 +701,9 @@ pub async fn shared_browser_set_viewport(
         viewport.occlusions = occlusions
             .unwrap_or_default()
             .into_iter()
-            .take(2)
+            .take(4)
             .filter(|b| {
-                [b.x, b.y, b.width, b.height]
+                [b.x, b.y, b.width, b.height, b.right_radius]
                     .into_iter()
                     .all(f64::is_finite)
                     && b.width > 0.0
