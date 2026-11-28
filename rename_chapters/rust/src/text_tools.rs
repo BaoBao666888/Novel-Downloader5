@@ -831,6 +831,87 @@ pub fn find_in_content(
     }
 }
 
+fn replace_plain_content(
+    content: &str,
+    options: &ReplaceOptions,
+    limit: Option<usize>,
+) -> ContentTransformResult {
+    let content = normalize_newlines(content);
+    let needle = normalize_newlines(&options.search);
+    let replacement = normalize_newlines(&options.replacement);
+    let max_changes = limit.map_or(usize::MAX, |count| count.max(1));
+    let mut changes = Vec::new();
+    let mut output = String::with_capacity(content.len());
+    let mut count = 0;
+    let mut previous = 0;
+    let mut line = 1;
+    for (start, matched) in content.match_indices(&needle) {
+        count += 1;
+        let end = start + matched.len();
+        output.push_str(&content[previous..start]);
+        output.push_str(&replacement);
+        line += content[previous..start]
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count();
+        if changes.len() < max_changes {
+            let condensed = |text: &str, limit| -> String {
+                text.split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(limit)
+                    .collect()
+            };
+            let (before, after) = if matched.contains('\n') || replacement.contains('\n') {
+                (condensed(matched, 160), condensed(&replacement, 160))
+            } else {
+                let head = content[..start].rsplit('\n').next().unwrap_or_default();
+                let tail = content[end..].split('\n').next().unwrap_or_default();
+                let crop = |middle: &str| {
+                    let head_len = head.chars().count();
+                    let tail_len = tail.chars().count();
+                    let cropped = head_len + tail_len > 140;
+                    let mut result = String::new();
+                    if cropped && head_len > 70 {
+                        result.push_str("...");
+                    }
+                    result.extend(head.chars().skip(if cropped {
+                        head_len.saturating_sub(70)
+                    } else {
+                        0
+                    }));
+                    result.push_str(middle);
+                    result.extend(tail.chars().take(if cropped { 70 } else { tail_len }));
+                    if cropped && tail_len > 70 {
+                        result.push_str("...");
+                    }
+                    result.replace('\t', " ")
+                };
+                (crop(matched), crop(&replacement))
+            };
+            changes.push(ContentChange {
+                index: count,
+                line_number: line,
+                matched: condensed(matched, 180),
+                before,
+                after,
+            });
+        }
+        line += matched.bytes().filter(|byte| *byte == b'\n').count();
+        previous = end;
+    }
+    output.push_str(&content[previous..]);
+    ContentTransformResult {
+        new_content: output,
+        match_count: count,
+        changed_count: count,
+        toc_entries: None,
+        truncated: changes.len() < count,
+        changes,
+    }
+}
+
 pub fn replace_in_content(
     content: &str,
     options: &ReplaceOptions,
@@ -839,6 +920,9 @@ pub fn replace_in_content(
 ) -> Result<ContentTransformResult, CoreError> {
     if options.search.is_empty() {
         return Err("Hãy nhập nội dung cần tìm.".into());
+    }
+    if !options.use_regex && !options.whole_word && options.match_case {
+        return Ok(replace_plain_content(content, options, limit));
     }
     let response: PythonResponse = python::json(
         include_str!("text_tools_source.py"),
@@ -1111,6 +1195,29 @@ pub fn write_split_chunks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_replacement_keeps_preview_limit_and_line_numbers_without_python() {
+        let options = ReplaceOptions {
+            search: "第1章\r\n𠮷".into(),
+            replacement: "Mở đầu\n".into(),
+            use_regex: false,
+            whole_word: false,
+            match_case: true,
+        };
+        let result = replace_in_content(
+            "Đầu\r\n第1章\r\n𠮷\n第1章\n𠮷",
+            &options,
+            Some(1),
+            Some(Path::new("missing-python-test")),
+        )
+        .unwrap();
+        assert_eq!(result.new_content, "Đầu\nMở đầu\n\nMở đầu\n");
+        assert_eq!(result.match_count, 2);
+        assert_eq!(result.changes[0].line_number, 2);
+        assert_eq!(result.changes[0].matched, "第1章 𠮷");
+        assert!(result.truncated);
+    }
 
     #[test]
     fn renumber_preview_apply_and_undo_preserve_bom_and_crlf() {
