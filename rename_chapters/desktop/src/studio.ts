@@ -1700,6 +1700,10 @@ export const vbookOpenWebsite = (installedId: string, playback?: string, page?: 
 export const vbookReadDelay = (installedId: string, preferences: DownloadPreferences) =>
   invoke<number>('vbook_read_delay', { installedId, preferences });
 export const studioWebviewVersion = () => invoke<string | null>('studio_webview_version');
+export type MediaRuntimeStatus = { path: string | null; source: 'bundled' | 'path' | 'custom'; ready: boolean };
+export const mediaRuntimeStatus = () => invoke<MediaRuntimeStatus>('media_runtime_status');
+export const mediaRuntimeChoose = () => invoke<MediaRuntimeStatus>('media_runtime_choose');
+export const mediaRuntimeReset = () => invoke<MediaRuntimeStatus>('media_runtime_reset');
 
 export type VBookRunnerStatus = {
   ready: boolean;
@@ -2209,5 +2213,6 @@ export const dichNgayNameSuggestions = (source: string) => invoke<string[]>('dic
 export const dichNgaySelectionMatch = (paragraph: string, displayed: string, start: number, end: number, book: string) =>
   invoke<QuickSelectionMatch | null>('dich_ngay_selection_match', { paragraph, displayed, start, end, book });
 export const quickTranslateAuthors = (names: string[]) => invoke<string[]>('quick_translate_authors', { names });
-export const quickTranslateBatch = (values: string[], book?: string) => invoke<string[]>('quick_translate_batch', { values, book });
+export const quickTranslateBatch = (values: string[], book?: string, hanViet?: 'qt' | 'dichngay') =>
+  invoke<string[]>('quick_translate_batch', { values, book, hanViet });
 export const quickTranslateText = (text: string, book?: string) => invoke<string>('quick_translate_text', { text, book });

@@ -323,6 +323,11 @@ function hlsResourceBytes(url: string, range?: [number, number]) {
   return range ? bytes.buffer.slice(range[0], range[1] + 1) : bytes.buffer;
 }
 
+export function embeddedHlsResource(source: Playable, url: string) {
+  const embedded = source.resources?.get(url);
+  return embedded ? hlsResourceBytes(embedded) : undefined;
+}
+
 export function inlineHls(source: string, base: string) {
   const value = source.trim();
   const comma = value.indexOf(',');

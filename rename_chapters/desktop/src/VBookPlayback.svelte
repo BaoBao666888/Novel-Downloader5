@@ -1,5 +1,6 @@
 <script lang="ts">
   import type Hls from 'hls.js';
+  import { closeCompatibleMedia, embeddedMp4Playback } from './media-compat';
   import { onDestroy, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { writable } from 'svelte/store';
@@ -209,6 +210,7 @@
   let settings = $state<HTMLDialogElement>();
   let lyricsBox = $state<HTMLElement>();
   let loading = $state(false);
+  let preparingCompat = $state(false);
   let playing = $state(false);
   let current = $state(0);
   let duration = $state(0);
@@ -427,17 +429,33 @@
       };
     }
 
-    if (!hls && unsupportedVvcMime(input.mimeType)) {
-      failure(unsupportedVvc);
-      return;
+    const candidate = hls ? embeddedMp4Playback(input) : undefined;
+    const signal = new AbortController();
+    let conversionKey = '';
+    let converting = false;
+    function convert() {
+      if (!candidate || converting || !live) return false;
+      converting = true;
+      if (element === media) preparingCompat = true;
+      player?.destroy();
+      player = undefined;
+      void candidate.prepare(signal.signal, key => { conversionKey = key; }).then(url => {
+        if (live) element.src = url;
+      }).catch(error => { if (live) failure(error instanceof Error ? error.message : String(error)); })
+        .finally(() => { if (live && element === media) preparingCompat = false; });
+      return true;
     }
 
-    if (hls && (proxy || input.playlist || !element.canPlayType('application/vnd.apple.mpegurl'))) {
+    if (candidate?.vvc) {
+      convert();
+    } else if (!hls && unsupportedVvcMime(input.mimeType)) {
+      failure(unsupportedVvc);
+    } else if (hls && (proxy || input.playlist || !element.canPlayType('application/vnd.apple.mpegurl'))) {
       void import('hls.js')
         .then(({ default: Hls }) => {
           if (!live) return;
           if (!Hls.isSupported()) {
-            failure();
+            if (!convert()) failure();
             return;
           }
           player = new Hls({
@@ -452,7 +470,7 @@
             if (details.response?.text?.includes(unsupportedVvc)) {
               player?.stopLoad();
               failure(unsupportedVvc);
-            } else if (details.fatal) failure();
+            } else if (details.fatal && !convert()) failure();
           });
           hlsReady?.(player, Hls.Events);
           player.attachMedia(element);
@@ -480,6 +498,9 @@
 
     return () => {
       live = false;
+      signal.abort();
+      if (element === media) preparingCompat = false;
+      if (conversionKey) void closeCompatibleMedia(conversionKey);
       player?.destroy();
       element.pause();
       element.removeAttribute('src');
@@ -1301,7 +1322,10 @@
       </div>
 
       {#if busy || (loading && source && !error)}
-        <span class="reader-spinner media-wait" role="status" aria-label="Đang tải nguồn phát"></span>
+        <span class="media-wait" role="status" aria-label="Đang tải nguồn phát">
+          <span class="reader-spinner"></span>
+          {#if preparingCompat}<small>{t('media.preparing_bytevc2')}</small>{/if}
+        </span>
       {:else if error}
         <div class="media-message" role="alert">
           <StudioIcon name="warning" size={26} />
@@ -2049,11 +2073,15 @@
     border-radius: 50%;
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   }
-  .media-message,
+  .media-message, .media-wait { position: absolute; }
   .media-wait {
-    position: absolute;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    inset: 0;
+    gap: 12px;
+    color: #fff;
   }
-  .media-wait { inset: 0; margin: auto; }
   .media-message {
     width: min(92%, 30rem);
     display: grid;

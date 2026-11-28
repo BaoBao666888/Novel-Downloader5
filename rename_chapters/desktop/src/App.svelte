@@ -33,6 +33,7 @@
   import WikiWorkspace from './WikiWorkspace.svelte';
   import {
     applyFirstLine, applyRename, applyRenameWithFirstLine, chooseFolder, choosePython, previewFirstLine, previewRename, rowStatus,
+    mediaRuntimeChoose, mediaRuntimeReset, mediaRuntimeStatus, type MediaRuntimeStatus,
     studioWebviewVersion, undoFirstLine, vbookRunnerStatus, releaseIntegrityStatus, type ReleaseIntegrityStatus,
     type LinePreview, type LineResult, type Outcome, type Preview, type Row, type VBookRunnerStatus,
   } from './studio';
@@ -187,12 +188,27 @@
   }
 
   let webviewVersion = $state<string | null>(null);
+  let mediaRuntime = $state<MediaRuntimeStatus>();
+  let mediaRuntimeBusy = $state(false);
+
+  async function updateMediaRuntime(reset = false) {
+    mediaRuntimeBusy = true;
+    settingsError = '';
+    try {
+      mediaRuntime = await (reset ? mediaRuntimeReset() : mediaRuntimeChoose());
+    } catch (cause) {
+      settingsError = String(cause);
+    } finally {
+      mediaRuntimeBusy = false;
+    }
+  }
 
   async function loadRuntimeSettings() {
     settingsError = '';
     settingsBusy = true;
     try {
-      const [status, webview] = await Promise.all([vbookRunnerStatus(), studioWebviewVersion()]);
+      const [status, webview, video] = await Promise.all([vbookRunnerStatus(), studioWebviewVersion(), mediaRuntimeStatus()]);
+      mediaRuntime = video;
       webviewVersion = webview;
       runtimeStatus = status;
       integrity = await releaseIntegrityStatus();
@@ -830,6 +846,22 @@
         {/if}
       </div>
     {/if}
+    <div class="settings-field">
+      <span>FFmpeg</span>
+      <div class="settings-path-row">
+        <input type="text" aria-label="FFmpeg" readonly value={mediaRuntime?.path ?? t('settings.runtime_missing')} />
+        <button class="button icon-label" type="button" onclick={() => updateMediaRuntime()}
+          disabled={mediaRuntimeBusy || settingsBusy}><StudioIcon name="files" size={17} /> {t('runtime.ffmpeg_pick')}</button>
+        {#if mediaRuntime?.source === 'custom'}
+          <button class="button subtle" type="button" onclick={() => updateMediaRuntime(true)}
+            disabled={mediaRuntimeBusy || settingsBusy}>{t('settings.runtime_default')}</button>
+        {/if}
+      </div>
+      {#if mediaRuntime}
+        <small>{t(!mediaRuntime.ready ? 'runtime.ffmpeg_missing' : mediaRuntime.source === 'bundled'
+          ? 'runtime.ffmpeg_bundled' : mediaRuntime.source === 'custom' ? 'runtime.ffmpeg_custom' : 'runtime.ffmpeg_system')}</small>
+      {/if}
+    </div>
     {#if integrity?.detail}<p class="notice error" role="status">{integrity.detail}</p>{/if}
   </section>
   {:else if settingsGroup === 'ai'}

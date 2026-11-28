@@ -210,7 +210,7 @@
     if (selected === 'qt' || selected === 'dichngay') {
       options = { ...options, engine: selected,
         from: options.from === '' ? '' : 'zh',
-        to: selected === 'dichngay' && options.to === 'hv' ? 'hv' : 'vi', model: '', style: '' };
+        to: options.to === 'hv' ? 'hv' : 'vi', model: '', style: '' };
       loadingMeta = false;
       return;
     }
@@ -321,7 +321,7 @@
       <select aria-label="Ngôn ngữ đích" bind:value={options.to} disabled={loadingMeta}>
         {#if builtin}
           <option value="vi">Tiếng Việt</option>
-          {#if options.engine === 'dichngay'}<option value="hv">Hán Việt</option>{/if}
+          <option value="hv">Hán Việt</option>
         {:else}
           {#each toLanguages as row (row.id)}<option value={row.id}>{languageName(row.id, row.name)}</option>{/each}
         {/if}

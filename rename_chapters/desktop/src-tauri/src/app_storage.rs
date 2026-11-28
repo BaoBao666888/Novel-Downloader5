@@ -36,6 +36,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "wiki-works",
     "wiki-browser",
     "shared-browser",
+    "ffmpeg-runtime.json",
     "text-ops",
     "private",
     "EBWebView",

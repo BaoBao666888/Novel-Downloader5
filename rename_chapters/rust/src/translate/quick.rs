@@ -30,6 +30,7 @@ pub struct QuickPolicy {
     pub by_sentence: bool,
     pub simplify: bool,
     pub use_rules: bool,
+    pub han_viet_only: bool,
     pub max_phrase: usize,
 }
 
@@ -41,6 +42,7 @@ impl Default for QuickPolicy {
             by_sentence: false,
             simplify: true,
             use_rules: true,
+            han_viet_only: false,
             max_phrase: 12,
         }
     }
@@ -544,6 +546,9 @@ impl QuickDictionary {
         let common = self.tables(policy.names_first);
         let personal = scope.map(|book| book.tables(policy.names_first));
         let tables = std::array::from_fn(|i| {
+            if policy.han_viet_only && i != 3 {
+                return [None, None];
+            }
             let private = personal.as_ref().map(|tables| tables[i]);
             if policy.personal_first {
                 [private, Some(common[i])]
@@ -567,6 +572,7 @@ impl QuickDictionary {
         } else {
             [Some(self), scope]
         };
+        let use_rules = policy.use_rules && !policy.han_viet_only;
         for line in input.split_inclusive('\n') {
             let mut start = 0;
             if policy.by_sentence {
@@ -584,7 +590,7 @@ impl QuickDictionary {
                         matches.render(
                             &line[start..end],
                             &mut render,
-                            policy.use_rules.then_some(rules),
+                            use_rules.then_some(rules),
                         )?;
                         start = end;
                     }
@@ -592,10 +598,10 @@ impl QuickDictionary {
             }
             let fragment = &line[start..];
             if let Some(paragraph) = fragment.strip_suffix('\n') {
-                matches.render(paragraph, &mut render, policy.use_rules.then_some(rules))?;
+                matches.render(paragraph, &mut render, use_rules.then_some(rules))?;
                 render.raw(&fragment[paragraph.len()..])?;
             } else {
-                matches.render(fragment, &mut render, policy.use_rules.then_some(rules))?;
+                matches.render(fragment, &mut render, use_rules.then_some(rules))?;
             }
         }
         Ok(super::text::normalize_qt_display_text(&render.text))
@@ -781,6 +787,34 @@ impl Output<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn han_viet_only_uses_readings_and_keeps_qt_punctuation() {
+        let mut common = QuickDictionary::default();
+        let mut personal = QuickDictionary::default();
+        common
+            .add_entry(WordKind::Phrase, "你好", "chào", false, false)
+            .unwrap();
+        common
+            .add_entry(WordKind::HanViet, "你", "nhĩ", false, false)
+            .unwrap();
+        common
+            .add_entry(WordKind::HanViet, "好", "hảo", false, false)
+            .unwrap();
+        personal
+            .add_entry(WordKind::Name, "你好", "tên riêng", false, false)
+            .unwrap();
+        let policy = QuickPolicy {
+            han_viet_only: true,
+            ..QuickPolicy::default()
+        };
+        assert_eq!(
+            common
+                .translate_scoped("你好！\n你好。", policy, Some(&personal))
+                .unwrap(),
+            "Nhĩ hảo!\nNhĩ hảo."
+        );
+    }
 
     #[test]
     fn word_pack_round_trips_and_rejects_damaged_entries() {

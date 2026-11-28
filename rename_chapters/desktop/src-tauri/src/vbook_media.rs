@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::io::{Read, Seek, SeekFrom};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -37,11 +38,7 @@ pub fn vbook_register_media(
     let mut token = [0u8; 24];
     getrandom::fill(&mut token).map_err(|_| "Không mở được phiên phát.")?;
     let key = novel_studio_core::vbook::package::content_key(&token);
-    let endpoint = if cfg!(any(windows, target_os = "android")) {
-        format!("http://studio-media.localhost/{key}")
-    } else {
-        format!("studio-media://localhost/{key}")
-    };
+    let endpoint = endpoint(&key);
     assets.insert(
         key.clone(),
         Track {
@@ -52,6 +49,14 @@ pub fn vbook_register_media(
         },
     );
     Ok((endpoint, key))
+}
+
+pub(crate) fn endpoint(key: &str) -> String {
+    if cfg!(any(windows, target_os = "android")) {
+        format!("http://studio-media.localhost/{key}")
+    } else {
+        format!("studio-media://localhost/{key}")
+    }
 }
 
 #[tauri::command]
@@ -296,6 +301,60 @@ fn response(status: StatusCode) -> Response<Vec<u8>> {
         .expect("empty media response")
 }
 
+fn read_local(path: &std::path::Path, requested: Option<&str>) -> Response<Vec<u8>> {
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return response(StatusCode::NOT_FOUND);
+    };
+    let total = file.metadata().map(|meta| meta.len()).unwrap_or_default();
+    if total == 0 {
+        return response(StatusCode::NOT_FOUND);
+    }
+    let (start, end) = match requested {
+        Some(raw) => match parse_range_header(raw) {
+            Some(range) if range.suffix_len.is_some() => (
+                total.saturating_sub(range.suffix_len.unwrap_or(CHUNK)),
+                total - 1,
+            ),
+            Some(range) if range.start < total => {
+                let end = range.start.saturating_add(CHUNK - 1).min(total - 1);
+                (
+                    range.start,
+                    range.end_inclusive.map_or(end, |value| value.min(end)),
+                )
+            }
+            _ => {
+                return Response::builder()
+                    .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                    .header(header::CONTENT_RANGE, format!("bytes */{total}"))
+                    .body(Vec::new())
+                    .expect("range response");
+            }
+        },
+        None => (0, (total - 1).min(CHUNK - 1)),
+    };
+    let size = end + 1 - start;
+    let mut bytes = vec![0; size as usize];
+    if file
+        .seek(SeekFrom::Start(start))
+        .and_then(|_| file.read_exact(&mut bytes))
+        .is_err()
+    {
+        return response(StatusCode::BAD_GATEWAY);
+    }
+    let mut result = Response::builder()
+        .header(header::CONTENT_TYPE, "video/mp4")
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::CONTENT_LENGTH, size.to_string());
+    if requested.is_some() || size != total {
+        result = result.status(StatusCode::PARTIAL_CONTENT).header(
+            header::CONTENT_RANGE,
+            format!("bytes {start}-{end}/{total}"),
+        );
+    }
+    result.body(bytes).expect("local media response")
+}
+
 pub fn handle(
     context: UriSchemeContext<'_, Wry>,
     request: Request<Vec<u8>>,
@@ -306,6 +365,21 @@ pub fn handle(
         return;
     }
     let key = request.uri().path().trim_start_matches('/');
+    if let Some(local) = crate::media_compat::lookup(context.app_handle(), key) {
+        let range = request
+            .headers()
+            .get(header::RANGE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        tauri::async_runtime::spawn_blocking(move || {
+            let data = local.output().map_or_else(
+                || response(StatusCode::NOT_FOUND),
+                |path| read_local(&path, range.as_deref()),
+            );
+            responder.respond(data);
+        });
+        return;
+    }
     let track = context
         .app_handle()
         .state::<TrackMedia>()

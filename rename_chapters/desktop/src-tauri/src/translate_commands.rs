@@ -586,7 +586,7 @@ fn reader_book_key(key: &str) -> String {
     }
 }
 
-fn dich_ngay_readings() -> &'static std::collections::HashMap<String, String> {
+pub(crate) fn dich_ngay_readings() -> &'static std::collections::HashMap<String, String> {
     static READINGS: std::sync::OnceLock<std::collections::HashMap<String, String>> =
         std::sync::OnceLock::new();
     READINGS.get_or_init(|| {

@@ -1213,6 +1213,16 @@
       .catch(cause => toast('error', String(cause)));
   }
 
+  const detailAddress = $derived(mediaUrl(bookAddress || currentBookUrl()));
+
+  async function detailShare() {
+    if (!detailAddress) return;
+    try {
+      await navigator.clipboard.writeText(detailAddress);
+      toast('success', 'Đã sao chép link truyện.');
+    } catch (cause) { toast('error', String(cause)); }
+  }
+
   function selectSource(ext: InstalledExtension) {
     bookAddress = '';
     bookTocSearch = '';
@@ -3468,6 +3478,23 @@
     <h1 tabindex="-1" bind:this={readerPageHeading}>{readerPage === 'book' ? displayed(exploreDetail?.name || exploreTarget.name) : (currentBrowse?.list ? relatedValues?.get(currentBrowse.list.title) ?? (pendingRelated ? '…' : currentBrowse.list.title) : exploreTarget.name)}</h1>
     {#if readerPage === 'book'}
       {@render readerTranslate()}
+      <details class="source-overflow">
+        <summary class="studio-icon-btn" title="Thao tác truyện" aria-label="Thao tác truyện">
+          <StudioIcon name="more" size={19} />
+        </summary>
+        <div class="source-menu">
+          <button type="button" class="icon-label" disabled={!detailAddress} onclick={event => {
+            event.currentTarget.closest('details')!.open = false;
+            if (exploreTarget && detailAddress) {
+              void vbookOpenWebsite(exploreTarget.id, undefined, detailAddress).catch(cause => toast('error', String(cause)));
+            }
+          }}><StudioIcon name="external" size={17} /> Trang nguồn</button>
+          <button type="button" class="icon-label" disabled={!detailAddress} onclick={event => {
+            event.currentTarget.closest('details')!.open = false;
+            void detailShare();
+          }}><StudioIcon name="link" size={17} /> Chia sẻ</button>
+        </div>
+      </details>
     {/if}
     {#if readerPage === 'extension'}
       {#if currentBrowse?.list}

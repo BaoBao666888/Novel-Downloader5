@@ -757,6 +757,7 @@ fn quick_context(
         by_sentence: options.by_sentence,
         simplify: options.simplify,
         use_rules: options.use_rules,
+        han_viet_only: false,
         max_phrase: options.max_phrase,
     };
     Ok((base, policy, overlay))
@@ -795,7 +796,7 @@ pub async fn quick_translate_text(
     text: String,
     book: Option<String>,
 ) -> Result<String, String> {
-    let mut values = quick_translate_batch(app, vec![text], book).await?;
+    let mut values = quick_translate_batch(app, vec![text], book, None).await?;
     Ok(values.pop().unwrap_or_default())
 }
 
@@ -804,12 +805,39 @@ pub async fn quick_translate_batch(
     app: AppHandle,
     values: Vec<String>,
     book: Option<String>,
+    han_viet: Option<String>,
 ) -> Result<Vec<String>, String> {
     if values.len() > 512 || values.iter().map(String::len).sum::<usize>() > 8 * 1024 * 1024 {
         return Err("Đoạn văn quá dài để dịch một lần.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let (dictionary, policy, overlay) = quick_context(&app, book.as_deref())?;
+        let (dictionary, policy, overlay) = if han_viet.as_deref() == Some("dichngay") {
+            static DICTIONARY: std::sync::OnceLock<Result<Arc<QuickDictionary>, String>> =
+                std::sync::OnceLock::new();
+            let dictionary = DICTIONARY
+                .get_or_init(|| {
+                    let mut dictionary = QuickDictionary::default();
+                    for (source, target) in crate::translate_commands::dich_ngay_readings() {
+                        if !source.is_empty() {
+                            dictionary
+                                .add_entry(WordKind::HanViet, source, target, true, false)
+                                .map_err(|err| err.to_string())?;
+                        }
+                    }
+                    Ok(Arc::new(dictionary))
+                })
+                .as_ref()
+                .map_err(Clone::clone)?;
+            (
+                Arc::clone(dictionary),
+                QuickPolicy { han_viet_only: true, ..QuickPolicy::default() },
+                QuickDictionary::default(),
+            )
+        } else {
+            let (dictionary, mut policy, overlay) = quick_context(&app, book.as_deref())?;
+            policy.han_viet_only = han_viet.as_deref() == Some("qt");
+            (dictionary, policy, overlay)
+        };
         let mut bytes = 0;
         values
             .into_iter()

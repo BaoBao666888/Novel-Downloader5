@@ -16,6 +16,12 @@ const SIGNATURE: &str = "runtime/release-manifest.sig";
 pub const RUNNER: &str = "runtime/vbook-runner-private.exe";
 pub const FANQIE: &str = "extensions/fanqie-bridge.zip";
 pub const PYTHON: &str = "runtime/python/python.exe";
+pub const FFMPEG: &str = "runtime/ffmpeg/ffmpeg.exe";
+const FFMPEG_FILES: [&str; 3] = [
+    FFMPEG,
+    "runtime/ffmpeg/LICENSE",
+    "runtime/ffmpeg/README.txt",
+];
 const APP: &str = "novel-studio-desktop.exe";
 const PYTHON_PREFIX: &str = "runtime/python/";
 const MANIFEST_LIMIT: u64 = 64 * 1024;
@@ -195,6 +201,7 @@ fn load_manifest(app: &AppHandle) -> Result<Manifest, String> {
             .all(|name| manifest.files.contains_key(*name))
         || manifest.files.keys().any(|name| {
             ![APP, RUNNER, FANQIE].contains(&name.as_str())
+                && !FFMPEG_FILES.contains(&name.as_str())
                 && !name.strip_prefix(PYTHON_PREFIX).is_some_and(safe_filename)
         })
     {

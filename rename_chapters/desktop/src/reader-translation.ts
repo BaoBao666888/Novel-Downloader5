@@ -91,12 +91,11 @@ export async function translateReaderValues(
   if ((locale && locale === languageCode(to)) || !clean.length) return result;
   if (options.engine === 'qt' || options.engine === 'dichngay') {
     if (from && languageCode(from) !== 'zh') return result;
-    if (options.engine === 'qt' && to !== 'vi') return result;
-    if (options.engine === 'dichngay' && to !== 'vi' && to !== 'hv') return result;
+    if (to !== 'vi' && to !== 'hv') return result;
   }
   const request = async (text: string) => {
     if (options.engine === 'dichngay') {
-      return (await translateFreeText({ text, target_lang: to === 'hv' ? 'hv' : 'vi', translation_mode: 'server', reader_book: book }, session)).translated_text;
+      return (await translateFreeText({ text, target_lang: 'vi', translation_mode: 'server', reader_book: book }, session)).translated_text;
     }
     const response = await vbookTranslateText(options.engine, text, from, to, kind, options.model, options.style, session);
     return response.text || response.segments.map(segment => {
@@ -105,10 +104,12 @@ export async function translateReaderValues(
       return typeof data.translated === 'string' ? data.translated : typeof data.text === 'string' ? data.text : '';
     }).join('');
   };
+  const hanViet = to === 'hv' && (options.engine === 'qt' || options.engine === 'dichngay') ? options.engine : undefined;
+  const local = options.engine === 'qt' || hanViet !== undefined;
   let done = 0;
   async function applyBatch(batch: string[]) {
     let translated: string[];
-    if (options.engine === 'qt') translated = await quickTranslateBatch(batch, book);
+    if (local) translated = await quickTranslateBatch(batch, book, hanViet);
     else if (batch.length === 1) translated = [await request(batch[0])];
     else {
       const divider = '<!--NOVEL-STUDIO-TEXT-->';
@@ -138,7 +139,7 @@ export async function translateReaderValues(
     });
   }
 
-  const batchLimit = options.engine === 'qt' ? 256 : 24;
+  const batchLimit = local ? 256 : 24;
   let batch: string[] = [];
   let length = 0;
   for (const text of clean) {

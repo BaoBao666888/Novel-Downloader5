@@ -41,6 +41,7 @@ mod upload_commands;
 mod upload_runtime;
 mod vbook_browser;
 mod vbook_commands;
+mod media_compat;
 mod vbook_media;
 mod vbook_queue;
 mod wikidich;
@@ -749,6 +750,7 @@ fn main() {
         .manage(vbook_browser::PlayerPages::default())
         .register_uri_scheme_protocol("studio-player", vbook_browser::serve_player_page)
         .manage(vbook_media::TrackMedia::default())
+        .manage(media_compat::MediaCompatibility::default())
         .manage(offline_asr::CaptionSessions::default())
         .register_asynchronous_uri_scheme_protocol("studio-media", vbook_media::handle)
         .setup(|app| {
@@ -1035,6 +1037,13 @@ fn main() {
             vbook_commands::vbook_fetch_danmaku,
             vbook_commands::vbook_fetch_media_resource,
             vbook_media::vbook_register_media,
+            media_compat::media_runtime_status,
+            media_compat::media_runtime_choose,
+            media_compat::media_runtime_reset,
+            media_compat::media_compat_begin,
+            media_compat::media_compat_append,
+            media_compat::media_compat_play,
+            media_compat::media_compat_close,
             vbook_media::vbook_release_media,
             vbook_commands::studio_webview_version,
             release_trust::release_integrity_status,
@@ -1088,6 +1097,11 @@ fn main() {
             refresh_merge,
             apply_merge
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start Novel Studio");
+        .build(tauri::generate_context!())
+        .expect("failed to start Novel Studio")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                media_compat::close_all(app);
+            }
+        });
 }
