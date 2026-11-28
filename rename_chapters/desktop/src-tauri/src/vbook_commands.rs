@@ -732,11 +732,11 @@ pub async fn vbook_fetch_danmaku(
 
 #[derive(serde::Deserialize)]
 pub struct SubtitleBookContext {
-    extension: String,
-    book_url: String,
-    chapter_url: String,
-    title: String,
-    book_title: String,
+    pub(crate) extension: String,
+    pub(crate) book_url: String,
+    pub(crate) chapter_url: String,
+    pub(crate) title: String,
+    pub(crate) book_title: String,
 }
 
 #[tauri::command]

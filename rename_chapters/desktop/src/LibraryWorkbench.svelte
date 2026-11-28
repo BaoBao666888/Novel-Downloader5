@@ -412,7 +412,7 @@
   let textTools: ReturnType<typeof ReaderTextTools>;
 
   function listeningAnchor(id: number, index?: number) {
-    return JSON.stringify(['local', id, index ?? 'file']);
+    return JSON.stringify(['local', id, index ?? ['file', cursors.at(-1) ?? null]]);
   }
 
   function listenToBook(offset?: number) {
@@ -480,7 +480,21 @@
           externalReplacementsChanged.update(value => value + 1);
           return;
         }
-        await openChapter(chapter.index, currentScrollRatio());
+        const ratio = currentScrollRatio();
+        const latest = await readLibraryChapter(id, currentChapter.index);
+        const existing = readerTranslationText.get(currentChapter.text);
+        const result = existing && selectedEngine !== 'qt' && selectedEngine !== 'dichngay'
+          ? null
+          : viewLang === 'quick' ? await quickTranslateText(latest.text, book)
+          : viewLang === 'trans' ? await translateLibraryChapter(id, latest.index, translateMode, false) : null;
+        if (selected !== id || chapter?.index !== currentChapter.index) return;
+        if (existing !== undefined && latest.text !== chapter.text) {
+          readerTranslationText = new Map(readerTranslationText).set(latest.text, existing);
+        }
+        if (typeof result === 'string') quickText = result;
+        else if (result) translatedView = result;
+        chapter = latest;
+        restoreScrollRatio(ratio);
       },
     });
   }
@@ -849,7 +863,6 @@
     quickTermEditor.open('local:' + selected, snap?.text ?? '', () => {
       if (readerTranslationText.has(chapter?.text ?? '')) translationEditRatio = currentScrollRatio();
       dismissSelection();
-      quickText = null;
       if (viewLang === 'quick') {
         const ratio = currentScrollRatio();
         void translateQuickChapter().then(() => restoreScrollRatio(ratio));

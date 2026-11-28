@@ -30,6 +30,7 @@ export type ListeningPreferences = {
 
 export const listeningRequest = writable<ReaderListening | null>(null);
 export const listeningWindow = writable({ active: false, expanded: false });
+export const listeningTextEdits = writable<{ anchor: string; text: string } | null>(null);
 export const listeningPosition = writable<ListeningPosition | null>(null);
 
 export const defaultListeningPrefs: ListeningPreferences = {
@@ -202,4 +203,45 @@ export function speechChunks(original: string, prefs = defaultListeningPrefs, pr
 
 export function paragraphStart(text: string, offset: number) {
   return Math.max(text.lastIndexOf('\n', offset - 1), text.lastIndexOf('\r', offset - 1)) + 1;
+}
+
+/** Map the edge of a spoken passage to the same place in the edited text. */
+export function mapSpeechOffset(before: string, after: string, offset: number): number {
+  if (offset <= 0 || before === after) return Math.max(0, offset);
+  if (offset >= before.length) return after.length;
+  let prefix = 0;
+  let suffix = 0;
+  const length = Math.min(before.length, after.length);
+  while (prefix < length && before[prefix] === after[prefix]) prefix++;
+  if (offset <= prefix) return offset;
+  while (suffix < length - prefix && before.at(-suffix - 1) === after.at(-suffix - 1)) suffix++;
+  if (offset >= before.length - suffix) return offset + after.length - before.length;
+
+  // Edits can touch the same word throughout the chapter. Keep cues on their
+  // original line and use the surrounding unchanged phrase within that line.
+  const oldLines = before.split(/(?<=\n)/);
+  const newLines = after.split(/(?<=\n)/);
+  if (oldLines.length === newLines.length) {
+    let oldStart = 0;
+    let newStart = 0;
+    for (let index = 0; index < oldLines.length; index++) {
+      const oldLine = oldLines[index];
+      const newLine = newLines[index];
+      if (oldStart + oldLine.length >= offset) {
+        if (oldLine !== before) return newStart + mapSpeechOffset(oldLine, newLine, offset - oldStart);
+        break;
+      }
+      oldStart += oldLine.length;
+      newStart += newLine.length;
+    }
+  }
+  const tail = after.slice(prefix, after.length - suffix);
+  for (const width of [24, 12, 6, 3]) {
+    const phrase = before.slice(offset, Math.min(before.length - suffix, offset + width));
+    if (phrase.length === width && phrase.trim()) {
+      const match = tail.indexOf(phrase);
+      if (match >= 0 && match === tail.lastIndexOf(phrase)) return prefix + match;
+    }
+  }
+  return after.length - suffix;
 }

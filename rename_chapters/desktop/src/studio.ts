@@ -1665,6 +1665,15 @@ export const vbookExtensionActions = (installedId: string) =>
 export const vbookRunExtensionAction = (installedId: string, key: string) =>
   invoke<string>('vbook_run_extension_action', { installedId, key });
 export type SubtitleBookContext = { extension: string; book_url: string; chapter_url: string; title: string; book_title: string };
+export type OfflineAsrStatus = { supported: boolean; ready: boolean; bytes: number };
+type OfflineAsrClip = { track: string; language: string; window: number };
+type OfflineAsrCue = { start: number; end: number; text: string };
+export const offlineAsrStatus = () => invoke<OfflineAsrStatus>('offline_asr_status');
+export const offlineAsrInstall = () => invoke<OfflineAsrStatus>('offline_asr_install');
+export const offlineAsrCached = (book: SubtitleBookContext, clip: OfflineAsrClip) =>
+  invoke<{ generation: number; cues: OfflineAsrCue[] | null }>('offline_asr_cached', { book, clip });
+export const offlineAsrDecode = (book: SubtitleBookContext, clip: OfflineAsrClip, generation: number, pcm: string) =>
+  invoke<OfflineAsrCue[]>('offline_asr_decode', { book, clip, generation, pcm });
 export const vbookFetchCover = (url: string, referer?: string) => invoke<string>('vbook_fetch_cover', { url, referer });
 export const vbookSaveCover = (url: string, title: string, referer?: string) =>
   invoke<boolean>('vbook_save_cover', { url, title, referer });

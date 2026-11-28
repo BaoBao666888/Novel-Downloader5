@@ -35,6 +35,26 @@ pub(super) const RUNTIME: Pack = Pack {
     sha256: "fc6cb280a6052397ff801d48336866801cf84e1294ecdac120a1ae5017baa30d",
 };
 
+pub(super) const ASR_FILES: [&str; 3] = [
+    "tiny-encoder.int8.onnx",
+    "tiny-decoder.int8.onnx",
+    "tiny-tokens.txt",
+];
+
+pub(super) const ASR: Pack = Pack {
+    id: "whisper-tiny-int8",
+    name: "Whisper Tiny",
+    language: "",
+    model_file: "",
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2",
+    bytes: 116_204_861,
+    sha256: "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
+};
+
+pub(super) fn asr_ready(directory: &Path) -> bool {
+    ASR_FILES.iter().all(|name| directory.join(name).is_file())
+}
+
 pub(super) const MODELS: [Pack; 3] = [
     Pack {
         id: "vais1000-light",
@@ -92,10 +112,13 @@ struct Progress {
 
 pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), CoreError> {
     let runtime = pack.id == RUNTIME_DIR;
+    let asr = pack.id == ASR.id;
     let destination = root.join(pack.id);
     let ready = |directory: &Path| {
         if runtime {
             runtime_ready(directory)
+        } else if asr {
+            asr_ready(directory)
         } else {
             model_ready(directory, pack.model_file)
         }
@@ -140,7 +163,7 @@ pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), C
     report(received);
     let extracted = stage.path().join("files");
     fs::create_dir(&extracted)?;
-    unpack(&archive, &extracted, runtime, pack.model_file)?;
+    unpack(&archive, &extracted, runtime, asr, pack.model_file)?;
     if !ready(&extracted) {
         return Err("Gói giọng thiếu tệp cần thiết.".into());
     }
@@ -151,7 +174,13 @@ pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), C
     Ok(())
 }
 
-fn unpack(file: &Path, destination: &Path, runtime: bool, model: &str) -> Result<(), CoreError> {
+fn unpack(
+    file: &Path,
+    destination: &Path,
+    runtime: bool,
+    asr: bool,
+    model: &str,
+) -> Result<(), CoreError> {
     let mut archive = tar::Archive::new(BzDecoder::new(File::open(file)?));
     let mut copied = 0u64;
     for entry in archive.entries()? {
@@ -178,6 +207,8 @@ fn unpack(file: &Path, destination: &Path, runtime: bool, model: &str) -> Result
             .ok_or("Đường dẫn trong gói giọng không hợp lệ.")?;
         let keep = if runtime {
             matches!(parts.as_slice(), ["lib", name] if RUNTIME_FILES.contains(name))
+        } else if asr {
+            matches!(parts.as_slice(), [name] if ASR_FILES.contains(name))
         } else {
             matches!(parts.as_slice(), [name] if *name == model || ["tokens.txt", "MODEL_CARD"].contains(name) || name.strip_suffix(".json") == Some(model))
                 || matches!(parts.as_slice(), ["espeak-ng-data", _, ..])

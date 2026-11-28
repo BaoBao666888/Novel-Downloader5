@@ -20,6 +20,7 @@ mod cover_image;
 mod legacy_recovery;
 mod library_commands;
 mod offline_tts;
+mod offline_asr;
 mod quick_translate;
 mod reader_ai;
 mod reader_cache;
@@ -714,6 +715,10 @@ async fn apply_merge(
 
 fn main() {
     #[cfg(all(windows, target_arch = "x86_64"))]
+    if let Some(code) = offline_tts::asr::run_worker() {
+        std::process::exit(code);
+    }
+    #[cfg(all(windows, target_arch = "x86_64"))]
     if let Some(code) = offline_tts::run_worker() {
         std::process::exit(code);
     }
@@ -1041,6 +1046,10 @@ fn main() {
             vbook_commands::vbook_resolve_track,
             vbook_browser::vbook_auto_media,
             vbook_browser::vbook_webview_player,
+            offline_asr::offline_asr_status,
+            offline_asr::offline_asr_install,
+            offline_asr::offline_asr_cached,
+            offline_asr::offline_asr_decode,
             offline_tts::offline_tts_status,
             offline_tts::offline_tts_change,
             offline_tts::offline_tts_synthesize,

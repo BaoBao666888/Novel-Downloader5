@@ -28,6 +28,7 @@
   } from './reader-translation';
 
   const noText: string[] = [];
+  const subtitleDefault = { ...defaultTranslation, engine: "", from: "" };
 
   let {
     active = true, scopeBook = '', extension = '', sourceLanguage = '', chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
@@ -64,7 +65,8 @@
     { id: 'qt', name: 'QT', icon_data_url: '' },
     { id: 'dichngay', name: 'Dịch Ngay', icon_data_url: '' },
   ];
-  const engineList = $derived([...builtinEngines, ...engines]);
+  const mediaOnly = $derived(kind === 'subtitles');
+  const engineList = $derived(mediaOnly ? engines : [...builtinEngines, ...engines]);
   const selectedEngine = $derived(engineList.find(entry => entry.id === options.engine));
   const visibleEngines = $derived(engineList.filter(entry => entry.name.toLocaleLowerCase().includes(engineSearch.trim().toLocaleLowerCase())));
   let scope = $state<TranslationScope>('once');
@@ -78,7 +80,7 @@
   const builtin = $derived(options.engine === 'qt' || options.engine === 'dichngay');
 
   $effect(() => {
-    const saved = storedTranslation($readerTranslations, scopeBook, extension);
+    const saved = mediaOnly ? undefined : storedTranslation($readerTranslations, scopeBook, extension);
     const inputs = text;
     const chapters = tocText;
     const names = authors;
@@ -105,7 +107,7 @@
     }
 
     const book = scopeBook;
-    const prefix = JSON.stringify([book, extension, selection, source, trusted, revision]);
+    const prefix = JSON.stringify([book, extension, selection, source, trusted]);
     const result = new Map<string, string>();
     const authorResult = new Map<string, string>();
     const jobs = [
@@ -114,11 +116,11 @@
       { texts: chapters, kind: 'tableOfContent' as const, output: result },
       { texts: names, kind: 'author' as const, output: authorResult },
     ].map(job => {
-      const key = (text: string) => JSON.stringify([prefix, job.kind, text]);
+      const key = (text: string) => JSON.stringify([prefix, revision, job.kind, text]);
       const missing = [...new Set(job.texts.filter(text => text.trim()))].filter(text => {
         const value = completed.get(key(text));
         if (value === undefined) return true;
-        if (text !== value) job.output.set(text, value);
+        if (text !== value || mediaOnly) job.output.set(text, value);
         return false;
       });
       return { ...job, key, missing };
@@ -145,17 +147,25 @@
           if (kind === 'author') {
             values = await translateReaderAuthors(missing, selection, source, trusted, current, book);
           } else {
-            values = await translateReaderValues(missing, selection, kind, source, trusted, current, book);
+            const cleanChapter = book && kind === 'chapterContent' && selection.engine !== 'qt' && selection.engine !== 'dichngay';
+            const rawKey = (text: string) => JSON.stringify([prefix, 'before-cleanup', text]);
+            const pending = cleanChapter ? missing.filter(text => !completed.has(rawKey(text))) : missing;
+            values = await translateReaderValues(pending, selection, kind, source, trusted, current, book);
+            if (!current()) return;
+            if (cleanChapter) {
+              for (const text of missing) {
+                const raw = completed.get(rawKey(text)) ?? values.get(text) ?? text;
+                remember(rawKey(text), raw);
+                values.set(text, await cleanReaderText(book, raw));
+                if (!current()) return;
+              }
+            }
           }
           if (!current()) return;
           for (const text of missing) {
-            let value = values.get(text) ?? text;
-            if (book && kind === 'chapterContent' && selection.engine !== 'qt' && selection.engine !== 'dichngay') {
-              value = await cleanReaderText(book, value);
-              if (!current()) return;
-            }
+            const value = values.get(text) ?? text;
             remember(key(text), value);
-            if (text !== value) output.set(text, value);
+            if (text !== value || mediaOnly) output.set(text, value);
           }
         }
         if (current()) publish();
@@ -204,18 +214,23 @@
   }
 
   async function open() {
-    const saved = storedTranslation($readerTranslations, scopeBook, extension);
+    const saved = mediaOnly ? undefined : storedTranslation($readerTranslations, scopeBook, extension);
     const choice = once && (stickyOnce || once.inputs === text || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book)
       ? once.options : saved?.options ?? (fallbackQT ? defaultTranslation : undefined);
-    options = { ...(choice && choice.engine !== 'raw' ? choice : options) };
+    options = { ...(choice && choice.engine !== 'raw' ? choice : mediaOnly ? subtitleDefault : options) };
     translationEnabled = choice ? choice.engine !== 'raw' && choice.enabled !== false : true;
     scope = choice === once?.options && choice ? 'once' : saved?.scope ?? 'once';
     pickerOpen = false;
     engineSearch = '';
     dialog.showModal();
-    void loadEngine(options.engine);
+    if (!mediaOnly) void loadEngine(options.engine);
     try {
       engines = (await vbookGetSnapshot()).installed.filter(item => item.ext_type === 'translate');
+      if (mediaOnly) {
+        if (!engines.some(item => item.id === options.engine)) options.engine = engines[0]?.id ?? '';
+        if (options.engine) await loadEngine(options.engine);
+        else meta = undefined;
+      }
     } catch (error) {
       toast('error', String(error));
     }
@@ -251,7 +266,7 @@
       <button type="button" class="engine icon-label" aria-expanded={pickerOpen} aria-label={'Công cụ dịch · ' + (selectedEngine?.name ?? options.engine)}
         onclick={() => { pickerOpen = !pickerOpen; engineSearch = ''; }}>
         {@render engineBadge(selectedEngine ?? { id: options.engine, icon_data_url: '' })}
-        <span>{selectedEngine?.name ?? options.engine}</span><StudioIcon name="chevron" size={15} />
+        <span>{selectedEngine?.name ?? (options.engine || 'Chọn tiện ích dịch')}</span><StudioIcon name="chevron" size={15} />
       </button>
       <label class="translation-enabled">
         <span>Dịch</span><input type="checkbox" role="switch" class="preference-switch" bind:checked={translationEnabled} aria-label="Bật dịch" />
@@ -299,17 +314,17 @@
         {#each meta.styles as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}
       </select></label>
     {/if}
-    <label>Áp dụng cho
+    {#if !mediaOnly}<label>Áp dụng cho
       <select bind:value={scope}>
         <option value="once">Lần này</option>
         {#if scopeBook}<option value="book">Truyện này</option>{/if}
         {#if extension}<option value="extension">Nguồn này</option>{/if}
         <option value="all">Tất cả truyện</option>
       </select>
-    </label>
+    </label>{/if}
   </div>
   <footer class="dialog-actions">
-    <button type="button" class="button primary icon-label" disabled={translationEnabled && (loadingMeta || !options.to)} onclick={apply}>
+    <button type="button" class="button primary icon-label" disabled={translationEnabled && (loadingMeta || !options.engine || !options.to || mediaOnly && !meta)} onclick={apply}>
       <StudioIcon name="save" size={17} /> Lưu
     </button>
   </footer>

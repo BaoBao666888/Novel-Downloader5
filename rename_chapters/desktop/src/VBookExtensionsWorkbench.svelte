@@ -124,6 +124,7 @@
     onStorage: () => void;
     onBackToLibrary: () => void;
     onAiSettings?: () => void;
+    onVoiceSettings?: () => void;
     locale?: AppLocale;
     onUseTitles?: (titles: string[]) => boolean;
     onSendTitlesToTextOps?: (titles: string[]) => boolean;
@@ -139,7 +140,7 @@
     onSendTitlesToTextOps,
     onStorage,
     onBackToLibrary,
-    onAiSettings, locale = 'vi',
+    onAiSettings, onVoiceSettings, locale = 'vi',
     active,
     onFullscreenChange,
   }: Props = $props();
@@ -2045,9 +2046,16 @@
           externalReplacementsChanged.update(value => value + 1);
           return;
         }
-        exploreChap = { ...exploreChap, text: await cleanReaderText(book, unfilteredChapter) };
-        quickText = null;
-        if (quickVisible) await showQuickTranslation(exploreChap, true);
+        const current = exploreChap;
+        const text = await cleanReaderText(book, unfilteredChapter);
+        const quick = quickVisible ? await quickTranslateText(text, book) : null;
+        if (chapterUrl !== url || exploreChap !== current) return;
+        const previous = translatedText.get(chapterOriginal);
+        if (previous !== undefined && text !== chapterOriginal) {
+          translatedText = new Map(translatedText).set(text, previous);
+        }
+        quickText = quick;
+        exploreChap = { ...current, text };
         await tick();
         restoreSelectionScroll(ratio);
       },
@@ -3791,7 +3799,7 @@
         {#if exploreChap && (!chapterIssue || exploreChap.kind === 'media_tracks')}
           {#if exploreChap.kind === 'novel'}
             <article class="chapter-prose reader-prose" aria-busy={quickPending}>
-              {#if isAwaitingTranslation(chapterOriginal) || quickPending && !translatedText.has(chapterOriginal)}
+              {#if isAwaitingTranslation(chapterOriginal) || quickPending && quickText === null && !translatedText.has(chapterOriginal)}
                 <ReaderLoading message="Đang dịch chương" />
               {:else}
               <div bind:this={onlineParagraphs}><ReaderParagraphs text={chapterDisplay} anchor={listeningAnchor(quickBookKey(), chapterUrl)} {active} /></div>
@@ -3814,7 +3822,7 @@
               </div>
             {/key}
           {:else if exploreChap.kind === 'media_tracks'}
-            <VBookPlayback {locale} {onAiSettings} onPlayingChange={value => { mediaPlaying = value; }}
+            <VBookPlayback {locale} {onAiSettings} {onVoiceSettings} onPlayingChange={value => { mediaPlaying = value; }}
               {shortMode} repeatShort={!!shortFeed} onDoubleTap={shortMode ? saveShort : undefined} sourceExtension={exploreTarget.id}
               sourceBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
               subtitleBook={{ extension: exploreTarget.id, book_url: currentBookUrl(), chapter_url: chapterUrl, title: chapterTitle, book_title: exploreDetail?.name || chapterTitle }}

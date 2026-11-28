@@ -37,6 +37,8 @@ pub struct OfflineVoiceStatus {
 
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_voice;
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub(crate) use windows_voice::asr;
 
 #[tauri::command]
 pub fn offline_tts_status(app: AppHandle) -> Result<OfflineVoiceStatus, String> {

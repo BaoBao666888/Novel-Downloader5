@@ -4,7 +4,7 @@
   import StudioIcon from './StudioIcon.svelte';
   import { offlineTtsStatus, offlineTtsSynthesize, vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices, type InstalledExtension, type OfflineVoiceStatus, type VBookTtsVoice } from './studio';
   import {
-    extensionSpeechLimits, extensionSpeechMode, listeningPosition, listeningPreferences, listeningRequest, listeningWindow,
+    extensionSpeechLimits, extensionSpeechMode, listeningPosition, listeningPreferences, listeningRequest, listeningTextEdits, listeningWindow, mapSpeechOffset,
     maxSpeechRules, saveListeningPreferences, speechChunks, speechLimit, speechRuleLength,
     type ListenChapter, type ListeningPreferences, type ReaderListening, type SleepTimer, type SpeechChunk, type SpeechReplacement,
   } from './reader-listening';
@@ -82,6 +82,14 @@
     untrack(() => {
       if (changed) void begin(changed);
       else if (session) stop();
+    });
+  });
+  $effect(() => {
+    const edit = $listeningTextEdits;
+    untrack(() => {
+      if (edit && chapter?.anchor === edit.anchor && chapter.text !== edit.text) {
+        refreshSpeech(edit.text);
+      }
     });
   });
   $effect(() => {
@@ -261,6 +269,37 @@
     position = found >= 0 ? found : Math.max(0, segments.length - 1);
   }
 
+  function refreshSpeech(text = chapter?.text) {
+    if (!chapter || text === undefined) return;
+    const active = segments[position];
+    const old = chapter.text;
+    const committed = active && !previewing && (started || loading) && !waiting;
+    const offset = mapSpeechOffset(old, text, committed ? active.end : active?.start ?? 0);
+    try {
+      const tail = speechChunks(text.slice(offset), prefs, speechLimits.max).map(chunk => ({
+        ...chunk, start: offset + chunk.start, end: offset + chunk.end,
+      }));
+      const start = committed ? Math.min(offset, mapSpeechOffset(old, text, active.start)) : offset;
+      const previous = speechChunks(text.slice(0, start), prefs, speechLimits.max);
+      position = previous.length;
+      if (committed) previous.push({ ...active, start, end: offset });
+      segments = [...previous, ...tail];
+      chapter = { ...chapter, text };
+      // Existing audio was captured for the current passage. Future audio is
+      // keyed by its text and will be reused only if that text is still valid.
+      const next = committed ? tail[0] : undefined;
+      const engine = prefs.engine;
+      if (next && started && wanting && prefs.prefetch && speechLimits.preload && engine !== 'system') {
+        void availableVoices(engine).then(list => {
+          const voice = list.find(item => item.id === prefs.voice) ?? list[0];
+          if (voice && chapter?.text === text && prefs.engine === engine && segments[position + 1] === next) {
+            return requestedAudio(engine, voice.id, next.text);
+          }
+        }).catch(() => {});
+      }
+    } catch (cause) { issue = String(cause); }
+  }
+
   function resetAudio() {
     ++speakEpoch;
     waiting = false;
@@ -364,6 +403,7 @@
       : segments[position]?.text;
     if (!session || !wanting) return;
     if (!text) {
+      if (position > 0) { await ended(); return; }
       if (prefs.next && index + 1 < session.total) { await ended(); return; }
       fail('Chương này chưa có nội dung để đọc.');
       return;
@@ -428,7 +468,7 @@
     if (utterance && window.speechSynthesis?.paused) {
       window.speechSynthesis.resume();
       playing = true;
-    } else if (url && !audio.ended) {
+    } else if (url && !audio.ended && !waiting) {
       try { await audio.play(); } catch (cause) { fail(cause); }
     } else if (!loading && !waiting) await speak();
   }
@@ -666,7 +706,7 @@
       <section class="listen-details" aria-label="Từ thay thế">
           <h3>Từ thay thế</h3>
           <label class="auto-next"><input type="checkbox" class="preference-switch" role="switch" checked={prefs.removeDecorations}
-            onchange={event => updatePref({ removeDecorations: event.currentTarget.checked }, true)} />Bỏ dấu trang trí và ký tự ẩn</label>
+            onchange={event => { updatePref({ removeDecorations: event.currentTarget.checked }); refreshSpeech(); }} />Bỏ dấu trang trí và ký tự ẩn</label>
           <p class="scope-note">Để trống ô thay thế để trình nghe bỏ qua từ đó.</p>
           <div class="rule-list">
             {#each ruleDraft as rule, i (rule)}
@@ -684,7 +724,8 @@
             <button type="button" class="button icon-label" onclick={() => {
               const replacements = ruleDraft.filter(rule => rule.from.trim()).map(rule => ({ ...rule }));
               ruleDraft = replacements.map(rule => ({ ...rule }));
-              updatePref({ replacements }, true);
+              updatePref({ replacements });
+              refreshSpeech();
             }}><StudioIcon name="save" size={16} /> Lưu từ thay thế</button>
           </div>
       </section>

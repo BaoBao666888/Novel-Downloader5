@@ -6,7 +6,9 @@
   import { activeDanmaku, loadDanmaku, type DanmakuLine, type DanmakuSource } from './vbook-danmaku';
   import { translate as localize, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
-  import VideoAiSubtitles from './VideoAiSubtitles.svelte';
+  import VideoNarration from './VideoNarration.svelte';
+  import VideoSpeechCaptions from './VideoSpeechCaptions.svelte';
+  import { captionWindow, type SubtitleCue } from './video-subtitles';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import {
@@ -40,6 +42,7 @@
     volume: number;
     rate: number;
     preload: boolean;
+    cacheCaptionData: boolean;
     autoplay: boolean;
     next: boolean;
     autoSkip: boolean;
@@ -54,6 +57,7 @@
     volume: 0.85,
     rate: 1,
     preload: true,
+    cacheCaptionData: false,
     autoplay: true,
     next: true,
     autoSkip: false,
@@ -74,7 +78,7 @@
   }
 
   let {
-    source, locale = 'vi', onAiSettings,
+    source, locale = 'vi', onAiSettings, onVoiceSettings,
     kind,
     title,
     album,
@@ -113,6 +117,7 @@
   }: {
     locale?: AppLocale;
     onAiSettings?: () => void;
+    onVoiceSettings?: () => void;
     source: Playable | null;
     kind: string;
     title: string;
@@ -213,9 +218,17 @@
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let lastDubSeek = 0;
   let captionLines = $state<string[]>([]);
-  let subtitleCorpus = $state.raw<string[]>([]);
+  let timedCaptions = $state.raw<SubtitleCue[]>([]);
+  let recognized = $state.raw<SubtitleCue[]>([]);
+  let speechCaptionsEnabled = $state(false);
+  const speechLines = $derived(caption === 'asr' ? captionWindow(recognized, current, 0).map(cue => cue.text) : []);
+  const visibleCaptions = $derived(caption === 'asr' ? speechLines : captionLines);
+  const captionTimeWindow = $derived(Math.floor(current / 18) * 18);
+  const timedCorpus = $derived(caption === 'asr' ? recognized : timedCaptions);
+  const subtitleCorpus = $derived([...new Set(captionWindow(timedCorpus, Math.max(0, captionTimeWindow - 2), 48)
+    .slice(0, 90).map(cue => cue.text))]);
   let subtitleTranslations = $state.raw(new Map<string, string>());
-  let aiSubtitleTranslations = $state.raw(new Map<string, string>());
+  let narrationActive = $state(false);
   let translatingSubtitles = $state(false);
   let bulletSource = $state(0);
   const bulletsOn = $derived($prefs.bullets);
@@ -232,7 +245,6 @@
     line.time < bulletWindow + 52).map(line => line.text))].slice(0, 180));
   let seenCues = new WeakSet<TextTrackCue>();
   let cueText = new WeakMap<TextTrackCue, string>();
-  let subtitleSet = new Set<string>();
   let restoredPosition = false;
   let lastProgressReport = 0;
 
@@ -267,7 +279,8 @@
     return qual ? `${base} · ${qual}` : base;
   });
 
-  const anyCaptions = $derived(!!(tracks.length || hlsCaptions.length));
+  const originalCaptions = $derived(!!(tracks.length || hlsCaptions.length));
+  const anyCaptions = $derived(originalCaptions || speechCaptionsEnabled);
   const subtitleLabel = $derived(caption === 'off' ? 'Bật phụ đề' : 'Tắt phụ đề');
 
   const activeLyricIndex = $derived.by(() => {
@@ -462,7 +475,7 @@
     const element = media;
     const audio = dub;
     const needsDub = !!external && dubAudible;
-    const volume = $prefs.volume;
+    const volume = $prefs.volume * (narrationActive ? .27 : 1);
     const rate = $prefs.rate;
     const loop = repeatShort || audioOnly && $prefs.repeat === 'one';
     const isMuted = muted;
@@ -545,7 +558,7 @@
 
   function showSubtitles(includeCorpus = false) {
     const element = media;
-    if (!element || caption === 'off') return;
+    if (!element || caption === 'off' || caption === 'asr') return;
     const choice = caption.startsWith('file:')
       ? element.querySelectorAll('track')[Number(caption.slice(5))]?.track
       : Array.from(element.textTracks).find(track => (track.kind === 'subtitles' || track.kind === 'captions') && track.mode === 'hidden');
@@ -553,14 +566,16 @@
     if (lines.length !== captionLines.length || lines.some((line, index) => line !== captionLines[index])) {
       captionLines = lines;
     }
-    const length = subtitleSet.size;
+    const added: SubtitleCue[] = [];
     for (const cue of Array.from(includeCorpus ? choice?.cues ?? [] : choice?.activeCues ?? [])) {
       if (seenCues.has(cue)) continue;
       seenCues.add(cue);
       const text = subtitleValue(cue);
-      if (text && subtitleSet.size < 4000) subtitleSet.add(text);
+      if (text) {
+        added.push({ text, start: cue.startTime, end: cue.endTime });
+      }
     }
-    if (length !== subtitleSet.size) subtitleCorpus = [...subtitleSet];
+    if (added.length) timedCaptions = [...timedCaptions, ...added].sort((a, b) => a.start - b.start || a.end - b.end);
   }
 
   $effect(() => {
@@ -569,7 +584,7 @@
     const player = mainHls;
     void tracks;
     const listened = new Set<TextTrack>();
-    const changed = () => showSubtitles();
+    const changed = () => showSubtitles(true);
     const subscribe = () => {
       for (const track of Array.from(element?.textTracks ?? [])) {
         if (!listened.has(track)) {
@@ -579,11 +594,9 @@
       }
     };
     captionLines = [];
-    subtitleCorpus = [];
     subtitleTranslations = new Map();
-    aiSubtitleTranslations = new Map();
+    timedCaptions = [];
     translatingSubtitles = false;
-    subtitleSet = new Set();
     seenCues = new WeakSet();
     cueText = new WeakMap();
     let live = true;
@@ -607,6 +620,14 @@
     };
   });
 
+  $effect(() => {
+    if (originalCaptions) speechCaptions(false);
+  });
+  $effect(() => {
+    void captionScope;
+    untrack(() => speechCaptions(false));
+  });
+
   $effect(() => { onPlayingChange?.(playing && !loading && !busy); });
 
   $effect(() => {
@@ -623,12 +644,12 @@
       return;
     }
     caption =
-      (previousCaption.startsWith('file:') && tracks[Number(previousCaption.slice(5))]) ||
+      previousCaption === 'asr' && speechCaptionsEnabled || (previousCaption.startsWith('file:') && tracks[Number(previousCaption.slice(5))]) ||
       (previousCaption.startsWith('hls:') && hlsCaptions[Number(previousCaption.slice(4))])
         ? previousCaption
         : tracks.length
           ? 'file:0'
-          : 'hls:0';
+          : hlsCaptions.length ? 'hls:0' : 'asr';
   }
 
   $effect(() => { if (external) untrack(() => syncDub(true)); else dub?.pause(); });
@@ -792,6 +813,12 @@
     }
   }
 
+  function speechCaptions(value: boolean) {
+    speechCaptionsEnabled = value;
+    if (value) caption = 'asr';
+    else if (caption === 'asr') caption = 'off';
+  }
+
   function removeImportedCaption() {
     if (!importedCaption) return;
     URL.revokeObjectURL(importedCaption.track.src);
@@ -800,6 +827,7 @@
   }
 
   $effect(() => {
+    void captionScope;
     if (importedCaption && captionScope !== importedCaption.scope) {
       untrack(removeImportedCaption);
     }
@@ -820,11 +848,15 @@
     } catch (cause) { toast('error', String(cause)); }
   }
 
-  async function openAiSettings() {
+  async function openVideoSettings(action?: () => void) {
     settings?.close();
     media?.pause();
     if (expanded) await expand();
-    onAiSettings?.();
+    action?.();
+  }
+
+  function openVoiceSettings() {
+    void openVideoSettings(onVoiceSettings ?? onAiSettings);
   }
 
   onDestroy(() => {
@@ -1147,12 +1179,12 @@
           {/each}
         </div>
       {/if}
-      {#if captionLines.length}
+      {#if visibleCaptions.length}
         <div class="captions-overlay" aria-hidden="true" data-caption-size={$prefs.captionSize}
           data-caption-color={$prefs.captionColor} data-caption-bg={$prefs.captionBg}>
-          {#each captionLines as line}
-            {#if !translatingSubtitles || aiSubtitleTranslations.has(line) || subtitleTranslations.has(line) || !/\p{Script=Han}/u.test(line)}
-              <span>{aiSubtitleTranslations.get(line) ?? subtitleTranslations.get(line) ?? line}</span>
+          {#each visibleCaptions as line}
+            {#if !translatingSubtitles || subtitleTranslations.has(line)}
+              <span>{subtitleTranslations.get(line) ?? line}</span>
             {/if}
           {/each}
         </div>
@@ -1362,8 +1394,8 @@
       {/if}
       {#if !audioOnly}
         <div class="caption-tools">
-          <button type="button" class="button subtle icon-label" onclick={openAiSettings}>
-            <StudioIcon name="settings" size={17} /> {t('media.ai_settings')}
+          <button type="button" class="button subtle icon-label" onclick={openVoiceSettings}>
+            <StudioIcon name="settings" size={17} /> {t('media.voice_settings')}
           </button>
           <button type="button" class="button subtle icon-label" onclick={() => captionInput?.click()}>
             <StudioIcon name="plus" size={17} /> {t('media.attach_caption')}
@@ -1380,6 +1412,16 @@
           {/if}
           {#if !anyCaptions}<small>{t('media.no_captions')}</small>{/if}
         </div>
+        {#if !originalCaptions && effectiveSource}
+          <label class="media-checkbox">
+            <input type="checkbox" class="preference-switch" role="switch" bind:checked={$prefs.cacheCaptionData} />
+            {t('media.asr_cache')}
+          </label>
+          {#key captionScope}
+            <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media}
+              cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={cues => { recognized = cues; }} />
+          {/key}
+        {/if}
       {/if}
       {#if anyCaptions}
         <h3>Phụ đề</h3>
@@ -1389,6 +1431,7 @@
             <option value="off">Tắt</option>
             {#each tracks as track, index}<option value={'file:' + index}>{track.label}</option>{/each}
             {#each hlsCaptions as name, index}<option value={'hls:' + index}>{name}</option>{/each}
+            {#if speechCaptionsEnabled}<option value="asr">{t('media.asr_track')}</option>{/if}
           </select>
         </label>
         <div class="media-translation">
@@ -1399,10 +1442,8 @@
             onPending={pending => { translatingSubtitles = pending; }} onResult={values => { subtitleTranslations = values; }} />
         </div>
         {#if caption !== 'off'}
-          {#key JSON.stringify([subtitleBook?.chapter_url ?? source?.url, caption, tracks[Number(caption.slice(5))]?.src])}
-            <VideoAiSubtitles lines={subtitleCorpus} language={captionLanguage} {locale}
-              onResult={values => { aiSubtitleTranslations = values; }} />
-          {/key}
+          <VideoNarration {media} cues={caption === 'off' ? [] : timedCorpus} translations={subtitleTranslations} translationPending={translatingSubtitles}
+            volume={muted ? 0 : $prefs.volume} {locale} onActive={value => { narrationActive = value; }} onVoiceSettings={openVoiceSettings} />
         {/if}
         <label>
           Cỡ phụ đề

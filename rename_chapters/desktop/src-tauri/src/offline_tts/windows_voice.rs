@@ -23,6 +23,9 @@ use super::{
 #[path = "packs.rs"]
 mod packs;
 
+#[path = "windows_asr.rs"]
+pub(crate) mod asr;
+
 const LIBRARY: &str = "sherpa-onnx-c-api.dll";
 const VERSION: &CStr = c"1.12.40";
 const WORKER: &str = "--novel-studio-offline-voice";
