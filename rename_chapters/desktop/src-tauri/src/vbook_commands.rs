@@ -156,13 +156,17 @@ fn bundled_rust_runner(app: &AppHandle) -> Option<PathBuf> {
     (verified && binary.is_file()).then_some(binary)
 }
 
-fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
+pub(crate) fn trusted_rust_runner(app: &AppHandle) -> Option<PathBuf> {
     let dev_runner = (!crate::release_trust::required() && BUNDLED_RUNNER_SHA256.is_none())
         .then(|| std::env::var_os("NOVEL_STUDIO_VBOOK_RUST_RUNNER"))
         .flatten()
         .filter(|path| !path.is_empty())
         .map(PathBuf::from);
-    let rust_runner = dev_runner.or_else(|| bundled_rust_runner(app));
+    dev_runner.or_else(|| bundled_rust_runner(app))
+}
+
+fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
+    let rust_runner = trusted_rust_runner(app);
     let bridge_app = app.clone();
     let cookie_app = app.clone();
     CoreVBookExecutor::open_sidecar(!crate::release_trust::required() && is_mock_runner_enabled(), rust_runner, move || {

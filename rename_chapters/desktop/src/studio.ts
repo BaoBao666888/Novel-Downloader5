@@ -1961,15 +1961,22 @@ export const vbookChap = (
 export const vbookResolveTrack = (installedId: string, trackData: string) =>
   invoke<VBookResolvedTrack>('vbook_resolve_track', { installedId, trackData });
 export type VoicePerformance = 'auto' | 'light' | 'balanced';
+export type OfflineSpeakerVoice = Pick<VBookTtsVoice, 'id' | 'name' | 'language'>;
 export type OfflineVoiceStatus = {
-  supported: boolean; configured: boolean; runtime_ready: boolean; runtime_bytes: number;
-  selected: string | null; recommended: string; performance: VoicePerformance; threads: number;
-  models: { id: string; name: string; language: string; bytes: number; installed: boolean }[];
+  supported: boolean; configured: boolean; selected: string | null; speaker: string; language: string;
+  voices: OfflineSpeakerVoice[]; recommended: string; performance: VoicePerformance; threads: number;
+  models: {
+    id: string; name: string; language: string; bytes: number; installed: boolean; runtime_bytes: number;
+    languages: string[]; speakers: OfflineSpeakerVoice[]; license: string; license_url: string;
+  }[];
 };
 export const offlineTtsStatus = () => invoke<OfflineVoiceStatus>('offline_tts_status');
-export const changeOfflineTts = (model: string, enabled: boolean, performance: VoicePerformance, allowDownload: boolean) =>
-  invoke<OfflineVoiceStatus>('offline_tts_change', { model, enabled, performance, allowDownload });
-export const offlineTtsSynthesize = (text: string) => invoke<VBookTtsAudio>('offline_tts_synthesize', { text });
+export const changeOfflineTts = (model: string, enabled: boolean, performance: VoicePerformance, allowDownload: boolean,
+  speaker?: string, language?: string) =>
+  invoke<OfflineVoiceStatus>('offline_tts_change', { model, enabled, performance, allowDownload, speaker, language });
+export const offlineTtsSynthesize = (text: string, voice?: string, language?: string) =>
+  invoke<VBookTtsAudio>('offline_tts_synthesize', { text, voice, language });
+export const deleteOfflineTts = (model: string) => invoke<OfflineVoiceStatus>('offline_tts_delete', { model });
 
 export const vbookTtsVoices = (installedId: string) =>
   invoke<VBookTtsVoice[]>('vbook_tts_voices', { installedId });

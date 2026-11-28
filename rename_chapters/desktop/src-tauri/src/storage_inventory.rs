@@ -29,6 +29,7 @@ pub enum StorageItem {
     ChapterTranslation(String),
     ChapterTranslationEntry(String),
     TranslationMemory,
+    OfflineVoice(String),
     CatalogCache,
     Download(String),
     OfflineBook(String),
@@ -1067,6 +1068,19 @@ fn build_other_nodes(
     .flatten()
     .collect();
 
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        let voice_path = active.join(crate::offline_tts::DIRECTORY);
+        for (id, name, removable) in crate::offline_tts::list_storage() {
+            if let Some(mut node) = make_leaf(
+                &format!("sys-voice-{id}"), name, "Giọng và phụ đề tại máy", bytes(&voice_path.join(id)),
+            ) {
+                node.selection = removable.then(|| StorageItem::OfflineVoice(id.to_owned()));
+                data_children.push(node);
+            }
+        }
+    }
+
     for entry in directory_entries(vbook_dir) {
         let path = entry.path();
         let name = entry.file_name();
@@ -1220,6 +1234,9 @@ fn remove_item(app: &AppHandle, item: &StorageItem) -> Result<(), CoreError> {
         TranslationStore::new(crate::translate_commands::translate_workspace_dir(app)?);
     match item {
         StorageItem::Book(id) => crate::library_commands::purge_library_book(app, *id)?,
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        StorageItem::OfflineVoice(id) => crate::offline_tts::remove_model(app, id)?,
+
         StorageItem::LibraryBookEdits(id) => {
             crate::reader_edits::purge(
                 &library_dir,

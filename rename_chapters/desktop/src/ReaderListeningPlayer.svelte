@@ -16,14 +16,12 @@
   } = $props();
   const segmentPause = 300;
   const aiEngine = 'offline-ai';
-  let offline = $state<Pick<OfflineVoiceStatus, 'supported' | 'configured' | 'selected' | 'models'>>({
-    supported: false, configured: false, selected: null, models: [],
-  });
-  const aiVoice = $derived<VBookTtsVoice>(offline.models.find(model => model.id === offline.selected)
-    ?? { id: 'vais1000', name: 'Tiếng Việt', language: 'vi-VN' });
+  let offline = $state<OfflineVoiceStatus>();
   const sample = 'Chào bạn. Đây là giọng đọc thử trong Novel Studio.';
   const sourceLabels = { offline: 'Ngoại tuyến', online: 'Trực tuyến' };
   let prefs = $state(listeningPreferences().common);
+  const aiVoice = $derived(offline?.voices.find(model => model.id === prefs.voice)
+    ?? offline?.voices.find(model => model.id === offline?.speaker));
   let scope = $state<'common' | 'book'>('common');
   let ruleDraft = $state<SpeechReplacement[]>([]);
   let usingBookPreferences = $state(false);
@@ -194,7 +192,7 @@
       if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
       if (version !== prepareVersion) throw new Error('Lượt đọc đã thay đổi.');
       lastSynthesis = performance.now();
-      return engine === aiEngine ? offlineTtsSynthesize(text) : vbookTtsSynthesize(engine, text, voice);
+      return engine === aiEngine ? offlineTtsSynthesize(text, voice) : vbookTtsSynthesize(engine, text, voice);
     });
     synthQueue = result.then(() => {}, () => {});
     prepared = { key, result };
@@ -291,7 +289,7 @@
       const engine = prefs.engine;
       if (next && started && wanting && prefs.prefetch && speechLimits.preload && engine !== 'system') {
         void availableVoices(engine).then(list => {
-          const voice = list.find(item => item.id === prefs.voice) ?? list[0];
+          const voice = list.find(item => item.id === prefs.voice) ?? (engine === aiEngine ? aiVoice : list[0]);
           if (voice && chapter?.text === text && prefs.engine === engine && segments[position + 1] === next) {
             return requestedAudio(engine, voice.id, next.text);
           }
@@ -387,7 +385,7 @@
   }
 
   function availableVoices(engine: string) {
-    if (engine === aiEngine) return Promise.resolve([aiVoice]);
+    if (engine === aiEngine) return Promise.resolve(offline?.configured ? offline.voices : []);
     const cached = engineVoices.get(engine);
     if (cached) return cached;
     const loaded = vbookTtsVoices(engine);
@@ -398,7 +396,7 @@
 
   async function speak() {
     const text = previewing
-      ? speechChunks(prefs.engine === aiEngine && aiVoice.language.startsWith('en')
+      ? speechChunks(prefs.engine === aiEngine && aiVoice?.language.startsWith('en')
         ? 'Hello. This is the offline reading voice in Novel Studio.' : sample, { ...prefs, replacements: [] }, speechLimits.max)[0]?.text
       : segments[position]?.text;
     if (!session || !wanting) return;
@@ -435,7 +433,7 @@
     try {
       const list = await availableVoices(engine);
       if (epoch !== speakEpoch) return;
-      const voice = list.find(entry => entry.id === prefs.voice) ?? list[0];
+      const voice = list.find(entry => entry.id === prefs.voice) ?? (engine === aiEngine ? aiVoice : list[0]);
       if (!voice) throw new Error('Công cụ này chưa có giọng đọc.');
       const result = await requestedAudio(engine, voice.id, text);
       if (epoch !== speakEpoch) return;
@@ -640,7 +638,7 @@
           <label>Công cụ đọc
             <select value={prefs.engine} onchange={engineChanged}>
               <option value="system">Giọng hệ thống · Ngoại tuyến</option>
-              {#if offline.supported || prefs.engine === aiEngine}<option value={aiEngine}>Giọng AI · Ngoại tuyến</option>{/if}
+              {#if offline?.supported || prefs.engine === aiEngine}<option value={aiEngine}>Giọng AI · Ngoại tuyến</option>{/if}
               {#each engines as item (item.id)}<option value={item.id}>{item.name} · {sourceLabels[extensionSpeechMode(item)]}</option>{/each}
             </select>
           </label>
@@ -657,10 +655,10 @@
             </select>
           </label>
           <div class="voice-actions">
-            <button type="button" class="button icon-label" disabled={jumping || voiceLoading || (prefs.engine === aiEngine && !offline.configured)} onclick={tryVoice}>
+            <button type="button" class="button icon-label" disabled={jumping || voiceLoading || (prefs.engine === aiEngine && !offline?.configured)} onclick={tryVoice}>
               <StudioIcon name={previewing ? 'pause' : 'volume'} size={16} /> {previewing ? 'Dừng nghe thử' : 'Nghe thử'}
             </button>
-            {#if prefs.engine === aiEngine && offline.supported}
+            {#if prefs.engine === aiEngine && offline?.supported}
               <button type="button" class="button icon-label" onclick={() => { minimize(); onOfflineSettings(); }}>
                 <StudioIcon name="files" size={16} /> Quản lý giọng AI
               </button>
@@ -669,7 +667,7 @@
               <StudioIcon name="settings" size={16} /> Cài đặt nguồn
             </button>{/if}
           </div>
-          {#if prefs.engine === aiEngine && !offline.configured}
+          {#if prefs.engine === aiEngine && !offline?.configured}
             <small class="scope-note ai-note">Bật giọng đọc trong Cài đặt để dùng ngoại tuyến.</small>
           {/if}
           <label>Tốc độ · {prefs.speed.toFixed(2)}×

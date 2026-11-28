@@ -59,11 +59,11 @@
     loading = !!id;
     try {
       const result = !id ? [] : id === local
-        ? (offline?.models.filter(model => model.id === offline?.selected) ?? []).map(model => ({ ...model }))
+        ? offline?.voices ?? []
         : await vbookTtsVoices(id);
       if (epoch !== request) return;
       voices = result;
-      voice = result.find(item => item.id === previous)?.id ?? result[0]?.id ?? (id === local ? local : '');
+      voice = result.find(item => item.id === previous)?.id ?? (id === local ? offline?.speaker : undefined) ?? result[0]?.id ?? '';
     } catch (cause) { if (epoch === request) issue = String(cause); }
     finally { if (epoch === request) loading = false; }
   }
@@ -109,7 +109,7 @@
         if (text.length > (selected === local ? 480 : limits.max)) {
           throw Error(t('media.narration_length'));
         }
-        const result = selected === local ? await offlineTtsSynthesize(text)
+        const result = selected === local ? await offlineTtsSynthesize(text, selectedVoice)
           : await vbookTtsSynthesize(selected, text, selectedVoice);
         if (!live || cache.get(text) !== record) return;
         const bytes = Uint8Array.from(atob(result.base64_data), char => char.charCodeAt(0));

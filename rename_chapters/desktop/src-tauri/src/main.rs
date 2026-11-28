@@ -1052,6 +1052,7 @@ fn main() {
             offline_asr::offline_asr_decode,
             offline_tts::offline_tts_status,
             offline_tts::offline_tts_change,
+            offline_tts::offline_tts_delete,
             offline_tts::offline_tts_synthesize,
             vbook_commands::vbook_tts_voices,
             vbook_commands::vbook_tts_synthesize,

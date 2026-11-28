@@ -104,10 +104,10 @@ pub(super) fn voice_file(dir: &Path) -> Option<&'static str> {
 }
 
 #[derive(Clone, Serialize)]
-struct Progress {
-    id: &'static str,
-    bytes: usize,
-    total: usize,
+pub(super) struct Progress {
+    pub id: &'static str,
+    pub bytes: usize,
+    pub total: usize,
 }
 
 pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), CoreError> {

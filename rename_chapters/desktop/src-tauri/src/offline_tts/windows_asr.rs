@@ -16,6 +16,12 @@ const WORKER: &str = "--novel-studio-offline-captions";
 const MAX_BYTES: usize = 20 * 16_000 * 2;
 static DECODING: Mutex<()> = Mutex::new(());
 
+pub(super) fn try_pause() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    DECODING
+        .try_lock()
+        .map_err(|_| "Hãy dừng nhận dạng phụ đề trước khi gỡ model.".into())
+}
+
 pub(crate) fn status(root: &Path) -> (bool, usize) {
     let folder = root.join(DIRECTORY);
     let runtime_ready = packs::runtime_ready(&folder.join(packs::RUNTIME_DIR));

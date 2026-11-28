@@ -29,6 +29,7 @@ tempfile = "3"
 bzip2 = "0.5"
 dunce = "1"
 tar = { version = "=0.4.44", default-features = false }
+zip = { version = "=2.6.1", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 png = "0.18"

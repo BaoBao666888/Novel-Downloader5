@@ -197,11 +197,28 @@ pub(crate) fn download_voice_asset(
 ) -> Result<(), CoreError> {
     win_impl::WinHttpVBookTransport::new()?.fetch_checked(
         url,
-        60,
+        120,
         None,
         true,
         |request, _, _, _| {
             win_impl::stream_winhttp_body(request, None, max_bytes, &mut write)
+        },
+    )
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub(crate) fn read_release_range(url: &str, start: usize, len: usize) -> Result<Vec<u8>, CoreError> {
+    let end = start.checked_add(len).ok_or("Phạm vi tệp phát hành không hợp lệ.")?;
+    let headers = [("Range".to_owned(), format!("bytes={start}-{}", end - 1))];
+    win_impl::WinHttpVBookTransport::new()?.fetch_checked(
+        url, 120, Some(&headers), true, |request, status, _, range| {
+            let expected = format!("bytes {start}-{}/", end - 1);
+            let skip = match status {
+                206 if range.as_deref().is_some_and(|value| value.starts_with(&expected)) => 0,
+                200 => start,
+                _ => return Err("Kho phát hành trả phạm vi tệp không hợp lệ.".into()),
+            };
+            win_impl::read_window(request, skip, len)
         },
     )
 }
@@ -691,6 +708,27 @@ mod win_impl {
             Ok(())
         })?;
         Ok(bytes)
+    }
+
+    pub(super) fn read_window(
+        req: *mut c_void, mut skip: usize, len: usize,
+    ) -> Result<Vec<u8>, CoreError> {
+        let mut output = Vec::with_capacity(len);
+        let mut buffer = vec![0u8; 64 * 1024];
+        while output.len() < len {
+            let max = buffer.len().min(skip + len - output.len()) as u32;
+            let mut count = 0u32;
+            if unsafe { WinHttpReadData(req, buffer.as_mut_ptr().cast(), max, &mut count) } == 0 {
+                return Err(last_win_err("Không đọc được bộ chạy giọng").into());
+            }
+            if count == 0 {
+                return Err("Bộ chạy giọng tải về chưa đủ.".into());
+            }
+            let consumed = skip.min(count as usize);
+            skip -= consumed;
+            output.extend_from_slice(&buffer[consumed..count as usize]);
+        }
+        Ok(output)
     }
 
     pub(super) fn stream_winhttp_body(

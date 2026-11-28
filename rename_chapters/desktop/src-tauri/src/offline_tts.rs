@@ -20,15 +20,28 @@ pub struct OfflineVoiceModel {
     language: &'static str,
     bytes: usize,
     installed: bool,
+    runtime_bytes: usize,
+    languages: &'static [&'static str],
+    speakers: Vec<OfflineSpeakerVoice>,
+    license: &'static str,
+    license_url: &'static str,
+}
+
+#[derive(Serialize)]
+pub struct OfflineSpeakerVoice {
+    id: String,
+    name: String,
+    language: String,
 }
 
 #[derive(Serialize)]
 pub struct OfflineVoiceStatus {
     supported: bool,
     configured: bool,
-    runtime_ready: bool,
-    runtime_bytes: usize,
     selected: Option<String>,
+    speaker: String,
+    language: String,
+    voices: Vec<OfflineSpeakerVoice>,
     recommended: &'static str,
     performance: VoicePerformance,
     threads: usize,
@@ -39,6 +52,8 @@ pub struct OfflineVoiceStatus {
 mod windows_voice;
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub(crate) use windows_voice::asr;
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub(crate) use windows_voice::{list_storage, remove_model};
 
 #[tauri::command]
 pub fn offline_tts_status(app: AppHandle) -> Result<OfflineVoiceStatus, String> {
@@ -52,9 +67,10 @@ pub fn offline_tts_status(app: AppHandle) -> Result<OfflineVoiceStatus, String> 
         Ok(OfflineVoiceStatus {
             supported: false,
             configured: false,
-            runtime_ready: false,
-            runtime_bytes: 0,
             selected: None,
+            speaker: String::new(),
+            language: String::new(),
+            voices: Vec::new(),
             recommended: "",
             performance: VoicePerformance::Auto,
             threads: 0,
@@ -70,18 +86,36 @@ pub async fn offline_tts_change(
     enabled: bool,
     performance: VoicePerformance,
     allow_download: bool,
+    speaker: Option<String>,
+    language: Option<String>,
 ) -> Result<OfflineVoiceStatus, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         tauri::async_runtime::spawn_blocking(move || {
-            windows_voice::change(&app, &model, enabled, performance, allow_download)
+            windows_voice::change(
+                &app,
+                &model,
+                enabled,
+                performance,
+                allow_download,
+                speaker.as_deref(),
+                language.as_deref(),
+            )
         })
         .await
         .map_err(|err| err.to_string())?
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (app, model, enabled, performance, allow_download);
+        let _ = (
+            app,
+            model,
+            enabled,
+            performance,
+            allow_download,
+            speaker,
+            language,
+        );
         Err("Giọng AI tại máy hiện dùng trên Windows x64.".into())
     }
 }
@@ -97,16 +131,41 @@ pub struct OfflineTtsAudio {
 pub async fn offline_tts_synthesize(
     app: AppHandle,
     text: String,
+    voice: Option<String>,
+    language: Option<String>,
 ) -> Result<OfflineTtsAudio, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
-        tauri::async_runtime::spawn_blocking(move || windows_voice::synthesize(app, text))
-            .await
-            .map_err(|err| err.to_string())?
+        tauri::async_runtime::spawn_blocking(move || {
+            windows_voice::synthesize(app, text, voice.as_deref(), language.as_deref())
+        })
+        .await
+        .map_err(|err| err.to_string())?
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (app, text);
+        let _ = (app, text, voice, language);
+        Err("Giọng AI tại máy hiện dùng trên Windows x64.".into())
+    }
+}
+
+#[tauri::command]
+pub async fn offline_tts_delete(
+    app: AppHandle,
+    model: String,
+) -> Result<OfflineVoiceStatus, String> {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            remove_model(&app, &model)?;
+            offline_tts_status(app)
+        })
+        .await
+        .map_err(|err| err.to_string())?
+    }
+    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    {
+        let _ = (app, model);
         Err("Giọng AI tại máy hiện dùng trên Windows x64.".into())
     }
 }
