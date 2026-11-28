@@ -9,7 +9,7 @@ function sourceHost(value: string): string {
   }
 }
 
-export function extensionsForUrl(url: URL, installed: InstalledExtension[]) {
+export function extensionsForUrl(url: URL, installed: InstalledExtension[], strict = false) {
   const host = sourceHost(url.href);
   const candidates = installed.filter(ext => ext.scripts.detail || ext.scripts.toc || ext.scripts.chap || ext.scripts.article || ext.scripts.posts);
   const fallback: InstalledExtension[] = [];
@@ -29,5 +29,5 @@ export function extensionsForUrl(url: URL, installed: InstalledExtension[]) {
     const domain = sourceHost(ext.host || ext.source);
     if (domain && (host === domain || host.endsWith(`.${domain}`))) fallback.push(ext);
   }
-  return matches.length ? matches : fallback;
+  return matches.length || strict ? matches : fallback;
 }

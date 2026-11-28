@@ -49,9 +49,14 @@ pub(crate) fn decode(
     app: &AppHandle,
     pcm: &[u8],
     language: &str,
+    cancelled: &std::sync::atomic::AtomicBool,
 ) -> Result<Vec<crate::offline_asr::Cue>, String> {
     let _busy = DECODING.lock().map_err(|err| err.to_string())?;
-    if pcm.is_empty() || pcm.len() > MAX_BYTES || pcm.len() % 2 != 0 {
+    let stopped = || cancelled.load(std::sync::atomic::Ordering::Acquire);
+    if stopped() {
+        return Err("Đã dừng tạo phụ đề.".into());
+    }
+    if pcm.is_empty() || pcm.len() > MAX_BYTES || !pcm.len().is_multiple_of(2) {
         return Err("Đoạn âm thanh vượt giới hạn.".into());
     }
     let root = crate::app_storage::root(app)?;
@@ -91,11 +96,18 @@ pub(crate) fn decode(
         match child.try_wait() {
             Ok(Some(status)) if status.success() && sent.is_ok() => break,
             Ok(Some(_)) => return Err("Không nhận dạng được âm thanh bằng Whisper.".into()),
-            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(30)),
+            Ok(None) if !stopped() && Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(30))
+            }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("Nhận dạng âm thanh quá thời gian.".into());
+                return Err(if stopped() {
+                    "Đã dừng tạo phụ đề."
+                } else {
+                    "Nhận dạng âm thanh quá thời gian."
+                }
+                .into());
             }
         }
     }
@@ -154,7 +166,7 @@ pub(crate) fn run_worker() -> Option<i32> {
             .take((MAX_BYTES + 1) as u64)
             .read_to_end(&mut pcm)
             .ok()?;
-        if pcm.len() < 2 || pcm.len() > MAX_BYTES || pcm.len() % 2 != 0 {
+        if pcm.len() < 2 || pcm.len() > MAX_BYTES || !pcm.len().is_multiple_of(2) {
             return None;
         }
         let samples: Vec<_> = pcm

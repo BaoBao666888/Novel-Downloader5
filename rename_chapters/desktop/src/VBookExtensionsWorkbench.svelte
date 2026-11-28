@@ -1587,7 +1587,7 @@
     else toast('error', 'Chưa có nguồn đã cài hỗ trợ địa chỉ này.');
   }
 
-  async function openMatchedUrl(ext: InstalledExtension, url: string) {
+  export async function openMatchedUrl(ext: InstalledExtension, url: string) {
     if (urlDialog?.open) urlDialog.close();
     markSourceViewed(ext);
     selectSource(ext);
@@ -3822,8 +3822,9 @@
               </div>
             {/key}
           {:else if exploreChap.kind === 'media_tracks'}
-            <VBookPlayback {locale} {onAiSettings} {onVoiceSettings} onPlayingChange={value => { mediaPlaying = value; }}
+            <VBookPlayback {active} {locale} {onAiSettings} {onVoiceSettings} onPlayingChange={value => { mediaPlaying = value; }}
               {shortMode} repeatShort={!!shortFeed} onDoubleTap={shortMode ? saveShort : undefined} sourceExtension={exploreTarget.id}
+              sourceLanguage={exploreDetail?.language || exploreTarget.locale}
               sourceBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
               subtitleBook={{ extension: exploreTarget.id, book_url: currentBookUrl(), chapter_url: chapterUrl, title: chapterTitle, book_title: exploreDetail?.name || chapterTitle }}
               source={playerSource} kind={exploreChap.media_kind} title={displayed(chapterTitle)}

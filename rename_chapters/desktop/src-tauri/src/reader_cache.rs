@@ -143,16 +143,24 @@ pub fn purge_book(
 }
 
 pub fn save(slot: Option<&Path>, label: &CacheLabel, value: &impl Serialize, token: u64) {
+    if let Some(slot) = slot {
+        let _ = save_checked(slot, label, value, token);
+    }
+}
+
+pub fn save_checked(
+    slot: &Path,
+    label: &CacheLabel,
+    value: &impl Serialize,
+    token: u64,
+) -> Result<(), String> {
     let generation = CACHE_GENERATION
         .lock()
         .unwrap_or_else(|err| err.into_inner());
     if *generation != token {
-        return;
+        return Err("Bộ nhớ đệm đã thay đổi. Mở lại video để lưu phụ đề.".into());
     }
-    if let Some(slot) = slot
-        && fs::create_dir_all(slot).is_ok()
-        && write_json(&slot.join("label.json"), label).is_ok()
-    {
-        let _ = write_json(&slot.join("value.json"), value);
-    }
+    fs::create_dir_all(slot).map_err(|err| err.to_string())?;
+    write_json(&slot.join("label.json"), label).map_err(|err| err.to_string())?;
+    write_json(&slot.join("value.json"), value).map_err(|err| err.to_string())
 }

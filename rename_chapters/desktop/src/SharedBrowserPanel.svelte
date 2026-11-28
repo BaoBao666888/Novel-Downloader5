@@ -5,16 +5,21 @@
   import { onMount, tick } from 'svelte';
   import StudioIcon from './StudioIcon.svelte';
   import { toast } from './toasts';
+  import { extensionsForUrl } from './vbook-url';
   import {
     checkpointSharedBrowser, getSharedBrowserState, sharedBrowserAction, sharedBrowserAddBookmark,
     sharedBrowserClearBrowsingData, sharedBrowserClearHistory, sharedBrowserClearSearches,
     sharedBrowserCloseTab, sharedBrowserDeleteHistoryEntry, sharedBrowserFocusTab,
     sharedBrowserNavigate, sharedBrowserOpen, sharedBrowserRemoveBookmark, sharedBrowserRestoreSession,
     sharedBrowserSetPrefs, sharedBrowserSetViewport, sharedBrowserSetZoom, sharedBrowserTranslateTab,
-    studioBrowserTabLimit, type BrowserBounds, type SharedBrowserSnapshot,
+    studioBrowserTabLimit, vbookGetSnapshot, type InstalledExtension, type BrowserBounds, type SharedBrowserSnapshot,
   } from './studio';
 
-  let { active = true }: { active?: boolean } = $props();
+  let { active = true, onOpenSource }: {
+    active?: boolean; onOpenSource?: (url: string, extension: InstalledExtension) => void | Promise<void>;
+  } = $props();
+  let installed = $state.raw<InstalledExtension[]>([]);
+  let sourcesDialog: HTMLDialogElement;
   type Panel = 'tabs' | 'tools' | 'bookmarks' | 'history' | 'clear-data';
   let snapshot = $state<SharedBrowserSnapshot | null>(null);
   let address = $state('');
@@ -34,6 +39,36 @@
   const activeTab = $derived(tabs.find(tab => tab.id === snapshot?.active_tab_id) ?? null);
   const showingPage = $derived(Boolean(activeTab && !fresh));
   const tabsFull = $derived(tabs.length >= studioBrowserTabLimit);
+  const sourceMatches = $derived.by(() => {
+    if (!showingPage || !onOpenSource || !activeTab) return [];
+    try {
+      const url = new URL(activeTab.url);
+      return /^https?:$/.test(url.protocol) && !url.username && !url.password
+        ? extensionsForUrl(url, installed, true) : [];
+    } catch { return []; }
+  });
+  $effect(() => {
+    if (!active || !onOpenSource) return;
+    let live = true;
+    const refresh = () => void vbookGetSnapshot().then(data => { if (live) installed = data.installed; }).catch(() => {});
+    refresh();
+    window.addEventListener('novel-studio-vbook-changed', refresh);
+    return () => { live = false; window.removeEventListener('novel-studio-vbook-changed', refresh); };
+  });
+
+  function openInSource(source?: InstalledExtension) {
+    if (!source && sourceMatches.length > 1) {
+      panelActive = true;
+      sourcesDialog.showModal();
+      return;
+    }
+    const found = source ?? sourceMatches[0];
+    const address = activeTab?.url;
+    if (!found || !address || !sourceMatches.some(item => item.id === found.id)) return;
+    if (sourcesDialog.open) sourcesDialog.close();
+    void onOpenSource?.(address, found);
+  }
+
   const bookmarks = $derived(snapshot?.bookmarks ?? []);
   const history = $derived(snapshot?.history ?? []);
   const filteredHistory = $derived.by(() => {
@@ -313,6 +348,10 @@
           <StudioIcon name="search" size={17} />
         </button>
       </form>
+      {#if sourceMatches.length}
+        <button class="icon-button source-link" type="button" title="Mở trong Thư viện" aria-label="Mở trong Thư viện"
+          onclick={() => openInSource()}><StudioIcon name="reader" size={19} /></button>
+      {/if}
       {#if showingPage}
         <button class="icon-button" type="button" aria-label="Lưu dấu trang" title="Lưu dấu trang" disabled={busy || !activeTab} onclick={saveBookmark}>
           <StudioIcon name="bookmark" size={18} />
@@ -451,7 +490,20 @@
     {/if}
 </dialog>
 
+<dialog bind:this={sourcesDialog} onclose={() => { panelActive = false; }} class="source-choice" aria-label="Mở trong Thư viện">
+  <header><strong>Chọn nguồn</strong><button type="button" class="studio-icon-btn" aria-label="Đóng" onclick={() => sourcesDialog.close()}><StudioIcon name="close" /></button></header>
+  {#each sourceMatches as item (item.id)}
+    <button type="button" class="button subtle icon-label" onclick={() => openInSource(item)}>
+      <StudioIcon name="reader" size={16} /> {item.name}
+    </button>
+  {/each}
+</dialog>
+
 <style>
+  .source-link { color: var(--accent); }
+  .source-choice[open] { display: grid; gap: 8px; width: min(88vw, 350px); }
+  .source-choice header { display: flex; align-items: center; justify-content: space-between; }
+
   .browser {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);

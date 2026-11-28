@@ -17,6 +17,7 @@
   import AiToolSettings from './AiToolSettings.svelte';
   import ReaderAiChat from './ReaderAiChat.svelte';
   import OfflineVoiceSettings from "./OfflineVoiceSettings.svelte";
+  import VideoSpeechCaptions from "./VideoSpeechCaptions.svelte";
   import ReaderListeningPlayer from "./ReaderListeningPlayer.svelte";
   import { forgetListeningBook } from "./reader-listening";
   import SharedBrowserPanel from './SharedBrowserPanel.svelte';
@@ -129,13 +130,21 @@
   let formatInput = $state<HTMLInputElement | undefined>(undefined);
   let confirmation = $state<HTMLDialogElement | undefined>(undefined);
   let lineConfirmation = $state<HTMLDialogElement | undefined>(undefined);
-  const settingsGroups = ['general', 'appearance', 'ai', 'translation', 'downloads', 'reader', 'voice', 'storage', 'web', 'runtime'] as const;
+  const settingsGroups = ['general', 'appearance', 'ai', 'translation', 'downloads', 'reader', 'storage', 'web', 'runtime'] as const;
   type SettingsGroup = typeof settingsGroups[number];
   const settingsIcons: Record<SettingsGroup, IconName> = {
     general: 'sliders', appearance: 'sun', ai: 'chat', translation: 'translate', downloads: 'download',
-    reader: 'reader', voice: 'headphones', storage: 'storage', web: 'browser', runtime: 'runtime',
+    reader: 'reader', storage: 'storage', web: 'browser', runtime: 'runtime',
   };
   let settingsGroup = $state<SettingsGroup>('general');
+  let aiSection = $state<'chat' | 'voice' | 'captions'>('chat');
+  const aiSections = [
+    { id: 'chat', icon: 'chat', key: 'settings.ai_chat' },
+    { id: 'voice', icon: 'headphones', key: 'settings.group_voice' },
+    { id: 'captions', icon: 'captions', key: 'media.asr_title' },
+  ] as const;
+  function showVoiceSettings() { aiSection = 'voice'; showSettings('ai'); }
+  function showChatSettings() { aiSection = 'chat'; showSettings('ai'); }
   let settingsMenuOpen = $state(false);
   let runtimeStatus = $state<VBookRunnerStatus | null>(null);
   let integrity = $state<ReleaseIntegrityStatus>();
@@ -566,7 +575,7 @@
   </button>
 </header>
 
-<ReaderListeningPlayer onOfflineSettings={() => showSettings('voice')} inBrowser={mode === 'browser'} onSourceSettings={async (id) => {
+<ReaderListeningPlayer onOfflineSettings={showVoiceSettings} inBrowser={mode === 'browser'} onSourceSettings={async (id) => {
   changeArea('library');
   changeLibraryTool('vbook');
   await tick();
@@ -612,7 +621,7 @@
   {/if}
   {#if visited.has('vbook')}
     <div hidden={mode !== 'vbook'}>
-      <VBookExtensionsWorkbench locale={uiPrefs.locale} onAiSettings={() => showSettings('ai')} onVoiceSettings={() => showSettings('voice')} active={mode === 'vbook'} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} onSendTitlesToTextOps={sendOnlineTitlesToTextOps} />
+      <VBookExtensionsWorkbench locale={uiPrefs.locale} onAiSettings={showChatSettings} onVoiceSettings={showVoiceSettings} active={mode === 'vbook'} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} onSendTitlesToTextOps={sendOnlineTitlesToTextOps} />
     </div>
   {/if}
   {#if mode === 'storage'}
@@ -640,13 +649,18 @@
     <div hidden={mode !== 'merge'}><MergeWorkbench parentBusy={busy !== null} /></div>
   {/if}
   {#if visited.has('browser')}
-    <div hidden={mode !== 'browser'}><SharedBrowserPanel active={mode === 'browser'} /></div>
+    <div hidden={mode !== 'browser'}><SharedBrowserPanel active={mode === 'browser'} onOpenSource={async (url, source) => {
+      changeArea('library');
+      changeLibraryTool('vbook');
+      await tick();
+      await online?.openMatchedUrl(source, url);
+    }} /></div>
   {/if}
   {#if visited.has('wikidich')}
     <div hidden={mode !== 'wikidich'}><WikiWorkspace onRecover={() => recovery.open()} {recoveredWiki} active={mode === 'wikidich'} parentBusy={busy !== null} /></div>
   {/if}
   {#if visited.has('chat')}
-    <div hidden={mode !== 'chat'}><ReaderAiChat embedded active={mode === 'chat'} onSettings={() => showSettings('ai')} /></div>
+    <div hidden={mode !== 'chat'}><ReaderAiChat embedded active={mode === 'chat'} onSettings={showChatSettings} /></div>
   {/if}
   {#if mode === 'settings'}
 <section class="settings-page" aria-labelledby="studio-settings-title">
@@ -819,7 +833,19 @@
     {#if integrity?.detail}<p class="notice error" role="status">{integrity.detail}</p>{/if}
   </section>
   {:else if settingsGroup === 'ai'}
-    <AiToolSettings locale={uiPrefs.locale} onInstall={async () => {
+    <nav class="mode-switch ai-settings-switch" aria-label={t('settings.group_ai')}>
+      {#each aiSections as section (section.id)}
+        <button type="button" aria-pressed={aiSection === section.id} onclick={() => { aiSection = section.id; }}>
+          <StudioIcon name={section.icon} size={17} /> {t(section.key)}
+        </button>
+      {/each}
+    </nav>
+    {#if aiSection === 'voice'}
+      <OfflineVoiceSettings locale={uiPrefs.locale} />
+    {:else if aiSection === 'captions'}
+      <section class="panel settings-panel"><VideoSpeechCaptions manager locale={uiPrefs.locale} /></section>
+    {:else}
+      <AiToolSettings locale={uiPrefs.locale} onInstall={async () => {
       changeArea('library');
       changeLibraryTool('vbook');
       await tick();
@@ -830,10 +856,9 @@
       await tick();
       await online?.openListeningExtensionSettings(id);
     }} />
+    {/if}
   {:else if settingsGroup === 'downloads' || settingsGroup === 'reader'}
     <ReaderBehaviorSettings section={settingsGroup} />
-  {:else if settingsGroup === 'voice'}
-    <OfflineVoiceSettings locale={uiPrefs.locale} />
   {:else if settingsGroup === 'storage'}
     <StorageLocationSettings onInventory={showReaderStorage} />
   {:else if settingsGroup === 'web'}

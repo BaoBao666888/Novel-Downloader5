@@ -21,7 +21,7 @@
   import StudioIcon from './StudioIcon.svelte';
   import { readerBehavior } from './reader-behavior';
   import { toast } from './toasts';
-  import { cleanReaderText, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
+  import { offlineAsrStart, offlineAsrStop, cleanReaderText, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
   import {
     defaultTranslation, externalReplacementsChanged, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderAuthors, translateReaderValues,
     type ReaderTextKind, type ReaderTranslation, type TranslationScope,
@@ -31,8 +31,8 @@
   const subtitleDefault = { ...defaultTranslation, engine: "", from: "" };
 
   let {
-    active = true, scopeBook = '', extension = '', sourceLanguage = '', chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
-    text, tocText = noText, titles = noText, authors = noText, fallbackQT = false, kind, onResult, onAuthors, onOriginal, onPending,
+    active = true, scopeBook = '', extension = '', sourceLanguage = '', allowSubtitleBuiltins = false, chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
+    text, tocText = noText, titles = noText, authors = noText, fallbackQT = false, kind, onResult, onAuthors, onOriginal, onPending, onProgress, mediaSelection, onApply,
   }: {
     active?: boolean;
     stickyOnce?: boolean;
@@ -40,6 +40,7 @@
     scopeBook?: string;
     extension?: string;
     sourceLanguage?: string;
+    allowSubtitleBuiltins?: boolean;
     chapterIdentity?: string;
     text: string[];
     tocText?: string[];
@@ -49,6 +50,9 @@
     onAuthors?: (values: Map<string, string>) => void;
     onOriginal?: () => void;
     onPending?: (pending: boolean) => void;
+    onProgress?: (count: number, total: number) => void;
+    mediaSelection?: ReaderTranslation | null;
+    onApply?: (settings: ReaderTranslation) => void;
     kind: ReaderTextKind;
     onResult: (values: Map<string, string>, engine?: string, settings?: ReaderTranslation) => void;
   } = $props();
@@ -66,7 +70,7 @@
     { id: 'dichngay', name: 'Dịch Ngay', icon_data_url: '' },
   ];
   const mediaOnly = $derived(kind === 'subtitles');
-  const engineList = $derived(mediaOnly ? engines : [...builtinEngines, ...engines]);
+  const engineList = $derived(mediaOnly && !allowSubtitleBuiltins ? engines : [...builtinEngines, ...engines]);
   const selectedEngine = $derived(engineList.find(entry => entry.id === options.engine));
   const visibleEngines = $derived(engineList.filter(entry => entry.name.toLocaleLowerCase().includes(engineSearch.trim().toLocaleLowerCase())));
   let scope = $state<TranslationScope>('once');
@@ -86,19 +90,20 @@
     const names = authors;
     const bookTitles = titles;
     const enabled = active;
-    const selection = once && (stickyOnce || once.inputs === inputs || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book) ? once.options : saved?.options ?? (fallbackQT ? defaultTranslation : undefined);
+    const selection = once && (stickyOnce || once.inputs === inputs || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book) ? once.options : saved?.options ?? mediaSelection ?? (fallbackQT ? defaultTranslation : undefined);
     const trusted = $readerBehavior.trustSourceLanguage;
     const source = sourceLanguage;
     const context = kind;
     const revision = selection?.engine === 'qt' ? $quickDictionaryChanges
       : selection?.engine === 'dichngay' ? $dichNgayNamesChanged : $externalReplacementsChanged;
     const request = ++runId;
-    if (!enabled) return;
+    if (!enabled) { untrack(() => { onPending?.(false); onProgress?.(0, 0); }); return; }
     const raw = !selection || selection.enabled === false || selection.engine === 'raw';
     if (raw) {
       untrack(() => {
         busy = false;
         onPending?.(false);
+        onProgress?.(0, 0);
         onResult(new Map());
         onAuthors?.(new Map());
         if (selection?.enabled === false || selection?.engine === 'raw') onOriginal?.();
@@ -129,18 +134,29 @@
       onResult(result, selection.engine, selection);
       onAuthors?.(authorResult);
     };
-    const waiting = jobs.some(job => job.missing.length);
+    const total = jobs.reduce((count, job) => count + job.missing.length, 0);
+    const waiting = total > 0;
     untrack(() => {
       busy = waiting;
       onPending?.(waiting);
+      onProgress?.(0, total);
       if (!waiting) publish();
     });
     if (!waiting) return;
 
+    let session: string | undefined;
+    const stop = () => {
+      if (session) { void offlineAsrStop(session).catch(() => {}); session = undefined; }
+    };
     const apply = setTimeout(async () => {
       const current = () => request === runId;
       if (!current()) return;
       try {
+        if (context === 'subtitles' && selection.engine !== 'qt' && selection.engine !== 'dichngay') {
+          session = await offlineAsrStart();
+          if (!current()) { stop(); return; }
+        }
+        let count = 0;
         for (const { missing, kind, output, key } of jobs) {
           if (!missing.length) continue;
           let values: Map<string, string>;
@@ -150,7 +166,8 @@
             const cleanChapter = book && kind === 'chapterContent' && selection.engine !== 'qt' && selection.engine !== 'dichngay';
             const rawKey = (text: string) => JSON.stringify([prefix, 'before-cleanup', text]);
             const pending = cleanChapter ? missing.filter(text => !completed.has(rawKey(text))) : missing;
-            values = await translateReaderValues(pending, selection, kind, source, trusted, current, book);
+            values = await translateReaderValues(pending, selection, kind, source, trusted, current, book, session,
+              processed => { if (current()) onProgress?.(count + processed, total); });
             if (!current()) return;
             if (cleanChapter) {
               for (const text of missing) {
@@ -162,6 +179,8 @@
             }
           }
           if (!current()) return;
+          count += missing.length;
+          onProgress?.(count, total);
           for (const text of missing) {
             const value = values.get(text) ?? text;
             remember(key(text), value);
@@ -175,13 +194,14 @@
           toast('error', String(error));
         }
       } finally {
+        stop();
         if (current()) {
           busy = false;
           onPending?.(false);
         }
       }
     }, 70);
-    return () => { clearTimeout(apply); if (request === runId) runId += 1; };
+    return () => { clearTimeout(apply); if (request === runId) runId += 1; stop(); };
   });
 
   async function loadEngine(selected: string, changed = false) {
@@ -216,8 +236,8 @@
   async function open() {
     const saved = mediaOnly ? undefined : storedTranslation($readerTranslations, scopeBook, extension);
     const choice = once && (stickyOnce || once.inputs === text || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book)
-      ? once.options : saved?.options ?? (fallbackQT ? defaultTranslation : undefined);
-    options = { ...(choice && choice.engine !== 'raw' ? choice : mediaOnly ? subtitleDefault : options) };
+      ? once.options : saved?.options ?? mediaSelection ?? (fallbackQT ? defaultTranslation : undefined);
+    options = { ...(choice && choice.engine !== 'raw' ? choice : mediaOnly ? (allowSubtitleBuiltins ? defaultTranslation : subtitleDefault) : options) };
     translationEnabled = choice ? choice.engine !== 'raw' && choice.enabled !== false : true;
     scope = choice === once?.options && choice ? 'once' : saved?.scope ?? 'once';
     pickerOpen = false;
@@ -227,7 +247,7 @@
     try {
       engines = (await vbookGetSnapshot()).installed.filter(item => item.ext_type === 'translate');
       if (mediaOnly) {
-        if (!engines.some(item => item.id === options.engine)) options.engine = engines[0]?.id ?? '';
+        if (!engineList.some(item => item.id === options.engine)) options.engine = engineList[0]?.id ?? '';
         if (options.engine) await loadEngine(options.engine);
         else meta = undefined;
       }
@@ -239,7 +259,10 @@
   function apply() {
     dialog.close();
     const selection = { ...options, enabled: translationEnabled };
-    if (scope !== 'once') {
+    if (mediaOnly) {
+      if (onApply) onApply(selection);
+      else once = { inputs: text, book: scopeBook, chapter: chapterIdentity, options: selection };
+    } else if (scope !== 'once') {
       once = undefined;
       rememberTranslation(scope, scopeBook, extension, selection);
     } else {
@@ -324,7 +347,7 @@
     </label>{/if}
   </div>
   <footer class="dialog-actions">
-    <button type="button" class="button primary icon-label" disabled={translationEnabled && (loadingMeta || !options.engine || !options.to || mediaOnly && !meta)} onclick={apply}>
+    <button type="button" class="button primary icon-label" disabled={translationEnabled && (loadingMeta || !options.engine || !options.to || mediaOnly && !builtin && !meta)} onclick={apply}>
       <StudioIcon name="save" size={17} /> Lưu
     </button>
   </footer>

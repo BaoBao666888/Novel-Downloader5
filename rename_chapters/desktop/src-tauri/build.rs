@@ -12,9 +12,28 @@ fn bundle_dich_ngay_dictionary() -> io::Result<()> {
     Ok(())
 }
 
+fn bundle_qt_dictionaries() -> io::Result<()> {
+    println!("cargo:rerun-if-env-changed=NOVEL_STUDIO_QT_PACKS");
+    let source = env::var_os("NOVEL_STUDIO_QT_PACKS").map(PathBuf::from);
+    let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
+    for kind in ["hanviet", "phrases", "names", "pronouns", "rules"] {
+        let name = format!("{kind}.qtd");
+        let dest = output.join(&name);
+        if let Some(input) = &source {
+            let file = input.join(&name);
+            println!("cargo:rerun-if-changed={}", file.display());
+            std::fs::copy(file, dest)?;
+        } else {
+            std::fs::write(dest, [])?;
+        }
+    }
+    Ok(())
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=NOVEL_STUDIO_BUNDLED_RUNNER_SHA256");
     println!("cargo:rerun-if-env-changed=NOVEL_STUDIO_REQUIRE_RELEASE_SIGNATURE");
+    bundle_qt_dictionaries().expect("failed to package default QT packs");
     bundle_dich_ngay_dictionary().expect("failed to package the reader Hán–Việt dictionary");
     println!("cargo:rerun-if-changed=../../icon.ico");
     if std::env::var_os("CARGO_FEATURE_CUSTOM_PROTOCOL").is_some() {

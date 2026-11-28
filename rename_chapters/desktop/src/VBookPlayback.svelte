@@ -8,7 +8,9 @@
   import type { AppLocale } from './ui-prefs';
   import VideoNarration from './VideoNarration.svelte';
   import VideoSpeechCaptions from './VideoSpeechCaptions.svelte';
-  import { captionWindow, type SubtitleCue } from './video-subtitles';
+  import VideoTranscript from './VideoTranscript.svelte';
+  import { languageCode } from './reader-translation';
+  import { captionWindow, subtitleCueId, type SubtitleCue } from './video-subtitles';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import {
@@ -29,7 +31,7 @@
   } from './vbook-playback';
   import {
     vbookFetchMediaResource,
-    vbookFetchSubtitle, type SubtitleBookContext,
+    vbookFetchSubtitle, getVideoCaptionEdits, saveVideoCaptionEdits, type SubtitleBookContext, type VideoCaptionEdits,
     vbookRegisterMedia,
     vbookReleaseMedia,
     type VBookTrackEntry,
@@ -78,7 +80,7 @@
   }
 
   let {
-    source, locale = 'vi', onAiSettings, onVoiceSettings,
+    source, active = true, locale = 'vi', onAiSettings, onVoiceSettings,
     kind,
     title,
     album,
@@ -108,6 +110,7 @@
     onProgress,
     onPlayingChange,
     sourceExtension = '',
+    sourceLanguage = '',
     sourceBook = '',
     subtitleBook,
     shortMode = false,
@@ -115,6 +118,7 @@
     onDoubleTap,
     onError,
   }: {
+    active?: boolean;
     locale?: AppLocale;
     onAiSettings?: () => void;
     onVoiceSettings?: () => void;
@@ -148,6 +152,7 @@
     onProgress?: (permille: number) => void;
     onPlayingChange?: (playing: boolean) => void;
     sourceExtension?: string;
+    sourceLanguage?: string;
     sourceBook?: string;
     subtitleBook?: SubtitleBookContext;
     shortMode?: boolean;
@@ -217,11 +222,11 @@
   let controlsVisible = $state(true);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let lastDubSeek = 0;
-  let captionLines = $state<string[]>([]);
+  let captionLines = $state.raw<SubtitleCue[]>([]);
   let timedCaptions = $state.raw<SubtitleCue[]>([]);
   let recognized = $state.raw<SubtitleCue[]>([]);
   let speechCaptionsEnabled = $state(false);
-  const speechLines = $derived(caption === 'asr' ? captionWindow(recognized, current, 0).map(cue => cue.text) : []);
+  const speechLines = $derived(caption === 'asr' ? captionWindow(recognized, current, 0) : []);
   const visibleCaptions = $derived(caption === 'asr' ? speechLines : captionLines);
   const captionTimeWindow = $derived(Math.floor(current / 18) * 18);
   const timedCorpus = $derived(caption === 'asr' ? recognized : timedCaptions);
@@ -230,6 +235,9 @@
   let subtitleTranslations = $state.raw(new Map<string, string>());
   let narrationActive = $state(false);
   let translatingSubtitles = $state(false);
+  let subtitleProgress = $state({ count: 0, total: 0 });
+  let subtitleTrackSettings = '';
+
   let bulletSource = $state(0);
   const bulletsOn = $derived($prefs.bullets);
   let bulletsLoaded = $state.raw<DanmakuLine[]>([]);
@@ -240,6 +248,57 @@
   const activeBullets = $derived(bulletsOn ? activeDanmaku(bulletsLoaded, bulletClock) : []);
   const bulletLanguage = $derived(bulletSources[bulletSource]?.language || '');
   const captionLanguage = $derived(caption.startsWith('file:') ? tracks[Number(caption.slice(5))]?.language || '' : '');
+  const chineseCaptions = $derived(languageCode(captionLanguage) === 'zh' || languageCode(sourceLanguage) === 'zh'
+    || subtitleCorpus.some(text => /\p{Script=Han}/u.test(text) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)));
+  const newEdits = (): VideoCaptionEdits => ({ overrides: {}, replacements: {} });
+  let captionEdits = $state.raw<VideoCaptionEdits>(newEdits());
+  let captionEditGeneration = $state<number>();
+  let transcript: ReturnType<typeof VideoTranscript>;
+  const captionAppearance = $derived({
+    size: captionEdits.size ?? $prefs.captionSize, color: captionEdits.color ?? $prefs.captionColor,
+    background: captionEdits.background ?? $prefs.captionBg,
+  });
+
+  $effect(() => {
+    const book = subtitleBook;
+    if (!book) return;
+    let live = true;
+    captionEditGeneration = undefined;
+    captionEdits = newEdits();
+    void getVideoCaptionEdits(book).then(([edits, generation]) => {
+      if (live) { captionEdits = edits; captionEditGeneration = generation; }
+    }).catch(() => {});
+    return () => { live = false; };
+  });
+
+  function displayCue(cue: SubtitleCue) {
+    const id = subtitleCueId(cue);
+    if (Object.hasOwn(captionEdits.overrides, id)) return captionEdits.overrides[id];
+    let text = subtitleTranslations.get(cue.text) ?? cue.text;
+    for (const [from, to] of Object.entries(captionEdits.replacements)) text = text.replaceAll(from, to);
+    return text;
+  }
+
+  async function storeCaptionEdits(value: VideoCaptionEdits) {
+    const book = subtitleBook;
+    if (!book || captionEditGeneration === undefined) throw Error('Không lưu được thay đổi cho video này.');
+    await saveVideoCaptionEdits(book, value, captionEditGeneration);
+    if (subtitleBook?.chapter_url === book.chapter_url && subtitleBook?.extension === book.extension) captionEdits = value;
+  }
+
+  function captionStyle(value: Partial<VideoCaptionEdits>) {
+    if (subtitleBook && captionEditGeneration !== undefined) {
+      void storeCaptionEdits({ ...captionEdits, ...value }).catch(cause => toast('error', String(cause)));
+    } else {
+      prefs.update(current => ({ ...current, captionSize: value.size ?? current.captionSize,
+        captionColor: value.color ?? current.captionColor, captionBg: value.background ?? current.captionBg }));
+    }
+  }
+
+  function openTranscript() {
+    settings?.close();
+    transcript.open();
+  }
   const bulletWindow = $derived(Math.floor(current / 45) * 45);
   const bulletCorpus = $derived([...new Set(bulletsLoaded.filter(line => line.time >= bulletWindow - 7 &&
     line.time < bulletWindow + 52).map(line => line.text))].slice(0, 180));
@@ -562,8 +621,10 @@
     const choice = caption.startsWith('file:')
       ? element.querySelectorAll('track')[Number(caption.slice(5))]?.track
       : Array.from(element.textTracks).find(track => (track.kind === 'subtitles' || track.kind === 'captions') && track.mode === 'hidden');
-    const lines = Array.from(choice?.activeCues ?? [], subtitleValue).filter(Boolean);
-    if (lines.length !== captionLines.length || lines.some((line, index) => line !== captionLines[index])) {
+    const lines = Array.from(choice?.activeCues ?? [], cue => ({
+      text: subtitleValue(cue), start: cue.startTime, end: cue.endTime,
+    })).filter(cue => cue.text);
+    if (lines.length !== captionLines.length || lines.some((cue, index) => subtitleCueId(cue) !== subtitleCueId(captionLines[index]))) {
       captionLines = lines;
     }
     const added: SubtitleCue[] = [];
@@ -595,6 +656,7 @@
     };
     captionLines = [];
     subtitleTranslations = new Map();
+    subtitleTrackSettings = '';
     timedCaptions = [];
     translatingSubtitles = false;
     seenCues = new WeakSet();
@@ -1180,11 +1242,12 @@
         </div>
       {/if}
       {#if visibleCaptions.length}
-        <div class="captions-overlay" aria-hidden="true" data-caption-size={$prefs.captionSize}
-          data-caption-color={$prefs.captionColor} data-caption-bg={$prefs.captionBg}>
-          {#each visibleCaptions as line}
-            {#if !translatingSubtitles || subtitleTranslations.has(line)}
-              <span>{subtitleTranslations.get(line) ?? line}</span>
+        <div class="captions-overlay" aria-hidden="true" data-caption-size={captionAppearance.size}
+          data-caption-color={captionAppearance.color} data-caption-bg={captionAppearance.background}>
+          {#each visibleCaptions as cue}
+            {@const line = displayCue(cue)}
+            {#if line && (!translatingSubtitles || subtitleTranslations.has(cue.text) || Object.hasOwn(captionEdits.overrides, subtitleCueId(cue)))}
+              <span>{line}</span>
             {/if}
           {/each}
         </div>
@@ -1418,7 +1481,7 @@
             {t('media.asr_cache')}
           </label>
           {#key captionScope}
-            <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media}
+            <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media} {active}
               cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={cues => { recognized = cues; }} />
           {/key}
         {/if}
@@ -1436,18 +1499,36 @@
         </label>
         <div class="media-translation">
           <span>Dịch phụ đề đang chọn</span>
-          <ReaderTranslateButton extension={sourceExtension} scopeBook={sourceBook + ':subtitles'}
-            sourceLanguage={captionLanguage} chapterIdentity={caption} text={subtitleCorpus}
-            kind="subtitles" stickyOnce controlLabel="Dịch phụ đề"
-            onPending={pending => { translatingSubtitles = pending; }} onResult={values => { subtitleTranslations = values; }} />
+          <ReaderTranslateButton {active} extension={sourceExtension} scopeBook={sourceBook + ':subtitles'}
+            sourceLanguage={chineseCaptions ? 'zh' : captionLanguage} allowSubtitleBuiltins={chineseCaptions} chapterIdentity={caption} text={subtitleCorpus}
+            kind="subtitles" stickyOnce controlLabel="Dịch phụ đề" mediaSelection={captionEdits.translation}
+            onApply={subtitleBook && captionEditGeneration !== undefined ? selection => {
+              void storeCaptionEdits({ ...captionEdits, translation: selection }).catch(cause => toast('error', String(cause)));
+            } : undefined}
+            onProgress={(count, total) => { subtitleProgress = { count, total }; }}
+            onPending={pending => { translatingSubtitles = pending; }} onResult={(values, _, selection) => {
+              const key = JSON.stringify(selection ?? null);
+              if (!selection || key !== subtitleTrackSettings || subtitleTranslations.size > 5000) {
+                subtitleTrackSettings = key;
+                subtitleTranslations = values;
+              } else {
+                subtitleTranslations = new Map([...subtitleTranslations, ...values]);
+              }
+            }} />
+          {#if translatingSubtitles && subtitleProgress.total}
+            <small aria-live="polite">Đang dịch {subtitleProgress.count}/{subtitleProgress.total} câu</small>
+          {/if}
         </div>
         {#if caption !== 'off'}
+          <button type="button" class="button subtle icon-label" disabled={!timedCorpus.length} onclick={openTranscript}>
+            <StudioIcon name="reader" size={17} /> Lời phụ đề
+          </button>
           <VideoNarration {media} cues={caption === 'off' ? [] : timedCorpus} translations={subtitleTranslations} translationPending={translatingSubtitles}
             volume={muted ? 0 : $prefs.volume} {locale} onActive={value => { narrationActive = value; }} onVoiceSettings={openVoiceSettings} />
         {/if}
         <label>
           Cỡ phụ đề
-          <select bind:value={$prefs.captionSize}>
+          <select value={captionAppearance.size} onchange={event => captionStyle({ size: event.currentTarget.value as CaptionSize })}>
             <option value="sm">Nhỏ</option>
             <option value="md">Vừa</option>
             <option value="lg">Lớn</option>
@@ -1456,14 +1537,14 @@
         </label>
         <label>
           Màu phụ đề
-          <select bind:value={$prefs.captionColor}>
+          <select value={captionAppearance.color} onchange={event => captionStyle({ color: event.currentTarget.value as Prefs['captionColor'] })}>
             <option value="white">Trắng</option>
             <option value="gold">Vàng nhạt</option>
           </select>
         </label>
         <label>
           Nền phụ đề
-          <select bind:value={$prefs.captionBg}>
+          <select value={captionAppearance.background} onchange={event => captionStyle({ background: event.currentTarget.value as Prefs['captionBg'] })}>
             <option value="blur">Mờ tối</option>
             <option value="solid">Đen đặc</option>
             <option value="none">Trong suốt</option>
@@ -1519,6 +1600,9 @@
     </div>
   </dialog>
 </section>
+
+<VideoTranscript bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits}
+  onSave={storeCaptionEdits} onSeek={position => { if (media) media.currentTime = position; }} />
 
 <style>
   .caption-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

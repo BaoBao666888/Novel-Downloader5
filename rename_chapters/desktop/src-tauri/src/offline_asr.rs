@@ -1,9 +1,102 @@
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use std::collections::HashMap;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+use tauri::{AppHandle, Manager};
 
 #[cfg(all(windows, target_arch = "x86_64"))]
 use crate::offline_tts::asr;
 use crate::vbook_commands::SubtitleBookContext;
+
+#[derive(Default)]
+pub struct CaptionSessions(Mutex<HashMap<String, Arc<AtomicBool>>>);
+
+#[tauri::command]
+pub fn offline_asr_start(app: AppHandle) -> Result<String, String> {
+    let state = app.state::<CaptionSessions>();
+    let mut sessions = state.0.lock().map_err(|err| err.to_string())?;
+    if sessions.len() >= 12 {
+        return Err("Có quá nhiều lượt nhận dạng đang mở.".into());
+    }
+    let mut bytes = [0u8; 24];
+    getrandom::fill(&mut bytes).map_err(|err| err.to_string())?;
+    let id = novel_studio_core::vbook::package::content_key(&bytes);
+    sessions.insert(id.clone(), Arc::new(AtomicBool::new(false)));
+    Ok(id)
+}
+
+pub(crate) fn get_session(app: &AppHandle, session: &str) -> Result<Arc<AtomicBool>, String> {
+    app.state::<CaptionSessions>()
+        .0
+        .lock()
+        .map_err(|err| err.to_string())?
+        .get(session)
+        .cloned()
+        .ok_or("Lượt làm phụ đề đã dừng.".into())
+}
+
+#[tauri::command]
+pub fn offline_asr_stop(app: AppHandle, session: String) {
+    if let Ok(mut sessions) = app.state::<CaptionSessions>().0.lock()
+        && let Some(cancelled) = sessions.remove(&session)
+    {
+        cancelled.store(true, Ordering::Release);
+    }
+}
+
+#[tauri::command]
+pub async fn offline_asr_window(
+    app: AppHandle,
+    book: SubtitleBookContext,
+    clip: Clip,
+    url: String,
+    session: String,
+    generation: u64,
+    headers: Option<std::collections::BTreeMap<String, String>>,
+) -> Result<Vec<Cue>, String> {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        let token = get_session(&app, &session)?;
+        let url = crate::shared_browser::parse_web_url(&url)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            if generation != crate::reader_cache::generation() {
+                return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
+            }
+            let (slot, label) = cache_slot(&app, &book, &clip)?;
+            if let Some(cues) = crate::reader_cache::load(Some(&slot)) {
+                return Ok(cues);
+            }
+            let data = crate::caption_audio::read_window(
+                url.as_str(),
+                headers.unwrap_or_default(),
+                clip.window,
+                &token,
+            )?;
+            if token.load(Ordering::Acquire) {
+                return Err("Lượt nhận dạng đã dừng.".into());
+            }
+            let cues = if data.is_empty() {
+                Vec::new()
+            } else {
+                asr::decode(&app, &data, &clip.language, &token)?
+            };
+            if token.load(Ordering::Acquire) {
+                return Err("Lượt nhận dạng đã dừng.".into());
+            }
+            crate::reader_cache::save_checked(&slot, &label, &cues, generation)?;
+            Ok(cues)
+        })
+        .await
+        .map_err(|err| err.to_string())?
+    }
+    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    {
+        let _ = (app, book, clip, url, session, generation, headers);
+        Err("Tạo phụ đề theo đoạn hiện dùng trên Windows x64.".into())
+    }
+}
 
 #[derive(Serialize)]
 pub struct AsrStatus {
@@ -155,7 +248,7 @@ pub async fn offline_asr_decode(
             }
             let (slot, label) = cache_slot(&app, &book, &clip)?;
             let pcm = STANDARD.decode(pcm).map_err(|err| err.to_string())?;
-            let cues = asr::decode(&app, &pcm, &clip.language)?;
+            let cues = asr::decode(&app, &pcm, &clip.language, &AtomicBool::new(false))?;
             crate::reader_cache::save(Some(&slot), &label, &cues, generation);
             Ok(cues)
         })

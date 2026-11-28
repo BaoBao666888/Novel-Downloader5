@@ -1670,10 +1670,23 @@ type OfflineAsrClip = { track: string; language: string; window: number };
 type OfflineAsrCue = { start: number; end: number; text: string };
 export const offlineAsrStatus = () => invoke<OfflineAsrStatus>('offline_asr_status');
 export const offlineAsrInstall = () => invoke<OfflineAsrStatus>('offline_asr_install');
+export const offlineAsrStart = () => invoke<string>('offline_asr_start');
+export const offlineAsrStop = (session: string) => invoke<void>('offline_asr_stop', { session });
+export const offlineAsrWindow = (book: SubtitleBookContext, clip: OfflineAsrClip, url: string, session: string, generation: number, headers: Record<string, string>) =>
+  invoke<OfflineAsrCue[]>('offline_asr_window', { book, clip, url, session, generation, headers });
 export const offlineAsrCached = (book: SubtitleBookContext, clip: OfflineAsrClip) =>
   invoke<{ generation: number; cues: OfflineAsrCue[] | null }>('offline_asr_cached', { book, clip });
 export const offlineAsrDecode = (book: SubtitleBookContext, clip: OfflineAsrClip, generation: number, pcm: string) =>
   invoke<OfflineAsrCue[]>('offline_asr_decode', { book, clip, generation, pcm });
+export type VideoCaptionEdits = {
+  overrides: Record<string, string>; replacements: Record<string, string>;
+  translation?: import('./reader-translation').ReaderTranslation | null;
+  size?: 'sm' | 'md' | 'lg' | 'xl' | null; color?: 'white' | 'gold' | null; background?: 'blur' | 'solid' | 'none' | null;
+};
+export const getVideoCaptionEdits = (book: SubtitleBookContext) =>
+  invoke<[VideoCaptionEdits, number]>('video_caption_edits', { book });
+export const saveVideoCaptionEdits = (book: SubtitleBookContext, edits: VideoCaptionEdits, generation: number) =>
+  invoke<void>('save_video_caption_edits', { book, edits, generation });
 export const vbookFetchCover = (url: string, referer?: string) => invoke<string>('vbook_fetch_cover', { url, referer });
 export const vbookSaveCover = (url: string, title: string, referer?: string) =>
   invoke<boolean>('vbook_save_cover', { url, title, referer });
@@ -1992,7 +2005,8 @@ export const vbookTranslateText = (
   source: string,
   model: string,
   style: string,
-) => invoke<VBookTranslateResult>('vbook_translate_text', { installedId, text, from, to, source, model, style });
+  session?: string,
+) => invoke<VBookTranslateResult>('vbook_translate_text', { installedId, text, from, to, source, model, style, session });
 export const getAiToolPermissions = () => invoke<string[]>('get_ai_tool_permissions');
 export const setAiToolPermission = (tool: string, enabled: boolean) =>
   invoke<string[]>('set_ai_tool_permission', { tool, enabled });
@@ -2173,10 +2187,15 @@ export type QuickOptions = {
   names_first: boolean; personal_first: boolean; by_sentence: boolean; simplify: boolean;
   short: boolean; max_phrase: number; use_pronouns: boolean; use_rules: boolean;
 };
-export type QuickConfig = { files: Record<string, string[]>; counts: Record<string, number>; options: QuickOptions };
+export type QuickConfig = {
+  available_defaults: string[]; using_defaults: string[]; files: Record<string, string[]>; counts: Record<string, number>; options: QuickOptions };
 export type QuickEntry = { source: string; target: string };
 export const quickTranslateConfig = () => invoke<QuickConfig>('quick_translate_config');
 export const chooseQuickTranslateFile = (kind: string, merge = false) => invoke<QuickConfig | null>('choose_quick_translate_file', { kind, merge });
+export const restoreDefaultQuickTranslate = (kind: string) =>
+  invoke<QuickConfig>('quick_translate_restore_default', { kind });
+export const exportQuickTranslate = (kind: string) =>
+  invoke<boolean>('quick_translate_export', { kind });
 export const clearQuickTranslateFile = (kind: string) => invoke<QuickConfig>('quick_translate_clear_file', { kind });
 export const saveQuickTranslateOptions = (options: QuickOptions) => invoke<QuickConfig>('quick_translate_options', { options });
 export const quickTranslateEntries = (kind: string, query: string) => invoke<QuickEntry[]>('quick_translate_entries', { kind, query });

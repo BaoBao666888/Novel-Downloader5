@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -358,6 +359,7 @@ pub struct SidecarVBookRunnerExecutor {
     binary: Option<PathBuf>,
     chat_events: Option<Box<ChatEventHandler>>,
     ai_tools: Option<Arc<super::ai_tools::AiToolSet>>,
+    cancelled: Option<Arc<AtomicBool>>,
     web: ProcessWebContext,
     open_browser_scope: Box<dyn Fn() -> Result<Option<VBookBrowserScope>, CoreError> + Send + Sync>,
 }
@@ -491,7 +493,7 @@ impl VBookScriptExecutor for JavaVBookRunnerExecutor {
                 .arg(config_b64);
             None
         };
-        run_process(cmd, request, None)
+        run_process(cmd, request, None, None)
     }
 }
 
@@ -503,6 +505,13 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
         args: &[Value],
         config: &RunnerExecConfig,
     ) -> Result<Value, CoreError> {
+        if self
+            .cancelled
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+        {
+            return Err("Đã dừng lượt dịch.".into());
+        }
         let binary = std::path::absolute(
             self.binary
                 .as_ref()
@@ -541,7 +550,12 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
         }
         let mut command = Command::new(binary);
         command.arg("run-stdin").stdin(Stdio::piped());
-        run_process(command, Some(serde_json::to_vec(&request)?), on_event)
+        run_process(
+            command,
+            Some(serde_json::to_vec(&request)?),
+            on_event,
+            self.cancelled.as_deref(),
+        )
     }
 }
 
@@ -549,6 +563,7 @@ fn run_process(
     mut cmd: Command,
     request: Option<Vec<u8>>,
     on_event: Option<&ChatEventHandler>,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<Value, CoreError> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
@@ -572,7 +587,11 @@ fn run_process(
     if let Some(on_event) = on_event {
         return read_chat_response(child, on_event);
     }
-    let output = child.wait_with_output()?;
+    let output = if let Some(cancelled) = cancelled {
+        wait_cancellable(child, cancelled)?
+    } else {
+        child.wait_with_output()?
+    };
     if output.stdout.is_empty()
         && let Some(Err(error)) = send
     {
@@ -586,6 +605,53 @@ fn run_process(
     let parsed: Value = serde_json::from_str(&stdout)
         .map_err(|err| format!("Phản hồi JSON từ vbook_runner không hợp lệ: {err}"))?;
     unwrap_runner_result(parsed)
+}
+
+fn wait_cancellable(
+    mut child: Child,
+    cancelled: &AtomicBool,
+) -> Result<std::process::Output, CoreError> {
+    let mut stdout = child
+        .stdout
+        .take()
+        .expect("piped vBook stdout")
+        .take(32 * 1024 * 1024);
+    let mut stderr = child.stderr.take().expect("piped vBook stderr");
+    std::thread::scope(|scope| {
+        let out = scope.spawn(move || {
+            let mut bytes = Vec::new();
+            stdout.read_to_end(&mut bytes)?;
+            std::io::copy(&mut stdout.into_inner(), &mut std::io::sink())?;
+            Ok::<_, std::io::Error>(bytes)
+        });
+        let err = scope.spawn(move || {
+            let mut bytes = Vec::new();
+            stderr.by_ref().take(8192).read_to_end(&mut bytes)?;
+            std::io::copy(&mut stderr, &mut std::io::sink())?;
+            Ok::<_, std::io::Error>(bytes)
+        });
+        let status = loop {
+            if cancelled.load(Ordering::Acquire) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Đã dừng lượt dịch.".into());
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(35)),
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(error.into());
+                }
+            }
+        };
+        Ok(std::process::Output {
+            status,
+            stdout: out.join().map_err(|_| "Không đọc được kết quả dịch.")??,
+            stderr: err.join().map_err(|_| "Không đọc được kết quả dịch.")??,
+        })
+    })
 }
 
 fn read_chat_response(mut child: Child, on_event: &ChatEventHandler) -> Result<Value, CoreError> {
@@ -1690,9 +1756,17 @@ impl CoreVBookExecutor {
             binary,
             chat_events: None,
             ai_tools: None,
+            cancelled: None,
             web: Default::default(),
             open_browser_scope: Box::new(open_browser_scope),
         })
+    }
+
+    pub fn with_cancellation(mut self, cancelled: Option<Arc<AtomicBool>>) -> Self {
+        if let Self::Sidecar(runner) = &mut self {
+            runner.cancelled = cancelled;
+        }
+        self
     }
 
     pub fn with_reader_ai_tools(mut self, tools: super::ai_tools::AiToolSet) -> Self {

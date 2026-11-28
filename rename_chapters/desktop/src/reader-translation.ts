@@ -80,6 +80,7 @@ export async function translateReaderAuthors(
 
 export async function translateReaderValues(
   values: string[], options: ReaderTranslation, kind: ReaderTextKind, sourceLanguage: string, trust: boolean, active: () => boolean, book?: string,
+  session?: string, onProgress?: (count: number) => void,
 ) {
   const clean = [...new Set(values.filter(text => text.trim()))];
   const explicitMediaLanguage = (kind === 'subtitles' || kind === 'danmaku') && options.from.trim();
@@ -97,13 +98,14 @@ export async function translateReaderValues(
     if (options.engine === 'dichngay') {
       return (await translateFreeText({ text, target_lang: to === 'hv' ? 'hv' : 'vi', translation_mode: 'server', reader_book: book })).translated_text;
     }
-    const response = await vbookTranslateText(options.engine, text, from, to, kind, options.model, options.style);
+    const response = await vbookTranslateText(options.engine, text, from, to, kind, options.model, options.style, session);
     return response.text || response.segments.map(segment => {
       if (!segment || typeof segment !== 'object') return '';
       const data = segment as Record<string, unknown>;
       return typeof data.translated === 'string' ? data.translated : typeof data.text === 'string' ? data.text : '';
     }).join('');
   };
+  let done = 0;
   async function applyBatch(batch: string[]) {
     let translated: string[];
     if (options.engine === 'qt') translated = await quickTranslateBatch(batch, book);
@@ -127,6 +129,9 @@ export async function translateReaderValues(
         }
       }
     }
+    if (!active()) return;
+    done += batch.length;
+    onProgress?.(done);
     batch.forEach((text, index) => {
       const value = translated[index];
       if (value !== undefined && value !== text && (options.engine === 'qt' || value.trim())) result.set(text, value);

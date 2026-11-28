@@ -3,7 +3,7 @@
   import { notifyQuickDictionaryChanged } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
   import {
-    chooseQuickTranslateFile, clearQuickTranslateFile, editQuickTranslateEntry,
+    chooseQuickTranslateFile, clearQuickTranslateFile, editQuickTranslateEntry, restoreDefaultQuickTranslate, exportQuickTranslate,
     quickTranslateConfig, quickTranslateEntries, saveQuickTranslateOptions,
     type QuickConfig, type QuickEntry, type QuickOptions,
   } from './studio';
@@ -16,6 +16,8 @@
   let config = $state<QuickConfig>();
   let dialog: HTMLDialogElement;
   let importDialog: HTMLDialogElement;
+  let confirmDialog: HTMLDialogElement;
+  let pending = $state<{ key: string; name: string; restore: boolean }>();
   let importKind = $state('');
   let importLabel = $state('');
   let kind = $state('phrases');
@@ -98,6 +100,21 @@
     });
   }
 
+  function confirmChange(key: string, name: string, restore: boolean) {
+    pending = { key, name, restore };
+    confirmDialog.showModal();
+  }
+
+  function applyChange() {
+    const change = pending;
+    if (!change) return;
+    confirmDialog.close();
+    void run(async () => {
+      config = change.restore ? await restoreDefaultQuickTranslate(change.key) : await clearQuickTranslateFile(change.key);
+      notifyQuickDictionaryChanged();
+    });
+  }
+
   function fileName(path: string) {
     return path.split(/[\\/]/).at(-1) || path;
   }
@@ -111,7 +128,7 @@
       <div class="dictionary">
         <div class="kind-label">
           <strong>{name} <small class="dictionary-count num">{(config?.counts[key] ?? 0).toLocaleString('vi')} từ khóa</small></strong>
-          <small title={paths.join('\n')}>{paths.map(fileName).join(', ') || 'Chưa chọn tệp TXT'}</small>
+          <small title={paths.join('\n')}>{paths.map(fileName).join(', ') || (config?.using_defaults.includes(key) ? 'Bộ mặc định' : 'Chưa có dữ liệu')}</small>
         </div>
         <button class="studio-icon-btn" type="button" title={'Chọn tệp ' + name} aria-label={'Chọn tệp ' + name}
           disabled={busy || !config} onclick={() => importFile(key, name)}>
@@ -121,11 +138,17 @@
           disabled={busy || !config} onclick={() => startEditing(key)}>
           <StudioIcon name="edit" size={18} />
         </button>
-        {#if paths.length}
-          <button class="studio-icon-btn" type="button" title={'Bỏ tệp ' + name} aria-label={'Bỏ tệp ' + name}
-            disabled={busy} onclick={() => run(async () => { config = await clearQuickTranslateFile(key); notifyQuickDictionaryChanged(); })}>
-            <StudioIcon name="close" size={18} />
-          </button>
+        <button class="studio-icon-btn" type="button" title={'Xuất ' + name} aria-label={'Xuất ' + name}
+          disabled={busy || !config?.counts[key]} onclick={() => run(async () => { if (await exportQuickTranslate(key)) toast('success', 'Đã xuất từ điển.'); })}>
+          <StudioIcon name="download" size={18} />
+        </button>
+        {#if config?.available_defaults.includes(key)}
+          <button class="studio-icon-btn" type="button" title={'Tải lại bộ mặc định ' + name} aria-label={'Tải lại bộ mặc định ' + name}
+            disabled={busy} onclick={() => confirmChange(key, name, true)}><StudioIcon name="refresh" size={18} /></button>
+        {/if}
+        {#if config?.counts[key] || paths.length}
+          <button class="studio-icon-btn" type="button" title={'Xóa dữ liệu ' + name} aria-label={'Xóa dữ liệu ' + name}
+            disabled={busy} onclick={() => confirmChange(key, name, false)}><StudioIcon name="trash" size={18} /></button>
         {/if}
       </div>
     {/each}
@@ -164,6 +187,15 @@
     </fieldset>
   {/if}
 </section>
+
+<dialog bind:this={confirmDialog} class="dictionary-dialog" aria-labelledby={id + '-confirm'}>
+  <h3 id={id + '-confirm'}>{pending?.restore ? 'Tải lại bộ mặc định' : 'Xóa dữ liệu'} · {pending?.name}</h3>
+  <p>Thao tác này sẽ thay đổi dữ liệu từ điển chung của nhóm này.</p>
+  <div class="dialog-actions">
+    <button type="button" class="button" onclick={() => confirmDialog.close()}>Hủy</button>
+    <button type="button" class="button primary" onclick={applyChange}>Xác nhận</button>
+  </div>
+</dialog>
 
 <dialog bind:this={importDialog} class="dictionary-dialog" aria-labelledby={id + '-import'}>
   <h3 id={id + '-import'}>{importLabel}</h3>

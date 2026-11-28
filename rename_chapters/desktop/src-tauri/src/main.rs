@@ -21,6 +21,9 @@ mod legacy_recovery;
 mod library_commands;
 mod offline_tts;
 mod offline_asr;
+mod caption_edits;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod caption_audio;
 mod quick_translate;
 mod reader_ai;
 mod reader_cache;
@@ -715,6 +718,10 @@ async fn apply_merge(
 
 fn main() {
     #[cfg(all(windows, target_arch = "x86_64"))]
+    if let Some(code) = caption_audio::worker() {
+        std::process::exit(code);
+    }
+    #[cfg(all(windows, target_arch = "x86_64"))]
     if let Some(code) = offline_tts::asr::run_worker() {
         std::process::exit(code);
     }
@@ -737,6 +744,7 @@ fn main() {
         .manage(vbook_browser::PlayerPages::default())
         .register_uri_scheme_protocol("studio-player", vbook_browser::serve_player_page)
         .manage(vbook_media::TrackMedia::default())
+        .manage(offline_asr::CaptionSessions::default())
         .register_asynchronous_uri_scheme_protocol("studio-media", vbook_media::handle)
         .setup(|app| {
             app.manage(
@@ -928,6 +936,8 @@ fn main() {
             quick_translate::quick_translate_config,
             quick_translate::choose_quick_translate_file,
             quick_translate::quick_translate_clear_file,
+            quick_translate::quick_translate_restore_default,
+            quick_translate::quick_translate_export,
             quick_translate::quick_translate_options,
             quick_translate::quick_translate_entries,
             quick_translate::quick_translate_edit,
@@ -1046,10 +1056,15 @@ fn main() {
             vbook_commands::vbook_resolve_track,
             vbook_browser::vbook_auto_media,
             vbook_browser::vbook_webview_player,
+            caption_edits::video_caption_edits,
+            caption_edits::save_video_caption_edits,
             offline_asr::offline_asr_status,
             offline_asr::offline_asr_install,
             offline_asr::offline_asr_cached,
             offline_asr::offline_asr_decode,
+            offline_asr::offline_asr_start,
+            offline_asr::offline_asr_stop,
+            offline_asr::offline_asr_window,
             offline_tts::offline_tts_status,
             offline_tts::offline_tts_change,
             offline_tts::offline_tts_delete,

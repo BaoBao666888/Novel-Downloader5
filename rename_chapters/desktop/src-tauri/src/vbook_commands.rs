@@ -1736,10 +1736,12 @@ pub async fn vbook_translate_text(
     source: String,
     model: String,
     style: String,
+    session: Option<String>,
 ) -> Result<VBookTranslateResult, String> {
+    let cancelled = session.as_deref().map(|id| crate::offline_asr::get_session(&app, id)).transpose()?;
     tauri::async_runtime::spawn_blocking(move || {
         let store = open_store(&app)?;
-        let mut exec = open_executor(&app);
+        let mut exec = open_executor(&app).with_cancellation(cancelled);
         VBookRunnerService::new(&store)
             .translate_text(
                 &installed_id,

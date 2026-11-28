@@ -50,6 +50,7 @@ struct Settings {
     files: BTreeMap<String, Vec<PathBuf>>,
     options: QuickOptions,
     hidden_entries_restored: bool,
+    disabled_defaults: HashSet<String>,
     packs: BTreeMap<String, String>,
     counts: BTreeMap<String, usize>,
     edits: BTreeMap<String, BTreeMap<String, Option<String>>>,
@@ -58,6 +59,8 @@ struct Settings {
 
 #[derive(Serialize)]
 pub struct QuickConfig {
+    available_defaults: Vec<&'static str>,
+    using_defaults: Vec<String>,
     files: BTreeMap<String, Vec<PathBuf>>,
     counts: BTreeMap<String, usize>,
     options: QuickOptions,
@@ -126,9 +129,30 @@ fn pack_path(config: &Path, id: &str) -> Result<PathBuf, String> {
         .join(format!("{id}.qtd")))
 }
 
+fn bundled_bytes(kind: &str) -> &'static [u8] {
+    match kind {
+        "hanviet" => include_bytes!(concat!(env!("OUT_DIR"), "/hanviet.qtd")),
+        "phrases" => include_bytes!(concat!(env!("OUT_DIR"), "/phrases.qtd")),
+        "names" => include_bytes!(concat!(env!("OUT_DIR"), "/names.qtd")),
+        "pronouns" => include_bytes!(concat!(env!("OUT_DIR"), "/pronouns.qtd")),
+        "rules" => include_bytes!(concat!(env!("OUT_DIR"), "/rules.qtd")),
+        _ => &[],
+    }
+}
+
+fn uses_default(settings: &Settings, kind: &str) -> bool {
+    !bundled_bytes(kind).is_empty()
+        && !settings.packs.contains_key(kind)
+        && !settings.disabled_defaults.contains(kind)
+}
+
 fn read_pack(config: &Path, settings: &Settings, kind: &str) -> Result<WordPack, String> {
     let Some(id) = settings.packs.get(kind) else {
-        return Ok(WordPack::default());
+        return if uses_default(settings, kind) {
+            WordPack::decode(bundled_bytes(kind)).map_err(|err| err.to_string())
+        } else {
+            Ok(WordPack::default())
+        };
     };
     let path = pack_path(config, id)?;
     let meta = std::fs::metadata(&path).map_err(|err| err.to_string())?;
@@ -263,6 +287,20 @@ fn prepared_settings(path: &Path) -> Result<Settings, String> {
                 .insert(kind.to_owned(), store_pack(path, &pack)?);
             recount(&mut settings, kind, &pack);
             changed = true;
+        } else if uses_default(&settings, kind) {
+            if settings
+                .edits
+                .get(kind)
+                .is_some_and(|edits| !edits.is_empty())
+            {
+                if !settings.counts.get(kind).is_some_and(|count| *count > 0) {
+                    let bundled = read_pack(path, &settings, kind)?;
+                    recount(&mut settings, kind, &bundled);
+                    changed = true;
+                }
+            } else {
+                settings.counts.insert(kind.to_owned(), default_count(kind));
+            }
         } else if settings.edits.contains_key(kind) && !settings.counts.contains_key(kind) {
             recount(&mut settings, kind, &pack);
             changed = true;
@@ -291,9 +329,25 @@ fn remove_unused_packs(
     }
 }
 
+fn default_count(kind: &str) -> usize {
+    bundled_bytes(kind)
+        .get(5..9)
+        .and_then(|data| data.try_into().ok())
+        .map_or(0, |data| u32::from_le_bytes(data) as usize)
+}
+
 impl From<Settings> for QuickConfig {
     fn from(settings: Settings) -> Self {
         Self {
+            available_defaults: KINDS
+                .into_iter()
+                .filter(|kind| default_count(kind) > 0)
+                .collect(),
+            using_defaults: KINDS
+                .into_iter()
+                .filter(|kind| uses_default(&settings, kind))
+                .map(String::from)
+                .collect(),
             files: settings.files,
             counts: settings.counts,
             options: settings.options,
@@ -399,9 +453,81 @@ pub async fn quick_translate_clear_file(
         update(&app, true, |_, settings| {
             settings.files.remove(&kind);
             settings.packs.remove(&kind);
+            settings.edits.remove(&kind);
+            settings.disabled_defaults.insert(kind.clone());
             recount(settings, &kind, &WordPack::default());
             Ok(())
         })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn quick_translate_restore_default(
+    app: AppHandle,
+    kind: String,
+) -> Result<QuickConfig, String> {
+    check_kind(&kind)?;
+    if default_count(&kind) == 0 {
+        return Err("Bản này chưa có từ điển mặc định cho nhóm đó.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        update(&app, true, |_, settings| {
+            settings.files.remove(&kind);
+            settings.packs.remove(&kind);
+            settings.edits.remove(&kind);
+            settings.disabled_defaults.remove(&kind);
+            settings.counts.insert(kind.clone(), default_count(&kind));
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn quick_translate_export(window: Window, kind: String) -> Result<bool, String> {
+    check_kind(&kind)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Xuất từ điển QT")
+            .set_file_name(format!("{kind}.txt"))
+            .add_filter("Tệp TXT", &["txt"])
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let destination = file.into_path().map_err(|err| err.to_string())?;
+        let path = settings_path(window.app_handle())?;
+        let state = window.state::<QuickTranslation>();
+        let _guard = state.0.lock().map_err(|err| err.to_string())?;
+        let settings = prepared_settings(&path)?;
+        let pack = read_pack(&path, &settings, &kind)?;
+        let edits = settings.edits.get(&kind);
+        let mut file =
+            tempfile::NamedTempFile::new_in(destination.parent().ok_or("Thiếu thư mục xuất.")?)
+                .map_err(|err| err.to_string())?;
+        {
+            let mut writer = std::io::BufWriter::new(file.as_file_mut());
+            for (source, target) in
+                pack.entries()
+                    .filter(|(word, _)| !edits.is_some_and(|map| map.contains_key(*word)))
+                    .chain(
+                        edits.into_iter().flatten().filter_map(|(source, target)| {
+                            Some((source.as_str(), target.as_deref()?))
+                        }),
+                    )
+            {
+                writeln!(writer, "{source}={target}").map_err(|err| err.to_string())?;
+            }
+            writer.flush().map_err(|err| err.to_string())?;
+        }
+        file.persist(destination).map_err(|err| err.to_string())?;
+        Ok(true)
     })
     .await
     .map_err(|err| err.to_string())?
