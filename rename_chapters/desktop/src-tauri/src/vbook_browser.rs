@@ -711,28 +711,49 @@ fn player_referer(referer: Option<&str>) -> Option<Url> {
 fn navigate_player(window: &WebviewWindow, url: Url, referer: Url) -> Result<(), String> {
     #[cfg(windows)]
     {
-        use webview2_com::Microsoft::Web::WebView2::Win32::{
-            ICoreWebView2_2, ICoreWebView2Environment2,
-        };
-        use windows::core::{HSTRING, Interface};
+        use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
+        use webview2_com::{WebResourceRequestedEventHandler, take_pwstr};
+        use windows::core::{HSTRING, PWSTR};
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         window
             .with_webview(move |platform| {
                 let result = (|| -> windows::core::Result<()> {
                     unsafe {
-                        let environment =
-                            platform.environment().cast::<ICoreWebView2Environment2>()?;
-                        let webview = platform
-                            .controller()
-                            .CoreWebView2()?
-                            .cast::<ICoreWebView2_2>()?;
-                        let request = environment.CreateWebResourceRequest(
-                            &HSTRING::from(url.as_str()),
-                            &HSTRING::from("GET"),
-                            None,
-                            &HSTRING::from(format!("Referer: {referer}\r\n")),
+                        let webview = platform.controller().CoreWebView2()?;
+                        if referer.scheme() == "https" && url.scheme() == "http" {
+                            return webview.Navigate(&HSTRING::from(url.as_str()));
+                        }
+                        // Chromium can discard Referer on a constructed navigation request.
+                        // Set it on the first document request for this exact URL instead.
+                        let mut document = url.clone();
+                        document.set_fragment(None);
+                        let filter = document.as_str().replace('?', "\\?").replace('*', "\\*");
+                        webview.AddWebResourceRequestedFilter(
+                            &HSTRING::from(filter),
+                            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
                         )?;
-                        webview.NavigateWithWebResourceRequest(&request)
+                        let mut sent = false;
+                        let mut handler = 0;
+                        webview.add_WebResourceRequested(
+                            &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                                let Some(args) = args.filter(|_| !sent) else {
+                                    return Ok(());
+                                };
+                                let request = args.Request()?;
+                                let mut address = PWSTR::null();
+                                request.Uri(&mut address)?;
+                                if take_pwstr(address) == document.as_str() {
+                                    sent = true;
+                                    request.Headers()?.SetHeader(
+                                        &HSTRING::from("Referer"),
+                                        &HSTRING::from(referer.as_str()),
+                                    )?;
+                                }
+                                Ok(())
+                            })),
+                            &mut handler,
+                        )?;
+                        webview.Navigate(&HSTRING::from(url.as_str()))
                     }
                 })();
                 let _ = sender.send(result.map_err(|err| err.to_string()));
