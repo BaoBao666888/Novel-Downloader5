@@ -8,13 +8,12 @@
     type OfflineAsrStatus, type SubtitleBookContext } from './studio';
   import { isDash, isHls, type Playable } from './vbook-playback';
   import type { SubtitleCue } from './video-subtitles';
-  import type { HlsCaptionAudio } from './hls-caption-audio';
+  import { readHlsCaptionWindow } from './hls-caption-audio';
 
-  let { source, book, media, hlsAudio, hlsTrack = -1, active = true, cache = false, locale, manager = false, onEnable, onCues }: {
+  let { source, book, media, hlsTrack = -1, active = true, cache = false, locale, manager = false, onEnable, onCues }: {
     source?: Playable | null;
     book?: SubtitleBookContext;
     media?: HTMLMediaElement;
-    hlsAudio?: HlsCaptionAudio;
     hlsTrack?: number;
     active?: boolean;
     cache?: boolean;
@@ -28,8 +27,9 @@
   const span = 18;
   const direct = $derived(source && !source.playlist && /^https?:/i.test(source.url)
     && !isDash(source.url, source.mimeType, source.type) && !isHls(source.url, source.mimeType, source.type));
-  const available = $derived(!!direct || !!hlsAudio);
-  let waitingForAudio = $state(false);
+  const hls = $derived(!!source && (!!source.playlist || isHls(source.url, source.mimeType, source.type)));
+  const available = $derived(!!direct || hls);
+  let fetchingAudio = $state(false);
   let status = $state<OfflineAsrStatus>();
   let enabled = $state(false);
   let installing = $state(false);
@@ -80,10 +80,12 @@
     const track = source;
     const context = book;
     const from = language;
-    const stream = hlsAudio;
+    const stream = hls;
     const audioTrack = hlsTrack;
     if (!active || !enabled || !cache || !video || !available || !track || !context || !status?.ready) return;
     let live = true;
+    const fetches = new AbortController();
+    let forward = 0;
     let generation: number | undefined;
     let running = false;
     let failed = false;
@@ -96,13 +98,16 @@
 
     async function prepare() {
       if (!video || !track || !context || !session || !live || !Number.isFinite(video.duration) || video.duration <= 0 || running || failed) return;
-      const current = Math.floor(video.currentTime / span);
       const totalWindows = Math.min(Math.ceil(video.duration / span), 65536);
+      const current = Math.min(totalWindows - 1, Math.floor(video.currentTime / span));
       const maximum = Math.min(totalWindows - 1, current + 3);
       total = totalWindows;
-      const window = Array.from({ length: Math.max(0, maximum - current + 1) }, (_, index) => index + current)
+      const nearby = Array.from({ length: maximum - current + 1 }, (_, index) => index + current)
         .find(index => !windows.has(index));
-      if (window === undefined) return;
+      forward = Math.max(current, forward);
+      while (completed.has(forward)) forward++;
+      const window = nearby ?? forward;
+      if (window >= totalWindows) return;
       running = true;
       preparing = true;
       currentWindow = window + 1;
@@ -117,40 +122,41 @@
         if (generation !== cached.generation) throw Error(t('media.asr_cache_changed'));
         let cues = cached.cues;
         if (!cues && stream) {
-          const pcm = await stream.read(start, Math.min(video.duration, start + span), audioTrack, () => live);
+          fetchingAudio = true;
+          const pcm = await readHlsCaptionWindow(track, start, Math.min(video.duration, start + span), audioTrack, fetches.signal);
           if (!live) return;
-          waitingForAudio = !pcm;
-          if (!pcm) return;
+          fetchingAudio = false;
           cues = await offlineAsrDecode(context, clip, generation, pcm, session);
         } else if (!cues) {
           cues = await offlineAsrWindow(context, clip, track.url, session, generation, track.headers);
         }
         if (!live) return;
-        waitingForAudio = false;
         if (!cached.cues) {
           const took = performance.now() - begin;
           typical = typical ? typical * .65 + took * .35 : took;
         }
-        windows.set(window, cues.map(cue => ({ ...cue, start: start + cue.start, end: start + cue.end })));
         completed.add(window);
         finished = completed.size;
-        const now = Math.floor(video.currentTime / span);
-        for (const index of windows.keys()) if (index < now - 2 || index > now + 4) windows.delete(index);
-        onCues?.([...windows.values()].flat().sort((a, b) => a.start - b.start));
+        const now = Math.min(totalWindows - 1, Math.floor(video.currentTime / span));
+        if (window >= now - 2 && window <= now + 4) {
+          windows.set(window, cues.map(cue => ({ ...cue, start: start + cue.start, end: start + cue.end })));
+          for (const index of windows.keys()) if (index < now - 2 || index > now + 4) windows.delete(index);
+          onCues?.([...windows.values()].flat().sort((a, b) => a.start - b.start));
+        }
       } catch (cause) {
         if (live) {
           failed = true;
           issue = t('media.asr_failed') + ' ' + String(cause);
         }
       } finally {
-        if (live) { running = false; preparing = false; startedAt = 0; }
+        if (live) { running = false; preparing = false; fetchingAudio = false; startedAt = 0; }
       }
       if (live && !failed) void prepare();
     }
 
     untrack(() => {
       issue = '';
-      waitingForAudio = false;
+      fetchingAudio = false;
       finished = total = typical = 0;
       void offlineAsrStart().then(id => {
         if (!live) { void offlineAsrStop(id).catch(() => {}); return; }
@@ -159,12 +165,14 @@
       }).catch(cause => { if (live) issue = String(cause); });
     });
     const interval = setInterval(() => { seconds = performance.now(); void prepare(); }, 350);
-    video.addEventListener('seeked', prepare);
+    function seeked() { forward = Math.floor(video!.currentTime / span); void prepare(); }
+    video.addEventListener('seeked', seeked);
     return () => {
       live = false;
+      fetches.abort();
       if (session) void offlineAsrStop(session).catch(() => {});
       clearInterval(interval);
-      video.removeEventListener('seeked', prepare);
+      video.removeEventListener('seeked', seeked);
       preparing = false;
       onCues?.([]);
     };
@@ -212,10 +220,10 @@
           <progress value={finished} max={total} aria-label={t('media.asr_title')}></progress>
         </div>
       {/if}
-      {#if preparing && !waitingForAudio}
+      {#if preparing && !fetchingAudio}
         <small role="status">{estimated ? t('media.asr_eta', { window: currentWindow, seconds: estimated }) : t('media.asr_preparing')}</small>
-      {:else if waitingForAudio}
-        <small role="status">{t('media.asr_waiting_audio')}</small>
+      {:else if fetchingAudio}
+        <small role="status">{t('media.asr_fetching_audio')}</small>
       {/if}
     {/if}
   {:else if status}

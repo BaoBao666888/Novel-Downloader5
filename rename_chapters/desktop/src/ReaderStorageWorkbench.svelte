@@ -45,7 +45,7 @@
   const browserCleanup = {
     cache: { label: 'Bộ nhớ tạm', action: sharedBrowserClearCache },
     history: { label: 'Lịch sử duyệt web', action: sharedBrowserClearHistory, warning: 'Các trang đã truy cập và tìm kiếm gần đây sẽ bị xóa vĩnh viễn.' },
-    data: { label: 'Dữ liệu duyệt web', action: sharedBrowserClearBrowsingData, warning: 'Cookie, dữ liệu trang web và lịch sử sẽ bị xóa. Bạn có thể phải đăng nhập lại trên các trang đang dùng.' },
+    data: { label: 'Cookie & dữ liệu duyệt web', action: sharedBrowserClearBrowsingData, warning: 'Cookie, dữ liệu trang web và lịch sử sẽ bị xóa. Bạn có thể phải đăng nhập lại trên các trang đang dùng.' },
   };
   let confirmedCleanup = $state<'history' | 'data'>('history');
 
@@ -469,7 +469,7 @@
     <div class="storage-actions">
       <button class="button subtle" type="button" disabled={busy} onclick={() => cleanBrowser('cache')}>Xóa bộ nhớ tạm</button>
       <button class="button subtle" type="button" disabled={busy} onclick={() => confirmBrowserCleanup('history')}>Xóa lịch sử…</button>
-      <button class="button subtle" type="button" disabled={busy} onclick={() => confirmBrowserCleanup('data')}>Xóa dữ liệu duyệt web…</button>
+      <button class="button subtle" type="button" disabled={busy} onclick={() => confirmBrowserCleanup('data')}>Xóa cookie & dữ liệu duyệt web</button>
     </div>
   </details>
 

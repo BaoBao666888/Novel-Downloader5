@@ -8,7 +8,6 @@
   import type { AppLocale } from './ui-prefs';
   import VideoNarration from './VideoNarration.svelte';
   import VideoSpeechCaptions from './VideoSpeechCaptions.svelte';
-  import { HlsCaptionAudio } from './hls-caption-audio';
   import VideoTranscript from './VideoTranscript.svelte';
   import { languageCode } from './reader-translation';
   import { captionWindow, subtitleCueId, type SubtitleCue } from './video-subtitles';
@@ -26,6 +25,8 @@
     parseLrcLyrics,
     parseTimeSkips,
     toWebVtt,
+    unsupportedVvc,
+    unsupportedVvcMime,
     vbookSubtitles,
     type LyricLine,
     type Playable,
@@ -183,7 +184,6 @@
   let changingFullscreen = false;
   let destroyed = false;
   let mainHls = $state<Hls>();
-  let hlsCaptionAudio = $state.raw<HlsCaptionAudio>();
   let hlsCaptionTrack = $state(-1);
   let hlsLevels = $state<{ index: number; label: string }[]>([]);
   let selectedHlsLevel = $state(-1);
@@ -220,8 +220,8 @@
   let failedDub = false;
   let observedAudio = false;
   let autoStartPending = false;
-  let caption = $state('off');
-  let previousCaption = 'file:0';
+  let caption = $state('');
+  let captionsShown = $state(true);
   let controlsVisible = $state(true);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let lastDubSeek = 0;
@@ -230,7 +230,7 @@
   let recognized = $state.raw<SubtitleCue[]>([]);
   let speechCaptionsEnabled = $state(false);
   const speechLines = $derived(caption === 'asr' ? captionWindow(recognized, current, 0) : []);
-  const visibleCaptions = $derived(caption === 'asr' ? speechLines : captionLines);
+  const visibleCaptions = $derived(!captionsShown ? [] : caption === 'asr' ? speechLines : captionLines);
   const captionTimeWindow = $derived(Math.floor(current / 18) * 18);
   const timedCorpus = $derived(caption === 'asr' ? recognized : timedCaptions);
   const subtitleCorpus = $derived([...new Set(captionWindow(timedCorpus, Math.max(0, captionTimeWindow - 2), 48)
@@ -345,7 +345,7 @@
 
   const originalCaptions = $derived(!!(tracks.length || hlsCaptions.length));
   const anyCaptions = $derived(originalCaptions || speechCaptionsEnabled);
-  const subtitleLabel = $derived(caption === 'off' ? 'Bật phụ đề' : 'Tắt phụ đề');
+  const subtitleLabel = $derived(captionsShown ? 'Tắt phụ đề' : 'Bật phụ đề');
 
   const activeLyricIndex = $derived.by(() => {
     let active = -1;
@@ -367,17 +367,17 @@
     }
   }
 
-  function handleMediaError() {
+  function handleMediaError(reason?: string) {
     if (!source) return;
     loading = false;
     playing = false;
-    onError('Không phát được luồng này. Hãy thử chọn nguồn phát khác.');
+    onError(reason || 'Không phát được luồng này. Hãy thử chọn nguồn phát khác.');
   }
 
   function attach(
     element: HTMLMediaElement,
     input: Playable,
-    failure: () => void,
+    failure: (reason?: string) => void,
     hlsReady?: (hls: Hls, events: typeof Hls.Events) => void,
   ) {
     let live = true;
@@ -427,6 +427,11 @@
       };
     }
 
+    if (!hls && unsupportedVvcMime(input.mimeType)) {
+      failure(unsupportedVvc);
+      return;
+    }
+
     if (hls && (proxy || input.playlist || !element.canPlayType('application/vnd.apple.mpegurl'))) {
       void import('hls.js')
         .then(({ default: Hls }) => {
@@ -438,10 +443,16 @@
           player = new Hls({
             enableWorker: false,
             maxBufferLength: untrack(() => $prefs.preload) ? 35 : 10,
+            maxMaxBufferLength: 40,
+            backBufferLength: 30,
             loader: desktopHlsLoader(input),
           });
           player.on(Hls.Events.ERROR, (_event, details) => {
-            if (live && details.fatal) failure();
+            if (!live) return;
+            if (details.response?.text?.includes(unsupportedVvc)) {
+              player?.stopLoad();
+              failure(unsupportedVvc);
+            } else if (details.fatal) failure();
           });
           hlsReady?.(player, Hls.Events);
           player.attachMedia(element);
@@ -493,19 +504,13 @@
     failedDub = false;
     observedAudio = false;
     autoStartPending = untrack(() => $prefs.autoplay || autoplay);
-    caption = 'off';
     hlsCaptions = [];
     hlsAudio = [];
     hlsLevels = [];
     selectedHlsLevel = -1;
     const dispose = attach(element, input, handleMediaError, (hls, events) => {
       mainHls = hls;
-      const speech = new HlsCaptionAudio();
-      hlsCaptionAudio = speech;
       hlsCaptionTrack = hls.audioTrack;
-      hls.on(events.BUFFER_CODECS, (_, tracks) => speech.codecs(tracks));
-      hls.on(events.BUFFER_APPENDING, (_, segment) => speech.append(segment, element.currentTime));
-      hls.on(events.BUFFER_RESET, () => speech.clear());
       hls.on(events.AUDIO_TRACK_SWITCHED, (_, track) => { hlsCaptionTrack = track.id; });
       const readTracks = () => {
         hlsAudio = hls.audioTracks.map(track => track.name);
@@ -521,10 +526,8 @@
     });
     return () => {
       mainHls = undefined;
-      hlsCaptionAudio?.clear();
-      hlsCaptionAudio = undefined;
       hlsCaptionTrack = -1;
-      dispose();
+      dispose?.();
     };
   });
 
@@ -648,10 +651,10 @@
 
   function showSubtitles(includeCorpus = false) {
     const element = media;
-    if (!element || caption === 'off' || caption === 'asr') return;
+    if (!element || !caption || caption === 'asr') return;
     const choice = caption.startsWith('file:')
       ? element.querySelectorAll('track')[Number(caption.slice(5))]?.track
-      : Array.from(element.textTracks).find(track => (track.kind === 'subtitles' || track.kind === 'captions') && track.mode === 'hidden');
+      : [...element.textTracks].find(track => (track.kind === 'subtitles' || track.kind === 'captions') && track.mode === 'hidden');
     const lines = Array.from(choice?.activeCues ?? [], cue => ({
       text: subtitleValue(cue), start: cue.startTime, end: cue.endTime,
     })).filter(cue => cue.text);
@@ -730,19 +733,15 @@
     activeEl?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
 
+  $effect(() => {
+    const valid = caption === 'asr' && speechCaptionsEnabled
+      || caption.startsWith('file:') && tracks[Number(caption.slice(5))]
+      || caption.startsWith('hls:') && hlsCaptions[Number(caption.slice(4))];
+    if (!valid) caption = tracks.length ? 'file:0' : hlsCaptions.length ? 'hls:0' : speechCaptionsEnabled ? 'asr' : '';
+  });
+
   function toggleCaptions() {
-    if (caption !== 'off') {
-      previousCaption = caption;
-      caption = 'off';
-      return;
-    }
-    caption =
-      previousCaption === 'asr' && speechCaptionsEnabled || (previousCaption.startsWith('file:') && tracks[Number(previousCaption.slice(5))]) ||
-      (previousCaption.startsWith('hls:') && hlsCaptions[Number(previousCaption.slice(4))])
-        ? previousCaption
-        : tracks.length
-          ? 'file:0'
-          : hlsCaptions.length ? 'hls:0' : 'asr';
+    captionsShown = !captionsShown;
   }
 
   $effect(() => { if (external) untrack(() => syncDub(true)); else dub?.pause(); });
@@ -909,14 +908,14 @@
   function speechCaptions(value: boolean) {
     speechCaptionsEnabled = value;
     if (value) caption = 'asr';
-    else if (caption === 'asr') caption = 'off';
+    else if (caption === 'asr') caption = '';
   }
 
   function removeImportedCaption() {
     if (!importedCaption) return;
     URL.revokeObjectURL(importedCaption.track.src);
     importedCaption = undefined;
-    caption = sourceTracks.length ? 'file:0' : 'off';
+    caption = '';
   }
 
   $effect(() => {
@@ -1048,7 +1047,6 @@
     ).then(results => {
       if (controller.signal.aborted) return;
       sourceTracks = results.flatMap(result => (result.status === 'fulfilled' && result.value ? [result.value] : []));
-      if (sourceTracks.length && caption === 'off') caption = 'file:0';
       if (results.some(result => result.status === 'rejected')) toast('warning', 'Không tải được một số phụ đề.');
     });
     return () => {
@@ -1396,7 +1394,7 @@
           {@render control('shuffle', 'Ngẫu nhiên', () => prefs.update(value => ({ ...value, shuffle: !value.shuffle })), false, $prefs.shuffle)}
           {@render control('repeat', 'Lặp lại', cycleRepeat, false, $prefs.repeat !== 'off')}
         {:else if anyCaptions}
-          {@render control('captions', subtitleLabel, toggleCaptions, false, caption !== 'off')}
+          {@render control('captions', subtitleLabel, toggleCaptions, false, captionsShown)}
         {/if}
         {#if activeSkip && audioOnly}
           <button class="stage-chip" type="button" onclick={() => seek(activeSkip.end)}>{activeSkip.label}</button>
@@ -1513,7 +1511,7 @@
           </label>
           {#key captionScope}
             <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media} {active}
-              hlsAudio={external ? undefined : hlsCaptionAudio} hlsTrack={hlsCaptionTrack}
+              hlsTrack={external ? -1 : hlsCaptionTrack}
               cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={cues => { recognized = cues; }} />
           {/key}
         {/if}
@@ -1523,7 +1521,6 @@
         <label>
           Phụ đề
           <select bind:value={caption}>
-            <option value="off">Tắt</option>
             {#each tracks as track, index}<option value={'file:' + index}>{track.label}</option>{/each}
             {#each hlsCaptions as name, index}<option value={'hls:' + index}>{name}</option>{/each}
             {#if speechCaptionsEnabled}<option value="asr">{t('media.asr_track')}</option>{/if}
@@ -1551,11 +1548,15 @@
             <small aria-live="polite">Đang dịch {subtitleProgress.count}/{subtitleProgress.total} câu</small>
           {/if}
         </div>
-        {#if caption !== 'off'}
+        <label class="media-checkbox">
+          <input type="checkbox" class="preference-switch" role="switch" bind:checked={captionsShown} />
+          Hiện phụ đề trên video
+        </label>
+        {#if caption}
           <button type="button" class="button subtle icon-label" disabled={!timedCorpus.length} onclick={openTranscript}>
             <StudioIcon name="reader" size={17} /> Lời phụ đề
           </button>
-          <VideoNarration {media} cues={caption === 'off' ? [] : timedCorpus} translations={subtitleTranslations} translationPending={translatingSubtitles}
+          <VideoNarration {media} cues={timedCorpus} translations={subtitleTranslations} translationPending={translatingSubtitles}
             volume={muted ? 0 : $prefs.volume} {locale} onActive={value => { narrationActive = value; }} onVoiceSettings={openVoiceSettings} />
         {/if}
         <label>

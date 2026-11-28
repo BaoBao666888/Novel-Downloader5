@@ -481,9 +481,77 @@ export function webviewPayload(data: string, base: string) {
   return { url: payload ? http(payload, host || undefined) : '', html: '', host };
 }
 
+const vvcCodec = /^(?:vvc1|vvi1|h\.?266|bvc2|bytevc2)(?:[.\s]|$)/i;
+export const unsupportedVvc = 'Thiết bị chưa phát được luồng ByteVC2 (H.266). Hãy chọn luồng khác nếu có.';
+
+export function unsupportedVvcMime(mime: string) {
+  const tag = mime.match(/^video\/(h266|vvc|bytevc2|bvc2)(?:[;\s]|$)/i);
+  const codecs = mime.match(/(?:^|;)\s*codecs="([^"]+)"/i)?.[1];
+  if (!tag && !codecs?.split(',').some(codec => vvcCodec.test(codec.trim()))) return false;
+  const declared = codecs ? `video/mp4; codecs="${codecs}"` : mime;
+  return !document.createElement('video').canPlayType(declared);
+}
+
+function compatibleHlsManifest(playlist: string) {
+  if (!playlist.includes('#EXT-X-STREAM-INF:')) return playlist;
+  const lines = playlist.split('\n');
+  const excluded = new Set<number>();
+  let alternatives = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index].trim();
+    if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
+    const codecs = line.match(/(?:^#EXT-X-STREAM-INF:|,)CODECS="([^"]+)"/i)?.[1];
+    const vvc = codecs?.split(',').some(codec => vvcCodec.test(codec.trim()));
+    if (!vvc || (typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(`video/mp4; codecs="${codecs}"`))) {
+      alternatives++;
+      continue;
+    }
+    excluded.add(index);
+    for (let next = index + 1; next < lines.length; next++) {
+      const address = lines[next].trim();
+      if (!address) continue;
+      if (address.startsWith('#EXT')) break;
+      if (address.startsWith('#')) continue;
+      excluded.add(next);
+      break;
+    }
+  }
+  if (!excluded.size) return playlist;
+  if (!alternatives) throw Error(unsupportedVvc);
+  return lines.filter((_, index) => !excluded.has(index)).join('\n');
+}
+
 function timing() { return { start: 0, first: 0, end: 0 }; }
 
-export function desktopHlsLoader(source: Playable) {
+async function boundedHlsBody(response: Response, limit: number) {
+  if (!response.body) throw Error('Nguồn phát không có dữ liệu.');
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) throw Error('Đoạn phát vượt giới hạn.');
+      chunks.push(value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+  const output = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return output.buffer;
+}
+
+export function desktopHlsLoader(source: Playable, maxResponseBytes?: number) {
   return class DesktopLoader implements Loader<LoaderContext> {
     context: LoaderContext | null = null;
     stats = {
@@ -517,24 +585,37 @@ export function desktopHlsLoader(source: Playable) {
         if (Object.keys(headers).length || context.url.startsWith('http://')) {
           return vbookFetchMediaResource(context.url, source.url, headers, range);
         }
+        let response: Response;
         try {
-          const response = await fetch(context.url, {
+          response = await fetch(context.url, {
             signal: abort.signal, credentials: 'omit', headers: range ? { Range: `bytes=${range[0]}-${range[1]}` } : {},
           });
           if (!response.ok) throw Error('Nguồn phát không phản hồi.');
-          return await response.arrayBuffer();
         } catch (cause) {
           if (abort.signal.aborted) throw cause;
           return vbookFetchMediaResource(context.url, source.url, {}, range);
         }
+        return maxResponseBytes ? boundedHlsBody(response, maxResponseBytes) : response.arrayBuffer();
       };
       void bytes().then(data => {
         if (abort.signal.aborted) return;
+        if (maxResponseBytes && data.byteLength > maxResponseBytes) {
+          finish();
+          callbacks.onError({ code: 0, text: 'Đoạn phát vượt giới hạn.' }, context, null, this.stats);
+          return;
+        }
         finish();
         this.stats.loading.first = this.stats.loading.end = performance.now();
         this.stats.loaded = this.stats.total = data.byteLength;
         this.stats.chunkCount = 1;
-        const payload = context.responseType === 'arraybuffer' ? data : new TextDecoder().decode(data);
+        let payload: string | ArrayBuffer = data;
+        if (context.responseType !== 'arraybuffer') {
+          try { payload = compatibleHlsManifest(new TextDecoder().decode(data)); }
+          catch (error) {
+            callbacks.onError({ code: 0, text: String(error) }, context, null, this.stats);
+            return;
+          }
+        }
         callbacks.onSuccess({ url: context.url, data: payload }, this.stats, context, null);
       }, error => {
         if (abort.signal.aborted) return;

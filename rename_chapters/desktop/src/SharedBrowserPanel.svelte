@@ -78,7 +78,7 @@
   const suggestions = $derived((snapshot?.recent_searches ?? []).slice(0, 5));
   const panelTitle: Record<Panel, string> = {
     tabs: 'Tab đang mở', tools: 'Tùy chọn trình duyệt', bookmarks: 'Dấu trang',
-    history: 'Lịch sử duyệt web', 'clear-data': 'Xóa dữ liệu duyệt web?', 'clear-history': 'Xóa lịch sử duyệt web?',
+    history: 'Lịch sử duyệt web', 'clear-data': 'Xóa cookie & dữ liệu duyệt web?', 'clear-history': 'Xóa lịch sử duyệt web?',
   };
 
   function applySnapshot(next: SharedBrowserSnapshot, updateAddress = false) {
@@ -457,7 +457,7 @@
         <label class="ad-toggle"><input id="shared-browser-adblock-toggle" type="checkbox" checked={snapshot?.block_ads ?? true}
           disabled={busy} onchange={event => { const blockAds = event.currentTarget.checked; void run(() => sharedBrowserSetPrefs({ blockAds })); }} /> Chặn quảng cáo và theo dõi</label>
         <button class="button subtle clear-browser" type="button" disabled={busy} onclick={() => run(sharedBrowserClearCache, 'Đã xóa bộ nhớ tạm trình duyệt.')}>Xóa bộ nhớ tạm</button>
-        <button class="button subtle clear-browser" type="button" disabled={busy} onclick={() => openPanel('clear-data')}>Xóa dữ liệu duyệt web…</button>
+        <button class="button subtle clear-browser" type="button" disabled={busy} onclick={() => openPanel('clear-data')}>Xóa cookie & dữ liệu duyệt web</button>
       </div>
     {:else if panel === 'clear-history'}
       <p>Các trang đã truy cập và tìm kiếm gần đây sẽ bị xóa vĩnh viễn.</p>
@@ -471,7 +471,7 @@
       <p>Trang web có thể yêu cầu đăng nhập lại. Cookie, bộ nhớ tạm và lịch sử duyệt web sẽ bị xóa.</p>
       <footer class="dialog-actions">
         <BackButton onclick={() => openPanel('tools')} />
-        <button class="button primary" type="button" disabled={busy} onclick={clearData}>Xóa dữ liệu</button>
+        <button class="button primary" type="button" disabled={busy} onclick={clearData}>Xóa cookie & dữ liệu duyệt web</button>
       </footer>
     {:else}
       {#if panel === 'history'}
