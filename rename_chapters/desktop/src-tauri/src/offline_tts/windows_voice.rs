@@ -384,9 +384,11 @@ fn generate(paths: &VoicePaths, text: &str, threads: i32) -> Option<Vec<u8>> {
         unsafe extern "C" fn(*const Audio)
     );
 
-    let model = CString::new(paths.voice.join(MODEL).to_str()?).ok()?;
-    let tokens = CString::new(paths.voice.join("tokens.txt").to_str()?).ok()?;
-    let data_dir = CString::new(paths.voice.join("espeak-ng-data").to_str()?).ok()?;
+    // eSpeak appends its own "/" separator, which the verbatim Windows prefix rejects.
+    let voice = dunce::simplified(&paths.voice);
+    let model = CString::new(voice.join(MODEL).to_str()?).ok()?;
+    let tokens = CString::new(voice.join("tokens.txt").to_str()?).ok()?;
+    let data_dir = CString::new(voice.join("espeak-ng-data").to_str()?).ok()?;
     let text = CString::new(text).ok()?;
     // All fields are numbers, arrays of numbers or nullable C pointers.
     let mut config: Config = unsafe { std::mem::zeroed() };
