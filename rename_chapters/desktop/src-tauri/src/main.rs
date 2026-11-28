@@ -41,6 +41,7 @@ mod upload_commands;
 mod upload_runtime;
 mod vbook_browser;
 mod vbook_commands;
+mod ffmpeg_download;
 mod media_compat;
 mod vbook_media;
 mod vbook_queue;
@@ -1038,6 +1039,7 @@ fn main() {
             vbook_commands::vbook_fetch_media_resource,
             vbook_media::vbook_register_media,
             media_compat::media_runtime_status,
+            media_compat::media_runtime_install,
             media_compat::media_runtime_choose,
             media_compat::media_runtime_reset,
             media_compat::media_compat_begin,

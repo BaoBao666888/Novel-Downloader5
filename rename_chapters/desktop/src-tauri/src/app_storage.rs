@@ -37,6 +37,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "wiki-browser",
     "shared-browser",
     "ffmpeg-runtime.json",
+    crate::ffmpeg_download::DIRECTORY,
     "text-ops",
     "private",
     "EBWebView",

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type Hls from 'hls.js';
   import { closeCompatibleMedia, embeddedMp4Playback } from './media-compat';
+  import { ensureMediaRuntime, mediaRuntimeProgress } from './media-runtime';
   import { onDestroy, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { writable } from 'svelte/store';
@@ -439,7 +440,11 @@
       if (element === media) preparingCompat = true;
       player?.destroy();
       player = undefined;
-      void candidate.prepare(signal.signal, key => { conversionKey = key; }).then(url => {
+      void ensureMediaRuntime(signal.signal).then(runtime => {
+        signal.signal.throwIfAborted();
+        if (!runtime) throw Error(t('runtime.ffmpeg_missing'));
+        return candidate.prepare(signal.signal, key => { conversionKey = key; });
+      }).then(url => {
         if (live) element.src = url;
       }).catch(error => { if (live) failure(error instanceof Error ? error.message : String(error)); })
         .finally(() => { if (live && element === media) preparingCompat = false; });
@@ -1324,7 +1329,10 @@
       {#if busy || (loading && source && !error)}
         <span class="media-wait" role="status" aria-label="Đang tải nguồn phát">
           <span class="reader-spinner"></span>
-          {#if preparingCompat}<small>{t('media.preparing_bytevc2')}</small>{/if}
+          {#if preparingCompat && $mediaRuntimeProgress}
+            <small>{t('runtime.ffmpeg_loading')}</small>
+            <progress aria-label={t('runtime.ffmpeg_loading')} max={$mediaRuntimeProgress.total} value={$mediaRuntimeProgress.bytes}></progress>
+          {:else if preparingCompat}<small>{t('media.preparing_bytevc2')}</small>{/if}
         </span>
       {:else if error}
         <div class="media-message" role="alert">

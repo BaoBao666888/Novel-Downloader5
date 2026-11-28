@@ -5,7 +5,6 @@ import hashlib
 import io
 import json
 import os
-import shutil
 from pathlib import Path
 import struct
 import subprocess
@@ -111,26 +110,7 @@ class ReleaseSigner:
                        stdout=subprocess.DEVNULL, check=True)
 
 
-def bundled_ffmpeg(work):
-    root = os.environ.get("NOVEL_STUDIO_FFMPEG_ROOT")
-    if not root:
-        return {}
-    distribution = Path(root).resolve(strict=True)
-    files = {"ffmpeg.exe": distribution / "bin/ffmpeg.exe",
-             "LICENSE": distribution / "LICENSE", "README.txt": distribution / "README.txt"}
-    if not all(path.is_file() for path in files.values()):
-        raise RuntimeError("FFmpeg requires the Windows distribution, with license and README.")
-    target = work / "ffmpeg"
-    target.mkdir()
-    output = {}
-    for name, path in files.items():
-        local = target / name
-        shutil.copyfile(path, local)
-        output[str(local.relative_to(TAURI))] = "runtime/ffmpeg/" + name
-    return output
-
-
-def write_release_manifest(signer, work, version, executable, extra_files):
+def write_release_manifest(signer, work, version, executable):
     files = {
         "novel-studio-desktop.exe": executable,
         RUST_RUNNER_RESOURCE: TAURI / RUST_RUNNER_RESOURCE,
@@ -138,7 +118,6 @@ def write_release_manifest(signer, work, version, executable, extra_files):
     }
     for path in (TAURI / f"runtime/python-{VERSION}").iterdir():
         files["runtime/python/" + path.name] = path
-    files.update({name: TAURI / source for source, name in extra_files.items()})
     manifest = work / "release-manifest.json"
     signature = work / "release-manifest.sig"
     manifest.write_text(json.dumps({
@@ -192,12 +171,10 @@ def build_installer(release):
     artifact = release / "bundle/nsis" / f"{base_name}-setup.exe"
     with TemporaryDirectory(dir=TAURI / "runtime", prefix=".release-sign-") as temp:
         work = Path(temp)
-        ffmpeg = bundled_ffmpeg(work)
-        signed = write_release_manifest(signer, work, app["version"], release / "novel-studio-desktop.exe", ffmpeg)
+        signed = write_release_manifest(signer, work, app["version"], release / "novel-studio-desktop.exe")
         overlay = {"bundle": {"resources": {
             FANQIE_RESOURCE: "extensions/fanqie-bridge.zip",
             **rust_runner,
-            **ffmpeg,
             **signed,
         }}}
         bundle = ["tauri", "bundle", *common, "--no-binary-patching", "--config", json.dumps(overlay)]

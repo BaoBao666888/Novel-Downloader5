@@ -190,7 +190,7 @@ impl DesktopVBookTransport {
 }
 
 #[cfg(all(windows, target_arch = "x86_64"))]
-pub(crate) fn download_voice_asset(
+pub(crate) fn download_release_asset(
     url: &str,
     max_bytes: usize,
     mut write: impl FnMut(&[u8]) -> Result<(), CoreError>,
@@ -1129,7 +1129,7 @@ mod win_impl {
                         target.host_str(),
                         Some("github.com" | "release-assets.githubusercontent.com" | "objects.githubusercontent.com")
                     ) || target.port().is_some() {
-                        return Err("Máy chủ tải giọng đọc không hợp lệ.".into());
+                        return Err("Máy chủ tải thành phần ứng dụng không hợp lệ.".into());
                     }
                 }
                 let send_media_headers = if let Some(initial) = &media_url {

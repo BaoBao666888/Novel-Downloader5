@@ -54,6 +54,43 @@ pub(crate) fn lookup(app: &AppHandle, key: &str) -> Option<Arc<Conversion>> {
         .cloned()
 }
 
+fn usable_ffmpeg(path: &std::path::Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let mut command = Command::new(path);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let Ok(report) = command
+        .args(["-hide_banner", "-codecs"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return false;
+    };
+    if !report.status.success() {
+        return false;
+    }
+    let codecs = String::from_utf8_lossy(&report.stdout);
+    let mut decodes_vvc = false;
+    let mut encodes_h264 = false;
+    for line in codecs.lines() {
+        let mut fields = line.split_whitespace();
+        match (fields.next(), fields.next()) {
+            (Some(flags), Some("vvc")) => decodes_vvc |= flags.starts_with('D'),
+            (Some(_), Some("h264")) => {
+                encodes_h264 |= fields.any(|field| field.trim_end_matches(')') == "libx264")
+            }
+            _ => {}
+        }
+    }
+    decodes_vvc && encodes_h264
+}
+
 fn path_ffmpeg() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     let exe = if cfg!(windows) {
@@ -64,7 +101,7 @@ fn path_ffmpeg() -> Option<PathBuf> {
     std::env::split_paths(&path)
         .filter(|directory| directory.is_absolute())
         .map(|directory| directory.join(exe))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| usable_ffmpeg(candidate))
 }
 
 #[derive(Serialize)]
@@ -72,37 +109,56 @@ pub struct MediaRuntimeStatus {
     path: Option<PathBuf>,
     source: &'static str,
     ready: bool,
+    download_bytes: Option<usize>,
 }
 
 fn selected_runtime(app: &AppHandle) -> Result<MediaRuntimeStatus, String> {
-    let config = crate::app_storage::root(app)?.join(CONFIG);
-    let (path, source) = match fs::read(config) {
-        Ok(bytes) => (
-            Some(serde_json::from_slice::<PathBuf>(&bytes).map_err(|err| err.to_string())?),
-            "custom",
-        ),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            if let Some(file) = crate::release_trust::resource(app, crate::release_trust::FFMPEG)
-                .filter(|path| path.is_file())
-            {
-                (Some(file), "bundled")
-            } else {
-                (path_ffmpeg(), "path")
-            }
+    let root = crate::app_storage::root(app)?;
+    let custom = match fs::read(root.join(CONFIG)) {
+        Ok(bytes) => {
+            Some(serde_json::from_slice::<PathBuf>(&bytes).map_err(|err| err.to_string())?)
         }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
         Err(err) => return Err(err.to_string()),
     };
-    let ready = path.as_ref().is_some_and(|file| file.is_file());
+    let (path, source, ready) = if custom.as_deref().is_some_and(usable_ffmpeg) {
+        (custom, "custom", true)
+    } else if let Some(file) = crate::ffmpeg_download::executable(&root) {
+        (Some(file), "downloaded", true)
+    } else if let Some(file) = path_ffmpeg() {
+        (Some(file), "path", true)
+    } else if custom.is_some() {
+        (custom, "custom", false)
+    } else {
+        (None, "path", false)
+    };
     Ok(MediaRuntimeStatus {
         path,
         source,
         ready,
+        download_bytes: crate::ffmpeg_download::download_bytes(),
     })
 }
 
 #[tauri::command]
-pub fn media_runtime_status(app: AppHandle) -> Result<MediaRuntimeStatus, String> {
-    selected_runtime(&app)
+pub async fn media_runtime_status(app: AppHandle) -> Result<MediaRuntimeStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || selected_runtime(&app))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn media_runtime_install(app: AppHandle) -> Result<MediaRuntimeStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = selected_runtime(&app)?;
+        if runtime.ready {
+            return Ok(runtime);
+        }
+        crate::ffmpeg_download::install(&app, &crate::app_storage::root(&app)?)?;
+        selected_runtime(&app)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
@@ -125,6 +181,9 @@ pub async fn media_runtime_choose(window: Window) -> Result<MediaRuntimeStatus, 
             {
                 return Err("Hãy chọn tệp ffmpeg.exe.".into());
             }
+            if !usable_ffmpeg(&file) {
+                return Err("Bản FFmpeg này cần có bộ giải mã H.266 và libx264.".into());
+            }
             let path = crate::app_storage::root(window.app_handle())?.join(CONFIG);
             crate::app_storage::write_json(&path, &file).map_err(|err| err.to_string())?;
         }
@@ -135,29 +194,31 @@ pub async fn media_runtime_choose(window: Window) -> Result<MediaRuntimeStatus, 
 }
 
 #[tauri::command]
-pub fn media_runtime_reset(app: AppHandle) -> Result<MediaRuntimeStatus, String> {
+pub async fn media_runtime_reset(app: AppHandle) -> Result<MediaRuntimeStatus, String> {
     match fs::remove_file(crate::app_storage::root(&app)?.join(CONFIG)) {
         Ok(()) => {}
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
         Err(err) => return Err(err.to_string()),
     }
-    selected_runtime(&app)
+    media_runtime_status(app).await
 }
 
 #[tauri::command]
-pub fn media_compat_begin(app: AppHandle) -> Result<String, String> {
-    let runtime = selected_runtime(&app)?;
+pub async fn media_compat_begin(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || begin(&app))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn begin(app: &AppHandle) -> Result<String, String> {
+    let runtime = selected_runtime(app)?;
+    if !runtime.ready {
+        return Err(MISSING_DECODER.into());
+    }
     let ffmpeg = runtime
         .path
         .filter(|file| file.is_file())
         .ok_or(MISSING_DECODER)?;
-    if runtime.source == "bundled"
-        && !app
-            .state::<crate::release_trust::ReleaseTrust>()
-            .verify_file(crate::release_trust::FFMPEG, &ffmpeg)
-    {
-        return Err("FFmpeg đi kèm không khớp chữ ký bộ cài.".into());
-    }
     let state = app.state::<MediaCompatibility>();
     let mut jobs = state.0.lock().map_err(|_| "Trình phát đang bận.")?;
     if jobs.len() >= 2 {

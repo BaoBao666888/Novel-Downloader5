@@ -1700,8 +1700,9 @@ export const vbookOpenWebsite = (installedId: string, playback?: string, page?: 
 export const vbookReadDelay = (installedId: string, preferences: DownloadPreferences) =>
   invoke<number>('vbook_read_delay', { installedId, preferences });
 export const studioWebviewVersion = () => invoke<string | null>('studio_webview_version');
-export type MediaRuntimeStatus = { path: string | null; source: 'bundled' | 'path' | 'custom'; ready: boolean };
+export type MediaRuntimeStatus = { path: string | null; source: 'downloaded' | 'path' | 'custom'; ready: boolean; download_bytes: number | null };
 export const mediaRuntimeStatus = () => invoke<MediaRuntimeStatus>('media_runtime_status');
+export const mediaRuntimeInstall = () => invoke<MediaRuntimeStatus>('media_runtime_install');
 export const mediaRuntimeChoose = () => invoke<MediaRuntimeStatus>('media_runtime_choose');
 export const mediaRuntimeReset = () => invoke<MediaRuntimeStatus>('media_runtime_reset');
 

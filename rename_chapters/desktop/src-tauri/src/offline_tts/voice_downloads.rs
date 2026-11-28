@@ -198,7 +198,7 @@ pub fn install(app: &AppHandle, root: &Path, model: &Model) -> Result<(), CoreEr
         "https://github.com/Darkrai9x/vbook-settings/releases/download/ai-tts/{}.zip",
         model.id
     );
-    crate::winhttp_transport::download_voice_asset(&url, model.bytes, |data| {
+    crate::winhttp_transport::download_release_asset(&url, model.bytes, |data| {
         file.write_all(data)?;
         sha.update(data);
         copied += data.len();

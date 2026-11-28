@@ -146,7 +146,7 @@ pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), C
         );
     };
     report(0);
-    crate::winhttp_transport::download_voice_asset(pack.url, pack.bytes, |bytes| {
+    crate::winhttp_transport::download_release_asset(pack.url, pack.bytes, |bytes| {
         file.write_all(bytes)?;
         sha.update(bytes);
         received += bytes.len();

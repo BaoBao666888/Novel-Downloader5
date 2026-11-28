@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ensureMediaRuntime, mediaRuntimeConsent, mediaRuntimeProgress, respondMediaRuntimeConsent } from './media-runtime';
   import ReaderBehaviorSettings from './ReaderBehaviorSettings.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -190,12 +191,21 @@
   let webviewVersion = $state<string | null>(null);
   let mediaRuntime = $state<MediaRuntimeStatus>();
   let mediaRuntimeBusy = $state(false);
+  let mediaRuntimeDialog = $state<HTMLDialogElement>();
 
-  async function updateMediaRuntime(reset = false) {
+  $effect(() => {
+    const dialog = mediaRuntimeDialog;
+    if (!dialog) return;
+    if ($mediaRuntimeConsent && !dialog.open) dialog.showModal();
+    else if (!$mediaRuntimeConsent && dialog.open) dialog.close();
+  });
+
+  async function updateMediaRuntime(action: 'choose' | 'reset' | 'download' = 'choose') {
     mediaRuntimeBusy = true;
     settingsError = '';
     try {
-      mediaRuntime = await (reset ? mediaRuntimeReset() : mediaRuntimeChoose());
+      if (action === 'download') mediaRuntime = await ensureMediaRuntime() ?? mediaRuntime;
+      else mediaRuntime = await (action === 'reset' ? mediaRuntimeReset() : mediaRuntimeChoose());
     } catch (cause) {
       settingsError = String(cause);
     } finally {
@@ -852,14 +862,21 @@
         <input type="text" aria-label="FFmpeg" readonly value={mediaRuntime?.path ?? t('settings.runtime_missing')} />
         <button class="button icon-label" type="button" onclick={() => updateMediaRuntime()}
           disabled={mediaRuntimeBusy || settingsBusy}><StudioIcon name="files" size={17} /> {t('runtime.ffmpeg_pick')}</button>
+        {#if mediaRuntime?.download_bytes && !mediaRuntime.ready}
+          <button class="button icon-label" type="button" onclick={() => updateMediaRuntime('download')}
+            disabled={mediaRuntimeBusy || settingsBusy}><StudioIcon name="download" size={17} /> {t('runtime.ffmpeg_download')}</button>
+        {/if}
         {#if mediaRuntime?.source === 'custom'}
-          <button class="button subtle" type="button" onclick={() => updateMediaRuntime(true)}
+          <button class="button subtle" type="button" onclick={() => updateMediaRuntime('reset')}
             disabled={mediaRuntimeBusy || settingsBusy}>{t('settings.runtime_default')}</button>
         {/if}
       </div>
-      {#if mediaRuntime}
-        <small>{t(!mediaRuntime.ready ? 'runtime.ffmpeg_missing' : mediaRuntime.source === 'bundled'
-          ? 'runtime.ffmpeg_bundled' : mediaRuntime.source === 'custom' ? 'runtime.ffmpeg_custom' : 'runtime.ffmpeg_system')}</small>
+      {#if $mediaRuntimeProgress}
+        <small>{t('runtime.ffmpeg_loading')}</small>
+        <progress aria-label={t('runtime.ffmpeg_loading')} max={$mediaRuntimeProgress.total} value={$mediaRuntimeProgress.bytes}></progress>
+      {:else if mediaRuntime}
+        <small>{t(!mediaRuntime.ready ? 'runtime.ffmpeg_missing' : mediaRuntime.source === 'downloaded'
+          ? 'runtime.ffmpeg_downloaded' : mediaRuntime.source === 'custom' ? 'runtime.ffmpeg_custom' : 'runtime.ffmpeg_system')}</small>
       {/if}
     </div>
     {#if integrity?.detail}<p class="notice error" role="status">{integrity.detail}</p>{/if}
@@ -1126,6 +1143,20 @@
 </main>
 
 <ToastHost />
+
+<dialog bind:this={mediaRuntimeDialog} aria-labelledby="ffmpeg-consent-title"
+  oncancel={event => { event.preventDefault(); respondMediaRuntimeConsent(false); }}>
+  <h2 id="ffmpeg-consent-title">FFmpeg</h2>
+  {#if $mediaRuntimeConsent}
+    <p>{t('runtime.ffmpeg_confirm', { size: Math.ceil($mediaRuntimeConsent / 1e6) })}</p>
+  {/if}
+  <div class="dialog-actions">
+    <button type="button" class="button" onclick={() => respondMediaRuntimeConsent(false)}>{t('runtime.ffmpeg_later')}</button>
+    <button type="button" class="button primary icon-label" onclick={() => respondMediaRuntimeConsent(true)}>
+      <StudioIcon name="download" size={17} /> {t('runtime.ffmpeg_download')}
+    </button>
+  </div>
+</dialog>
 
 <dialog bind:this={confirmation} aria-labelledby="confirm-title">
   <h2 id="confirm-title">Đổi tên {confirmedRenameTargets.length || selected.size} file?</h2>
