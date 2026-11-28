@@ -80,6 +80,7 @@ export const sharedBrowserRemoveBookmark = (id: string) =>
   invoke<SharedBrowserSnapshot>('shared_browser_remove_bookmark', { id });
 export const sharedBrowserDeleteHistoryEntry = (url: string) =>
   invoke<SharedBrowserSnapshot>('shared_browser_delete_history_entry', { url });
+export const sharedBrowserClearCache = () => invoke<SharedBrowserSnapshot>('shared_browser_clear_cache');
 export const sharedBrowserClearHistory = () =>
   invoke<SharedBrowserSnapshot>('shared_browser_clear_history');
 export const sharedBrowserClearSearches = () =>

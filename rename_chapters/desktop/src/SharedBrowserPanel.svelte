@@ -8,7 +8,7 @@
   import { extensionsForUrl } from './vbook-url';
   import {
     checkpointSharedBrowser, getSharedBrowserState, sharedBrowserAction, sharedBrowserAddBookmark,
-    sharedBrowserClearBrowsingData, sharedBrowserClearHistory, sharedBrowserClearSearches,
+    sharedBrowserClearBrowsingData, sharedBrowserClearCache, sharedBrowserClearHistory, sharedBrowserClearSearches,
     sharedBrowserCloseTab, sharedBrowserDeleteHistoryEntry, sharedBrowserFocusTab,
     sharedBrowserNavigate, sharedBrowserOpen, sharedBrowserRemoveBookmark, sharedBrowserRestoreSession,
     sharedBrowserSetPrefs, sharedBrowserSetViewport, sharedBrowserSetZoom, sharedBrowserTranslateTab,
@@ -20,7 +20,7 @@
   } = $props();
   let installed = $state.raw<InstalledExtension[]>([]);
   let sourcesDialog: HTMLDialogElement;
-  type Panel = 'tabs' | 'tools' | 'bookmarks' | 'history' | 'clear-data';
+  type Panel = 'tabs' | 'tools' | 'bookmarks' | 'history' | 'clear-data' | 'clear-history';
   let snapshot = $state<SharedBrowserSnapshot | null>(null);
   let address = $state('');
   let historyQuery = $state('');
@@ -78,7 +78,7 @@
   const suggestions = $derived((snapshot?.recent_searches ?? []).slice(0, 5));
   const panelTitle: Record<Panel, string> = {
     tabs: 'Tab đang mở', tools: 'Tùy chọn trình duyệt', bookmarks: 'Dấu trang',
-    history: 'Lịch sử duyệt web', 'clear-data': 'Xóa dữ liệu duyệt web?',
+    history: 'Lịch sử duyệt web', 'clear-data': 'Xóa dữ liệu duyệt web?', 'clear-history': 'Xóa lịch sử duyệt web?',
   };
 
   function applySnapshot(next: SharedBrowserSnapshot, updateAddress = false) {
@@ -456,8 +456,17 @@
         </select>
         <label class="ad-toggle"><input id="shared-browser-adblock-toggle" type="checkbox" checked={snapshot?.block_ads ?? true}
           disabled={busy} onchange={event => { const blockAds = event.currentTarget.checked; void run(() => sharedBrowserSetPrefs({ blockAds })); }} /> Chặn quảng cáo và theo dõi</label>
+        <button class="button subtle clear-browser" type="button" disabled={busy} onclick={() => run(sharedBrowserClearCache, 'Đã xóa bộ nhớ tạm trình duyệt.')}>Xóa bộ nhớ tạm</button>
         <button class="button subtle clear-browser" type="button" disabled={busy} onclick={() => openPanel('clear-data')}>Xóa dữ liệu duyệt web…</button>
       </div>
+    {:else if panel === 'clear-history'}
+      <p>Các trang đã truy cập và tìm kiếm gần đây sẽ bị xóa vĩnh viễn.</p>
+      <footer class="dialog-actions">
+        <BackButton onclick={() => openPanel('history')} />
+        <button class="button primary" type="button" disabled={busy} onclick={async () => {
+          if (await run(sharedBrowserClearHistory, 'Đã xóa lịch sử duyệt web.')) openPanel('history');
+        }}>Xóa lịch sử</button>
+      </footer>
     {:else if panel === 'clear-data'}
       <p>Trang web có thể yêu cầu đăng nhập lại. Cookie, bộ nhớ tạm và lịch sử duyệt web sẽ bị xóa.</p>
       <footer class="dialog-actions">
@@ -484,7 +493,7 @@
       {#if panel === 'history'}
         <footer class="dialog-actions">
           {#if suggestions.length}<button class="button" type="button" disabled={busy} onclick={() => run(sharedBrowserClearSearches)}>Xóa tìm gần đây</button>{/if}
-          {#if history.length}<button class="button" type="button" disabled={busy} onclick={() => run(sharedBrowserClearHistory)}>Xóa lịch sử</button>{/if}
+          {#if history.length}<button class="button" type="button" disabled={busy} onclick={() => openPanel('clear-history')}>Xóa lịch sử</button>{/if}
         </footer>
       {/if}
     {/if}

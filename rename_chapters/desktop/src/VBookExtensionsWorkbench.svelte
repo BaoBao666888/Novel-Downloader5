@@ -2304,9 +2304,9 @@
       const base = mediaUrl(chapterUrl) || mediaUrl(currentBookUrl()) || mediaUrl(exploreTarget.source);
       const host = trackHost(result?.raw ?? track.raw, base);
       const headers = subtitleHeaders(track.raw, result?.headers);
-      const page = webviewPayload(data, host);
-      if (type === 'webview' || type === 'auto' && page.html && !/^data:(?:audio|video)\//i.test(data.trim())) {
-        if (page.url || page.html) playerWebview = page;
+      const page = type === 'webview' || type === 'auto' && /^\s*(?:<|\{|data:text\/html)/i.test(data) ? webviewPayload(data, host) : null;
+      if (type === 'webview' || type === 'auto' && page?.html) {
+        if (page && (page.url || page.html)) playerWebview = page;
         else throw Error('Nguồn chưa cung cấp địa chỉ phát trong WebView.');
         return;
       }

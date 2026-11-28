@@ -935,6 +935,7 @@ fn main() {
             shared_browser::shared_browser_remove_bookmark,
             shared_browser::shared_browser_delete_history_entry,
             shared_browser::shared_browser_clear_history,
+            shared_browser::shared_browser_clear_cache,
             shared_browser::shared_browser_clear_searches,
             shared_browser::shared_browser_restore_session,
             shared_browser::shared_browser_clear_browsing_data,

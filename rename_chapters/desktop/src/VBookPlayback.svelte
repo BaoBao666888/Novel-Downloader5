@@ -237,6 +237,8 @@
     .slice(0, 90).map(cue => cue.text))]);
   let subtitleTranslations = $state.raw(new Map<string, string>());
   let narrationActive = $state(false);
+  let volumeFrame = 0;
+  let duckGain = 1;
   let translatingSubtitles = $state(false);
   let subtitleProgress = $state({ count: 0, total: 0 });
   let subtitleTrackSettings = '';
@@ -547,21 +549,37 @@
     const element = media;
     const audio = dub;
     const needsDub = !!external && dubAudible;
-    const volume = $prefs.volume * (narrationActive ? .27 : 1);
     const rate = $prefs.rate;
     const loop = repeatShort || audioOnly && $prefs.repeat === 'one';
     const isMuted = muted;
     if (element) {
-      element.volume = volume;
       element.playbackRate = rate;
       element.muted = needsDub || isMuted;
       element.loop = loop;
     }
     if (audio) {
-      audio.volume = volume;
       audio.playbackRate = rate;
       audio.muted = isMuted;
     }
+  });
+
+  $effect(() => {
+    const element = media;
+    const audio = dub;
+    const volume = $prefs.volume;
+    const gain = narrationActive ? .32 : 1;
+    const from = duckGain;
+    const start = performance.now();
+    const duration = gain < from ? 130 : 560;
+    function step(now: number) {
+      const progress = Math.min(1, (now - start) / duration);
+      duckGain = from + (gain - from) * (progress * progress * (3 - 2 * progress));
+      if (element) element.volume = volume * duckGain;
+      if (audio) audio.volume = volume * duckGain;
+      if (progress < 1) volumeFrame = requestAnimationFrame(step);
+    }
+    step(start);
+    return () => cancelAnimationFrame(volumeFrame);
   });
 
   $effect(() => {

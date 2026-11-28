@@ -126,6 +126,15 @@ function scopedDefaults(defaults: Record<string, string>, source: string, target
   }
 }
 
+function base64Bytes(value: string) {
+  const native = (Uint8Array as typeof Uint8Array & { fromBase64?: (input: string) => Uint8Array<ArrayBuffer> }).fromBase64;
+  if (native) return native(value);
+  const decoded = atob(value);
+  const bytes = new Uint8Array(decoded.length);
+  for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index);
+  return bytes;
+}
+
 function inlineTextPayload(data: string): string | null {
   if (!/^data:/i.test(data)) return data;
   const comma = data.indexOf(',');
@@ -134,9 +143,7 @@ function inlineTextPayload(data: string): string | null {
     const metadata = data.slice(5, comma);
     const payload = decodeURIComponent(data.slice(comma + 1));
     if (!/;base64$/i.test(metadata)) return payload;
-    return new TextDecoder('utf-8', { fatal: false }).decode(
-      Uint8Array.from(atob(payload), byte => byte.charCodeAt(0)),
-    );
+    return new TextDecoder().decode(base64Bytes(payload));
   } catch {
     return null;
   }
@@ -303,42 +310,58 @@ export function inferMediaFormatBadge(url: string, mimeType: string, type: strin
 }
 
 const inlineHlsResource = /^data:(?:(?:audio|video)\/[a-z0-9.+-]+|application\/(?:octet-stream|mp4|mpeg-ts)|binary\/octet-stream)(?:;[^,]*)?,/i;
-const maxInlineHls = 12 * 1024 * 1024;
+const maxPlaylistBytes = 96 * 1024 * 1024;
+const maxInlineResource = 32 * 1024 * 1024;
 
 function hlsResourceBytes(url: string, range?: [number, number]) {
   const comma = url.indexOf(',');
   const metadata = url.slice(0, comma);
   const payload = decodeURIComponent(url.slice(comma + 1));
   const bytes = /;base64$/i.test(metadata)
-    ? Uint8Array.from(atob(payload), byte => byte.charCodeAt(0))
+    ? base64Bytes(payload)
     : new TextEncoder().encode(payload);
   return range ? bytes.buffer.slice(range[0], range[1] + 1) : bytes.buffer;
 }
 
 export function inlineHls(source: string, base: string) {
   const value = source.trim();
-  const wrapped = /^data:[^,]*mpegurl[^,]*,/i.test(value);
-  if (!wrapped && !value.startsWith('#EXTM3U')) return '';
-  if (value.length > maxInlineHls) throw Error('Danh sách HLS quá dài.');
-  let playlist = inlineTextPayload(value)?.trimStart() ?? '';
-  // Some vBook sources URI-encode the playlist before wrapping it in a data URL.
-  if (wrapped && /^%23EXTM3U/i.test(playlist)) {
-    try { playlist = decodeURIComponent(playlist).trimStart(); }
+  const comma = value.indexOf(',');
+  const metadata = comma >= 0 && comma < 200 ? value.slice(0, comma) : '';
+  const wrapped = /^data:[^,]*mpegurl/i.test(metadata);
+  if (!wrapped && !value.startsWith('#EXTM3U')) return null;
+  if (value.length > maxPlaylistBytes) throw Error('Nguồn nhúng quá nhiều dữ liệu vào video này.');
+  let list = inlineTextPayload(value)?.trimStart() ?? '';
+  // A few extensions wrap an already URI-encoded playlist in a data URL.
+  if (wrapped && /^%23EXTM3U/i.test(list)) {
+    try { list = decodeURIComponent(list).trimStart(); }
     catch { throw Error('Danh sách HLS không đọc được.'); }
   }
-  if (!playlist.startsWith('#EXTM3U')) return '';
-  const absolute = (url: string) => {
-    const address = url.trim();
-    if (address.length <= maxInlineHls && inlineHlsResource.test(address)) return address;
-    const result = /^data:/i.test(address) ? '' : mediaUrl(address, base);
+  if (!list.startsWith('#EXTM3U')) return null;
+  const origin = mediaUrl(base);
+  if (!origin) throw Error('Không tìm được địa chỉ nguồn của video.');
+  const resources = new Map<string, string>();
+  const namespace = new URL(`/__novel_studio_hls/${crypto.randomUUID()}/`, origin);
+  const url = new URL('playlist.m3u8', namespace).href;
+  const resource = (raw: string) => {
+    const address = raw.trim();
+    if (/^data:/i.test(address)) {
+      if (address.length > maxInlineResource || !inlineHlsResource.test(address)) {
+        throw Error('Một đoạn video nhúng không hợp lệ hoặc vượt giới hạn.');
+      }
+      const path = new URL(`segment-${resources.size}.mp4`, namespace).href;
+      resources.set(path, address);
+      return path;
+    }
+    const result = mediaUrl(address, base);
     if (!result) throw Error('Danh sách HLS có địa chỉ không hợp lệ.');
     return result;
   };
-  return playlist.replace(/\r\n?/g, '\n').split('\n').map(line => {
-    if (!line.trim()) return line;
-    if (line.trimStart().startsWith('#')) return line.replace(/\bURI="([^"]+)"/g, (_, url: string) => `URI="${absolute(url)}"`);
-    return absolute(line);
+  const playlist = list.split('\n').map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return '';
+    return trimmed.startsWith('#') ? trimmed.replace(/\bURI="([^"]+)"/g, (_, address: string) => `URI="${resource(address)}"`) : resource(trimmed);
   }).join('\n');
+  return { url, playlist, resources };
 }
 
 export type DashParsedStream = {
@@ -396,21 +419,15 @@ export function parseDashMpd(xml: string, manifestUrl: string): DashParsedStream
 export type Playable = {
   url: string;
   playlist?: string;
+  resources?: ReadonlyMap<string, string>;
   headers: Record<string, string>;
   mimeType: string;
   type: string;
 };
 
 export function makePlayable(data: string, base: string, headers: Record<string, string>, mimeType = '', type = ''): Playable | null {
-  const playlist = inlineHls(data, base);
-  if (playlist) {
-    const origin = mediaUrl(base);
-    if (!origin) return null;
-    const entry = new URL(origin);
-    entry.hash = '';
-    entry.searchParams.set('novel-studio-inline', '1');
-    return { url: entry.href, playlist, headers, mimeType: 'application/vnd.apple.mpegurl', type: 'hls' };
-  }
+  const inline = inlineHls(data, base);
+  if (inline) return { ...inline, headers, mimeType: 'application/vnd.apple.mpegurl', type: 'hls' };
   const url = mediaUrl(data, base);
   return url ? { url, mimeType, type, headers } : null;
 }
@@ -494,9 +511,9 @@ export function desktopHlsLoader(source: Playable) {
         if (source.playlist && context.url === source.url) {
           return new TextEncoder().encode(source.playlist).buffer;
         }
-        if (context.url.length <= maxInlineHls && inlineHlsResource.test(context.url)) {
-          return hlsResourceBytes(context.url, range);
-        }
+        const embedded = source.resources?.get(context.url);
+        if (embedded) return hlsResourceBytes(embedded, range);
+        if (context.url.length <= maxInlineResource && inlineHlsResource.test(context.url)) return hlsResourceBytes(context.url, range);
         if (Object.keys(headers).length || context.url.startsWith('http://')) {
           return vbookFetchMediaResource(context.url, source.url, headers, range);
         }

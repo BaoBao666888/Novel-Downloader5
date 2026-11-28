@@ -2309,6 +2309,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tempfile",
  "tiny_http",
+ "webview2-com",
  "windows",
  "windows-sys 0.61.2",
  "zip",

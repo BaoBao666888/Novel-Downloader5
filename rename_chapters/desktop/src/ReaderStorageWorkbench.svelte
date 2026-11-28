@@ -9,6 +9,9 @@
     readerStorageInventory,
     deleteReaderStorage,
     vbookQueueClearHistory,
+    sharedBrowserClearCache,
+    sharedBrowserClearHistory,
+    sharedBrowserClearBrowsingData,
     type LibraryStats,
     type StorageInventory,
     type StorageItem,
@@ -38,6 +41,38 @@
   let notice = $state('');
   let confirmation = $state<HTMLDialogElement>();
   let clearHistoryDialog = $state<HTMLDialogElement>();
+  let browserDialog = $state<HTMLDialogElement>();
+  const browserCleanup = {
+    cache: { label: 'Bộ nhớ tạm', action: sharedBrowserClearCache },
+    history: { label: 'Lịch sử duyệt web', action: sharedBrowserClearHistory, warning: 'Các trang đã truy cập và tìm kiếm gần đây sẽ bị xóa vĩnh viễn.' },
+    data: { label: 'Dữ liệu duyệt web', action: sharedBrowserClearBrowsingData, warning: 'Cookie, dữ liệu trang web và lịch sử sẽ bị xóa. Bạn có thể phải đăng nhập lại trên các trang đang dùng.' },
+  };
+  let confirmedCleanup = $state<'history' | 'data'>('history');
+
+  const largestFirst = (a: StorageNode, b: StorageNode) => b.bytes - a.bytes || a.name.localeCompare(b.name, 'vi');
+  function sortBySize(nodes: StorageNode[]): StorageNode[] {
+    return nodes.slice().sort(largestFirst).map(node => node.children.length ? { ...node, children: sortBySize(node.children) } : node);
+  }
+  const foldersBySize = $derived(inventory?.folders.slice().sort((a, b) => b.bytes - a.bytes) ?? []);
+
+  async function cleanBrowser(kind: keyof typeof browserCleanup) {
+    if (busy) return;
+    browserDialog?.close();
+    busy = true;
+    error = notice = '';
+    try {
+      const cleanup = browserCleanup[kind];
+      await cleanup.action();
+      await load();
+      notice = `Đã xóa ${cleanup.label.toLocaleLowerCase('vi')}.`;
+    } catch (cause) { error = String(cause); }
+    finally { busy = false; }
+  }
+
+  function confirmBrowserCleanup(kind: 'history' | 'data') {
+    confirmedCleanup = kind;
+    browserDialog?.showModal();
+  }
 
   function key(item: StorageItem) { return JSON.stringify(item); }
 
@@ -133,10 +168,10 @@
 
   const visibleNodes = $derived.by(() => {
     const q = search.trim().toLocaleLowerCase();
-    return (inventory?.groups ?? [])
+    return sortBySize((inventory?.groups ?? [])
       .filter(node => filter === 'all' || filter === node.category)
       .map(node => filterNode(node, q))
-      .filter((node): node is StorageNode => node !== null);
+      .filter((node): node is StorageNode => node !== null));
   });
 
   const branchIds = $derived(collectBranchIds(visibleNodes));
@@ -365,9 +400,6 @@
       <BackButton onclick={onBack} />
       <div class="storage-title-wrap">
         <h1 id="reader-storage-title">Bộ nhớ &amp; Thống kê</h1>
-        {#if totals}
-          <small>{totals.book_count.toLocaleString('vi')} truyện · {totals.total_chapters.toLocaleString('vi')} chương · {totals.total_words.toLocaleString('vi')} từ đã đo</small>
-        {/if}
       </div>
     </div>
     <div class="storage-head-right">
@@ -409,7 +441,7 @@
         <details class="library-metrics">
           <summary>Chi tiết thư mục &amp; chỉ số nén thư viện</summary>
           <div class="metrics-grid">
-            {#each inventory.folders as folder (folder.name)}
+            {#each foldersBySize as folder (folder.name)}
               <div class="metric-item"><small>{folder.name}</small><strong>{bytes(folder.bytes)}</strong></div>
             {/each}
             {#if totals}
@@ -431,6 +463,15 @@
       </div>
     </div>
   {/if}
+
+  <details class="storage-summary-card browser-cleanup">
+    <summary><StudioIcon name="globe" size={17} /> Trình duyệt</summary>
+    <div class="storage-actions">
+      <button class="button subtle" type="button" disabled={busy} onclick={() => cleanBrowser('cache')}>Xóa bộ nhớ tạm</button>
+      <button class="button subtle" type="button" disabled={busy} onclick={() => confirmBrowserCleanup('history')}>Xóa lịch sử…</button>
+      <button class="button subtle" type="button" disabled={busy} onclick={() => confirmBrowserCleanup('data')}>Xóa dữ liệu duyệt web…</button>
+    </div>
+  </details>
 
   <div class="storage-controls">
     <nav class="cat-pills" aria-label="Nhóm dữ liệu">
@@ -474,7 +515,7 @@
         <input type="checkbox" checked={allVisibleSelected} disabled={busy || !visibleLeafItems.length} onchange={toggleAllVisible} />
         <span>Chọn tất cả đang hiển thị ({visibleNodes.length} nhóm)</span>
       </label>
-      <span class="tree-hint">Nhấn vào truyện/chương để mở chi tiết bên trong</span>
+      <span class="tree-hint">Dung lượng từ lớn đến nhỏ</span>
     </div>
 
     {#if visibleNodes.length}
@@ -516,6 +557,15 @@
   </div>
 </dialog>
 
+<dialog bind:this={browserDialog} aria-labelledby="browser-delete-title">
+  <h2 id="browser-delete-title">Xóa {browserCleanup[confirmedCleanup].label.toLocaleLowerCase('vi')}?</h2>
+  <p>{browserCleanup[confirmedCleanup].warning}</p>
+  <div class="dialog-actions">
+    <button class="button" type="button" onclick={() => browserDialog?.close()}>Hủy</button>
+    <button class="button primary" type="button" disabled={busy} onclick={() => cleanBrowser(confirmedCleanup)}>Xóa {browserCleanup[confirmedCleanup].label.toLocaleLowerCase('vi')}</button>
+  </div>
+</dialog>
+
 <style>
   .storage-workbench { display: grid; gap: 14px; }
   .storage-header {
@@ -524,7 +574,9 @@
   .storage-head-left, .storage-head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .storage-title-wrap { min-width: 0; display: grid; gap: 2px; }
   .storage-title-wrap h1 { margin: 0; font-size: clamp(1.2rem, 2.5vw, 1.6rem); }
-  .storage-title-wrap small { color: var(--muted); font-size: .82rem; }
+  .browser-cleanup summary { cursor: pointer; font-size: .88rem; font-weight: 650; }
+  .browser-cleanup summary :global(svg) { vertical-align: middle; margin-inline: 3px; }
+  .browser-cleanup[open] .storage-actions { margin-block-start: 9px; }
   .total-pill {
     display: grid; text-align: end; padding: 6px 12px;
     border-radius: var(--radius-md); background: var(--sheet); border: 1px solid var(--line);

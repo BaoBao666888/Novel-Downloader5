@@ -478,6 +478,7 @@ fn delete_history_entry_in(root: &Path, url: &str) -> Result<PersistedBrowserSta
 fn clear_history_in(root: &Path) -> Result<PersistedBrowserState, String> {
     let mut data = load_persisted_from(root)?;
     data.history.clear();
+    data.recent_searches.clear();
     save_persisted_to(root, &data)?;
     Ok(data)
 }
@@ -1702,22 +1703,108 @@ pub async fn shared_browser_delete_history_entry(
     .map_err(|err| err.to_string())?
 }
 
-#[tauri::command]
-pub async fn shared_browser_clear_history(app: AppHandle) -> Result<SharedBrowserSnapshot, String> {
+#[cfg(windows)]
+fn clear_profile(app: &AppHandle, kind: BrowserCleanup) -> Result<(), String> {
+    use webview2_com::ClearBrowsingDataCompletedHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows::core::Interface;
+
+    let (send, receive) = std::sync::mpsc::channel();
+    let completion = send.clone();
+    cookie_webview(app)?
+        .with_webview(move |platform| {
+            let result = (|| -> windows::core::Result<()> {
+                unsafe {
+                    let webview: ICoreWebView2_13 = platform.controller().CoreWebView2()?.cast()?;
+                    let profile: ICoreWebView2Profile2 = webview.Profile()?.cast()?;
+                    let handler =
+                        ClearBrowsingDataCompletedHandler::create(Box::new(move |status| {
+                            let _ = completion.send(status.map_err(|err| err.to_string()));
+                            Ok(())
+                        }));
+                    let flags = match kind {
+                        BrowserCleanup::Cache => COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE,
+                        BrowserCleanup::History => {
+                            COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY
+                        }
+                        BrowserCleanup::Data => COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_PROFILE,
+                    };
+                    profile.ClearBrowsingData(flags, &handler)
+                }
+            })();
+            if let Err(err) = result {
+                let _ = send.send(Err(err.to_string()));
+            }
+        })
+        .map_err(|err| err.to_string())?;
+    receive
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .map_err(|_| "Trình duyệt chưa hoàn tất dọn dữ liệu.".to_owned())?
+}
+
+#[derive(Clone, Copy)]
+enum BrowserCleanup {
+    Cache,
+    History,
+    Data,
+}
+
+async fn clean_browser(
+    app: AppHandle,
+    kind: BrowserCleanup,
+) -> Result<SharedBrowserSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<SharedBrowserState>();
         {
-            let state = app.state::<SharedBrowserState>();
+            let _guard = state.cookies.lock().map_err(|_| "Kho cookie đang bận.")?;
+            #[cfg(windows)]
+            clear_profile(&app, kind)?;
+            #[cfg(not(windows))]
+            match kind {
+                BrowserCleanup::Cache => {
+                    return Err("Xóa riêng bộ nhớ tạm trình duyệt hiện hỗ trợ trên Windows.".into());
+                }
+                BrowserCleanup::Data => cookie_webview(&app)?
+                    .clear_all_browsing_data()
+                    .map_err(|err| err.to_string())?,
+                BrowserCleanup::History => {}
+            }
+            if matches!(kind, BrowserCleanup::Data) {
+                browser_session_store(&app)?.clear()?;
+            }
+        }
+        if !matches!(kind, BrowserCleanup::Cache) {
             let _guard = state
                 .io_lock
                 .lock()
-                .map_err(|_| "Kho trình duyệt đang bận.".to_owned())?;
+                .map_err(|_| "Kho trình duyệt đang bận.")?;
             let root = shared_browser_root(&app)?;
-            clear_history_in(&root)?;
+            if matches!(kind, BrowserCleanup::Data) {
+                let mut data = load_persisted_from(&root)?;
+                data.history.clear();
+                data.recent_searches.clear();
+                data.saved_tabs.clear();
+                save_persisted_to(&root, &data)?;
+            } else {
+                clear_history_in(&root)?;
+            }
         }
-        build_snapshot(&app)
+        let snapshot = build_snapshot(&app)?;
+        let _ = app.emit("shared-browser-tabs-changed", ());
+        Ok(snapshot)
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn shared_browser_clear_cache(app: AppHandle) -> Result<SharedBrowserSnapshot, String> {
+    clean_browser(app, BrowserCleanup::Cache).await
+}
+
+#[tauri::command]
+pub async fn shared_browser_clear_history(app: AppHandle) -> Result<SharedBrowserSnapshot, String> {
+    clean_browser(app, BrowserCleanup::History).await
 }
 
 #[tauri::command]
@@ -1776,33 +1863,7 @@ pub async fn shared_browser_restore_session(
 pub async fn shared_browser_clear_browsing_data(
     app: AppHandle,
 ) -> Result<SharedBrowserSnapshot, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        {
-            let state = app.state::<SharedBrowserState>();
-            let _guard = state.cookies.lock().map_err(|_| "Kho cookie đang bận.")?;
-            cookie_webview(&app)?
-                .clear_all_browsing_data()
-                .map_err(|err| err.to_string())?;
-            browser_session_store(&app)?.clear()?;
-        }
-
-        {
-            let state = app.state::<SharedBrowserState>();
-            let _guard = state
-                .io_lock
-                .lock()
-                .map_err(|_| "Kho trình duyệt đang bận.".to_owned())?;
-            let root = shared_browser_root(&app)?;
-            let mut data = load_persisted_from(&root)?;
-            data.history.clear();
-            data.recent_searches.clear();
-            data.saved_tabs.clear();
-            save_persisted_to(&root, &data)?;
-        }
-        build_snapshot(&app)
-    })
-    .await
-    .map_err(|err| err.to_string())?
+    clean_browser(app, BrowserCleanup::Data).await
 }
 
 #[cfg(test)]

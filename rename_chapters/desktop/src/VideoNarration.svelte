@@ -90,6 +90,15 @@
     let at = -1;
     let attempted: SubtitleCue | undefined;
     let active: SubtitleCue | undefined;
+    let ducking = false;
+    let release: ReturnType<typeof setTimeout> | undefined;
+
+    function quieter(value: boolean) {
+      clearTimeout(release);
+      if (ducking === value) return;
+      ducking = value;
+      onActive(value);
+    }
 
     function stop() {
       if (!active) return;
@@ -97,7 +106,8 @@
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
-      onActive(false);
+      clearTimeout(release);
+      release = setTimeout(() => quieter(false), 700);
     }
 
     function prepare(text: string) {
@@ -155,7 +165,7 @@
       if (starting) return;
       starting = true;
       void audio.play().then(() => {
-        if (active === cue && !audio.paused) onActive(true);
+        if (active === cue && !audio.paused) quieter(true);
       }).catch(cause => {
         if (active === cue && live && !video?.paused && !video?.seeking && cause?.name !== 'AbortError') {
           stop();
@@ -164,16 +174,15 @@
       }).finally(() => { starting = false; });
     }
     function pause() {
-      if (!active || audio.paused) return;
-      audio.pause();
-      onActive(false);
+      if (active && !audio.paused) audio.pause();
+      quieter(false);
     }
 
     function tick(now: number) {
       if (now - at >= 24) { at = now; update(); }
       frame = requestAnimationFrame(tick);
     }
-    function seek() { stop(); attempted = undefined; }
+    function seek() { stop(); quieter(false); attempted = undefined; }
     function rateChanged() { if (video && active) { audio.playbackRate = video.playbackRate; fit(); } }
     function fit() {
       if (!active || !video || !Number.isFinite(audio.duration)) return;
@@ -191,6 +200,7 @@
       live = false;
       cancelAnimationFrame(frame);
       stop();
+      quieter(false);
       for (const record of cache.values()) if (record.url) URL.revokeObjectURL(record.url);
       video.removeEventListener('seeking', seek);
       video.removeEventListener('pause', pause);
