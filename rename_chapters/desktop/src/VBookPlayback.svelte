@@ -8,6 +8,7 @@
   import type { AppLocale } from './ui-prefs';
   import VideoNarration from './VideoNarration.svelte';
   import VideoSpeechCaptions from './VideoSpeechCaptions.svelte';
+  import { HlsCaptionAudio } from './hls-caption-audio';
   import VideoTranscript from './VideoTranscript.svelte';
   import { languageCode } from './reader-translation';
   import { captionWindow, subtitleCueId, type SubtitleCue } from './video-subtitles';
@@ -182,6 +183,8 @@
   let changingFullscreen = false;
   let destroyed = false;
   let mainHls = $state<Hls>();
+  let hlsCaptionAudio = $state.raw<HlsCaptionAudio>();
+  let hlsCaptionTrack = $state(-1);
   let hlsLevels = $state<{ index: number; label: string }[]>([]);
   let selectedHlsLevel = $state(-1);
   let hlsAudio = $state<string[]>([]);
@@ -495,6 +498,13 @@
     selectedHlsLevel = -1;
     const dispose = attach(element, input, handleMediaError, (hls, events) => {
       mainHls = hls;
+      const speech = new HlsCaptionAudio();
+      hlsCaptionAudio = speech;
+      hlsCaptionTrack = hls.audioTrack;
+      hls.on(events.BUFFER_CODECS, (_, tracks) => speech.codecs(tracks));
+      hls.on(events.BUFFER_APPENDING, (_, segment) => speech.append(segment, element.currentTime));
+      hls.on(events.BUFFER_RESET, () => speech.clear());
+      hls.on(events.AUDIO_TRACK_SWITCHED, (_, track) => { hlsCaptionTrack = track.id; });
       const readTracks = () => {
         hlsAudio = hls.audioTracks.map(track => track.name);
         hlsCaptions = hls.subtitleTracks.map(track => track.name);
@@ -509,6 +519,9 @@
     });
     return () => {
       mainHls = undefined;
+      hlsCaptionAudio?.clear();
+      hlsCaptionAudio = undefined;
+      hlsCaptionTrack = -1;
       dispose();
     };
   });
@@ -1482,6 +1495,7 @@
           </label>
           {#key captionScope}
             <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media} {active}
+              hlsAudio={external ? undefined : hlsCaptionAudio} hlsTrack={hlsCaptionTrack}
               cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={cues => { recognized = cues; }} />
           {/key}
         {/if}

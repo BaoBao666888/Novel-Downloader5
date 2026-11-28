@@ -4,15 +4,18 @@
   import { translate, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
   import StudioIcon from './StudioIcon.svelte';
-  import { offlineAsrCached, offlineAsrInstall, offlineAsrStatus, offlineAsrStart, offlineAsrStop, offlineAsrWindow,
+  import { offlineAsrCached, offlineAsrDecode, offlineAsrInstall, offlineAsrStatus, offlineAsrStart, offlineAsrStop, offlineAsrWindow,
     type OfflineAsrStatus, type SubtitleBookContext } from './studio';
   import { isDash, isHls, type Playable } from './vbook-playback';
   import type { SubtitleCue } from './video-subtitles';
+  import type { HlsCaptionAudio } from './hls-caption-audio';
 
-  let { source, book, media, active = true, cache = false, locale, manager = false, onEnable, onCues }: {
+  let { source, book, media, hlsAudio, hlsTrack = -1, active = true, cache = false, locale, manager = false, onEnable, onCues }: {
     source?: Playable | null;
     book?: SubtitleBookContext;
     media?: HTMLMediaElement;
+    hlsAudio?: HlsCaptionAudio;
+    hlsTrack?: number;
     active?: boolean;
     cache?: boolean;
     manager?: boolean;
@@ -25,6 +28,8 @@
   const span = 18;
   const direct = $derived(source && !source.playlist && /^https?:/i.test(source.url)
     && !isDash(source.url, source.mimeType, source.type) && !isHls(source.url, source.mimeType, source.type));
+  const available = $derived(!!direct || !!hlsAudio);
+  let waitingForAudio = $state(false);
   let status = $state<OfflineAsrStatus>();
   let enabled = $state(false);
   let installing = $state(false);
@@ -75,14 +80,17 @@
     const track = source;
     const context = book;
     const from = language;
-    if (!active || !enabled || !cache || !video || !direct || !track || !context || !status?.ready) return;
+    const stream = hlsAudio;
+    const audioTrack = hlsTrack;
+    if (!active || !enabled || !cache || !video || !available || !track || !context || !status?.ready) return;
     let live = true;
     let generation: number | undefined;
     let running = false;
     let failed = false;
     let session: string | undefined;
     const parsed = new URL(track.url);
-    const trackKey = [parsed.origin + parsed.pathname, parsed.searchParams.get('itag') || '', track.mimeType].join('|');
+    const identity = [parsed.origin + parsed.pathname, parsed.searchParams.get('itag') || '', track.mimeType].join('|');
+    const trackKey = stream ? `${identity}|hls:${audioTrack}` : identity;
     const windows = new Map<number, SubtitleCue[]>();
     const completed = new Set<number>();
 
@@ -107,8 +115,18 @@
         if (!live) return;
         generation ??= cached.generation;
         if (generation !== cached.generation) throw Error(t('media.asr_cache_changed'));
-        const cues = cached.cues ?? await offlineAsrWindow(context, clip, track.url, session, generation, track.headers);
+        let cues = cached.cues;
+        if (!cues && stream) {
+          const pcm = await stream.read(start, Math.min(video.duration, start + span), audioTrack, () => live);
+          if (!live) return;
+          waitingForAudio = !pcm;
+          if (!pcm) return;
+          cues = await offlineAsrDecode(context, clip, generation, pcm, session);
+        } else if (!cues) {
+          cues = await offlineAsrWindow(context, clip, track.url, session, generation, track.headers);
+        }
         if (!live) return;
+        waitingForAudio = false;
         if (!cached.cues) {
           const took = performance.now() - begin;
           typical = typical ? typical * .65 + took * .35 : took;
@@ -132,6 +150,7 @@
 
     untrack(() => {
       issue = '';
+      waitingForAudio = false;
       finished = total = typical = 0;
       void offlineAsrStart().then(id => {
         if (!live) { void offlineAsrStop(id).catch(() => {}); return; }
@@ -152,13 +171,13 @@
   });
 
   $effect(() => {
-    if (enabled && (!cache || !direct)) untrack(() => switchOn(false));
+    if (enabled && (!cache || !available)) untrack(() => switchOn(false));
   });
 </script>
 
 <section class="speech-captions" aria-label={t('media.asr_title')}>
   <h3>{t('media.asr_title')}</h3>
-  {#if !manager && (!direct || !book)}
+  {#if !manager && (!available || !book)}
     <small>{t('media.asr_direct_only')}</small>
   {:else if status?.supported}
     {#if !manager}<label class="speech-toggle">
@@ -193,8 +212,10 @@
           <progress value={finished} max={total} aria-label={t('media.asr_title')}></progress>
         </div>
       {/if}
-      {#if preparing}
+      {#if preparing && !waitingForAudio}
         <small role="status">{estimated ? t('media.asr_eta', { window: currentWindow, seconds: estimated }) : t('media.asr_preparing')}</small>
+      {:else if waitingForAudio}
+        <small role="status">{t('media.asr_waiting_audio')}</small>
       {/if}
     {/if}
   {:else if status}

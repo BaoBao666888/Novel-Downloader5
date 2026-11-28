@@ -96,7 +96,7 @@ export async function translateReaderValues(
   }
   const request = async (text: string) => {
     if (options.engine === 'dichngay') {
-      return (await translateFreeText({ text, target_lang: to === 'hv' ? 'hv' : 'vi', translation_mode: 'server', reader_book: book })).translated_text;
+      return (await translateFreeText({ text, target_lang: to === 'hv' ? 'hv' : 'vi', translation_mode: 'server', reader_book: book }, session)).translated_text;
     }
     const response = await vbookTranslateText(options.engine, text, from, to, kind, options.model, options.style, session);
     return response.text || response.segments.map(segment => {

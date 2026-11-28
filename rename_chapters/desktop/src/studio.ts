@@ -511,7 +511,7 @@ export const translateFreeText = (request: {
   target_lang: 'vi' | 'hv';
   set_name?: string | null;
   reader_book?: string;
-}) => invoke<FreeTextTranslateResult>('translate_free_text', { request });
+}, session?: string) => invoke<FreeTextTranslateResult>('translate_free_text', { request, session });
 
 export const editReaderDichNgayName = (source: string, target: string, book?: string) =>
   invoke<void>('edit_reader_dich_ngay_name', { source, target, book });
@@ -1676,8 +1676,8 @@ export const offlineAsrWindow = (book: SubtitleBookContext, clip: OfflineAsrClip
   invoke<OfflineAsrCue[]>('offline_asr_window', { book, clip, url, session, generation, headers });
 export const offlineAsrCached = (book: SubtitleBookContext, clip: OfflineAsrClip) =>
   invoke<{ generation: number; cues: OfflineAsrCue[] | null }>('offline_asr_cached', { book, clip });
-export const offlineAsrDecode = (book: SubtitleBookContext, clip: OfflineAsrClip, generation: number, pcm: string) =>
-  invoke<OfflineAsrCue[]>('offline_asr_decode', { book, clip, generation, pcm });
+export const offlineAsrDecode = (book: SubtitleBookContext, clip: OfflineAsrClip, generation: number, pcm: string, session?: string) =>
+  invoke<OfflineAsrCue[]>('offline_asr_decode', { book, clip, generation, pcm, session });
 export type VideoCaptionEdits = {
   overrides: Record<string, string>; replacements: Record<string, string>;
   translation?: import('./reader-translation').ReaderTranslation | null;

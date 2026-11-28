@@ -92,6 +92,7 @@ export const vi = {
   'media.asr_direct_only': "Hiện chỉ hỗ trợ video hoặc track tiếng tải trực tiếp.",
   'media.asr_installing': "Đang tải bộ tạo phụ đề…",
   'media.asr_download': "Tải Whisper Tiny ({size} MB)",
+  'media.asr_waiting_audio': "Đang chờ luồng phát đệm thêm âm thanh…",
   'media.asr_preparing': "Đang tạo trước phụ đề…",
   'media.asr_cache_changed': "Bộ nhớ đệm vừa thay đổi. Hãy bật lại tạo phụ đề.",
   'media.asr_failed': "Không tạo được phụ đề cho luồng này.",

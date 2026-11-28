@@ -828,14 +828,30 @@ pub async fn edit_reader_dich_ngay_name(
 pub async fn translate_free_text(
     app: AppHandle,
     request: FreeTextTranslateRequest,
+    session: Option<String>,
 ) -> Result<FreeTextTranslateResult, String> {
+    let session = session
+        .as_deref()
+        .map(|id| crate::offline_asr::get_session(&app, id))
+        .transpose()?;
     run_translate(app, move |store, _, _| {
         let cfg = store.get_server_config()?;
-        let mut transport = open_desktop_translate_transport(&cfg.server_url).ok();
-        let transport_ref: Option<&mut dyn TranslationHttpTransport> = match transport {
-            Some(ref mut t) => Some(t as &mut dyn TranslationHttpTransport),
-            None => None,
+        let mut scoped = session
+            .clone()
+            .map(crate::caption_translation::CaptionTranslationTransport);
+        let mut normal = if scoped.is_none() {
+            open_desktop_translate_transport(&cfg.server_url).ok()
+        } else {
+            None
         };
+        let transport_ref = scoped
+            .as_mut()
+            .map(|transport| transport as &mut dyn TranslationHttpTransport)
+            .or_else(|| {
+                normal
+                    .as_mut()
+                    .map(|transport| transport as &mut dyn TranslationHttpTransport)
+            });
         let book = request
             .reader_book
             .as_deref()
@@ -849,6 +865,9 @@ pub async fn translate_free_text(
             book.as_deref(),
             transport_ref,
         )?;
+        if session.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(crate::caption_translation::STOPPED.into());
+        }
         if request.translation_mode == "server" && result.target_lang == "vi" {
             const DIVIDER: &str = "<!--NOVEL-STUDIO-TEXT-->";
             result.translated_text = result

@@ -94,6 +94,7 @@ export const en: Record<I18nKey, string> = {
   'media.asr_direct_only': "Available for direct video or audio tracks.",
   'media.asr_installing': "Downloading speech recognition…",
   'media.asr_download': "Download Whisper Tiny ({size} MB)",
+  'media.asr_waiting_audio': "Waiting for the player to buffer more audio…",
   'media.asr_preparing': "Preparing upcoming captions…",
   'media.asr_cache_changed': "Caption cache changed. Turn caption generation on again.",
   'media.asr_failed': "Could not generate captions for this stream.",

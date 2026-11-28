@@ -22,6 +22,7 @@ mod library_commands;
 mod offline_tts;
 mod offline_asr;
 mod caption_edits;
+mod caption_translation;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod caption_audio;
 mod quick_translate;
@@ -717,6 +718,10 @@ async fn apply_merge(
 }
 
 fn main() {
+    #[cfg(windows)]
+    if let Some(code) = caption_translation::worker() {
+        std::process::exit(code);
+    }
     #[cfg(all(windows, target_arch = "x86_64"))]
     if let Some(code) = caption_audio::worker() {
         std::process::exit(code);

@@ -235,10 +235,16 @@ pub async fn offline_asr_decode(
     clip: Clip,
     generation: u64,
     pcm: String,
+    session: Option<String>,
 ) -> Result<Vec<Cue>, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         use base64::{Engine, engine::general_purpose::STANDARD};
+        let cancelled = session
+            .as_deref()
+            .map(|id| get_session(&app, id))
+            .transpose()?
+            .unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
         if pcm.len() > 860_000 {
             return Err("Đoạn âm thanh vượt giới hạn.".into());
         }
@@ -248,8 +254,11 @@ pub async fn offline_asr_decode(
             }
             let (slot, label) = cache_slot(&app, &book, &clip)?;
             let pcm = STANDARD.decode(pcm).map_err(|err| err.to_string())?;
-            let cues = asr::decode(&app, &pcm, &clip.language, &AtomicBool::new(false))?;
-            crate::reader_cache::save(Some(&slot), &label, &cues, generation);
+            let cues = asr::decode(&app, &pcm, &clip.language, &cancelled)?;
+            if cancelled.load(Ordering::Acquire) {
+                return Err("Lượt nhận dạng đã dừng.".into());
+            }
+            crate::reader_cache::save_checked(&slot, &label, &cues, generation)?;
             Ok(cues)
         })
         .await
@@ -257,7 +266,7 @@ pub async fn offline_asr_decode(
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (app, book, clip, generation, pcm);
+        let _ = (app, book, clip, generation, pcm, session);
         Err("Tạo phụ đề tại máy hiện dùng trên Windows x64.".into())
     }
 }

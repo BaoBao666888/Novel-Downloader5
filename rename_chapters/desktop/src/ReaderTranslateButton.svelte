@@ -152,7 +152,7 @@
       const current = () => request === runId;
       if (!current()) return;
       try {
-        if (context === 'subtitles' && selection.engine !== 'qt' && selection.engine !== 'dichngay') {
+        if (context === 'subtitles' && selection.engine !== 'qt') {
           session = await offlineAsrStart();
           if (!current()) { stop(); return; }
         }
