@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 
 PREFIX = "rename_chapters/"
-FILES = {"LICENSE", "translate/zh_to_vi/HanViet.json", *(PREFIX + name for name in (
+FILES = {"LICENSE", "han_viet/output.json", "translate/zh_to_vi/HanViet.json", *(PREFIX + name for name in (
     ".cargo/config.toml", "icon.ico", "app/__init__.py", "app/paths.py", "app/core/__init__.py",
     "app/core/renamer.py", "app/core/text_ops.py", "rust/Cargo.toml", "rust/Cargo.lock",
     "desktop/.gitignore", "desktop/README.md", "desktop/index.html", "desktop/package.json",

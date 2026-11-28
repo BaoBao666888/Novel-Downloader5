@@ -302,14 +302,35 @@ export function inferMediaFormatBadge(url: string, mimeType: string, type: strin
   return type && type !== 'auto' && type !== 'native' ? type.toUpperCase() : 'STREAM';
 }
 
+const inlineHlsResource = /^data:(?:(?:audio|video)\/[a-z0-9.+-]+|application\/(?:octet-stream|mp4|mpeg-ts)|binary\/octet-stream)(?:;[^,]*)?,/i;
+const maxInlineHls = 12 * 1024 * 1024;
+
+function hlsResourceBytes(url: string, range?: [number, number]) {
+  const comma = url.indexOf(',');
+  const metadata = url.slice(0, comma);
+  const payload = decodeURIComponent(url.slice(comma + 1));
+  const bytes = /;base64$/i.test(metadata)
+    ? Uint8Array.from(atob(payload), byte => byte.charCodeAt(0))
+    : new TextEncoder().encode(payload);
+  return range ? bytes.buffer.slice(range[0], range[1] + 1) : bytes.buffer;
+}
+
 export function inlineHls(source: string, base: string) {
   const value = source.trim();
-  if (value.length > 2_000_000) return '';
-  const playlist = /^data:[^,]*mpegurl[^,]*,/i.test(value) || value.startsWith('#EXTM3U')
-    ? inlineTextPayload(value) : null;
-  if (!playlist?.trimStart().startsWith('#EXTM3U')) return '';
+  const wrapped = /^data:[^,]*mpegurl[^,]*,/i.test(value);
+  if (!wrapped && !value.startsWith('#EXTM3U')) return '';
+  if (value.length > maxInlineHls) throw Error('Danh sách HLS quá dài.');
+  let playlist = inlineTextPayload(value)?.trimStart() ?? '';
+  // Some vBook sources URI-encode the playlist before wrapping it in a data URL.
+  if (wrapped && /^%23EXTM3U/i.test(playlist)) {
+    try { playlist = decodeURIComponent(playlist).trimStart(); }
+    catch { throw Error('Danh sách HLS không đọc được.'); }
+  }
+  if (!playlist.startsWith('#EXTM3U')) return '';
   const absolute = (url: string) => {
-    const result = mediaUrl(url.trim(), base);
+    const address = url.trim();
+    if (address.length <= maxInlineHls && inlineHlsResource.test(address)) return address;
+    const result = /^data:/i.test(address) ? '' : mediaUrl(address, base);
     if (!result) throw Error('Danh sách HLS có địa chỉ không hợp lệ.');
     return result;
   };
@@ -472,6 +493,9 @@ export function desktopHlsLoader(source: Playable) {
       const bytes = async () => {
         if (source.playlist && context.url === source.url) {
           return new TextEncoder().encode(source.playlist).buffer;
+        }
+        if (context.url.length <= maxInlineHls && inlineHlsResource.test(context.url)) {
+          return hlsResourceBytes(context.url, range);
         }
         if (Object.keys(headers).length || context.url.startsWith('http://')) {
           return vbookFetchMediaResource(context.url, source.url, headers, range);

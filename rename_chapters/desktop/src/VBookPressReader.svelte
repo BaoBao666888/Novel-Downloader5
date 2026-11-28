@@ -12,7 +12,7 @@
   import { toast } from './toasts';
   import { pressContent, pressLink, pressSpeech, pressTime, pressTitle } from './vbook-press';
   import {
-    vbookArticle, vbookForumPosts, vbookOpenWebsite,
+    vbookArticle, vbookForumPosts, vbookOpenWebsite, vbookWebviewPlayer,
     type InstalledExtension, type VBookArticle, type VBookForumPage, type VBookForumPost, type VBookListSource,
   } from './studio';
 
@@ -49,10 +49,10 @@
   const pages = new Map<string, VBookForumPage>();
   const rawTitle = $derived(article?.name ? pressTitle(article.name) : visit.title);
   const cover = $derived(pressLink(article?.cover || visit.cover, visit.url));
-  const articleBody = $derived(pressContent(article?.content, article?.content_format, visit.url));
+  const articleBody = $derived(pressContent(article?.content, article?.content_format, visit.url, undefined, true));
   const postBodies = $derived((page?.posts ?? []).map(post => ({
     post,
-    body: pressContent(post.content, post.content_format, visit.url),
+    body: pressContent(post.content, post.content_format, visit.url, undefined, true),
     signature: pressContent(post.signature, post.signature_format, visit.url),
   })));
   const inputs = $derived([
@@ -128,7 +128,26 @@
     const link = (event.target as Element)?.closest<HTMLAnchorElement>('a[href]');
     if (!link) return;
     event.preventDefault();
-    openWebsite(link.href);
+    if (link.hasAttribute('data-press-embed')) {
+      const frame = document.createElement('iframe');
+      frame.src = link.href;
+      frame.allow = 'autoplay; fullscreen';
+      frame.setAttribute('allowfullscreen', '');
+      frame.setAttribute('width', '100%');
+      frame.setAttribute('height', '100%');
+      frame.setAttribute('frameborder', '0');
+      const page = '<html><body style="margin:0;height:100vh;overflow:hidden">' + frame.outerHTML + '</body></html>';
+      void vbookWebviewPlayer(title, page, visit.url).catch(cause => toast('error', String(cause)));
+    } else openWebsite(link.href);
+  }
+
+  async function copyPress(body?: HTMLElement | null) {
+    const text = body?.innerText.trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('success', 'Đã sao chép văn bản.');
+    } catch (cause) { toast('error', String(cause)); }
   }
 
   function visibleSpeechRect() {
@@ -203,7 +222,7 @@
   {#if translatingPress && fallback.inputs.some(text => /\p{Script=Han}/u.test(text) && !translations.has(text))}
     <ReaderLoading message="Đang dịch bài viết" />
   {:else}
-    {@html translations.size ? pressContent(source, format, visit.url, translations).html : fallback.html}
+    {@html translations.size ? pressContent(source, format, visit.url, translations, true).html : fallback.html}
   {/if}
 {/snippet}
 
@@ -225,6 +244,10 @@
       <button type="button" class="studio-icon-btn" title="Nghe bài viết" aria-label="Nghe bài viết" disabled={!speech?.text} onclick={readAloud}>
         <StudioIcon name="headphones" size={19} />
       </button>
+    {/if}
+    {#if article}
+      <button type="button" class="studio-icon-btn" title="Sao chép bài viết" aria-label="Sao chép bài viết"
+        onclick={() => copyPress(speechRoot?.querySelector<HTMLElement>('[data-press-speech]'))}><StudioIcon name="copy" size={18} /></button>
     {/if}
     <button type="button" class="studio-icon-btn" title="Trang nguồn" aria-label="Trang nguồn" onclick={() => openWebsite()}>
       <StudioIcon name="external" size={18} />
@@ -297,6 +320,10 @@
                 {:else}<strong data-press-author>{name}</strong>{/if}
                 <small>{[post.user?.role, post.user?.title, pressTime(post.time)].filter(Boolean).join(' · ')}</small>
               </div>
+              <button class="studio-icon-btn" type="button" title="Sao chép bài đăng" aria-label="Sao chép bài đăng"
+                onclick={event => copyPress(event.currentTarget.closest('article')?.querySelector<HTMLElement>('[data-press-speech]'))}>
+                <StudioIcon name="copy" size={17} />
+              </button>
               {#if post.is_op}<small class="press-badge">Chủ đề</small>{/if}
               {#if post.floor || permalink}
                 {#if permalink}<button type="button" class="press-text-link" onclick={() => openWebsite(permalink)}>{post.floor || 'Liên kết'}</button>
@@ -394,6 +421,7 @@
   .press-tags li, .press-badge { padding: 3px 9px; border: 1px solid var(--reader-rule); border-radius: 999px; }
   .press-comments { font-size: 1rem; margin-block-start: 24px; border-block-start: 1px solid var(--reader-rule); padding-block-start: 14px; }
   .press-comments h2 { color: inherit; }
+  .press-prose :global(video) { display: block; width: 100%; max-height: min(65vh, 540px); margin-block: 12px; background: #101216; border-radius: 8px; }
   .forum-posts { display: grid; gap: 12px; }
   .forum-post { min-inline-size: 0; padding: clamp(12px, 2vw, 22px); border-block-end: 1px solid var(--reader-rule); }
   .forum-post > header { display: flex; gap: 10px; align-items: center; margin-block-end: 13px; }

@@ -17,12 +17,13 @@
 
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { languageName, preferVietnamese } from './vbook-locale';
   import StudioIcon from './StudioIcon.svelte';
   import { readerBehavior } from './reader-behavior';
   import { toast } from './toasts';
-  import { quickTranslateAuthors, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
+  import { cleanReaderText, quickTranslateAuthors, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
   import {
-    defaultTranslation, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderValues,
+    defaultTranslation, externalReplacementsChanged, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderValues,
     type ReaderTextKind, type ReaderTranslation, type TranslationScope,
   } from './reader-translation';
 
@@ -88,7 +89,7 @@
     const source = sourceLanguage;
     const context = kind;
     const revision = selection?.engine === 'qt' ? $quickDictionaryChanges
-      : selection?.engine === 'dichngay' ? $dichNgayNamesChanged : 0;
+      : selection?.engine === 'dichngay' ? $dichNgayNamesChanged : $externalReplacementsChanged;
     const request = ++runId;
     if (!enabled) return;
     const raw = !selection || selection.enabled === false || selection.engine === 'raw';
@@ -153,7 +154,11 @@
           }
           if (!current()) return;
           for (const text of missing) {
-            const value = values.get(text) ?? text;
+            let value = values.get(text) ?? text;
+            if (book && kind === 'chapterContent' && selection.engine !== 'qt' && selection.engine !== 'dichngay') {
+              value = await cleanReaderText(book, value);
+              if (!current()) return;
+            }
             remember(key(text), value);
             if (text !== value) output.set(text, value);
           }
@@ -174,7 +179,7 @@
     return () => { clearTimeout(apply); if (request === runId) runId += 1; };
   });
 
-  async function loadEngine(selected: string) {
+  async function loadEngine(selected: string, changed = false) {
     const request = ++metadataId;
     meta = undefined;
     if (selected === 'qt' || selected === 'dichngay') {
@@ -192,7 +197,7 @@
       options = {
         engine: selected,
         from: fromLanguages.some(row => row.id === options.from) ? options.from : '',
-        to: toLanguages.find(row => row.id === options.to)?.id || toLanguages.find(row => row.id === 'vi')?.id || toLanguages[0]?.id || '',
+        to: (!changed && toLanguages.find(row => row.id === options.to)?.id) || preferVietnamese(toLanguages) || toLanguages[0]?.id || '',
         model: loaded.models.some(row => row.id === options.model) ? options.model : loaded.models[0]?.id ?? '',
         style: loaded.styles.some(row => row.id === options.style) ? options.style : loaded.styles[0]?.id ?? '',
       };
@@ -264,7 +269,7 @@
           {#each visibleEngines as engine (engine.id)}
             <button type="button" class="engine-option" aria-pressed={engine.id === options.engine} onclick={() => {
               pickerOpen = false;
-              if (engine.id !== options.engine) { options.engine = engine.id; void loadEngine(engine.id); }
+              if (engine.id !== options.engine) { options.engine = engine.id; void loadEngine(engine.id, true); }
             }}>
               {@render engineBadge(engine)}<span>{engine.name}</span>
               {#if engine.id === options.engine}<StudioIcon name="check" size={17} />{/if}
@@ -277,7 +282,7 @@
       <select aria-label="Ngôn ngữ gốc" bind:value={options.from} disabled={loadingMeta}>
         <option value="">Tự nhận diện</option>
         {#if builtin}<option value="zh">Tiếng Trung</option>
-        {:else}{#each fromLanguages as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}{/if}
+        {:else}{#each fromLanguages as row (row.id)}<option value={row.id}>{languageName(row.id, row.name)}</option>{/each}{/if}
       </select>
       <StudioIcon name="forward_nav" size={18} />
       <select aria-label="Ngôn ngữ đích" bind:value={options.to} disabled={loadingMeta}>
@@ -285,7 +290,7 @@
           <option value="vi">Tiếng Việt</option>
           {#if options.engine === 'dichngay'}<option value="hv">Hán Việt</option>{/if}
         {:else}
-          {#each toLanguages as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}
+          {#each toLanguages as row (row.id)}<option value={row.id}>{languageName(row.id, row.name)}</option>{/each}
         {/if}
       </select>
     </div>

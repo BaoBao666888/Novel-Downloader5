@@ -117,18 +117,18 @@
 
   // Serialize geometry updates so old resize requests never show a page after leaving the screen.
   let sentBounds = '';
-  let queuedBounds: BrowserBounds | null = null;
+  let queuedViewport: { bounds: BrowserBounds | null; occlusions: BrowserBounds[] } = { bounds: null, occlusions: [] };
   let sending: Promise<void> | undefined;
-  function queueViewport(next: BrowserBounds | null) {
-    queuedBounds = next;
+  function queueViewport(bounds: BrowserBounds | null, occlusions: BrowserBounds[] = []) {
+    queuedViewport = { bounds, occlusions };
     sending ??= flushViewport().finally(() => { sending = undefined; });
     return sending;
   }
   async function flushViewport() {
     try {
-      while (sentBounds !== JSON.stringify(queuedBounds)) {
-        const next = queuedBounds;
-        await sharedBrowserSetViewport(next);
+      while (sentBounds !== JSON.stringify(queuedViewport)) {
+        const next = queuedViewport;
+        await sharedBrowserSetViewport(next.bounds, next.occlusions);
         sentBounds = JSON.stringify(next);
       }
     } catch (cause) {
@@ -157,17 +157,22 @@
         const rect = element!.getBoundingClientRect();
         const navigation = header?.getBoundingClientRect();
         const bottom = navigation && compact.matches ? navigation.top : innerHeight;
-        let left = rect.left;
-        if (header && !compact.matches) {
-          left = Math.max(left, navigation?.right ?? 0);
-          const label = header.querySelector('.area-nav button:is(:hover, :focus-visible) .rail-label');
-          if (label && getComputedStyle(label).visibility === 'visible') left = Math.max(left, label.getBoundingClientRect().right);
+        const occlusions: BrowserBounds[] = [];
+        function exclude(overlay?: DOMRect) {
+          if (overlay && overlay.right > rect.left && overlay.left < rect.right && overlay.bottom > rect.top && overlay.top < rect.bottom) {
+            occlusions.push({ x: overlay.left, y: overlay.top, width: overlay.width, height: overlay.height });
+          }
         }
-        const x = Math.max(0, Math.ceil(left));
+        if (header && !compact.matches) {
+          exclude(navigation);
+          const label = header.querySelector('.area-nav button:is(:hover, :focus-visible) .rail-label');
+          if (label && getComputedStyle(label).visibility === 'visible') exclude(label.getBoundingClientRect());
+        }
+        const x = Math.max(0, Math.ceil(rect.left));
         const y = Math.max(0, Math.ceil(rect.top));
         const width = Math.floor(Math.min(innerWidth, rect.right)) - x;
         const height = Math.floor(Math.min(bottom - (listener.active ? 64 : 0), rect.bottom)) - y;
-        void queueViewport(width >= 1 && height >= 1 ? { x, y, width, height } : null);
+        void queueViewport(width >= 1 && height >= 1 ? { x, y, width, height } : null, occlusions);
         if (performance.now() < transitionUntil) position();
       });
     }
@@ -206,7 +211,7 @@
     if (showingPage) await queueViewport(null);
     await tick();
     if (request !== panelRequest || !active || dialog.open) return;
-    if (showingPage && sentBounds !== 'null') {
+    if (showingPage && sentBounds !== JSON.stringify({ bounds: null, occlusions: [] })) {
       closePanel();
       return;
     }

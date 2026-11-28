@@ -126,7 +126,7 @@ pub struct SharedBrowserState {
     tabs: Mutex<TabRegistry>,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq)]
 pub struct BrowserBounds {
     x: f64,
     y: f64,
@@ -138,6 +138,8 @@ pub struct BrowserBounds {
 struct BrowserViewport {
     bounds: Option<BrowserBounds>,
     visible_label: Option<String>,
+    position: Option<BrowserBounds>,
+    occlusions: Vec<BrowserBounds>,
 }
 
 #[derive(Default)]
@@ -316,7 +318,12 @@ pub fn should_record_history(url: &Url) -> bool {
         && !url.query_pairs().any(|(key, _)| {
             matches!(
                 key.to_ascii_lowercase().as_str(),
-                "access_token" | "id_token" | "refresh_token" | "oauth_token" | "api_key" | "client_secret"
+                "access_token"
+                    | "id_token"
+                    | "refresh_token"
+                    | "oauth_token"
+                    | "api_key"
+                    | "client_secret"
             )
         })
 }
@@ -550,6 +557,59 @@ fn current_search_engine(app: &AppHandle) -> String {
         .unwrap_or_else(|_| default_search_engine())
 }
 
+#[cfg(windows)]
+fn clip_viewport(
+    view: &tauri::Webview,
+    bounds: BrowserBounds,
+    excluded: Vec<BrowserBounds>,
+) -> Result<(), String> {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, RGN_DIFF, SetWindowRgn},
+        UI::WindowsAndMessaging::GetClientRect,
+    };
+
+    let scale = view
+        .window()
+        .scale_factor()
+        .map_err(|err| err.to_string())?;
+    view.with_webview(move |platform| unsafe {
+        let mut parent = Default::default();
+        if platform.controller().ParentWindow(&mut parent).is_err() || parent.0.is_null() {
+            return;
+        }
+        if excluded.is_empty() {
+            SetWindowRgn(parent.0, std::ptr::null_mut(), 1);
+            return;
+        }
+        let mut client: RECT = std::mem::zeroed();
+        if GetClientRect(parent.0, &mut client) == 0 {
+            return;
+        }
+        let region = CreateRectRgn(0, 0, client.right, client.bottom);
+        if region.is_null() {
+            return;
+        }
+        for rect in excluded {
+            let hole = CreateRectRgn(
+                ((rect.x - bounds.x) * scale).floor() as i32,
+                ((rect.y - bounds.y) * scale).floor() as i32,
+                ((rect.x + rect.width - bounds.x) * scale).ceil() as i32,
+                ((rect.y + rect.height - bounds.y) * scale).ceil() as i32,
+            );
+            if !hole.is_null() {
+                CombineRgn(region, region, hole, RGN_DIFF);
+                DeleteObject(hole);
+            }
+        }
+        // Windows owns the region after successful assignment.
+        if SetWindowRgn(parent.0, region, 1) == 0 {
+            DeleteObject(region);
+        }
+    })
+    .map_err(|err| err.to_string())
+}
+
 fn update_viewport(app: &AppHandle, viewport: &mut BrowserViewport) -> Result<(), String> {
     let state = app.state::<SharedBrowserState>();
     let active_label = {
@@ -574,11 +634,16 @@ fn update_viewport(app: &AppHandle, viewport: &mut BrowserViewport) -> Result<()
     if let Some((bounds, label)) = current
         && let Some(view) = app.get_webview(&label)
     {
-        view.set_bounds(Rect {
-            position: LogicalPosition::new(bounds.x, bounds.y).into(),
-            size: LogicalSize::new(bounds.width, bounds.height).into(),
-        })
-        .map_err(|err| err.to_string())?;
+        if viewport.position != Some(bounds) || viewport.visible_label.as_deref() != Some(&label) {
+            view.set_bounds(Rect {
+                position: LogicalPosition::new(bounds.x, bounds.y).into(),
+                size: LogicalSize::new(bounds.width, bounds.height).into(),
+            })
+            .map_err(|err| err.to_string())?;
+            viewport.position = Some(bounds);
+        }
+        #[cfg(windows)]
+        clip_viewport(&view, bounds, viewport.occlusions.clone())?;
         if viewport.visible_label.as_deref() != Some(&label) {
             view.show().map_err(|err| err.to_string())?;
             viewport.visible_label = Some(label);
@@ -597,6 +662,7 @@ fn present_active_tab(app: &AppHandle) -> Result<(), String> {
 pub async fn shared_browser_set_viewport(
     app: AppHandle,
     bounds: Option<BrowserBounds>,
+    occlusions: Option<Vec<BrowserBounds>>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<SharedBrowserState>();
@@ -610,6 +676,18 @@ pub async fn shared_browser_set_viewport(
                 && b.width >= 1.0
                 && b.height >= 1.0
         });
+        viewport.occlusions = occlusions
+            .unwrap_or_default()
+            .into_iter()
+            .take(2)
+            .filter(|b| {
+                [b.x, b.y, b.width, b.height]
+                    .into_iter()
+                    .all(f64::is_finite)
+                    && b.width > 0.0
+                    && b.height > 0.0
+            })
+            .collect();
         update_viewport(&app, &mut viewport)
     })
     .await
@@ -875,7 +953,9 @@ fn restore_session_cookies(app: &AppHandle, view: &tauri::Webview) -> Result<(),
             continue;
         };
         if cookie.domain().is_some()
-            && cookie.expires_datetime().is_none_or(|expires| expires.unix_timestamp() > now)
+            && cookie
+                .expires_datetime()
+                .is_none_or(|expires| expires.unix_timestamp() > now)
             && !existing.iter().any(|current| {
                 current.name() == cookie.name()
                     && current.domain() == cookie.domain()
@@ -929,11 +1009,16 @@ pub(crate) fn save_session_cookies(app: &AppHandle) -> Result<(), String> {
 }
 
 fn sync_live_browser_urls(app: &AppHandle) {
-    let tabs = app.state::<SharedBrowserState>().tabs.lock()
+    let tabs = app
+        .state::<SharedBrowserState>()
+        .tabs
+        .lock()
         .map(|registry| registry.tabs.clone())
         .unwrap_or_default();
     for tab in tabs {
-        let Some(view) = app.get_webview(&tab.label) else { continue; };
+        let Some(view) = app.get_webview(&tab.label) else {
+            continue;
+        };
         if let Ok(url) = view.url()
             && is_allowed_web_url(&url)
             && url.as_str() != tab.url
@@ -950,9 +1035,15 @@ pub fn before_close(window: &tauri::Window, api: &tauri::CloseRequestApi) {
         return;
     }
     let state = app.state::<SharedBrowserState>();
-    match state.closing.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire) {
+    match state
+        .closing
+        .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+    {
         Err(2) => return,
-        Err(_) => { api.prevent_close(); return; }
+        Err(_) => {
+            api.prevent_close();
+            return;
+        }
         Ok(_) => api.prevent_close(),
     }
     let app = app.clone();
@@ -966,7 +1057,9 @@ pub fn before_close(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     });
     tauri::async_runtime::spawn_blocking(move || {
         let _ = wait.recv_timeout(std::time::Duration::from_secs(2));
-        app.state::<SharedBrowserState>().closing.store(2, Ordering::Release);
+        app.state::<SharedBrowserState>()
+            .closing
+            .store(2, Ordering::Release);
         let _ = window.close();
     });
 }
@@ -997,7 +1090,8 @@ pub async fn shared_browser_checkpoint(app: AppHandle) {
     let _ = tauri::async_runtime::spawn_blocking(move || {
         sync_live_browser_urls(&app);
         schedule_cookie_checkpoint(&app);
-    }).await;
+    })
+    .await;
 }
 
 pub fn webview_user_agent(app: &AppHandle) -> Option<String> {

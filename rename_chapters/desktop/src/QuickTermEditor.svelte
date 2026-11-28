@@ -1,7 +1,7 @@
 <script lang="ts">
   import StudioIcon from './StudioIcon.svelte';
   import { dichNgayNamesChanged, notifyQuickDictionaryChanged } from './reader-translation';
-  import { editQuickTranslateEntry, editReaderDichNgayName, quickSelectionMatch, type QuickSelectionMatch, quickTranslateAuthors, quickTranslateText } from './studio';
+  import { dichNgayNameReading, dichNgaySelectionMatch, editQuickTranslateEntry, editReaderDichNgayName, quickSelectionMatch, type QuickSelectionMatch, quickTranslateAuthors, quickTranslateText } from './studio';
 
   let dialog: HTMLDialogElement;
   const id = $props.id();
@@ -40,7 +40,7 @@
     error = '';
     dialog.showModal();
     if (source) void lookup();
-    else if (engine === 'qt' && paragraph && within) void matchSelection(within.start, within.end);
+    else if (paragraph && within) void matchSelection(within.start, within.end);
   }
 
   function clip(value: string, start: number, end?: number) {
@@ -50,7 +50,8 @@
   async function matchSelection(start: number, end: number) {
     busy = true;
     try {
-      picked = await quickSelectionMatch(paragraph, displayed, start, end, book);
+      const match = engine === 'qt' ? quickSelectionMatch : dichNgaySelectionMatch;
+      picked = await match(paragraph, displayed, start, end, book);
       if (picked && dialog.open) {
         source = clip(paragraph, picked.source_start, picked.source_end);
         meaning = clip(displayed, picked.target_start, picked.target_end);
@@ -60,6 +61,7 @@
     } finally {
       busy = false;
     }
+    if (picked && source) void lookup();
   }
 
   function adjustSource(edge: 'start' | 'end', delta: number) {
@@ -78,9 +80,9 @@
     busy = true;
     error = '';
     try {
-      const [qt, [hanviet]] = await Promise.all([
+      const [qt, hanviet] = await Promise.all([
         (engine === 'qt' ? quickTranslateText(text, book) : Promise.resolve('')).catch(() => ''),
-        quickTranslateAuthors([text]),
+        engine === 'qt' ? quickTranslateAuthors([text]).then(values => values[0]) : dichNgayNameReading(text),
       ]);
       if (source.trim() === text && dialog.open) {
         suggestions = [...new Set([qt, hanviet].filter(value => value?.trim() && value !== text))];

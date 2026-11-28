@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -106,9 +107,12 @@ def build_installer(output):
     app = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
     base_name = f'{app["productName"]}_{app["version"]}_x64'
     common = ["--target", TARGET, "--config", "src-tauri/tauri.nsis.conf.json"]
+    with (TAURI / RUST_RUNNER_RESOURCE).open("rb") as runner:
+        runner_sha256 = hashlib.sha256(runner.read()).hexdigest()
     subprocess.run(
         ["tauri", "build", *common, "--runner", "cargo-xwin", "--no-bundle", "--", "--locked"],
         cwd=TAURI.parent,
+        env={**os.environ, "NOVEL_STUDIO_BUNDLED_RUNNER_SHA256": runner_sha256},
         check=True,
     )
 

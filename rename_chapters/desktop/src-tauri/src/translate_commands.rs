@@ -586,6 +586,181 @@ fn reader_book_key(key: &str) -> String {
     }
 }
 
+fn dich_ngay_readings() -> &'static std::collections::HashMap<String, String> {
+    static READINGS: std::sync::OnceLock<std::collections::HashMap<String, String>> =
+        std::sync::OnceLock::new();
+    READINGS.get_or_init(|| {
+        let pack = include_bytes!(concat!(env!("OUT_DIR"), "/dich-ngay-han-viet.json.gz"));
+        let entries: std::collections::BTreeMap<String, String> =
+            serde_json::from_reader(flate2::read::GzDecoder::new(pack.as_slice()))
+                .expect("valid bundled Dịch Ngay Hán–Việt dictionary");
+        entries
+            .into_iter()
+            .map(|(source, target)| (source.trim_start_matches('\u{feff}').to_owned(), target))
+            .collect()
+    })
+}
+
+#[tauri::command]
+pub fn dich_ngay_name_reading(source: String) -> String {
+    if source.len() > 512 {
+        return String::new();
+    }
+    let readings = dich_ngay_readings();
+    readings.get(source.trim()).cloned().unwrap_or_else(|| {
+        novel_studio_core::translate::text::build_hanviet_from_map(&source, readings)
+    })
+}
+
+fn alignment_key(text: &str) -> String {
+    text.split(|ch: char| !ch.is_alphanumeric() && !('\u{0300}'..='\u{036f}').contains(&ch))
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn clauses(text: &[char]) -> Vec<std::ops::Range<usize>> {
+    let mut result = Vec::new();
+    let mut start = 0;
+    let mut end = 0;
+    for (index, ch) in text.iter().enumerate() {
+        if "。！？!?；;，,：:\n".contains(*ch) {
+            if end > start {
+                result.push(start..end);
+            }
+            start = index + 1;
+            end = start;
+        } else if !ch.is_whitespace() {
+            if start == end {
+                start = index;
+            }
+            end = index + 1;
+        }
+    }
+    if end > start {
+        result.push(start..end);
+    }
+    result
+}
+
+type Selection = novel_studio_core::translate::quick::QuickSelection;
+
+fn align_dich_ngay(
+    source: &str,
+    displayed: &str,
+    selected: std::ops::Range<usize>,
+    names: Option<&std::collections::BTreeMap<String, String>>,
+) -> Option<Selection> {
+    let source: Vec<char> = source.chars().collect();
+    let shown: Vec<char> = displayed.chars().collect();
+    let wanted = alignment_key(&shown.get(selected.clone())?.iter().collect::<String>());
+    if wanted.is_empty() || wanted.len() > 400 {
+        return None;
+    }
+    let src_clauses = clauses(&source);
+    let vi_clauses = clauses(&shown);
+    let paired = (src_clauses.len() == vi_clauses.len())
+        .then(|| {
+            vi_clauses
+                .iter()
+                .position(|range| range.start <= selected.start && range.end >= selected.end)
+        })
+        .flatten();
+    let within = paired.map_or(0..source.len(), |index| src_clauses[index].clone());
+    let match_range = |range: std::ops::Range<usize>| Selection {
+        source_start: range.start,
+        source_end: range.end,
+        target_start: selected.start,
+        target_end: selected.end,
+    };
+    let raw: String = source[within.clone()].iter().collect();
+    if let Some(names) = names {
+        // Prefer existing names of this book when their Vietnamese spelling matches.
+        for (from, to) in names {
+            if from.is_empty() || !raw.contains(from) || alignment_key(to) != wanted {
+                continue;
+            }
+            if let Some((offset, _)) = raw.match_indices(from).next() {
+                let start = within.start + raw[..offset].chars().count();
+                return Some(match_range(start..start + from.chars().count()));
+            }
+        }
+    }
+    let readings = dich_ngay_readings();
+    let candidates = within.start..within.end.min(within.start + 600);
+    let mut matched = Vec::new();
+    for start in candidates {
+        let mut spelling = String::new();
+        for (offset, ch) in source[start..within.end].iter().take(12).enumerate() {
+            let mut encoded = [0u8; 4];
+            let key: &str = ch.encode_utf8(&mut encoded);
+            let Some(syllable) = readings.get(key) else {
+                break;
+            };
+            if offset > 0 {
+                spelling.push(' ');
+            }
+            spelling.push_str(syllable);
+            let key = alignment_key(&spelling);
+            if wanted == key {
+                matched.push(start..start + offset + 1);
+                break;
+            }
+            if !wanted
+                .strip_prefix(&key)
+                .is_some_and(|tail| tail.starts_with(' '))
+            {
+                break;
+            }
+        }
+    }
+    if let Some(range) = matched.into_iter().min_by_key(|range| {
+        let target_clause = paired.map_or(0..shown.len(), |index| vi_clauses[index].clone());
+        ((range.start - within.start) * target_clause.len())
+            .abs_diff((selected.start - target_clause.start) * within.len())
+    }) {
+        return Some(match_range(range));
+    }
+
+    let paired = paired?;
+    let target = &vi_clauses[paired];
+    if within.len() <= 80
+        && selected.len() * 5 >= target.len() * 3
+        && source[within.clone()]
+            .iter()
+            .any(|ch| novel_studio_core::translate::text::is_cjk_char(*ch))
+    {
+        return Some(match_range(within));
+    }
+    None
+}
+
+#[tauri::command]
+pub async fn dich_ngay_selection_match(
+    app: AppHandle,
+    paragraph: String,
+    displayed: String,
+    start: usize,
+    end: usize,
+    book: String,
+) -> Result<Option<Selection>, String> {
+    if paragraph.len() > 24_000 || displayed.len() > 48_000 || end <= start {
+        return Ok(None);
+    }
+    run_translate(app, move |store, _, _| {
+        let book = (!book.is_empty()).then(|| reader_book_key(&book));
+        let state = store.get_name_set_state(book.as_deref())?;
+        Ok(align_dich_ngay(
+            &paragraph,
+            &displayed,
+            start..end,
+            state.sets.get(&state.active_set),
+        ))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn edit_reader_dich_ngay_name(
     app: AppHandle,

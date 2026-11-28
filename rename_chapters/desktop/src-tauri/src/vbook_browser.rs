@@ -14,6 +14,48 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBui
 const MAX_WAIT_MS: u64 = 60_000;
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(8);
 
+const BROWSER_INITIALIZATION: &str = r#"(function(){
+  if (window.__nsVbookInit) return;
+  window.__nsVbookInit = true;
+  window.__nsVbookUrls = [];
+  const variables = new Map();
+  window.__nsVbookVariables = variables;
+  const putVariable = (key, value) => {
+    if (variables.has(String(key)) || variables.size < 256) variables.set(String(key), String(value ?? ""));
+  };
+  window._callNativeFunction = packet => {
+    try {
+      const [method, key, value] = JSON.parse(packet);
+      if (method === "putVariable") putVariable(key, value);
+    } catch (_) {}
+  };
+  if (window.Cache) window.Cache.putVariable = putVariable;
+  else window.Cache = { putVariable };
+  function rec(u) {
+    try {
+      if (!u || typeof u !== 'string') return;
+      const url = new URL(u, location.href);
+      if (!/^https?:$/.test(url.protocol)) return;
+      if (window.__nsVbookUrls.length >= 2048) window.__nsVbookUrls.shift();
+      if (!window.__nsVbookUrls.includes(url.href)) window.__nsVbookUrls.push(url.href);
+    } catch (_) {}
+  }
+  if (typeof window.fetch === 'function') {
+    var origFetch = window.fetch;
+    window.fetch = function(input) {
+      try { rec(typeof input === 'string' ? input : (input && input.url ? input.url : '')); } catch(_){}
+      return origFetch.apply(this, arguments);
+    };
+  }
+  if (window.XMLHttpRequest && window.XMLHttpRequest.prototype) {
+    var origOpen = window.XMLHttpRequest.prototype.open;
+    window.XMLHttpRequest.prototype.open = function(method, url) {
+      try { rec(String(url || '')); } catch(_){}
+      return origOpen.apply(this, arguments);
+    };
+  }
+})();"#;
+
 pub struct VBookBrowserBridgeState {
     server: Mutex<Option<(VBookBrowserBridgeServer, Arc<DesktopVBookBrowserBackend>)>>,
 }
@@ -177,49 +219,7 @@ impl DesktopVBookBrowserBackend {
         let nav_urls_hook = Arc::clone(&nav_urls);
         let load_hook = Arc::clone(&load_signal);
 
-        let mut init_js = String::from(
-            r#"(function(){
-  if (window.__nsVbookInit) return;
-  window.__nsVbookInit = true;
-  window.__nsVbookUrls = [];
-  const variables = new Map();
-  window.__nsVbookVariables = variables;
-  const putVariable = (key, value) => {
-    if (variables.has(String(key)) || variables.size < 256) variables.set(String(key), String(value ?? ""));
-  };
-  window._callNativeFunction = packet => {
-    try {
-      const [method, key, value] = JSON.parse(packet);
-      if (method === "putVariable") putVariable(key, value);
-    } catch (_) {}
-  };
-  if (window.Cache) window.Cache.putVariable = putVariable;
-  else window.Cache = { putVariable };
-  function rec(u) {
-    try {
-      if (!u || typeof u !== 'string') return;
-      const url = new URL(u, location.href);
-      if (!/^https?:$/.test(url.protocol)) return;
-      if (window.__nsVbookUrls.length >= 2048) window.__nsVbookUrls.shift();
-      if (!window.__nsVbookUrls.includes(url.href)) window.__nsVbookUrls.push(url.href);
-    } catch (_) {}
-  }
-  if (typeof window.fetch === 'function') {
-    var origFetch = window.fetch;
-    window.fetch = function(input) {
-      try { rec(typeof input === 'string' ? input : (input && input.url ? input.url : '')); } catch(_){}
-      return origFetch.apply(this, arguments);
-    };
-  }
-  if (window.XMLHttpRequest && window.XMLHttpRequest.prototype) {
-    var origOpen = window.XMLHttpRequest.prototype.open;
-    window.XMLHttpRequest.prototype.open = function(method, url) {
-      try { rec(String(url || '')); } catch(_){}
-      return origOpen.apply(this, arguments);
-    };
-  }
-})();"#,
-        );
+        let mut init_js = BROWSER_INITIALIZATION.to_owned();
         let initial_origin = serde_json::to_string(&initial_url.origin().ascii_serialization())?;
         for c in &cookies {
             if let Ok(lit) = serde_json::to_string(c) {
@@ -244,7 +244,7 @@ impl DesktopVBookBrowserBackend {
                     {
                         list.push(s.to_owned());
                     }
-                    matches!(url.scheme(), "http" | "https" | "about")
+                    url.as_str() == "about:blank" || crate::shared_browser::is_allowed_web_url(url)
                 })
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .on_page_load(move |_win, payload| {
@@ -332,7 +332,12 @@ impl DesktopVBookBrowserBackend {
         session_id: &str,
         raw_url: &str,
     ) -> Result<(WebviewWindow, LoadSignal, u64), CoreError> {
-        let parsed = crate::shared_browser::parse_web_url(raw_url)?;
+        // vBook extensions may start a script-only session on a blank page.
+        let parsed = if raw_url.trim() == "about:blank" {
+            Url::parse("about:blank")?
+        } else {
+            crate::shared_browser::parse_web_url(raw_url)?
+        };
         crate::shared_browser::note_cookie_target(&self.app, &parsed);
         let was_created = {
             let sessions = self.sessions.lock().map_err(|_| "Session lock poisoned")?;
@@ -498,7 +503,8 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
     ) -> Result<String, CoreError> {
         let window = self.session_window(session_id)?;
         let timeout = Duration::from_millis(timeout_ms.clamp(100, MAX_WAIT_MS));
-        let result = self.evaluate(&window, script, timeout)?;
+        let script = format!("{BROWSER_INITIALIZATION}\n{script}");
+        let result = self.evaluate(&window, &script, timeout)?;
         Ok(result.as_str().unwrap_or_default().to_owned())
     }
 
@@ -520,10 +526,10 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
         html: &str,
         timeout_ms: u64,
     ) -> Result<(), CoreError> {
-        let target_url = if base_url.trim().is_empty() {
-            Url::parse("about:blank").map_err(|err| err.to_string())?
+        let target_url = if matches!(base_url.trim(), "" | "about:blank") {
+            Url::parse("about:blank")?
         } else {
-            Url::parse(base_url.trim()).map_err(|_| format!("baseUrl không hợp lệ: {base_url}"))?
+            crate::shared_browser::parse_web_url(base_url)?
         };
         if !base_url.trim().is_empty() {
             self.record_url(session_id, target_url.as_str());
@@ -531,7 +537,7 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
         let (win, _, _) = self.ensure_window(session_id, target_url)?;
         let html_lit = serde_json::to_string(html)?;
         let script = format!(
-            "window.__nsVbookVariables?.clear(); document.open(); document.write({html_lit}); document.close();"
+            "{BROWSER_INITIALIZATION}\nwindow.__nsVbookVariables?.clear(); document.open(); document.write({html_lit}); document.close();"
         );
         win.eval(&script)
             .map_err(|err| format!("Không nạp được HTML vào WebView2: {err}"))?;
@@ -554,7 +560,7 @@ impl VBookBrowserBackend for DesktopVBookBrowserBackend {
             .app
             .get_webview_window(&label)
             .ok_or("Browser session chưa mở trang nào.")?;
-        win.eval(script)
+        win.eval(format!("{BROWSER_INITIALIZATION}\n{script}"))
             .map_err(|err| format!("Thực thi JS thất bại: {err}"))?;
         if wait_ms > 0 {
             thread::sleep(Duration::from_millis(wait_ms.min(MAX_WAIT_MS)));

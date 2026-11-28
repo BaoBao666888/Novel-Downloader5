@@ -13,12 +13,14 @@
   import ReaderAiChat from './ReaderAiChat.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
-  import { translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import { externalReplacementsChanged, translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
   import { cleanupSelection, readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
   import QuickTermEditor from './QuickTermEditor.svelte';
   import { quickDictionaryChanges } from './reader-translation';
+  import ExtensionAvatar from './ExtensionAvatar.svelte';
+  import { localeFlag } from './vbook-locale';
   import StudioIcon from './StudioIcon.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -32,7 +34,7 @@
   import { toast } from './toasts';
   import { listen } from '@tauri-apps/api/event';
   import { readerBehavior } from './reader-behavior';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import VBookSourceBrowser from './VBookSourceBrowser.svelte';
   import VBookPressReader from './VBookPressReader.svelte';
   import { isPress, pressTitle } from './vbook-press';
@@ -139,6 +141,25 @@
   let snapshot = $state<VBookWorkspaceSnapshot | null>(null);
   let runnerStatus = $state<VBookRunnerStatus | null>(null);
   let activeTab = $state<TabId>('installed');
+  let catalogRefreshing = $state(false);
+  const recentSourcesKey = 'studio-vbook-recent-sources';
+  function readRecentSources(): Record<string, number> {
+    try { return JSON.parse(localStorage.getItem(recentSourcesKey) ?? '{}') ?? {}; }
+    catch { return {}; }
+  }
+  let recentSources = $state(readRecentSources());
+
+  function markSourceViewed(ext: InstalledExtension) {
+    if (isEngineType(ext.ext_type)) return;
+    const updates = { ...recentSources, [ext.id]: Date.now() };
+    recentSources = Object.fromEntries(Object.entries(updates).sort((a, b) => b[1] - a[1]).slice(0, 250));
+    try { localStorage.setItem(recentSourcesKey, JSON.stringify(recentSources)); } catch { /* Session ordering still applies. */ }
+  }
+
+  function installOrigin(ext: InstalledExtension) {
+    return ext.source_url.startsWith('dev:') ? 'dev' : ext.is_local ? 'zip' : 'catalog';
+  }
+
   let busy = $state<string | null>(null);
   let error = $state('');
   let notice = $state('');
@@ -439,6 +460,8 @@
   const chapterOriginal = $derived(exploreChap?.kind === 'novel' ? exploreChap.text : '');
   const chapterDisplay = $derived(translatedText.get(chapterOriginal) ?? (quickVisible ? quickText : chapterOriginal) ?? '');
   const nameEngine = $derived(translatedText.has(chapterOriginal) && selectedEngine === 'dichngay' ? 'dichngay' : 'qt');
+  const externalTranslation = $derived(Boolean(translatedText.has(chapterOriginal) &&
+    selectedEngine && !['qt', 'dichngay', 'raw'].includes(selectedEngine)));
   const chapterTitle = $derived((exploreChap?.kind === 'novel' && exploreChap.title) || exploreChapTitle || 'Đọc chương');
   const chapterIssue = $derived(chapterError
     || (exploreChap?.kind === 'raw' ? 'Định dạng chương này chưa được hỗ trợ.' : '')
@@ -491,14 +514,15 @@
 
   let filteredInstalled = $derived.by(() => {
     const q = installedSearch.trim().toLowerCase();
-    if (!q) return installed;
-    return installed.filter(
-      (item) =>
-        item.name.toLowerCase().includes(q) ||
-        item.author.toLowerCase().includes(q) ||
-        item.host.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q),
-    );
+    return installed.filter(item => !q || [item.name, item.author, item.host, item.description]
+      .some(value => value.toLowerCase().includes(q))).sort((a, b) => {
+        const devOrder = Number(installOrigin(b) === 'dev') - Number(installOrigin(a) === 'dev');
+        if (devOrder) return devOrder;
+        const pinOrder = Number(b.pinned) - Number(a.pinned);
+        if (pinOrder) return pinOrder;
+        const orderTime = (item: InstalledExtension) => Math.max(item.created_at, recentSources[item.id] ?? 0);
+        return orderTime(b) - orderTime(a) || a.name.localeCompare(b.name, 'vi');
+      });
   });
 
   let filteredCatalog = $derived.by(() => {
@@ -533,9 +557,7 @@
   let configFields = $derived.by(() => {
     if (!configTarget) return [];
     const schema = { ...configTarget.config_schema, ...dynamicSchema };
-    const keys = Array.from(
-      new Set([...Object.keys(schema), ...Object.keys(configTarget.user_config ?? {})]),
-    );
+    const keys = Object.keys(schema);
     return keys
       .filter(key => !connectionKeys.some(connectionKey => connectionKey === key) || Object.hasOwn(dynamicSchema, key))
       .map((key) => {
@@ -662,8 +684,24 @@
     };
   });
 
+  $effect(() => {
+    if (active && readerPage === 'sources' && activeTab === 'catalog') {
+      untrack(() => void refreshCatalogInBackground());
+    }
+  });
+
+  async function refreshCatalogInBackground() {
+    if (catalogRefreshing || busy === 'refresh') return;
+    catalogRefreshing = true;
+    try {
+      const result = await vbookRefreshRepos();
+      if (result.fetched_repos) snapshot = await vbookGetSnapshot();
+    } catch { /* Keep the last usable catalog while offline. */ }
+    finally { catalogRefreshing = false; }
+  }
+
   async function refreshAllRepos() {
-    if (isBusy) return;
+    if (isBusy || catalogRefreshing) return;
     busy = 'refresh';
     error = '';
     notice = '';
@@ -953,16 +991,6 @@
     configTimer = setTimeout(() => void loadDynamicConfig(ext), 300);
   }
 
-  function sourceFlag(locale: string): { code: string; flag: string } | null {
-    try {
-      const country = new Intl.Locale(locale.replaceAll('_', '-')).maximize().region;
-      if (country && /^[A-Z]{2}$/.test(country)) {
-        return { code: country, flag: String.fromCodePoint(...[...country].map(letter => 127397 + letter.charCodeAt(0))) };
-      }
-    } catch { /* A source may supply no language information. */ }
-    return null;
-  }
-
   function connectionNumber(raw: unknown): number | undefined {
     const value = raw && typeof raw === 'object' ? (raw as { default?: unknown }).default : raw;
     if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
@@ -1228,6 +1256,7 @@
   }
 
   function openSourcePage(ext: InstalledExtension) {
+    markSourceViewed(ext);
     showReaderPage('extension');
     selectSource(ext);
     browseSource(ext, null);
@@ -1526,6 +1555,7 @@
 
   async function openMatchedUrl(ext: InstalledExtension, url: string) {
     if (urlDialog?.open) urlDialog.close();
+    markSourceViewed(ext);
     selectSource(ext);
     await loadExploreBookByUrl(url);
   }
@@ -1542,6 +1572,7 @@
   }
 
   function recordOnline(url = '', chapter = '', contentType?: string) {
+    if (exploreTarget) markSourceViewed(exploreTarget);
     const entry = onlineEntry(url, chapter, contentType);
     if (!entry || !exploreTarget) return;
     const keepHistory = exploreTarget.config_schema.ignore !== true &&
@@ -1968,13 +1999,19 @@
     const raw = chapterOriginal;
     const shown = chapterDisplay;
     const url = chapterUrl;
+    const output = externalTranslation && tool === 'replace';
     void textTools.open({
-      book, title: chapterTitle, raw: unfilteredChapter, tool,
-      guess: () => cleanupSelection(snapshot, raw, shown, book, nameEngine === 'qt'),
+      book, title: chapterTitle, raw: output ? shown : unfilteredChapter, tool,
+      guess: async () => output ? snapshot?.text ?? '' : cleanupSelection(snapshot, raw, shown, book, nameEngine === 'qt'),
       changed: async () => {
         if (chapterUrl !== url || exploreChap?.kind !== 'novel') return;
         dismissSelection();
         const ratio = readingBody ? readingPercent(readingBody) : 0;
+        if (output) {
+          translationEditRatio = ratio;
+          externalReplacementsChanged.update(value => value + 1);
+          return;
+        }
         exploreChap = { ...exploreChap, text: await cleanReaderText(book, unfilteredChapter) };
         quickText = null;
         if (quickVisible) await showQuickTranslation(exploreChap, true);
@@ -2416,14 +2453,7 @@
 </script>
 
 {#snippet extensionIcon(name: string, url: string)}
-  <span class="ext-avatar" aria-hidden="true">
-    {initials(name)}
-    {#if /^https:\/\//i.test(url) || /^data:image\/(?:png|jpeg|gif|webp|ico|x-icon|vnd\.microsoft\.icon);base64,/i.test(url)}
-      {#key url}
-        <img src={url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={event => (event.currentTarget as HTMLImageElement).hidden = true} />
-      {/key}
-    {/if}
-  </span>
+  <ExtensionAvatar {url} initials={initials(name)} />
 {/snippet}
 
 {#if readerPage === 'sources'}
@@ -2591,7 +2621,10 @@
               onclick={() => isEngineType(ext.ext_type) ? openEngineDialog(ext) : openSourcePage(ext)}>
               {@render extensionIcon(ext.name, ext.icon_data_url)}
               <span class="ext-title-wrap">
-                <strong class="ext-name" title={ext.name}>{ext.name}</strong>
+                <strong class="ext-name" title={ext.name}>{ext.name}
+                  {#if installOrigin(ext) === 'dev'}<small class="origin-mark">DEV</small>
+                  {:else if installOrigin(ext) === 'zip'}<small class="origin-mark">ZIP</small>{/if}
+                </strong>
                 <span class="ext-desc" title={ext.description || ext.host || ext.source}>{ext.description || ext.host || ext.source}</span>
               </span>
             </button>
@@ -2666,7 +2699,9 @@
         </article>
       </div>
     {/if}
-    {#if pagedCatalog.length === 0 && !snapshot?.bundled_available}
+    {#if catalogRefreshing && catalog.length === 0}
+      <Skeleton variant="covers" />
+    {:else if pagedCatalog.length === 0 && !snapshot?.bundled_available}
       <div class="empty">
         <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
         <h3>{catalog.length === 0 ? 'Chưa có dữ liệu từ kho nguồn' : 'Không tìm thấy nguồn phù hợp'}</h3>
@@ -2676,7 +2711,7 @@
             : 'Thử nới lỏng bộ lọc hoặc bật Hiện NSFW.'}
         </p>
         {#if catalog.length === 0}
-          <button class="button primary" type="button" onclick={refreshAllRepos} disabled={isBusy}>
+          <button class="button primary" type="button" onclick={refreshAllRepos} disabled={isBusy || catalogRefreshing}>
             Làm mới kho ngay
           </button>
         {/if}
@@ -2848,19 +2883,26 @@
   aria-labelledby="source-inspector-title" onclose={() => { if (!configDialog?.open) resetInspector(); }}>
   {#if configTarget}
     {@const source = configTarget}
-    {@const country = sourceFlag(source.locale)}
+    {@const country = localeFlag(source.locale)}
     <header class="inspector-head">
       {@render extensionIcon(source.name, source.icon_data_url)}
       <div class="inspector-title">
         <h3 id="source-inspector-title">{source.name}</h3>
         <span>{[source.author, `v${source.version}`].filter(Boolean).join(' · ')}
-          {#if country}<span class="country" title={country.code}>{country.flag} {country.code}</span>{/if}
+          · {typeLabel(source.ext_type)}
+          {#if country}
+            <span class="country" title={country.name + ' · ' + country.region}>
+              {#if country.image}<img src={country.image} width="19" height="13" alt={country.name} />
+              {:else}<span aria-label={country.name}>{country.emoji}</span>{/if}
+            </span>
+          {/if}
         </span>
       </div>
       <button class="studio-icon-btn" type="button" title="Đóng" aria-label="Đóng cài đặt nguồn" onclick={() => configDialog?.close()}>
         <StudioIcon name="close" size={19} />
       </button>
     </header>
+    {#if source.description.trim()}<p class="inspector-description">{source.description.replaceAll('\\n', '\n')}</p>{/if}
     <div class="inspector-source">
       <span title={source.source}>{source.source || source.host || 'Nguồn cục bộ'}</span>
       {#if source.source}
@@ -3239,8 +3281,12 @@
     <button class="button icon-label" type="button" onclick={() => { chapterTools.close(); openReaderTextTools('search'); }}>
       <StudioIcon name="search" size={17} /> Nguyên văn và quy tắc
     </button>
-    <button class="button icon-label" type="button" onclick={() => { chapterTools.close(); openQuickTerm(); }}>
-      <StudioIcon name="edit" size={17} /> Sửa tên và từ khóa QT
+    <button class="button icon-label" type="button" onclick={() => {
+      chapterTools.close();
+      if (externalTranslation) openReaderTextTools('replace');
+      else openQuickTerm(nameEngine);
+    }}>
+      <StudioIcon name="edit" size={17} /> {externalTranslation ? 'Sửa từ' : 'Sửa tên'}
     </button>
   {/if}
   {#if !savedOnline && exploreChap}
@@ -3654,7 +3700,8 @@
       </header>
 
       {#if active && onlineSelection && onlineParagraphs}
-        <ReaderSelectionToolbar selected={onlineSelection} container={onlineParagraphs} onEdit={() => openQuickTerm(nameEngine)}
+        <ReaderSelectionToolbar selected={onlineSelection} container={onlineParagraphs} external={externalTranslation}
+          onEdit={() => externalTranslation ? openReaderTextTools('replace', true) : openQuickTerm(nameEngine)}
           onDismiss={dismissSelection} onListen={() => { const offset = onlineSelection?.start; dismissSelection(); listenToBook(offset); }}
           onTools={tool => openReaderTextTools(tool, true)} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
       {/if}
@@ -4087,24 +4134,9 @@
     align-items: start;
   }
 
-  .ext-avatar {
-    position: relative; overflow: hidden;
-    width: 38px;
-    height: 38px;
-    border-radius: var(--radius-sm);
-    display: grid;
-    place-items: center;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: var(--accent);
-    background: var(--accent-soft);
-    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
-  }
-
-  .ext-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .bundled-source { margin-block-end: 12px; }
 
+  .origin-mark { margin-inline-start: 3px; color: var(--muted); font-size: .62em; }
   .ext-title-wrap {
     min-width: 0;
   }
@@ -4232,7 +4264,8 @@
     gap: 8px;
   }
   .inspector-head { gap: 12px; }
-  .inspector-head :global(.ext-avatar) { flex: 0 0 38px; }
+  .inspector-description { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin: 0; }
+  .country img { display: inline-block; vertical-align: middle; border-radius: 2px; }
   .inspector-title { flex: 1; min-width: 0; }
   .source-inspector .inspector-title h3 {
     font: inherit; font-size: 17px; font-weight: 700; line-height: 1.3;

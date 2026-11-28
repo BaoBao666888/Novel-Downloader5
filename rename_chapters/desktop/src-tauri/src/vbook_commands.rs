@@ -100,6 +100,46 @@ fn is_mock_runner_enabled() -> bool {
     )
 }
 
+const BUNDLED_RUNNER_SHA256: Option<&str> = option_env!("NOVEL_STUDIO_BUNDLED_RUNNER_SHA256");
+
+fn verify_bundled_runner(path: &std::path::Path) -> bool {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    use std::sync::Mutex;
+    use std::time::SystemTime;
+
+    type FileStamp = (PathBuf, u64, SystemTime);
+    static VERIFIED: Mutex<Option<FileStamp>> = Mutex::new(None);
+
+    let Some(expected) = BUNDLED_RUNNER_SHA256 else {
+        return true;
+    };
+    let verify = || -> std::io::Result<bool> {
+        let mut file = std::fs::File::open(path)?;
+        let meta = file.metadata()?;
+        let stamp = (path.to_path_buf(), meta.len(), meta.modified()?);
+        let mut verified = VERIFIED
+            .lock()
+            .map_err(|_| std::io::Error::other("Runner verification lock unavailable"))?;
+        if verified.as_ref() == Some(&stamp) {
+            return Ok(true);
+        }
+        let mut digest = Sha256::new();
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let size = file.read(&mut buffer)?;
+            if size == 0 {
+                break;
+            }
+            digest.update(&buffer[..size]);
+        }
+        let valid = format!("{:x}", digest.finalize()) == expected;
+        *verified = valid.then_some(stamp);
+        Ok(valid)
+    };
+    verify().unwrap_or(false)
+}
+
 fn bundled_rust_runner(app: &AppHandle) -> Option<PathBuf> {
     let binary = app
         .path()
@@ -108,14 +148,17 @@ fn bundled_rust_runner(app: &AppHandle) -> Option<PathBuf> {
             tauri::path::BaseDirectory::Resource,
         )
         .ok()?;
-    binary.is_file().then_some(binary)
+    (binary.is_file() && verify_bundled_runner(&binary)).then_some(binary)
 }
 
 fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
-    let rust_runner = std::env::var_os("NOVEL_STUDIO_VBOOK_RUST_RUNNER")
+    let dev_runner = BUNDLED_RUNNER_SHA256
+        .is_none()
+        .then(|| std::env::var_os("NOVEL_STUDIO_VBOOK_RUST_RUNNER"))
+        .flatten()
         .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| bundled_rust_runner(app));
+        .map(PathBuf::from);
+    let rust_runner = dev_runner.or_else(|| bundled_rust_runner(app));
     let bridge_app = app.clone();
     let cookie_app = app.clone();
     CoreVBookExecutor::open_sidecar(is_mock_runner_enabled(), rust_runner, move || {
@@ -1520,7 +1563,7 @@ pub async fn vbook_ai_chat(
         installed_id,
         messages,
         selected_model,
-        None,
+        (None, None),
         None,
         false,
     )
@@ -1528,12 +1571,14 @@ pub async fn vbook_ai_chat(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn vbook_ai_chat_stream(
     app: AppHandle,
     installed_id: String,
     messages: Vec<VBookChatMessage>,
     selected_model: String,
     on_token: tauri::ipc::Channel<String>,
+    on_status: tauri::ipc::Channel<serde_json::Value>,
     reader_context: Option<crate::reader_ai::ReaderAiContext>,
     use_library_tools: Option<bool>,
 ) -> Result<VBookAiReply, String> {
@@ -1542,7 +1587,7 @@ pub async fn vbook_ai_chat_stream(
         installed_id,
         messages,
         selected_model,
-        Some(on_token),
+        (Some(on_token), Some(on_status)),
         reader_context,
         use_library_tools.unwrap_or(false),
     )
@@ -1554,7 +1599,10 @@ async fn run_ai_chat(
     installed_id: String,
     messages: Vec<VBookChatMessage>,
     selected_model: String,
-    on_token: Option<tauri::ipc::Channel<String>>,
+    events: (
+        Option<tauri::ipc::Channel<String>>,
+        Option<tauri::ipc::Channel<serde_json::Value>>,
+    ),
     reader_context: Option<crate::reader_ai::ReaderAiContext>,
     use_library_tools: bool,
 ) -> Result<VBookAiReply, String> {
@@ -1581,9 +1629,17 @@ async fn run_ai_chat(
         {
             exec = exec.with_reader_ai_tools(tools);
         }
-        if let Some(channel) = on_token {
-            exec = exec.with_chat_tokens(move |token| {
-                let _ = channel.send(token);
+        if let (Some(tokens), statuses) = events {
+            use novel_studio_core::vbook::runner::VBookChatEvent;
+            exec = exec.with_chat_events(move |event| match event {
+                VBookChatEvent::Token(token) => {
+                    let _ = tokens.send(token);
+                }
+                VBookChatEvent::Status(status) => {
+                    if let Some(ref channel) = statuses {
+                        let _ = channel.send(status);
+                    }
+                }
             });
         }
         VBookRunnerService::new(&store)

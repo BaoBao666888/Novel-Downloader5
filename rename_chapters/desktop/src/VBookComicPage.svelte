@@ -3,7 +3,7 @@
   let running = 0;
   function pumpImages() {
     while (running < 4 && imageQueue.length) {
-      const next = imageQueue.pop()!;
+      const next = imageQueue.shift()!;
       running += 1;
       void next().finally(() => { running -= 1; pumpImages(); });
     }
@@ -29,6 +29,7 @@
   let src = $state('');
   let failure = $state('');
   let shown = $state(false);
+  let ratio = $state('2 / 3');
   let loading = $state(false);
   let active = true;
 
@@ -43,7 +44,7 @@
         observer.disconnect();
         schedule();
       }
-    }, { rootMargin: '1800px 0px' });
+    }, { rootMargin: '2600px 0px' });
     observer.observe(container);
     return () => { active = false; observer.disconnect(); };
   });
@@ -68,7 +69,14 @@
         : sig.startsWith('RIFF') && sig.slice(8) === 'WEBP' ? 'webp'
         : sig.slice(4) === 'ftypavif' ? 'avif' : '';
       if (!mime) throw new Error('Định dạng ảnh chưa hỗ trợ.');
-      if (active) src = `data:image/${mime};base64,${data}`;
+      const address = `data:image/${mime};base64,${data}`;
+      const decoded = new Image();
+      decoded.src = address;
+      await decoded.decode();
+      if (active && decoded.naturalWidth && decoded.naturalHeight) {
+        ratio = `${decoded.naturalWidth} / ${decoded.naturalHeight}`;
+        src = address;
+      }
     } catch (cause) {
       if (active) failure = String(cause);
     } finally {
@@ -77,16 +85,16 @@
   }
 </script>
 
-<div class="comic-page" bind:this={container} class:page-ready={shown}>
+<div class="comic-page" bind:this={container} class:page-ready={shown} style:--page-ratio={ratio}>
   {#if src}
-    <img {src} alt={`Trang ${page}`} decoding="async" onload={() => shown = true}
-      onerror={() => { src = ''; failure = 'Không hiển thị được ảnh.'; }} />
+    <img {src} alt={`Trang ${page}`} decoding="sync" onload={() => requestAnimationFrame(() => { if (active) shown = true; })}
+      onerror={() => { src = ''; shown = false; failure = 'Không hiển thị được ảnh.'; }} />
     {#if shown && controls}
       <span class="page-badge" aria-hidden="true">{page}</span>
     {/if}
   {/if}
-  {#if !shown}
-    <div class="page-placeholder" class:page-failed={failure} aria-label={`Trang ${page}`} aria-busy={!failure}>
+  {#if !shown || src}
+    <div class="page-placeholder" aria-hidden={shown} class:page-failed={failure} aria-label={`Trang ${page}`} aria-busy={!failure}>
       <div class="page-number">
         <span>Trang</span>
         <strong>{page}</strong>
@@ -103,11 +111,14 @@
 
 <style>
   .comic-page {
-    width: 100%; position: relative;
+    width: 100%; position: relative; aspect-ratio: var(--page-ratio);
     background: color-mix(in srgb, var(--reader-ink) 4%, var(--reader-page));
   }
-  .comic-page img { width: 100%; height: auto; display: block; }
-  .comic-page:not(.page-ready) img { position: absolute; inset: 0; visibility: hidden; }
+  .comic-page img {
+    width: 100%; height: 100%; inset: 0; position: absolute; object-fit: contain;
+    opacity: 0; transition: opacity 180ms ease-out; display: block;
+  }
+  .comic-page.page-ready img { opacity: 1; }
   .page-badge {
     position: absolute; inset-block-end: 8px; inset-inline-end: 8px;
     padding: 2px 7px; border-radius: 999px;
@@ -116,14 +127,10 @@
     pointer-events: none; opacity: 0.72;
   }
   .page-placeholder {
-    aspect-ratio: 2 / 3; min-height: 220px; display: grid; place-items: center; position: relative;
-    overflow: clip; color: var(--reader-ink); border-block: 1px solid var(--reader-rule);
+    display: grid; place-items: center; position: absolute; inset: 0; overflow: clip;
+    color: var(--reader-ink); transition: opacity 180ms ease-out;
   }
-  .page-placeholder:not(.page-failed)::before {
-    position: absolute; content: ''; inset: 0;
-    background: linear-gradient(108deg, transparent 30%, color-mix(in srgb, var(--reader-ink) 6%, transparent) 50%, transparent 70%);
-    transform: translateX(-100%); animation: page-loading 1.9s ease-in-out infinite;
-  }
+  .page-ready .page-placeholder { opacity: 0; pointer-events: none; }
   .page-number {
     position: sticky; top: 64px; align-self: start; margin-block-start: min(16vh, 112px);
     display: grid; place-items: center; gap: 4px; z-index: 1; text-align: center; padding: 12px;
@@ -132,7 +139,6 @@
   .page-number strong { font: 650 clamp(24px, 5vw, 42px)/1 var(--reader-font); font-variant-numeric: tabular-nums; }
   .page-number small { max-width: 38ch; overflow-wrap: anywhere; opacity: .82; }
   .page-number button { margin-top: 8px; }
-  @keyframes page-loading { to { transform: translateX(100%); } }
-  :global([data-motion='none']) .page-placeholder::before { animation: none; }
-  @media (prefers-reduced-motion: reduce) { .page-placeholder::before { animation: none; } }
+  :global([data-motion='none']) .comic-page img, :global([data-motion='none']) .page-placeholder { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .comic-page img, .page-placeholder { transition: none; } }
 </style>

@@ -6,7 +6,8 @@
     "resources": {
       "runtime/python-3.14.10/": "runtime/python/",
       "../../rust/src/translate/opencc/LICENSE": "licenses/OpenCC-LICENSE.txt",
-      "../node_modules/marked/LICENSE": "licenses/Marked-LICENSE.txt"
+      "../node_modules/marked/LICENSE": "licenses/Marked-LICENSE.txt",
+      "../node_modules/katex/LICENSE": "licenses/KaTeX-LICENSE.txt"
     },
     "windows": {
       "webviewInstallMode": { "type": "skip" },

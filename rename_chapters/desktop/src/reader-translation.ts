@@ -19,6 +19,7 @@ function load(): Record<string, ReaderTranslation> {
 
 export const readerTranslations = writable(load());
 export const quickDictionaryChanges = writable(0);
+export const externalReplacementsChanged = writable(0);
 export const dichNgayNamesChanged = writable(0);
 export const notifyQuickDictionaryChanged = () => quickDictionaryChanges.update(value => value + 1);
 

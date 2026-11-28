@@ -3,8 +3,8 @@
   import { expandReaderSelection, type ReaderSelection } from './selection';
   import { toast } from './toasts';
 
-  let { selected, container, onEdit, onDismiss, onTools, onListen, engine = '' }: {
-    selected: ReaderSelection; container: HTMLElement; onEdit: () => void; onDismiss: () => void; onListen: () => void; onTools: (tool: 'search' | 'replace' | 'junk') => void; engine?: string;
+  let { selected, container, onEdit, onDismiss, onTools, onListen, engine = '', external = false }: {
+    selected: ReaderSelection; container: HTMLElement; onEdit: () => void; onDismiss: () => void; onListen: () => void; onTools: (tool: 'search' | 'replace' | 'junk') => void; engine?: string; external?: boolean;
   } = $props();
 
   let toolbar = $state<HTMLDivElement>();
@@ -53,14 +53,14 @@
     onpointerdown={event => event.preventDefault()} onclick={() => expandReaderSelection(container, selected, -1)}><StudioIcon name="chevron" size={16} /></button>
   <button type="button" class="studio-icon-btn" title="Chọn thêm sau" aria-label="Chọn thêm sau"
     onpointerdown={event => event.preventDefault()} onclick={() => expandReaderSelection(container, selected, 1)}><StudioIcon name="chevron" size={16} /></button>
-  <button type="button" class="edit-term icon-label" title={engine ? 'Sửa tên · ' + engine : 'Sửa tên'}
-    onpointerdown={event => event.preventDefault()} onclick={onEdit}><StudioIcon name="edit" size={16} /><span>Sửa tên</span></button>
+  <button type="button" class="edit-term icon-label" title={external ? 'Sửa từ' : engine ? 'Sửa tên · ' + engine : 'Sửa tên'}
+    onpointerdown={event => event.preventDefault()} onclick={onEdit}><StudioIcon name="edit" size={16} /><span>{external ? 'Sửa từ' : 'Sửa tên'}</span></button>
   <button type="button" class="studio-icon-btn" title="Nghe từ đoạn này" aria-label="Nghe từ đoạn này"
     onpointerdown={event => event.preventDefault()} onclick={onListen}><StudioIcon name="headphones" size={16} /></button>
   <button type="button" class="studio-icon-btn" title="Tìm nguyên văn" aria-label="Tìm nguyên văn"
     onpointerdown={event => event.preventDefault()} onclick={() => onTools('search')}><StudioIcon name="search" size={16} /></button>
-  <button type="button" class="studio-icon-btn" title="Sửa từ" aria-label="Sửa từ"
-    onpointerdown={event => event.preventDefault()} onclick={() => onTools('replace')}><StudioIcon name="swap" size={16} /></button>
+  {#if !external}<button type="button" class="studio-icon-btn" title="Sửa từ" aria-label="Sửa từ"
+    onpointerdown={event => event.preventDefault()} onclick={() => onTools('replace')}><StudioIcon name="swap" size={16} /></button>{/if}
   <button type="button" class="studio-icon-btn" title="Xóa rác" aria-label="Xóa rác"
     onpointerdown={event => event.preventDefault()} onclick={() => onTools('junk')}><StudioIcon name="trash" size={16} /></button>
   <button type="button" class="studio-icon-btn" title="Sao chép" aria-label="Sao chép"

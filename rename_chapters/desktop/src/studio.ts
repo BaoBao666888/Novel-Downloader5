@@ -45,8 +45,8 @@ export const getSharedBrowserState = () => invoke<SharedBrowserSnapshot>('shared
 export const checkpointSharedBrowser = () => invoke<void>('shared_browser_checkpoint');
 export const studioBrowserTabLimit = 8;
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
-export const sharedBrowserSetViewport = (bounds: BrowserBounds | null) =>
-  invoke<void>('shared_browser_set_viewport', { bounds });
+export const sharedBrowserSetViewport = (bounds: BrowserBounds | null, occlusions?: BrowserBounds[]) =>
+  invoke<void>('shared_browser_set_viewport', { bounds, occlusions });
 export const sharedBrowserOpen = (url: string, title?: string | null, newTab?: boolean, reveal?: boolean) =>
   invoke<SharedBrowserSnapshot>('shared_browser_open', {
     url,
@@ -1881,6 +1881,8 @@ export type VBookChatMessage = {
   content: string;
 };
 
+export type VBookAiStatus = { type: string; text?: string; content?: string; message?: string; delta?: boolean };
+
 export type VBookAiReply = {
   text: string;
   model: string;
@@ -1968,12 +1970,17 @@ export const vbookAiChat = (
   selectedModel: string,
   onToken?: (token: string) => void,
   readerContext?: ReaderAiToolContext,
+  onStatus?: (status: VBookAiStatus) => void,
 ) => {
   const args = { installedId, messages, selectedModel };
   if (!onToken) return invoke<VBookAiReply>('vbook_ai_chat', args);
   const channel = new Channel<string>();
   channel.onmessage = onToken;
-  return invoke<VBookAiReply>('vbook_ai_chat_stream', { ...args, onToken: channel, readerContext, useLibraryTools: true });
+  const statusChannel = new Channel<VBookAiStatus>();
+  if (onStatus) statusChannel.onmessage = onStatus;
+  return invoke<VBookAiReply>('vbook_ai_chat_stream', {
+    ...args, onToken: channel, onStatus: statusChannel, readerContext, useLibraryTools: true,
+  });
 };
 export type VBookDownloadItem = {
   index: number;
@@ -2141,6 +2148,9 @@ export const editQuickTranslateEntry = (kind: string, source: string, target: st
 export type QuickSelectionMatch = { source_start: number; source_end: number; target_start: number; target_end: number };
 export const quickSelectionMatch = (paragraph: string, displayed: string, start: number, end: number, book: string) =>
   invoke<QuickSelectionMatch | null>('quick_selection_match', { paragraph, displayed, start, end, book });
+export const dichNgayNameReading = (source: string) => invoke<string>('dich_ngay_name_reading', { source });
+export const dichNgaySelectionMatch = (paragraph: string, displayed: string, start: number, end: number, book: string) =>
+  invoke<QuickSelectionMatch | null>('dich_ngay_selection_match', { paragraph, displayed, start, end, book });
 export const quickTranslateAuthors = (names: string[]) => invoke<string[]>('quick_translate_authors', { names });
 export const quickTranslateBatch = (values: string[], book?: string) => invoke<string[]>('quick_translate_batch', { values, book });
 export const quickTranslateText = (text: string, book?: string) => invoke<string>('quick_translate_text', { text, book });

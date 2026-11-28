@@ -343,11 +343,16 @@ pub struct JavaVBookRunnerExecutor {
     web: ProcessWebContext,
 }
 
-type ChatTokenHandler = Box<dyn Fn(String) + Send + Sync>;
+pub enum VBookChatEvent {
+    Token(String),
+    Status(Value),
+}
+
+type ChatEventHandler = dyn Fn(VBookChatEvent) + Send + Sync;
 
 pub struct SidecarVBookRunnerExecutor {
     binary: Option<PathBuf>,
-    chat_tokens: Option<ChatTokenHandler>,
+    chat_events: Option<Box<ChatEventHandler>>,
     ai_tools: Option<Arc<super::ai_tools::AiToolSet>>,
     web: ProcessWebContext,
     open_browser_scope: Box<dyn Fn() -> Result<Option<VBookBrowserScope>, CoreError> + Send + Sync>,
@@ -523,23 +528,23 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
             scope.bind_ai_tools(Arc::clone(tools))?;
             request["config"]["reader_ai_tools"] = json!(true);
         }
-        let on_token = self
-            .chat_tokens
+        let on_event = self
+            .chat_events
             .as_deref()
             .filter(|_| script_key == "chatStream");
-        if on_token.is_some() {
+        if on_event.is_some() {
             request["config"]["emit_chat_tokens"] = json!(true);
         }
         let mut command = Command::new(binary);
         command.arg("run-stdin").stdin(Stdio::piped());
-        run_process(command, Some(serde_json::to_vec(&request)?), on_token)
+        run_process(command, Some(serde_json::to_vec(&request)?), on_event)
     }
 }
 
 fn run_process(
     mut cmd: Command,
     request: Option<Vec<u8>>,
-    on_token: Option<&(dyn Fn(String) + Send + Sync)>,
+    on_event: Option<&ChatEventHandler>,
 ) -> Result<Value, CoreError> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
@@ -560,8 +565,8 @@ fn run_process(
             .expect("piped vBook stdin")
             .write_all(&input)
     });
-    if let Some(on_token) = on_token {
-        return read_chat_response(child, on_token);
+    if let Some(on_event) = on_event {
+        return read_chat_response(child, on_event);
     }
     let output = child.wait_with_output()?;
     if output.stdout.is_empty()
@@ -579,14 +584,14 @@ fn run_process(
     unwrap_runner_result(parsed)
 }
 
-fn read_chat_response(mut child: Child, on_token: &dyn Fn(String)) -> Result<Value, CoreError> {
+fn read_chat_response(mut child: Child, on_event: &ChatEventHandler) -> Result<Value, CoreError> {
     // Drain stderr while we relay stdout to the frontend and retain the final reply.
     let stdout = child.stdout.take().expect("piped vBook stdout");
     let mut stderr = child.stderr.take().expect("piped vBook stderr");
     std::thread::scope(|scope| {
         let drain = scope.spawn(move || std::io::copy(&mut stderr, &mut std::io::sink()));
         let limit = 32 * 1024 * 1024;
-        let response = read_chat_packets(BufReader::new(stdout.take(limit)), on_token);
+        let response = read_chat_packets(BufReader::new(stdout.take(limit)), on_event);
         if response.is_err() {
             let _ = child.kill();
         }
@@ -598,7 +603,7 @@ fn read_chat_response(mut child: Child, on_token: &dyn Fn(String)) -> Result<Val
 
 fn read_chat_packets(
     mut stream: impl BufRead,
-    on_token: &dyn Fn(String),
+    on_event: &dyn Fn(VBookChatEvent),
 ) -> Result<Value, CoreError> {
     let mut line = String::new();
     let mut result = None;
@@ -607,7 +612,11 @@ fn read_chat_packets(
             .map_err(|_| "Phản hồi AI từ bộ chạy vBook không hợp lệ.")?;
         if packet["event"] == "chat_token" {
             if let Some(text) = packet["text"].as_str() {
-                on_token(text.to_owned());
+                on_event(VBookChatEvent::Token(text.to_owned()));
+            }
+        } else if packet["event"] == "chat_status" {
+            if packet["status"].is_object() {
+                on_event(VBookChatEvent::Status(packet["status"].clone()));
             }
         } else {
             result = Some(packet);
@@ -1672,7 +1681,7 @@ impl CoreVBookExecutor {
         }
         Self::Sidecar(SidecarVBookRunnerExecutor {
             binary,
-            chat_tokens: None,
+            chat_events: None,
             ai_tools: None,
             web: Default::default(),
             open_browser_scope: Box::new(open_browser_scope),
@@ -1686,9 +1695,12 @@ impl CoreVBookExecutor {
         self
     }
 
-    pub fn with_chat_tokens(mut self, on_token: impl Fn(String) + Send + Sync + 'static) -> Self {
+    pub fn with_chat_events(
+        mut self,
+        on_event: impl Fn(VBookChatEvent) + Send + Sync + 'static,
+    ) -> Self {
         if let Self::Sidecar(runner) = &mut self {
-            runner.chat_tokens = Some(Box::new(on_token));
+            runner.chat_events = Some(Box::new(on_event));
         }
         self
     }
@@ -2081,13 +2093,17 @@ mod tests {
     fn chat_packet_stream_relays_tokens_and_returns_final_reply() {
         let data = r#"{"event":"chat_token","text":"Mây"}
 {"event":"chat_token","text":" 原文"}
+{"event":"chat_status","status":{"type":"thinking","text":"Suy nghĩ"}}
 {"ok":true,"result":{"code":0,"data":"Mây 原文"}}
 "#;
         let tokens = std::cell::RefCell::new(String::new());
-        let final_reply = read_chat_packets(data.as_bytes(), &|token| {
-            tokens.borrow_mut().push_str(&token)
+        let statuses = std::cell::RefCell::new(Vec::new());
+        let final_reply = read_chat_packets(data.as_bytes(), &|event| match event {
+            VBookChatEvent::Token(token) => tokens.borrow_mut().push_str(&token),
+            VBookChatEvent::Status(status) => statuses.borrow_mut().push(status),
         })
         .unwrap();
+        assert_eq!(statuses.into_inner()[0]["text"], "Suy nghĩ");
         assert_eq!(tokens.into_inner(), "Mây 原文");
         assert_eq!(
             unwrap_runner_result(final_reply).unwrap()["data"],

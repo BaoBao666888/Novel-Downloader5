@@ -942,6 +942,8 @@ fn main() {
             translate_commands::clear_reader_translation_cache,
             translate_commands::translate_free_text,
             translate_commands::edit_reader_dich_ngay_name,
+            translate_commands::dich_ngay_selection_match,
+            translate_commands::dich_ngay_name_reading,
             translate_commands::pick_and_read_translate_text_file,
             translate_commands::export_translated_text_file,
             upload_commands::list_upload_workspace,

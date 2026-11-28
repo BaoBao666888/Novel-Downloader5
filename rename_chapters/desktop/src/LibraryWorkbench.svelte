@@ -1,6 +1,7 @@
 <script lang="ts">
   import { observeReadingTime } from './reading-time.svelte';
   import ReaderAiChat from './ReaderAiChat.svelte';
+  import { externalReplacementsChanged } from './reader-translation';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
   import { translateReaderValues, type ReaderTranslation } from './reader-translation';
@@ -402,6 +403,8 @@
     selectionSnapshot = null;
   }
 
+  const externalTranslation = $derived(Boolean(chapter && readerTranslationText.has(chapter.text) &&
+    selectedEngine && !['qt', 'dichngay', 'raw'].includes(selectedEngine)));
   const nameEngine = $derived((chapter && readerTranslationText.has(chapter.text) && selectedEngine) ||
     (viewLang === 'quick' ? 'qt' : 'dichngay'));
 
@@ -451,10 +454,12 @@
     const currentChapter = chapter;
     const shown = displayedChapterText;
     const book = 'local:' + id;
+    const output = externalTranslation && tool === 'replace';
     void textTools.open({
-      book, title: displayedChapterTitle, raw: currentChapter.unfiltered_text ?? currentChapter.text, tool,
+      book, title: displayedChapterTitle, raw: output ? shown : currentChapter.unfiltered_text ?? currentChapter.text, tool,
       guess: async () => {
         if (!snapshot) return '';
+        if (output) return snapshot.text;
         if (viewLang === 'trans' && !readerTranslationText.has(currentChapter.text) && shown !== currentChapter.text) {
           const mapped = await mapReaderSelectionToSource({
             book_id: id, chapter_index: currentChapter.index, selected_text: snapshot.text,
@@ -469,6 +474,11 @@
       changed: async () => {
         if (selected !== id || !chapter || chapter.index !== currentChapter.index) return;
         dismissSelection();
+        if (output) {
+          translationEditRatio = currentScrollRatio();
+          externalReplacementsChanged.update(value => value + 1);
+          return;
+        }
         await openChapter(chapter.index, currentScrollRatio());
       },
     });
@@ -477,7 +487,8 @@
   function editSelectedName() {
     selectionSnapshot = readerSelection(chapterTextNode) ?? selectionSnapshot;
     if (!selectionSnapshot || !chapter) return;
-    if (nameEngine === 'qt') openQuickTerm();
+    if (externalTranslation) openReaderTextTools('replace', true);
+    else if (nameEngine === 'qt') openQuickTerm();
     else if (readerTranslationText.has(chapter.text)) openQuickTerm(nameEngine === 'dichngay' ? 'dichngay' : 'qt');
     else void openSelectionEditNameModal();
   }
@@ -1409,7 +1420,7 @@
     {#if active && selectionSnapshot && chapterTextNode}
       <ReaderSelectionToolbar selected={selectionSnapshot} container={chapterTextNode} onEdit={editSelectedName} onDismiss={dismissSelection}
         onListen={() => { const offset = selectionSnapshot?.start; dismissSelection(); listenToBook(offset); }}
-        onTools={tool => openReaderTextTools(tool, true)} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
+        onTools={tool => openReaderTextTools(tool, true)} external={externalTranslation} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
     {/if}
 
     {#if current && (!fullscreen.enabled || fullscreen.controls)}
