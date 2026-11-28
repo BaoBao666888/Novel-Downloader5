@@ -51,12 +51,13 @@
       schedule();
       return () => { active = false; clearTimeout(placeholderTimer); };
     }
+    const scrollRoot = container.closest('.reader-scrollbar');
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         observer.disconnect();
         schedule();
       }
-    }, { rootMargin: '3600px 0px 14000px' });
+    }, { root: scrollRoot, rootMargin: '3600px 0px 14000px' });
     observer.observe(container);
     return () => { active = false; clearTimeout(placeholderTimer); observer.disconnect(); };
   });
