@@ -84,6 +84,10 @@ pub struct VBookTocItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VBookMediaImage {
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
     #[serde(default)]
@@ -1094,6 +1098,14 @@ impl<'a> VBookRunnerService<'a> {
                             .to_owned();
                         Some(VBookMediaImage {
                             url: normalize_vbook_link(&ext.source, link),
+                            width: entry["width"]
+                                .as_u64()
+                                .and_then(|n| u32::try_from(n).ok())
+                                .filter(|n| *n > 0),
+                            height: entry["height"]
+                                .as_u64()
+                                .and_then(|n| u32::try_from(n).ok())
+                                .filter(|n| *n > 0),
                             headers: parse_header_map(entry.get("headers")),
                             fallback: entry["fallback"]
                                 .as_array()

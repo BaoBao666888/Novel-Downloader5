@@ -596,6 +596,107 @@ pub async fn vbook_read_delay(
     .map_err(|err| err.to_string())?
 }
 
+fn cover_bytes(url: &str, referer: Option<&str>) -> Result<(Vec<u8>, &'static str), String> {
+    let target = crate::shared_browser::parse_web_url(url)?;
+    let mut headers = BTreeMap::new();
+    if let Ok(origin) =
+        crate::shared_browser::parse_web_url(referer.unwrap_or_default()).map(|url| url.origin())
+        && referer.is_some_and(|value| !value.trim().is_empty())
+    {
+        headers.insert(
+            "Referer".into(),
+            format!("{}/", origin.ascii_serialization()),
+        );
+    }
+    let bytes = crate::winhttp_transport::read_vbook_auxiliary(target.as_str(), headers.clone())
+        .or_else(|error| {
+            if headers.is_empty() {
+                Err(error)
+            } else {
+                crate::winhttp_transport::read_vbook_auxiliary(target.as_str(), BTreeMap::new())
+            }
+        })
+        .map_err(|error| error.to_string())?;
+    let ext = offline::image_suffix(&bytes).ok_or("Nguồn không trả ảnh bìa hợp lệ.")?;
+    Ok((bytes, ext))
+}
+
+#[tauri::command]
+pub async fn vbook_fetch_cover(url: String, referer: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (bytes, ext) = cover_bytes(&url, referer.as_deref())?;
+        let mime = if ext == "jpg" { "jpeg" } else { ext };
+        let data = novel_studio_core::vbook::package::encode_base64(&bytes);
+        Ok(format!("data:image/{mime};base64,{data}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_save_cover(
+    app: AppHandle,
+    url: String,
+    referer: Option<String>,
+    title: String,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (bytes, ext) = cover_bytes(&url, referer.as_deref())?;
+        let title = sanitize_filename_part(&title, "Bia truyen");
+        let Some(file) = app
+            .dialog()
+            .file()
+            .set_title("Lưu ảnh bìa")
+            .set_file_name(format!("{title}.{ext}"))
+            .add_filter("Ảnh bìa", &[ext])
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|error| error.to_string())?;
+        fs::write(path, bytes).map_err(|error| error.to_string())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn vbook_fetch_danmaku(
+    url: String,
+    headers: BTreeMap<String, String>,
+) -> Result<tauri::ipc::Response, String> {
+    use std::io::Read;
+    tauri::async_runtime::spawn_blocking(move || {
+        const MAX: u64 = 8 << 20;
+        let bytes = crate::winhttp_transport::read_vbook_auxiliary(&url, headers)
+            .map_err(|error| error.to_string())?;
+        let inflated = |reader: &mut dyn Read| -> Option<Vec<u8>> {
+            let mut data = Vec::new();
+            reader.take(MAX + 1).read_to_end(&mut data).ok()?;
+            (!data.is_empty() && data.len() as u64 <= MAX).then_some(data)
+        };
+        let result = if bytes.starts_with(&[0x1f, 0x8b]) {
+            inflated(&mut flate2::read::GzDecoder::new(bytes.as_slice()))
+                .ok_or("Dữ liệu bình luận nén không hợp lệ.")?
+        } else if bytes
+            .get(..2)
+            .is_some_and(|head| head[0] == 0x78 && u16::from_be_bytes([head[0], head[1]]) % 31 == 0)
+        {
+            inflated(&mut flate2::read::ZlibDecoder::new(bytes.as_slice()))
+                .ok_or("Dữ liệu bình luận nén không hợp lệ.")?
+        } else if std::str::from_utf8(&bytes).is_err() {
+            inflated(&mut flate2::read::DeflateDecoder::new(bytes.as_slice())).unwrap_or(bytes)
+        } else {
+            bytes
+        };
+        Ok(tauri::ipc::Response::new(result))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[derive(serde::Deserialize)]
 pub struct SubtitleBookContext {
     extension: String,
@@ -1234,7 +1335,13 @@ fn read_image(
 
     let generation = reader_cache::generation();
     let slot = if use_cache || save_cache {
-        reader_cache::cache_slot(app, IMAGES, ext, &(&label.chapter_url, image))
+        // Dimensions are layout metadata and do not identify the fetched bytes.
+        let identity = VBookMediaImage {
+            width: None,
+            height: None,
+            ..image.clone()
+        };
+        reader_cache::cache_slot(app, IMAGES, ext, &(&label.chapter_url, &identity))
     } else {
         None
     };
@@ -1422,6 +1529,8 @@ pub async fn vbook_chap(
                 images: (0..count)
                     .map(|_| VBookMediaImage {
                         url: OFFLINE_IMAGE.into(),
+                        width: None,
+                        height: None,
                         script: String::new(),
                         referrer_policy: String::new(),
                         headers: BTreeMap::new(),

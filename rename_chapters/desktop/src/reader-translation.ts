@@ -3,7 +3,7 @@ import { quickTranslateBatch, translateFreeText, vbookTranslateText } from './st
 
 export type ReaderTranslation = { engine: string; from: string; to: string; model: string; style: string; enabled?: boolean };
 export type TranslationScope = 'once' | 'book' | 'extension' | 'all';
-export type ReaderTextKind = 'chapterContent' | 'tableOfContent' | 'detail' | 'discovery' | 'subtitles';
+export type ReaderTextKind = 'chapterContent' | 'tableOfContent' | 'detail' | 'discovery' | 'subtitles' | 'danmaku';
 
 const storageKey = 'novel-studio-reader-translation';
 export const defaultTranslation: ReaderTranslation = { engine: 'qt', from: 'zh', to: 'vi', model: '', style: '' };
@@ -61,7 +61,8 @@ export async function translateReaderValues(
   values: string[], options: ReaderTranslation, kind: ReaderTextKind, sourceLanguage: string, trust: boolean, active: () => boolean, book?: string,
 ) {
   const clean = [...new Set(values.filter(text => text.trim()))];
-  const locale = trust ? languageCode(sourceLanguage) : '';
+  const explicitMediaLanguage = (kind === 'subtitles' || kind === 'danmaku') && options.from.trim();
+  const locale = trust && !explicitMediaLanguage ? languageCode(sourceLanguage) : '';
   const from = locale && languageCode(options.from) !== locale ? locale : options.from;
   const to = options.to;
   const result = new Map<string, string>();

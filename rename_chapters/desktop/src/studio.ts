@@ -1665,6 +1665,11 @@ export const vbookExtensionActions = (installedId: string) =>
 export const vbookRunExtensionAction = (installedId: string, key: string) =>
   invoke<string>('vbook_run_extension_action', { installedId, key });
 export type SubtitleBookContext = { extension: string; book_url: string; chapter_url: string; title: string; book_title: string };
+export const vbookFetchCover = (url: string, referer?: string) => invoke<string>('vbook_fetch_cover', { url, referer });
+export const vbookSaveCover = (url: string, title: string, referer?: string) =>
+  invoke<boolean>('vbook_save_cover', { url, title, referer });
+export const vbookFetchDanmaku = (url: string, headers: Record<string, string>) =>
+  invoke<ArrayBuffer>('vbook_fetch_danmaku', { url, headers });
 export const vbookFetchSubtitle = (url: string, headers: Record<string, string>, book?: SubtitleBookContext) =>
   invoke<string>('vbook_fetch_subtitle', { url, headers, book });
 export const vbookOpenWebsite = (installedId: string, playback?: string, page?: string) =>
@@ -1813,6 +1818,8 @@ export type VBookTocItem = {
 
 export type VBookMediaImage = {
   url: string;
+  width?: number | null;
+  height?: number | null;
   headers: Record<string, string>;
   fallback: string[];
   referrer_policy: string;
@@ -2149,7 +2156,7 @@ export const editQuickTranslateEntry = (kind: string, source: string, target: st
 export type QuickSelectionMatch = { source_start: number; source_end: number; target_start: number; target_end: number };
 export const quickSelectionMatch = (paragraph: string, displayed: string, start: number, end: number, book: string) =>
   invoke<QuickSelectionMatch | null>('quick_selection_match', { paragraph, displayed, start, end, book });
-export const dichNgayNameReading = (source: string) => invoke<string>('dich_ngay_name_reading', { source });
+export const dichNgayNameSuggestions = (source: string) => invoke<string[]>('dich_ngay_name_suggestions', { source });
 export const dichNgaySelectionMatch = (paragraph: string, displayed: string, start: number, end: number, book: string) =>
   invoke<QuickSelectionMatch | null>('dich_ngay_selection_match', { paragraph, displayed, start, end, book });
 export const quickTranslateAuthors = (names: string[]) => invoke<string[]>('quick_translate_authors', { names });

@@ -1,18 +1,25 @@
 <script module lang="ts">
-  const imageQueue: (() => Promise<void>)[] = [];
+  type QueuedImage = { load: () => Promise<void>; position: () => number };
+  const imageQueue: QueuedImage[] = [];
   let running = 0;
   function pumpImages() {
-    while (running < 4 && imageQueue.length) {
-      const next = imageQueue.shift()!;
+    while (running < 6 && imageQueue.length) {
+      let closest = 0;
+      let distance = Infinity;
+      for (const [index, request] of imageQueue.entries()) {
+        const nextDistance = request.position();
+        if (nextDistance < distance) { distance = nextDistance; closest = index; }
+      }
+      const [next] = imageQueue.splice(closest, 1);
       running += 1;
-      void next().finally(() => { running -= 1; pumpImages(); });
+      void next.load().finally(() => { running -= 1; pumpImages(); });
     }
   }
 </script>
 
 <script lang="ts">
   import { readerBehavior } from './reader-behavior';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
   let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true }: {
@@ -29,32 +36,50 @@
   let src = $state('');
   let failure = $state('');
   let shown = $state(false);
-  let ratio = $state('2 / 3');
+  let measuredRatio = $state('');
+  const ratio = $derived(image.width && image.height ? `${image.width} / ${image.height}` : measuredRatio || '2 / 3');
+  let picture = $state<HTMLImageElement>();
+  let showPlaceholder = $state(false);
+  let placeholderTimer: ReturnType<typeof setTimeout>;
   let loading = $state(false);
+  let queued = false;
   let active = true;
 
   onMount(() => {
     if (!container) return;
-    if (page <= 3 || typeof IntersectionObserver !== 'function') {
+    if (page <= 10 || typeof IntersectionObserver !== 'function') {
       schedule();
-      return () => { active = false; };
+      return () => { active = false; clearTimeout(placeholderTimer); };
     }
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         observer.disconnect();
         schedule();
       }
-    }, { rootMargin: '2600px 0px' });
+    }, { rootMargin: '3600px 0px 14000px' });
     observer.observe(container);
-    return () => { active = false; observer.disconnect(); };
+    return () => { active = false; clearTimeout(placeholderTimer); observer.disconnect(); };
   });
 
   function schedule() {
-    imageQueue.push(load);
+    if (queued || loading) return;
+    queued = true;
+    showPlaceholder = false;
+    clearTimeout(placeholderTimer);
+    placeholderTimer = setTimeout(() => { showPlaceholder = true; }, 550);
+    imageQueue.push({
+      load,
+      position: () => {
+        if (!active || !container) return -1;
+        const bounds = container.getBoundingClientRect();
+        return bounds.bottom < 0 ? 20_000 - bounds.bottom : Math.max(0, bounds.top);
+      },
+    });
     pumpImages();
   }
 
   async function load() {
+    queued = false;
     if (!active || loading) return;
     src = '';
     shown = false;
@@ -70,15 +95,19 @@
         : sig.slice(4) === 'ftypavif' ? 'avif' : '';
       if (!mime) throw new Error('Định dạng ảnh chưa hỗ trợ.');
       const address = `data:image/${mime};base64,${data}`;
-      const decoded = new Image();
-      decoded.src = address;
+      if (!active) return;
+      src = address;
+      await tick();
+      const decoded = picture;
+      if (!decoded) return;
       await decoded.decode();
       if (active && decoded.naturalWidth && decoded.naturalHeight) {
-        ratio = `${decoded.naturalWidth} / ${decoded.naturalHeight}`;
-        src = address;
+        measuredRatio = `${decoded.naturalWidth} / ${decoded.naturalHeight}`;
+        clearTimeout(placeholderTimer);
+        shown = true;
       }
     } catch (cause) {
-      if (active) failure = String(cause);
+      if (active) { failure = String(cause); showPlaceholder = true; }
     } finally {
       if (active) loading = false;
     }
@@ -87,14 +116,13 @@
 
 <div class="comic-page" bind:this={container} class:page-ready={shown} style:--page-ratio={ratio}>
   {#if src}
-    <img {src} alt={`Trang ${page}`} decoding="sync" onload={() => requestAnimationFrame(() => { if (active) shown = true; })}
-      onerror={() => { src = ''; shown = false; failure = 'Không hiển thị được ảnh.'; }} />
+    <img {src} bind:this={picture} alt={`Trang ${page}`} decoding="async" />
     {#if shown && controls}
       <span class="page-badge" aria-hidden="true">{page}</span>
     {/if}
   {/if}
-  {#if !shown || src}
-    <div class="page-placeholder" aria-hidden={shown} class:page-failed={failure} aria-label={`Trang ${page}`} aria-busy={!failure}>
+  {#if !shown && showPlaceholder}
+    <div class="page-placeholder" class:page-failed={failure} aria-label={`Trang ${page}`} aria-busy={!failure}>
       <div class="page-number">
         <span>Trang</span>
         <strong>{page}</strong>
@@ -130,7 +158,6 @@
     display: grid; place-items: center; position: absolute; inset: 0; overflow: clip;
     color: var(--reader-ink); transition: opacity 180ms ease-out;
   }
-  .page-ready .page-placeholder { opacity: 0; pointer-events: none; }
   .page-number {
     position: sticky; top: 64px; align-self: start; margin-block-start: min(16vh, 112px);
     display: grid; place-items: center; gap: 4px; z-index: 1; text-align: center; padding: 12px;

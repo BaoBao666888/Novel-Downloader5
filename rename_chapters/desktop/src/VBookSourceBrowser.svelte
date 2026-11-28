@@ -306,7 +306,7 @@
   <button type="button" class="source-card" title={title} class:movie={shape === 'movie'} class:short={shape === 'short'} class:square={shape === 'square'} class:circle={shape === 'circle'} class:chip onclick={() => openCard(item, section)} disabled={blocked}>
     {#if !chip && extension.ext_type !== 'forum'}
       <div class="source-cover">
-        <BookCover title={displayed(item.name)} url={item.cover} />
+        <BookCover title={displayed(item.name)} url={item.cover} referer={extension.source} />
         {#if rank || item.tag}
           <div class="cover-labels">
             {#if rank}<small class="rank">{rank}</small>{/if}

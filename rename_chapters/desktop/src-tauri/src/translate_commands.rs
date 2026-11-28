@@ -457,7 +457,7 @@ pub async fn map_reader_selection_to_name(
             request.start_offset,
             request.end_offset,
             mode,
-            None,
+            Some(dich_ngay_readings()),
         )
     })
     .await
@@ -602,14 +602,23 @@ fn dich_ngay_readings() -> &'static std::collections::HashMap<String, String> {
 }
 
 #[tauri::command]
-pub fn dich_ngay_name_reading(source: String) -> String {
+pub fn dich_ngay_name_suggestions(source: String) -> Vec<String> {
+    use novel_studio_core::translate::text::{
+        build_hanviet_from_map, build_incremental_hv_suggestions,
+    };
     if source.len() > 512 {
-        return String::new();
+        return Vec::new();
     }
     let readings = dich_ngay_readings();
-    readings.get(source.trim()).cloned().unwrap_or_else(|| {
-        novel_studio_core::translate::text::build_hanviet_from_map(&source, readings)
-    })
+    let reading = readings
+        .get(source.trim())
+        .cloned()
+        .unwrap_or_else(|| build_hanviet_from_map(&source, readings));
+    build_incremental_hv_suggestions(&source, &reading)
+        .into_iter()
+        .take(10)
+        .map(|entry| entry.han_viet)
+        .collect()
 }
 
 fn alignment_key(text: &str) -> String {
@@ -750,12 +759,32 @@ pub async fn dich_ngay_selection_match(
     }
     run_translate(app, move |store, _, _| {
         let book = (!book.is_empty()).then(|| reader_book_key(&book));
+        use novel_studio_core::translate::selection::tm_beta_predict_name_source;
+        let mut names = store.get_global_dicts()?.name;
         let state = store.get_name_set_state(book.as_deref())?;
+        if let Some(book_names) = state.sets.get(&state.active_set) {
+            names.extend(book_names.clone());
+        }
+        let map = dich_ngay_readings();
+        let predicted =
+            tm_beta_predict_name_source(&paragraph, &displayed, start, end, Some(map), &names);
+        if predicted.refined
+            && predicted.method != "punctuation"
+            && !predicted.source.trim().is_empty()
+            && predicted.source.chars().count() <= 80
+        {
+            return Ok(Some(Selection {
+                source_start: predicted.raw_start,
+                source_end: predicted.raw_end,
+                target_start: predicted.target_start,
+                target_end: predicted.target_end,
+            }));
+        }
         Ok(align_dich_ngay(
             &paragraph,
             &displayed,
             start..end,
-            state.sets.get(&state.active_set),
+            Some(&names),
         ))
     })
     .await

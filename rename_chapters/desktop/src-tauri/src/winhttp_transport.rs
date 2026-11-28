@@ -189,6 +189,28 @@ impl DesktopVBookTransport {
     }
 }
 
+pub fn read_vbook_auxiliary(
+    url: &str,
+    headers: std::collections::BTreeMap<String, String>,
+) -> Result<Vec<u8>, CoreError> {
+    let url = crate::shared_browser::parse_web_url(url)?;
+    #[cfg(windows)]
+    {
+        let headers = validated_media_headers(headers)?;
+        win_impl::WinHttpVBookTransport::new()?.fetch_bytes(
+            url.as_str(),
+            15,
+            8 << 20,
+            Some(&headers),
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (url, headers);
+        Err("Nguồn media phụ hiện dùng trên Windows.".into())
+    }
+}
+
 pub fn read_vbook_image(
     _url: &str,
     _headers: std::collections::BTreeMap<String, String>,

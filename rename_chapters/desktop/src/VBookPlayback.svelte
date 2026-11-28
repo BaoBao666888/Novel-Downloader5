@@ -3,6 +3,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { writable } from 'svelte/store';
+  import { activeDanmaku, loadDanmaku, type DanmakuLine, type DanmakuSource } from './vbook-danmaku';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import {
@@ -44,6 +45,7 @@
     captionSize: CaptionSize;
     captionColor: 'white' | 'gold';
     captionBg: 'blur' | 'solid' | 'none';
+    bullets: boolean;
   };
   const defaults: Prefs = {
     volume: 0.85,
@@ -57,6 +59,7 @@
     captionSize: 'md',
     captionColor: 'white',
     captionBg: 'blur',
+    bullets: true,
   };
   function loadPrefs(): Prefs {
     try {
@@ -74,6 +77,8 @@
     album,
     cover,
     subtitles = [],
+    bulletSources = [],
+    mediaBase = '',
     audios = [],
     lyrics = [],
     timeSkips = [],
@@ -109,6 +114,8 @@
     album?: string;
     cover?: string;
     subtitles?: unknown[];
+    bulletSources?: DanmakuSource[];
+    mediaBase?: string;
     audios?: { src: Playable; label: string }[];
     lyrics?: unknown[];
     timeSkips?: unknown[];
@@ -196,6 +203,19 @@
   let subtitleCorpus = $state.raw<string[]>([]);
   let subtitleTranslations = $state.raw(new Map<string, string>());
   let translatingSubtitles = $state(false);
+  let bulletSource = $state(0);
+  const bulletsOn = $derived($prefs.bullets);
+  let bulletsLoaded = $state.raw<DanmakuLine[]>([]);
+  let danmakuTranslations = $state.raw(new Map<string, string>());
+  let bulletMessage = $state('');
+  let progressed = $state(false);
+  let bulletClock = $state(0);
+  const activeBullets = $derived(bulletsOn ? activeDanmaku(bulletsLoaded, bulletClock) : []);
+  const bulletLanguage = $derived(bulletSources[bulletSource]?.language || '');
+  const captionLanguage = $derived(caption.startsWith('file:') ? tracks[Number(caption.slice(5))]?.language || '' : '');
+  const bulletWindow = $derived(Math.floor(current / 45) * 45);
+  const bulletCorpus = $derived([...new Set(bulletsLoaded.filter(line => line.time >= bulletWindow - 7 &&
+    line.time < bulletWindow + 52).map(line => line.text))].slice(0, 180));
   let seenCues = new WeakSet<TextTrackCue>();
   let cueText = new WeakMap<TextTrackCue, string>();
   let subtitleSet = new Set<string>();
@@ -464,6 +484,43 @@
     }
   });
 
+  $effect(() => {
+    void source;
+    void mediaBase;
+    progressed = false;
+  });
+
+  $effect(() => {
+    const currentSource = source;
+    const feed = bulletSources[bulletSource] ?? bulletSources[0];
+    const enabled = bulletsOn && progressed;
+    const base = /^https?:/i.test(mediaBase) ? mediaBase : currentSource?.url ?? '';
+    bulletsLoaded = [];
+    danmakuTranslations = new Map();
+    bulletMessage = '';
+    if (!currentSource || !feed || !enabled || !base) return;
+    let live = true;
+    void loadDanmaku(feed, base, currentSource.headers).then(lines => {
+      if (!live) return;
+      bulletsLoaded = lines;
+      if (!lines.length) bulletMessage = 'Nguồn chưa có bình luận.';
+    }).catch(() => { if (live) bulletMessage = 'Không tải được bình luận.'; });
+    return () => { live = false; };
+  });
+
+  $effect(() => {
+    const video = media;
+    const animate = playing && bulletsOn && bulletsLoaded.length;
+    if (!video || !animate) return;
+    let frame: number;
+    const update = () => {
+      bulletClock = video.currentTime;
+      frame = requestAnimationFrame(update);
+    };
+    frame = requestAnimationFrame(update);
+    return () => cancelAnimationFrame(frame);
+  });
+
   function subtitleValue(cue: TextTrackCue) {
     const known = cueText.get(cue);
     if (known !== undefined) return known;
@@ -604,6 +661,7 @@
   }
 
   function updateTimeline() {
+    if (media) bulletClock = media.currentTime;
     if (!media) return;
     showSubtitles();
     detectMissingAudio();
@@ -789,7 +847,8 @@
   $effect(() => {
     if (kind === 'audio') return;
     const available = source;
-    const inputs = available ? vbookSubtitles(subtitles, available.url, available.headers) : [];
+    const origin = /^https?:/i.test(mediaBase) ? mediaBase : available?.url;
+    const inputs = available && origin ? vbookSubtitles(subtitles, origin, available.headers) : [];
     const controller = new AbortController();
     const urls = new Set<string>();
     tracks = [];
@@ -998,6 +1057,7 @@
           dub?.pause();
         }}
         onplaying={() => {
+          progressed = true;
           if (error && source && !media?.error) onError('');
           playing = true;
           loading = false;
@@ -1025,6 +1085,17 @@
         <audio bind:this={dub} preload="auto" oncanplay={() => syncDub(true)} onseeked={() => syncDub()} onplaying={() => { dubAudible = true; }} onerror={() => { if (external && dub?.error && dub.error.code !== 1) resetDub(); }}></audio>
       {/if}
 
+      {#if activeBullets.length && !audioOnly}
+        <div class="bullet-overlay" aria-hidden="true">
+          {#each activeBullets as { line, id, lane, progress } (id)}
+            <span class:fixed-bullet={line.mode !== 'scroll'}
+              style:--bullet-color={line.color}
+              style:--bullet-row={(line.mode === 'bottom' ? 68 : line.mode === 'top' ? 3 : 15) + 6 * lane + '%'}
+              style:--bullet-x={(100 - progress * 100) + 'cqw'}
+              style:--bullet-travel={(-100 * progress) + '%'}>{danmakuTranslations.get(line.text) ?? line.text}</span>
+          {/each}
+        </div>
+      {/if}
       {#if captionLines.length}
         <div class="captions-overlay" aria-hidden="true" data-caption-size={$prefs.captionSize}
           data-caption-color={$prefs.captionColor} data-caption-bg={$prefs.captionBg}>
@@ -1177,11 +1248,6 @@
             {/each}
           </select>
         {/if}
-        {#if !audioOnly && anyCaptions && caption !== 'off'}
-          <ReaderTranslateButton extension={sourceExtension} scopeBook={sourceBook} text={subtitleCorpus}
-            kind="subtitles" stickyOnce controlLabel="Dịch phụ đề"
-            onPending={pending => { translatingSubtitles = pending; }} onResult={values => { subtitleTranslations = values; }} />
-        {/if}
         {@render control('settings', 'Cài đặt phát', () => settings?.showModal())}
       </div>
     </div>
@@ -1253,6 +1319,13 @@
             {#each hlsCaptions as name, index}<option value={'hls:' + index}>{name}</option>{/each}
           </select>
         </label>
+        <div class="media-translation">
+          <span>Dịch phụ đề đang chọn</span>
+          <ReaderTranslateButton extension={sourceExtension} scopeBook={sourceBook + ':subtitles'}
+            sourceLanguage={captionLanguage} chapterIdentity={caption} text={subtitleCorpus}
+            kind="subtitles" stickyOnce controlLabel="Dịch phụ đề"
+            onPending={pending => { translatingSubtitles = pending; }} onResult={values => { subtitleTranslations = values; }} />
+        </div>
         <label>
           Cỡ phụ đề
           <select bind:value={$prefs.captionSize}>
@@ -1277,6 +1350,25 @@
             <option value="none">Trong suốt</option>
           </select>
         </label>
+      {/if}
+      {#if bulletSources.length && !audioOnly}
+        <h3>Bình luận chạy</h3>
+        <label class="media-checkbox">
+          <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.bullets} /> Hiện bình luận
+        </label>
+        <label>Nguồn bình luận
+          <select bind:value={bulletSource}>
+            {#each bulletSources as feed, index}<option value={index}>{feed.label}</option>{/each}
+          </select>
+        </label>
+        <div class="media-translation">
+          <span>Dịch bình luận chạy</span>
+          <ReaderTranslateButton extension={sourceExtension} scopeBook={sourceBook + ':danmaku'}
+            sourceLanguage={bulletLanguage} text={bulletCorpus} kind="danmaku" stickyOnce controlLabel="Dịch bình luận chạy"
+            onResult={values => { danmakuTranslations = new Map([...danmakuTranslations, ...values]); }}
+            onOriginal={() => { danmakuTranslations = new Map(); }} />
+        </div>
+        {#if bulletMessage}<p role="status">{bulletMessage}</p>{/if}
       {/if}
       <h3>Tự động</h3>
       <label class="media-checkbox">
@@ -1370,6 +1462,12 @@
     transition: opacity 200ms ease, transform 200ms ease;
   }
   .controls-hidden .media-deck { opacity: 0; transform: translateY(12px); pointer-events: none; }
+  .bullet-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; container-type: inline-size; }
+  .bullet-overlay span { position: absolute; inset-block-start: var(--bullet-row); inset-inline-start: var(--bullet-x);
+    transform: translateX(var(--bullet-travel)); color: var(--bullet-color); white-space: nowrap;
+    text-shadow: 0 1px 3px #000, 0 0 5px #000; font-size: clamp(.78rem, 2.4cqw, 1.16rem); font-weight: 650; }
+  .bullet-overlay .fixed-bullet { inset-inline-start: 50%; transform: translateX(-50%); }
+  .media-translation { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .captions-overlay {
     position: absolute; inset-inline: 5%; inset-block-end: 7%; z-index: 1; display: grid;
     justify-items: center; gap: 3px; text-align: center; pointer-events: none; white-space: pre-wrap;

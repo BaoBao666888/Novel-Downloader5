@@ -1,7 +1,7 @@
 <script lang="ts">
   import StudioIcon from './StudioIcon.svelte';
   import { dichNgayNamesChanged, notifyQuickDictionaryChanged } from './reader-translation';
-  import { dichNgayNameReading, dichNgaySelectionMatch, editQuickTranslateEntry, editReaderDichNgayName, quickSelectionMatch, type QuickSelectionMatch, quickTranslateAuthors, quickTranslateText } from './studio';
+  import { dichNgayNameSuggestions, dichNgaySelectionMatch, editQuickTranslateEntry, editReaderDichNgayName, quickSelectionMatch, type QuickSelectionMatch, quickTranslateAuthors, quickTranslateText } from './studio';
 
   let dialog: HTMLDialogElement;
   const id = $props.id();
@@ -72,6 +72,8 @@
     if (start < 0 || end > size || end <= start || end - start > 80) return;
     picked = { ...picked, source_start: start, source_end: end };
     source = clip(paragraph, start, end).trim();
+    suggestions = [];
+    void lookup();
   }
 
   async function lookup() {
@@ -80,12 +82,12 @@
     busy = true;
     error = '';
     try {
-      const [qt, hanviet] = await Promise.all([
+      const [qt, readings] = await Promise.all([
         (engine === 'qt' ? quickTranslateText(text, book) : Promise.resolve('')).catch(() => ''),
-        engine === 'qt' ? quickTranslateAuthors([text]).then(values => values[0]) : dichNgayNameReading(text),
+        engine === 'qt' ? quickTranslateAuthors([text]) : dichNgayNameSuggestions(text),
       ]);
       if (source.trim() === text && dialog.open) {
-        suggestions = [...new Set([qt, hanviet].filter(value => value?.trim() && value !== text))];
+        suggestions = [...new Set([qt, ...readings].filter(value => value?.trim() && value !== text))];
         if (!meaning) meaning = suggestions[0] ?? '';
       }
     } catch (cause) {

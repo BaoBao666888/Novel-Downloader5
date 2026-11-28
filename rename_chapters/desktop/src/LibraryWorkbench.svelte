@@ -22,6 +22,7 @@
   import CategoryFilterDialog, { type CategoryFilter } from './CategoryFilterDialog.svelte';
   import { observeToast } from './toast-effect.svelte';
   import BookCover from './BookCover.svelte';
+  import { longPress } from './long-press';
   import LibraryBookActions, { type ShelfAction, type ShelfBook } from './LibraryBookActions.svelte';
   import Skeleton from './Skeleton.svelte';
   import { historyKey, vbookReading, type OnlineVisit } from './reader-history';
@@ -1311,7 +1312,7 @@
           {@const item = book.entry}
           <li class="shelf-card">
             <button class="shelf-book" type="button" aria-pressed={book.type === 'file' && selected === book.entry.id}
-              disabled={pending !== null} onclick={() => openShelfBook(book)} oncontextmenu={event => bookActions.open(event, book)}>
+              disabled={pending !== null} onclick={() => openShelfBook(book)} use:longPress={event => bookActions.open(event, book)}>
               {#if book.type === 'file'}
                 <BookCover title={item.title} url={book.entry.cover_url} id={book.entry.id} revision={coverRevision} />
               {:else}

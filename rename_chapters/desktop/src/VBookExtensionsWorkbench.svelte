@@ -22,6 +22,7 @@
   import ExtensionAvatar from './ExtensionAvatar.svelte';
   import { localeFlag } from './vbook-locale';
   import StudioIcon from './StudioIcon.svelte';
+  import BookCoverMenu from './BookCoverMenu.svelte';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
   import BookCategoryDialog from './BookCategoryDialog.svelte';
@@ -41,6 +42,7 @@
   import type { VBookSearchItem } from './studio';
   import VBookComments from './VBookComments.svelte';
   import VBookPlayback from './VBookPlayback.svelte';
+  import { danmakuSources } from './vbook-danmaku';
   import { declaredAudio, isHls, makePlayable, mediaUrl, subtitleHeaders, webviewPayload, type Playable } from './vbook-playback';
   import VBookComicPage from './VBookComicPage.svelte';
   import { extensionsForUrl } from './vbook-url';
@@ -557,7 +559,10 @@
   let configFields = $derived.by(() => {
     if (!configTarget) return [];
     const schema = { ...configTarget.config_schema, ...dynamicSchema };
-    const keys = Object.keys(schema);
+    const groupingField = (key: string) => /(?:^|[_-])(?:group|section)(?:$|[_-])/i.test(key);
+    const dynamicKeys = Object.keys(dynamicSchema).sort((a, b) => Number(groupingField(b)) - Number(groupingField(a)));
+    const keys = [...dynamicKeys, ...Object.keys(configTarget.config_schema)
+      .filter(key => !Object.hasOwn(dynamicSchema, key))];
     return keys
       .filter(key => !connectionKeys.some(connectionKey => connectionKey === key) || Object.hasOwn(dynamicSchema, key))
       .map((key) => {
@@ -567,7 +572,7 @@
             ? (raw as Record<string, unknown>)
             : null;
         const modeRaw = obj ? String(obj.mode ?? '').toLowerCase() : '';
-        if (modeRaw === 'database') return null;
+        if (['database', 'legacy', 'hidden'].includes(modeRaw)) return null;
 
         const formatRaw = obj ? String(obj.format ?? obj.type ?? 'text').toLowerCase() : typeof raw;
         const label = obj ? String(obj.title ?? obj.prompt ?? obj.name ?? key) : key;
@@ -952,9 +957,9 @@
       if (configEpoch !== epoch) return;
       const draft = { ...configDraft };
       for (const [key, field] of Object.entries(schema)) {
-        if (!Object.hasOwn(dynamicChanges, key)) {
-          draft[key] = configFieldDraft(field, ext.dynamic_config?.[key]);
-        }
+        const changed = dynamicChanges[key];
+        draft[key] = configFieldDraft(field, (changed && typeof field === 'object' && field !== null &&
+          'mode' in field && field.mode === 'list' ? configDraft[key] : changed) ?? ext.dynamic_config?.[key]);
       }
       dynamicSchema = schema;
       configDraft = draft;
@@ -3498,7 +3503,7 @@
         {@const book = exploreDetail}
         <div class="detail-box">
           <div class="detail-hero">
-            <div class="detail-cover"><BookCover title={book.name} url={book.cover} /></div>
+            <div class="detail-cover"><BookCoverMenu title={book.name} url={book.cover} referer={exploreTarget.source} /></div>
             <dl class="detail-meta">
               {#if book.author}<div><dt>Tác giả</dt><dd>{translatedAuthors.get(book.author) ?? (translatingReader && /\p{Script=Han}/u.test(book.author) ? '…' : book.author)}</dd></div>{/if}
               {#if book.format}<div><dt>Định dạng</dt><dd>{book.format}</dd></div>{/if}
@@ -3786,6 +3791,8 @@
               source={playerSource} kind={exploreChap.media_kind} title={displayed(chapterTitle)}
               album={displayed(exploreDetail?.name ?? '')} cover={imageUrl(exploreDetail?.cover || '')}
               subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
+              bulletSources={danmakuSources(resolvedTrack?.raw, selectedTrack?.raw)}
+              mediaBase={trackHost(resolvedTrack?.raw ?? selectedTrack?.raw, chapterUrl)}
               audios={mediaAudios} lyrics={resolvedTrack?.lyrics ?? []} timeSkips={resolvedTrack?.time_skip ?? []}
               servers={exploreChap.tracks} selected={selectedTrack}
               busy={exploreBusy} error={chapterIssue} webview={!!playerWebview} autoplay={mediaAutoplay}

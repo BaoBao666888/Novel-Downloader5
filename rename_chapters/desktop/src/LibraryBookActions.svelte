@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import BookCover from './BookCover.svelte';
   import { tick } from 'svelte';
   import { editSavedVBook, removeVBookReading } from './reader-history';
   import {
@@ -153,6 +154,16 @@
 </script>
 
 <div class="book-menu" popover="auto" role="menu" tabindex="-1" aria-label="Thao tác truyện" bind:this={menu} onkeydown={moveFocus}>
+  {#if selected}
+    <div class="menu-book">
+      <div class="menu-cover"><BookCover title={selected.entry.title}
+        id={selected.type === 'file' ? selected.entry.id : undefined}
+        url={selected.type === 'file' ? selected.entry.cover_url : selected.entry.cover} /></div>
+      <div class="book-identity"><strong>{selected.entry.title}</strong>
+        {#if selected.entry.profile?.author}<span>{selected.entry.profile.author}</span>{/if}
+      </div>
+    </div>
+  {/if}
   {#if selected?.type === 'online'}
     <button role="menuitem" type="button" onclick={() => withBook(async book => {
       if (book.type === 'online') onOnline(book.entry, 'detail');
@@ -196,7 +207,13 @@
 </dialog>
 
 <style>
-  .book-menu { position: fixed; inset: auto; margin: 0; min-width: 192px; max-width: calc(100vw - 16px); padding: 5px; color: var(--ink); background: var(--sheet-elevated); box-shadow: var(--shadow-md); border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .menu-book { display: grid; grid-template-columns: 35px minmax(0,1fr); gap: 9px; align-items: start;
+    padding: 7px 6px 10px; margin-bottom: 3px; border-bottom: 1px solid var(--line); }
+  .book-identity { display: grid; gap: 3px; overflow-wrap: anywhere; line-height: 1.3; max-height: 7.5em; overflow: auto; }
+  .book-identity span { color: var(--muted); font-size: .85em; }
+  .menu-cover { width: 35px; }
+
+  .book-menu { position: fixed; inset: auto; margin: 0; width: min(325px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; padding: 5px; color: var(--ink); background: var(--sheet-elevated); box-shadow: var(--shadow-md); border: 1px solid var(--line); border-radius: var(--radius-md); }
   .book-menu:popover-open { display: grid; }
   .book-menu button { border: 0; border-radius: var(--radius-sm); background: transparent; text-align: start; min-height: 37px; padding-inline: 10px; }
   .book-menu button:hover, .book-menu button:focus-visible { background: var(--selection); }

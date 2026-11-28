@@ -308,6 +308,9 @@ pub fn resolve_relative_url(base_url: &str, rel_or_abs: &str) -> String {
         .unwrap_or(base_url.len());
     let origin = &base_url[..origin_end];
 
+    if target.starts_with("//") {
+        return format!("{}:{target}", &base_url[..scheme_end]);
+    }
     if target.starts_with('/') {
         return format!("{origin}{target}");
     }
@@ -390,6 +393,14 @@ mod tests {
             path: "https://repo.test/ext/a.zip".to_owned(),
             repo_url: "https://repo.test/plugin.json".to_owned(),
         }
+    }
+
+    #[test]
+    fn resolves_scheme_relative_cdn_cover_as_a_new_host() {
+        assert_eq!(
+            resolve_relative_url("https://reader.example/book", "//images.example/a.webp"),
+            "https://images.example/a.webp"
+        );
     }
 
     #[test]
