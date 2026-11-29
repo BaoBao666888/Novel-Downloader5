@@ -99,7 +99,7 @@ impl VoiceSettings {
     }
 }
 
-fn hardware() -> (usize, bool) {
+fn hardware_details() -> (usize, u64) {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let mut memory = MEMORYSTATUSEX {
@@ -107,10 +107,12 @@ fn hardware() -> (usize, bool) {
         ..unsafe { std::mem::zeroed() }
     };
     let read = unsafe { GlobalMemoryStatusEx(&mut memory) } != 0;
-    (
-        threads,
-        !read || threads <= 4 || memory.ullTotalPhys < 8_000_000_000,
-    )
+    (threads, if read { memory.ullTotalPhys } else { 0 })
+}
+
+fn hardware() -> (usize, bool) {
+    let (cores, memory) = hardware_details();
+    (cores, cores <= 4 || memory < 8_000_000_000)
 }
 
 fn threads(performance: VoicePerformance) -> usize {
@@ -497,8 +499,8 @@ pub(crate) fn list_storage() -> impl Iterator<Item = (&'static str, &'static str
                 .iter()
                 .map(|pack| (pack.id, pack.name, true)),
         )
+        .chain(packs::ASR_MODELS.iter().map(|model| (model.pack.id, model.pack.name, true)))
         .chain([
-            (packs::ASR.id, packs::ASR.name, true),
             (packs::RUNTIME_DIR, "Bộ chạy Sherpa-ONNX", false),
             (downloads::RUNTIME_ID, "Bộ chạy MNN", false),
         ])
@@ -526,6 +528,10 @@ pub(crate) fn remove_model(app: &AppHandle, model: &str) -> Result<(), String> {
         Err(err) => return Err(err.to_string()),
     }
     let mut settings = VoiceSettings::read(&root)?;
+    if packs::ASR_MODELS.iter().any(|pack| pack.pack.id == model) {
+        use tauri::Emitter;
+        let _ = app.emit("offline-asr-changed", ());
+    }
     if settings.model.as_deref() == Some(model) {
         settings.enabled = Some(false);
         settings.speaker.clear();

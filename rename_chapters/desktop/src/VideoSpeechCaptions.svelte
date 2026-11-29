@@ -5,7 +5,7 @@
   import type { AppLocale } from './ui-prefs';
   import StudioIcon from './StudioIcon.svelte';
   import { offlineAsrCached, offlineAsrDecode, offlineAsrInstall, offlineAsrStatus, offlineAsrStart, offlineAsrStop, offlineAsrWindow,
-    type OfflineAsrStatus, type RecognizedSubtitleTrack, type SubtitleBookContext } from './studio';
+    type OfflineAsrModel, type OfflineAsrStatus, type RecognizedSubtitleTrack, type SubtitleBookContext } from './studio';
   import { isDash, isHls, type Playable } from './vbook-playback';
   import type { SubtitleCue } from './video-subtitles';
   import { readHlsCaptionWindow } from './hls-caption-audio';
@@ -25,7 +25,7 @@
     onCues?: (cues: SubtitleCue[], track?: RecognizedSubtitleTrack) => void;
   } = $props();
 
-  const t = (key: I18nKey, params?: Record<string, number>) => translate(locale, key, params);
+  const t = (key: I18nKey, params?: Record<string, string | number>) => translate(locale, key, params);
   const span = 18;
   const direct = $derived(source && !source.playlist && /^https?:/i.test(source.url)
     && !isDash(source.url, source.mimeType, source.type) && !isHls(source.url, source.mimeType, source.type));
@@ -33,6 +33,10 @@
   const available = $derived(!!direct || hls);
   let fetchingAudio = $state(false);
   let status = $state<OfflineAsrStatus>();
+  let chosen = $state<OfflineAsrModel>();
+  const activeModel = $derived(status?.models.find(model => model.id === status?.selected));
+  const selectedModel = $derived(status?.models.find(model => model.id === (chosen ?? status?.selected)));
+  const tiers = { tiny: 'media.asr_fast', base: 'media.asr_balanced', small: 'media.asr_accurate' } as const;
   let enabled = $state(false);
   let installing = $state(false);
   let preparing = $state(false);
@@ -56,18 +60,30 @@
 
   onMount(() => {
     let live = true;
-    void offlineAsrStatus().then(found => { if (live) status = found; }).catch(cause => { if (live) issue = String(cause); });
-    const subscription = listen<{ id: string; bytes: number; total: number }>('offline-tts-progress', ({ payload }) => {
-      if (live && installing && ['sherpa-1.12.40', 'whisper-tiny-int8'].includes(payload.id)) download = payload;
+    const refresh = () => void offlineAsrStatus().then(found => { if (live) status = found; })
+      .catch(cause => { if (live) issue = String(cause); });
+    refresh();
+    const changes = listen('offline-asr-changed', refresh);
+    const progress = listen<{ id: string; bytes: number; total: number }>('offline-tts-progress', ({ payload }) => {
+      if (live && installing && (payload.id === 'sherpa-1.12.40' || payload.id === `whisper-${selectedModel?.id}-int8`)) {
+        download = payload;
+      }
     });
-    return () => { live = false; void subscription.then(stop => stop()).catch(() => {}); };
+    return () => {
+      live = false;
+      for (const subscription of [changes, progress]) void subscription.then(stop => stop()).catch(() => {});
+    };
   });
 
   async function install() {
+    if (!selectedModel || installing) return;
     installing = true;
     issue = '';
     download = undefined;
-    try { status = await offlineAsrInstall(); }
+    try {
+      status = await offlineAsrInstall(selectedModel.id);
+      chosen = undefined;
+    }
     catch (cause) { issue = String(cause); }
     finally { installing = false; }
   }
@@ -82,11 +98,13 @@
     const track = source;
     const context = book;
     const from = language;
+    const selected = activeModel;
     const converted = conversionKey;
     const stream = hls && !converted;
     const identityHint = trackIdentity;
     const audioTrack = hlsTrack;
-    if (!active || !enabled || !cache || !video || !available || !track || !context || !status?.ready) return;
+    if (!active || !enabled || !cache || !video || !available || !track || !context || !selected?.ready) return;
+    const model = selected.id;
     let live = true;
     const fetches = new AbortController();
     let forward = 0;
@@ -116,7 +134,7 @@
       running = true;
       preparing = true;
       currentWindow = window + 1;
-      const clip = { track: trackKey, language: from, window };
+      const clip = { track: trackKey, language: from, window, model };
       const start = span * window;
       startedAt = seconds = performance.now();
       const begin = startedAt;
@@ -147,7 +165,7 @@
           windows.set(window, cues.map(cue => ({ ...cue, start: start + cue.start, end: start + cue.end })));
           for (const index of windows.keys()) if (index < now - 2 || index > now + 4) windows.delete(index);
           onCues?.([...windows.values()].flat().sort((a, b) => a.start - b.start),
-            { track: trackKey, language: from, windows: totalWindows });
+            { track: trackKey, language: from, windows: totalWindows, model });
         }
       } catch (cause) {
         if (live) {
@@ -185,7 +203,7 @@
   });
 
   $effect(() => {
-    if (enabled && (!cache || !available)) untrack(() => switchOn(false));
+    if (enabled && (!cache || !available || !activeModel?.ready)) untrack(() => switchOn(false));
   });
 </script>
 
@@ -194,19 +212,36 @@
   {#if !manager && (!available || !book)}
     <small>{t('media.asr_direct_only')}</small>
   {:else if status?.supported}
+    {#if manager && selectedModel}
+      <div class="model-fields">
+        <label>{t('media.asr_model')}
+          <select value={selectedModel.id} disabled={installing} onchange={event => { chosen = event.currentTarget.value as OfflineAsrModel; issue = ''; }}>
+            {#each status.models as model (model.id)}
+              <option value={model.id}>{model.name} · {t(tiers[model.id])}{model.id === status.recommended ? ' · ' + t('media.asr_recommended') : ''}</option>
+            {/each}
+          </select>
+        </label>
+        <div class="model-facts">
+          <small>{t('media.asr_hardware', { ram: selectedModel.ram_gb, cpu: selectedModel.logical_cores })}</small>
+          {#if !selectedModel.ready}<small>{t('media.asr_disk', { size: selectedModel.disk_mb })}</small>{/if}
+          {#if !selectedModel.fits}<small>{t('media.asr_slow')}</small>{/if}
+        </div>
+      </div>
+    {/if}
     {#if !manager}
       <label class="speech-toggle"><input type="checkbox" class="preference-switch" role="switch" bind:checked={cache} /> {t('media.asr_cache')}</label>
       <label class="speech-toggle">
-        <input type="checkbox" class="preference-switch" role="switch" checked={enabled} disabled={!cache || !status.ready}
+        <input type="checkbox" class="preference-switch" role="switch" checked={enabled} disabled={!cache || !activeModel?.ready}
           onchange={event => switchOn(event.currentTarget.checked)} /> {t('media.asr_enable')}
       </label>
+      {#if activeModel?.ready}<small>{activeModel.name} · {t(tiers[activeModel.id])}</small>{/if}
     {/if}
     {#if !manager && !cache}
       <small>{t('media.asr_needs_cache')}</small>
-    {:else if !status.ready}
+    {:else if selectedModel && (!selectedModel.ready || selectedModel.id !== status.selected)}
       <button class="button subtle icon-label" type="button" disabled={installing} onclick={install}>
-        <StudioIcon name="download" size={17} />
-        {installing ? t('media.asr_installing') : t('media.asr_download', { size: Math.ceil(status.bytes / 1e6) })}
+        <StudioIcon name={selectedModel.bytes ? 'download' : 'check'} size={17} />
+        {installing ? t('media.asr_installing') : selectedModel.bytes ? t('media.asr_download', { name: selectedModel.name, size: megabytes(selectedModel.bytes) }) : t('media.asr_apply')}
       </button>
       {#if installing && download}
         <label class="progress-row">
@@ -214,8 +249,8 @@
           <progress value={download.bytes} max={download.total}></progress>
         </label>
       {/if}
-    {:else if status.ready && manager}
-      <small>{t('media.asr_ready')}</small>
+    {:else if manager && activeModel?.ready}
+      <small>{t('media.asr_ready', { name: activeModel.name })}</small>
     {:else if enabled}
       <label>{t('media.source_lang')}
         <select bind:value={language}>
@@ -244,6 +279,9 @@
 <style>
   .speech-captions { display: grid; grid-column: 1 / -1; gap: 8px; }
   .speech-captions h3 { margin: 4px 0; }
+  .model-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px 14px; }
+  .model-fields label, .model-facts { display: grid; align-content: center; gap: 5px; }
+  .model-fields select { width: 100%; }
   label { display: grid; gap: 5px; }
   .speech-toggle { display: flex; gap: 8px; align-items: center; }
   button { justify-self: start; }

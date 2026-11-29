@@ -96,7 +96,7 @@ pub async fn offline_asr_window(
             let cues = if data.is_empty() {
                 Vec::new()
             } else {
-                asr::decode(&app, &data, &clip.language, &token)?
+                asr::decode(&app, clip.model, &data, &clip.language, &token)?
             };
             if token.load(Ordering::Acquire) {
                 return Err("Lượt nhận dạng đã dừng.".into());
@@ -123,11 +123,44 @@ pub async fn offline_asr_window(
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AsrModel {
+    #[default]
+    Tiny,
+    Base,
+    Small,
+}
+
+impl AsrModel {
+    fn cache_version(self) -> &'static str {
+        match self {
+            Self::Tiny => "whisper-tiny-int8-1-18s",
+            Self::Base => "whisper-base-int8-1-18s",
+            Self::Small => "whisper-small-int8-1-18s",
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct AsrOption {
+    pub(crate) id: AsrModel,
+    pub(crate) name: &'static str,
+    pub(crate) installed: bool,
+    pub(crate) ready: bool,
+    pub(crate) bytes: usize,
+    pub(crate) ram_gb: u8,
+    pub(crate) logical_cores: usize,
+    pub(crate) disk_mb: u16,
+    pub(crate) fits: bool,
+}
+
 #[derive(Serialize)]
 pub struct AsrStatus {
-    supported: bool,
-    ready: bool,
-    bytes: usize,
+    pub(crate) supported: bool,
+    pub(crate) selected: AsrModel,
+    pub(crate) recommended: AsrModel,
+    pub(crate) models: Vec<AsrOption>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -142,6 +175,8 @@ pub struct Clip {
     track: String,
     language: String,
     window: u16,
+    #[serde(default)]
+    model: AsrModel,
 }
 
 #[derive(Serialize)]
@@ -154,30 +189,28 @@ pub struct CachedClip {
 pub fn offline_asr_status(app: AppHandle) -> Result<AsrStatus, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
-        let (ready, bytes) = asr::status(&crate::app_storage::root(&app)?);
-        Ok(AsrStatus {
-            supported: true,
-            ready,
-            bytes,
-        })
+        asr::status(&crate::app_storage::root(&app)?)
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
         let _ = app;
         Ok(AsrStatus {
             supported: false,
-            ready: false,
-            bytes: 0,
+            selected: AsrModel::Tiny,
+            recommended: AsrModel::Tiny,
+            models: Vec::new(),
         })
     }
 }
 
 #[tauri::command]
-pub async fn offline_asr_install(app: AppHandle) -> Result<AsrStatus, String> {
+pub async fn offline_asr_install(app: AppHandle, model: AsrModel) -> Result<AsrStatus, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         tauri::async_runtime::spawn_blocking(move || {
-            asr::install(&app)?;
+            asr::install(&app, model)?;
+            use tauri::Emitter;
+            let _ = app.emit("offline-asr-changed", ());
             offline_asr_status(app)
         })
         .await
@@ -185,7 +218,7 @@ pub async fn offline_asr_install(app: AppHandle) -> Result<AsrStatus, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = app;
+        let _ = (app, model);
         Err("Tạo phụ đề tại máy hiện dùng trên Windows x64.".into())
     }
 }
@@ -201,7 +234,7 @@ fn cache_slot(
         .get_installed(&book.extension)
         .map_err(|err| err.to_string())?;
     let root = crate::app_storage::root(app)?;
-    let slot = window_slot(&root, &ext, book, &clip.track, &clip.language, clip.window)
+    let slot = window_slot(&root, &ext, book, clip)
         .ok_or("Nguồn này chưa cho phép lưu đệm phụ đề.")?;
     Ok((
         slot,
@@ -237,21 +270,19 @@ fn window_slot(
     root: &Path,
     ext: &novel_studio_core::vbook::model::InstalledExtension,
     book: &SubtitleBookContext,
-    track: &str,
-    language: &str,
-    window: u16,
+    clip: &Clip,
 ) -> Option<std::path::PathBuf> {
     reader_cache::cache_slot_at(
         root,
         reader_cache::CHAPTERS,
         ext,
         &(
-            "whisper-tiny-int8-1-18s",
+            clip.model.cache_version(),
             &book.book_url,
             &book.chapter_url,
-            track,
-            language,
-            window,
+            &clip.track,
+            &clip.language,
+            clip.window,
         ),
     )
 }
@@ -315,6 +346,8 @@ pub struct RecognizedTrack {
     track: String,
     language: String,
     windows: u32,
+    #[serde(default)]
+    model: AsrModel,
 }
 
 #[tauri::command]
@@ -349,11 +382,13 @@ pub async fn offline_asr_export(
         let parent = path.parent().ok_or("Không tìm được thư mục lưu phụ đề.")?;
         let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|err| err.to_string())?;
         let mut writer = BufWriter::new(tmp.as_file_mut());
+        let mut clip = Clip { track: track.track, language: track.language, window: 0, model: track.model };
         let count = write_cached_vtt(&mut writer, track.windows, |index| {
             if reader_cache::generation() != generation {
                 return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
             }
-            let slot = window_slot(&root, &ext, &book, &track.track, &track.language, index);
+            clip.window = index;
+            let slot = window_slot(&root, &ext, &book, &clip);
             Ok(reader_cache::load(slot.as_deref()).unwrap_or_default())
         })?;
         writer.flush().map_err(|err| err.to_string())?;
@@ -416,7 +451,7 @@ pub async fn offline_asr_decode(
             }
             let (slot, label) = cache_slot(&app, &book, &clip)?;
             let pcm = STANDARD.decode(pcm).map_err(|err| err.to_string())?;
-            let cues = asr::decode(&app, &pcm, &clip.language, &cancelled)?;
+            let cues = asr::decode(&app, clip.model, &pcm, &clip.language, &cancelled)?;
             if cancelled.load(Ordering::Acquire) {
                 return Err("Lượt nhận dạng đã dừng.".into());
             }

@@ -343,6 +343,9 @@ pub fn read_vbook_media_range(
         let url = crate::shared_browser::parse_web_url(_url)?;
         _headers.retain(|key, _| !key.eq_ignore_ascii_case("range"));
         _headers.insert("Range".into(), _range.to_owned());
+        if !_headers.keys().any(|key| key.eq_ignore_ascii_case("accept-encoding")) {
+            _headers.insert("Accept-Encoding".into(), "identity".into());
+        }
         let headers = validated_media_headers(_headers)?;
         win_impl::WinHttpVBookTransport::new()?.fetch_reply(
             url.as_str(),
@@ -375,6 +378,9 @@ pub fn read_vbook_media(
                 return Err("Đoạn phát vượt giới hạn.".into());
             }
             _headers.insert("Range".into(), format!("bytes={start}-{end}"));
+        }
+        if !_headers.keys().any(|key| key.eq_ignore_ascii_case("accept-encoding")) {
+            _headers.insert("Accept-Encoding".into(), "identity".into());
         }
         let headers = validated_media_headers(_headers)?;
         win_impl::WinHttpVBookTransport::new()?.fetch_bytes(_url, 25, MAX, Some(&headers))
@@ -1033,6 +1039,35 @@ mod win_impl {
         }
     }
 
+    fn media_redirect_header<'a>(
+        name: &str,
+        value: &'a str,
+        secure: bool,
+    ) -> Option<std::borrow::Cow<'a, str>> {
+        use std::borrow::Cow;
+        if ["range", "user-agent", "accept", "accept-language", "accept-encoding"]
+            .iter()
+            .any(|header| name.eq_ignore_ascii_case(header))
+        {
+            return Some(Cow::Borrowed(value));
+        }
+        // CDNs can require the original public page context, including on a different origin.
+        // Never forward credentials or query strings embedded in the referring page.
+        if !secure || !(name.eq_ignore_ascii_case("origin") || name.eq_ignore_ascii_case("referer")) {
+            return None;
+        }
+        let mut url = crate::shared_browser::parse_web_url(value).ok()?;
+        if url.scheme() != "https" {
+            return None;
+        }
+        if name.eq_ignore_ascii_case("origin") {
+            return Some(Cow::Owned(url.origin().ascii_serialization()));
+        }
+        url.set_query(None);
+        url.set_fragment(None);
+        Some(Cow::Owned(url.to_string()))
+    }
+
     pub struct WinHttpVBookTransport {
         session: HInternet,
         browser_session: Option<tauri::AppHandle>,
@@ -1214,13 +1249,13 @@ mod win_impl {
                     }
                 }
                 for (name, value) in media_headers.unwrap_or_default() {
-                    // Keep the media request's negotiation across CDN redirects. Session
-                    // credentials and origin-specific headers stay on the original origin.
-                    if !send_media_headers && ![
-                        "range", "user-agent", "accept", "accept-language", "accept-encoding",
-                    ].iter().any(|header| name.eq_ignore_ascii_case(header)) {
+                    let value = if send_media_headers {
+                        std::borrow::Cow::Borrowed(value.as_str())
+                    } else if let Some(value) = media_redirect_header(name, value, is_https) {
+                        value
+                    } else {
                         continue;
-                    }
+                    };
                     let pair = to_wide_null(&format!("{name}: {value}\r\n"));
                     if unsafe {
                         WinHttpAddRequestHeaders(

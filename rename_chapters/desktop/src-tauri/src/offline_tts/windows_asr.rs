@@ -1,4 +1,5 @@
-use super::{CHANGE, DIRECTORY, VERSION, VoicePerformance, load_library, packs, threads};
+use super::{CHANGE, DIRECTORY, VERSION, hardware_details, load_library, packs};
+use crate::offline_asr::{AsrModel, AsrOption, AsrStatus};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::fs;
 use std::io::{Read, Write};
@@ -13,6 +14,7 @@ use serde::Deserialize;
 use tauri::AppHandle;
 
 const WORKER: &str = "--novel-studio-offline-captions";
+const SETTINGS: &str = "recognition-model.json";
 const MAX_BYTES: usize = 20 * 16_000 * 2;
 static DECODING: Mutex<()> = Mutex::new(());
 
@@ -22,31 +24,51 @@ pub(super) fn try_pause() -> Result<std::sync::MutexGuard<'static, ()>, String> 
         .map_err(|_| "Hãy dừng nhận dạng phụ đề trước khi gỡ model.".into())
 }
 
-pub(crate) fn status(root: &Path) -> (bool, usize) {
+pub(crate) fn status(root: &Path) -> Result<AsrStatus, String> {
     let folder = root.join(DIRECTORY);
     let runtime_ready = packs::runtime_ready(&folder.join(packs::RUNTIME_DIR));
-    let model_ready = packs::asr_ready(&folder.join(packs::ASR.id));
-    let bytes = if runtime_ready {
-        0
-    } else {
-        packs::RUNTIME.bytes
-    } + if model_ready { 0 } else { packs::ASR.bytes };
-    (runtime_ready && model_ready, bytes)
+    let (cores, memory) = hardware_details();
+    let models: Vec<_> = packs::ASR_MODELS.iter().map(|item| {
+        let installed = item.ready(&folder.join(item.pack.id));
+        AsrOption {
+            id: item.model,
+            name: item.pack.name,
+            installed,
+            ready: runtime_ready && installed,
+            bytes: if runtime_ready { 0 } else { packs::RUNTIME.bytes }
+                + if installed { 0 } else { item.pack.bytes },
+            ram_gb: item.ram_gb,
+            logical_cores: item.logical_cores,
+            disk_mb: item.disk_mb,
+            fits: cores >= item.logical_cores
+                && memory >= u64::from(item.ram_gb) * 950_000_000,
+        }
+    }).collect();
+    let recommended = models.iter().rev().find(|model| model.fits).map_or(AsrModel::Tiny, |model| model.id);
+    let selected = match fs::File::open(folder.join(SETTINGS)) {
+        Ok(file) => serde_json::from_reader(file).map_err(|err| err.to_string())?,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            models.iter().find(|model| model.installed).map_or(recommended, |model| model.id)
+        }
+        Err(err) => return Err(err.to_string()),
+    };
+    Ok(AsrStatus { supported: true, selected, recommended, models })
 }
 
-pub(crate) fn install(app: &AppHandle) -> Result<(), String> {
+pub(crate) fn install(app: &AppHandle, model: AsrModel) -> Result<(), String> {
     let _change = CHANGE
         .try_lock()
         .map_err(|_| "Một lượt cài giọng hoặc phụ đề đang chạy.")?;
     let folder = crate::app_storage::root(app)?.join(DIRECTORY);
-    for pack in [&packs::RUNTIME, &packs::ASR] {
+    for pack in [&packs::RUNTIME, &packs::asr(model).pack] {
         packs::install(app, &folder, pack).map_err(|err| err.to_string())?;
     }
-    Ok(())
+    crate::app_storage::write_json(&folder.join(SETTINGS), &model).map_err(|err| err.to_string())
 }
 
 pub(crate) fn decode(
     app: &AppHandle,
+    model: AsrModel,
     pcm: &[u8],
     language: &str,
     cancelled: &std::sync::atomic::AtomicBool,
@@ -59,9 +81,12 @@ pub(crate) fn decode(
     if pcm.is_empty() || pcm.len() > MAX_BYTES || !pcm.len().is_multiple_of(2) {
         return Err("Đoạn âm thanh vượt giới hạn.".into());
     }
-    let root = crate::app_storage::root(app)?;
-    if !status(&root).0 {
-        return Err("Hãy cài bộ tạo phụ đề tại máy.".into());
+    let folder = crate::app_storage::root(app)?.join(DIRECTORY);
+    let pack = packs::asr(model);
+    let engine = folder.join(packs::RUNTIME_DIR);
+    let model_dir = folder.join(pack.pack.id);
+    if !packs::runtime_ready(&engine) || !pack.ready(&model_dir) {
+        return Err("Hãy cài model tạo phụ đề đã chọn.".into());
     }
     // Skip silence before touching the model. Whisper can hallucinate on silence.
     if pcm
@@ -70,16 +95,17 @@ pub(crate) fn decode(
     {
         return Ok(Vec::new());
     }
-    let folder = root.join(DIRECTORY);
+    let (cores, ram) = hardware_details();
+    let threads = if ram < 7_600_000_000 { 1 } else { (cores / 3).clamp(1, 4) };
     let stage = tempfile::tempdir().map_err(|err| err.to_string())?;
     let output = stage.path().join("result.json");
     let mut child = Command::new(std::env::current_exe().map_err(|err| err.to_string())?)
         .arg(WORKER)
-        .arg(folder.join(packs::RUNTIME_DIR))
-        .arg(folder.join(packs::ASR.id))
+        .arg(engine)
+        .arg(model_dir)
         .arg(&output)
         .arg(language)
-        .arg(threads(VoicePerformance::Auto).to_string())
+        .arg(threads.to_string())
         .creation_flags(0x0800_0000)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -91,7 +117,7 @@ pub(crate) fn decode(
         .take()
         .expect("piped worker stdin")
         .write_all(pcm);
-    let until = Instant::now() + Duration::from_secs(50);
+    let until = Instant::now() + Duration::from_secs(pack.timeout_secs);
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() && sent.is_ok() => break,
@@ -154,10 +180,12 @@ pub(crate) fn run_worker() -> Option<i32> {
         let output = PathBuf::from(args.next()?);
         let lang = args.next()?.into_string().ok()?;
         let threads: i32 = args.next()?.to_str()?.parse().ok()?;
+        let id = model.file_name()?.to_str()?;
+        let pack = packs::ASR_MODELS.iter().find(|pack| pack.pack.id == id)?;
         if args.next().is_some()
-            || !(1..=2).contains(&threads)
+            || !(1..=4).contains(&threads)
             || !packs::runtime_ready(&engine)
-            || !packs::asr_ready(&model)
+            || !pack.ready(&model)
         {
             return None;
         }
@@ -175,7 +203,7 @@ pub(crate) fn run_worker() -> Option<i32> {
             .collect();
         fs::write(
             output,
-            recognize(&engine, &model, &lang, threads, &samples)?,
+            recognize(&engine, &model, &pack.files, &lang, threads, &samples)?,
         )
         .ok()
     };
@@ -227,6 +255,7 @@ const _: () = {
 fn recognize(
     engine: &Path,
     model: &Path,
+    files: &[&str; 3],
     lang: &str,
     threads: i32,
     samples: &[f32],
@@ -284,9 +313,9 @@ fn recognize(
     );
     let model = dunce::simplified(model);
     let path = |name| CString::new(model.join(name).to_str()?).ok();
-    let encoder = path(packs::ASR_FILES[0])?;
-    let decoder = path(packs::ASR_FILES[1])?;
-    let tokens = path(packs::ASR_FILES[2])?;
+    let encoder = path(files[0])?;
+    let decoder = path(files[1])?;
+    let tokens = path(files[2])?;
     let language = CString::new(lang).ok()?;
     // C structures contain only numeric values and nullable pointers.
     let mut config: Config = unsafe { std::mem::zeroed() };

@@ -1,4 +1,5 @@
 use bzip2::read::BzDecoder;
+use crate::offline_asr::AsrModel;
 use novel_studio_core::CoreError;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -35,24 +36,82 @@ pub(super) const RUNTIME: Pack = Pack {
     sha256: "fc6cb280a6052397ff801d48336866801cf84e1294ecdac120a1ae5017baa30d",
 };
 
-pub(super) const ASR_FILES: [&str; 3] = [
-    "tiny-encoder.int8.onnx",
-    "tiny-decoder.int8.onnx",
-    "tiny-tokens.txt",
+pub(super) struct AsrPack {
+    pub model: AsrModel,
+    pub pack: Pack,
+    pub files: [&'static str; 3],
+    pub ram_gb: u8,
+    pub logical_cores: usize,
+    pub disk_mb: u16,
+    pub timeout_secs: u64,
+}
+
+impl AsrPack {
+    pub fn ready(&self, directory: &Path) -> bool {
+        self.files.iter().all(|name| directory.join(name).is_file())
+    }
+}
+
+pub(super) const ASR_MODELS: [AsrPack; 3] = [
+    AsrPack {
+        model: AsrModel::Tiny,
+        pack: Pack {
+            id: "whisper-tiny-int8",
+            name: "Whisper Tiny",
+            language: "",
+            model_file: "",
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2",
+            bytes: 116_204_861,
+            sha256: "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
+        },
+        files: ["tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt"],
+        ram_gb: 4,
+        logical_cores: 2,
+        disk_mb: 260,
+        timeout_secs: 70,
+    },
+    AsrPack {
+        model: AsrModel::Base,
+        pack: Pack {
+            id: "whisper-base-int8",
+            name: "Whisper Base",
+            language: "",
+            model_file: "",
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.tar.bz2",
+            bytes: 207_557_382,
+            sha256: "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de",
+        },
+        files: ["base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"],
+        ram_gb: 8,
+        logical_cores: 4,
+        disk_mb: 450,
+        timeout_secs: 100,
+    },
+    AsrPack {
+        model: AsrModel::Small,
+        pack: Pack {
+            id: "whisper-small-int8",
+            name: "Whisper Small",
+            language: "",
+            model_file: "",
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-small.tar.bz2",
+            bytes: 639_387_718,
+            sha256: "486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6",
+        },
+        files: ["small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"],
+        ram_gb: 16,
+        logical_cores: 6,
+        disk_mb: 1200,
+        timeout_secs: 155,
+    },
 ];
 
-pub(super) const ASR: Pack = Pack {
-    id: "whisper-tiny-int8",
-    name: "Whisper Tiny",
-    language: "",
-    model_file: "",
-    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2",
-    bytes: 116_204_861,
-    sha256: "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
-};
-
-pub(super) fn asr_ready(directory: &Path) -> bool {
-    ASR_FILES.iter().all(|name| directory.join(name).is_file())
+pub(super) fn asr(model: AsrModel) -> &'static AsrPack {
+    match model {
+        AsrModel::Tiny => &ASR_MODELS[0],
+        AsrModel::Base => &ASR_MODELS[1],
+        AsrModel::Small => &ASR_MODELS[2],
+    }
 }
 
 pub(super) const MODELS: [Pack; 3] = [
@@ -112,13 +171,13 @@ pub(super) struct Progress {
 
 pub(super) fn install(app: &AppHandle, root: &Path, pack: &Pack) -> Result<(), CoreError> {
     let runtime = pack.id == RUNTIME_DIR;
-    let asr = pack.id == ASR.id;
+    let asr = ASR_MODELS.iter().find(|item| item.pack.id == pack.id);
     let destination = root.join(pack.id);
     let ready = |directory: &Path| {
         if runtime {
             runtime_ready(directory)
-        } else if asr {
-            asr_ready(directory)
+        } else if let Some(asr) = asr {
+            asr.ready(directory)
         } else {
             model_ready(directory, pack.model_file)
         }
@@ -178,7 +237,7 @@ fn unpack(
     file: &Path,
     destination: &Path,
     runtime: bool,
-    asr: bool,
+    asr: Option<&AsrPack>,
     model: &str,
 ) -> Result<(), CoreError> {
     let mut archive = tar::Archive::new(BzDecoder::new(File::open(file)?));
@@ -207,8 +266,8 @@ fn unpack(
             .ok_or("Đường dẫn trong gói giọng không hợp lệ.")?;
         let keep = if runtime {
             matches!(parts.as_slice(), ["lib", name] if RUNTIME_FILES.contains(name))
-        } else if asr {
-            matches!(parts.as_slice(), [name] if ASR_FILES.contains(name))
+        } else if let Some(asr) = asr {
+            matches!(parts.as_slice(), [name] if asr.files.contains(name) || ["LICENSE", "README.md"].contains(name))
         } else {
             matches!(parts.as_slice(), [name] if *name == model || ["tokens.txt", "MODEL_CARD"].contains(name) || name.strip_suffix(".json") == Some(model))
                 || matches!(parts.as_slice(), ["espeak-ng-data", _, ..])
@@ -219,7 +278,8 @@ fn unpack(
         copied = copied
             .checked_add(entry.size())
             .ok_or("Gói giọng quá lớn.")?;
-        if copied > 160 * 1024 * 1024 {
+        let limit = if asr.is_some() { 480 } else { 160 };
+        if copied > limit * 1024 * 1024 {
             return Err("Gói giọng quá lớn.".into());
         }
         let output: PathBuf = if runtime {

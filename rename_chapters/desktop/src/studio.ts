@@ -1675,12 +1675,19 @@ export const exportVideoSubtitles = (text: string, subtitle: SubtitleBookContext
 export type ReaderAccessStatus = { available: boolean; username: string | null; vip: boolean; downloads: number; subtitles: number; limit: number };
 export const readerAccessStatus = (refresh = false) => invoke<ReaderAccessStatus>('reader_access_status', { refresh });
 export const readerAccessLogin = () => invoke<void>('reader_access_login');
-export type OfflineAsrStatus = { supported: boolean; ready: boolean; bytes: number };
-type OfflineAsrClip = { track: string; language: string; window: number };
+export type OfflineAsrModel = 'tiny' | 'base' | 'small';
+export type OfflineAsrOption = {
+  id: OfflineAsrModel; name: string; installed: boolean; ready: boolean; bytes: number;
+  ram_gb: number; logical_cores: number; disk_mb: number; fits: boolean;
+};
+export type OfflineAsrStatus = {
+  supported: boolean; selected: OfflineAsrModel; recommended: OfflineAsrModel; models: OfflineAsrOption[];
+};
+type OfflineAsrClip = { track: string; language: string; window: number; model: OfflineAsrModel };
 export type RecognizedSubtitleTrack = Omit<OfflineAsrClip, 'window'> & { windows: number };
 type OfflineAsrCue = { start: number; end: number; text: string };
 export const offlineAsrStatus = () => invoke<OfflineAsrStatus>('offline_asr_status');
-export const offlineAsrInstall = () => invoke<OfflineAsrStatus>('offline_asr_install');
+export const offlineAsrInstall = (model: OfflineAsrModel) => invoke<OfflineAsrStatus>('offline_asr_install', { model });
 export const offlineAsrStart = () => invoke<string>('offline_asr_start');
 export const offlineAsrStop = (session: string) => invoke<void>('offline_asr_stop', { session });
 export const offlineAsrWindow = (book: SubtitleBookContext, clip: OfflineAsrClip, url: string, session: string, generation: number, headers: Record<string, string>, conversionKey?: string) =>
