@@ -1,4 +1,7 @@
 import { writable } from 'svelte/store';
+import { restoreStudioFonts } from './studio-font-catalog';
+
+void restoreStudioFonts();
 
 type Target = 'app' | 'reading' | 'cover';
 type StudioFonts = Record<Target, string> & { names: Record<Target, string> };
