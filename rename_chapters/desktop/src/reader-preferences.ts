@@ -13,6 +13,12 @@ export type ReaderPrefs = {
   width: 'narrow' | 'normal' | 'wide';
   paper: 'app' | 'white' | 'sepia' | 'night' | 'oled';
   miniHeader: boolean;
+  miniFooter: boolean;
+  pageMode: 'scroll' | 'paged';
+  pageEffect: 'none' | 'slide' | 'fade';
+  turnZones: 'off' | 'sides' | 'wide';
+  swipePage: boolean;
+  turnDirection: 'ltr' | 'rtl';
   fullscreenScrollbar: boolean;
   comicWidth: 'narrow' | 'normal' | 'wide';
   comicGap: number;
@@ -21,7 +27,8 @@ export type ReaderPrefs = {
 const key = 'novel-studio-reader-prefs';
 export const defaultReaderPrefs: ReaderPrefs = {
   font: 'serif', size: 20, line: 1.75, paragraph: .65, indent: 0, align: 'start',
-  width: 'normal', paper: 'app', miniHeader: true, fullscreenScrollbar: false,
+  width: 'normal', paper: 'app', miniHeader: true, miniFooter: true, fullscreenScrollbar: false,
+  pageMode: 'scroll', pageEffect: 'slide', turnZones: 'off', swipePage: true, turnDirection: 'ltr',
   weight: 400, gutter: 24, letterSpacing: 0, comicWidth: 'normal', comicGap: 0,
 };
 
@@ -51,6 +58,12 @@ function loadReaderPrefs(storageKey: string, defaults: ReaderPrefs): ReaderPrefs
       width: width(data.width),
       paper: data.paper === 'sepia' || data.paper === 'night' || data.paper === 'white' || data.paper === 'oled' ? data.paper : defaults.paper,
       miniHeader: data.miniHeader !== false,
+      miniFooter: data.miniFooter !== false,
+      pageMode: data.pageMode === 'paged' ? 'paged' : 'scroll',
+      pageEffect: data.pageEffect === 'none' || data.pageEffect === 'fade' ? data.pageEffect : defaults.pageEffect,
+      turnZones: data.turnZones === 'sides' || data.turnZones === 'wide' ? data.turnZones : 'off',
+      swipePage: data.swipePage !== false,
+      turnDirection: data.turnDirection === 'rtl' ? 'rtl' : 'ltr',
       fullscreenScrollbar: data.fullscreenScrollbar === true,
       comicWidth: width(data.comicWidth),
       comicGap: bounded(data.comicGap, defaults.comicGap, 0, 20),
@@ -58,7 +71,7 @@ function loadReaderPrefs(storageKey: string, defaults: ReaderPrefs): ReaderPrefs
   } catch {
     // The default appearance remains available if local storage fails.
   }
-  return { ...defaultReaderPrefs };
+  return { ...defaults };
 }
 
 function settingsStore(storageKey: string, defaults: ReaderPrefs) {

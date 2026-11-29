@@ -14,6 +14,7 @@ use workspace::{
     Workspace,
 };
 
+mod studio_fonts;
 mod app_storage;
 mod app_update;
 #[cfg(windows)]
@@ -846,6 +847,7 @@ fn main() {
         })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            studio_fonts::studio_system_fonts,
             app_storage::storage_location,
             storage_inventory::reader_storage_inventory,
             storage_inventory::delete_reader_storage,
@@ -924,6 +926,8 @@ fn main() {
             library_commands::import_library,
             library_commands::pick_library_import,
             library_commands::import_library_review,
+            library_commands::library_import_metadata,
+            library_commands::library_book_language,
             library_commands::import_library_paths,
             library_commands::remove_library,
             library_commands::library_delete_book,

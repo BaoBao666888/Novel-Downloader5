@@ -1,3 +1,5 @@
+@font-face { font-family: "Literata"; src: url("/fonts/Literata.ttf") format("truetype"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: "Be Vietnam Pro"; src: url("/fonts/BeVietnamPro.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: 'Studio Noto Sans'; src: url('/fonts/NotoSans.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Studio Noto Serif'; src: url('/fonts/NotoSerif.woff2') format('woff2'); font-display: swap; }
 .reader-paper[data-font='noto-sans'] { --reader-font: 'Studio Noto Sans', system-ui, sans-serif; }
@@ -1387,6 +1389,8 @@ main.reader-main {
   border: 0;
   border-radius: 0;
 }
+.reader-scrollbar[data-reader-swipe='true'] { touch-action: pan-y pinch-zoom; }
+.reader-scrollbar[data-page-mode='paged'] { touch-action: pinch-zoom; overscroll-behavior: contain; }
 .reader-immersive .reader-scrollbar {
   overscroll-behavior: contain;
 }
@@ -1453,6 +1457,6 @@ main.reader-main:has(> div:not([hidden]) :is(.online-reader, .reading-view)) > .
 main.reader-main > div:not([hidden]):has(:is(.online-reader, .reading-view)) { flex: 1; min-height: 0; }
 main .vbook-reader-page:has(.online-reader), main .workspace.reading-view { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 main .vbook-reader-page .online-reader:not(.reader-immersive) { min-height: 0; height: 100%; }
-main .workspace .reader:not([hidden], .reader-immersive) { display: flex; flex-direction: column; min-height: 0; }
+main .workspace .reader:not([hidden], .reader-immersive) { display: flex; flex-direction: column; align-self: stretch; min-height: 0; }
 main .workspace .reader .reading-body { flex: 1; min-height: 0; max-height: none; }
 main .reader .toc-panel { max-height: 44%; overflow: auto; }

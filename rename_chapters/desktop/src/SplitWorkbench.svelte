@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookLanguageField from './BookLanguageField.svelte';
   import BackButton from './BackButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -54,6 +55,7 @@
   let bookDialog: HTMLDialogElement;
   let bookTitle = $state('');
   let author = $state('');
+  let language = $state('');
   let description = $state('');
   let categories = $state('');
   let pattern = $state('^\\s*第[0-9零一二三四五六七八九十百千万两]+章.*$');
@@ -165,6 +167,7 @@
     const profile = sourceBook?.profile ?? EMPTY_BOOK_PROFILE;
     bookTitle = sourceBook?.title ?? (sourceFile.split(/[\\/]/u).at(-1) ?? '').replace(/\.[^.]+$/u, '');
     author = profile.author;
+    language = profile.language ?? '';
     description = profile.description;
     categories = profile.categories.join(', ');
     bookDialog.showModal();
@@ -177,7 +180,7 @@
     error = '';
     try {
       const id = await addSplitToLibrary(preview.revision, prefaceMode, bookTitle, {
-        author, description, categories: categories.split(/[,\n]+/u),
+        author, language, description, categories: categories.split(/[,\n]+/u),
         shortcut: sourceBook?.profile?.shortcut ?? false,
       });
       bookDialog.close();
@@ -696,6 +699,7 @@
   <form class="split-book-form" onsubmit={saveAndRead}>
     <label>Tên truyện <input bind:value={bookTitle} maxlength="500" required /></label>
     <label>Tác giả <input bind:value={author} maxlength="300" /></label>
+    <BookLanguageField bind:value={language} />
     <label>Danh mục <input bind:value={categories} /></label>
     <label>Mô tả <textarea bind:value={description} rows="3" maxlength="40000"></textarea></label>
     {#if error}<p role="alert">{error}</p>{/if}

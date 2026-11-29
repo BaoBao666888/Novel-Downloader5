@@ -24,9 +24,7 @@ retain their own copyright and license. This notice does not relicense them.
 | JSZip 3.10.1 and its bundled Pako dependency | [Stuk/jszip](https://github.com/Stuk/jszip), [nodeca/pako](https://github.com/nodeca/pako) | MIT option used for JSZip, MIT for Pako |
 | Marked 18.3.0, used by the Novel Studio news and forum reader | [MarkedJS](https://github.com/markedjs/marked/blob/v18.3.0/LICENSE) | MIT. Copyright (c) 2018+ MarkedJS and (c) 2011–2018 Christopher Jeffrey. See the bundled Marked notice. |
 | Noto Sans and Noto Serif Latin and Vietnamese subsets used by Novel Studio | [Noto project](https://github.com/notofonts), [bundled license](rename_chapters/desktop/public/fonts/LICENSE.txt) | SIL Open Font License 1.1 |
-Optional fonts downloaded from Studio Settings retain their SIL OFL 1.1 licenses.
-See the [Be Vietnam Pro project](https://github.com/bettergui/BeVietnamPro) and
-the [Literata project](https://github.com/googlefonts/literata) for their license texts.
+Novel Studio also bundles [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro) and [Literata](https://github.com/googlefonts/literata). Their SIL OFL 1.1 notices are included beside the font files.
 
 Full permissive license texts: [MIT notices](LICENSES/MIT-third-party.txt),
 [Baidu LAC / Apache-2.0](LICENSES/Apache-2.0.txt).

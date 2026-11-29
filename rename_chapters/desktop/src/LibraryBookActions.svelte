@@ -7,15 +7,16 @@
 </script>
 
 <script lang="ts">
+  import BookLanguageField from './BookLanguageField.svelte';
   import ReaderExportDialog from './ReaderExportDialog.svelte';
   import BookCover from './BookCover.svelte';
   import { tick } from 'svelte';
-  import { authorDisplay, readerTranslations, storedTranslation, translateReaderAuthors, translateReaderValues } from './reader-translation';
+  import { authorDisplay, isBuiltinTranslation, isChineseBook, readerTranslations, storedTranslation, translateReaderAuthors, translateReaderValues } from './reader-translation';
   import { readerBehavior } from './reader-behavior';
   import { editSavedVBook, removeVBookReading } from './reader-history';
   import {
     EMPTY_BOOK_PROFILE, chooseLibraryCover, getReaderWebStatus, libraryDeleteBook,
-    libraryExportFile, librarySaveProfile, libraryCover, listLibraryChapters, type BookProfile,
+    libraryExportFile, librarySaveProfile, libraryCover, listLibraryChapters, readLibraryChapter, readLibrary, libraryBookLanguage, type BookProfile,
   } from './studio';
   import { toast } from './toasts';
 
@@ -45,14 +46,16 @@
     const trust = $readerBehavior.trustSourceLanguage;
     scopedDisplay = undefined;
     if (!book || !options || options.enabled === false || options.engine === 'raw') return;
+    const source = book.entry.profile?.language ?? '';
+    if (isBuiltinTranslation(options.engine) && !isChineseBook(source, book.type === 'online' ? book.entry.title : '')) return;
     let current = true;
     const author = book.entry.profile?.author ?? '';
     const sourceTitle = book.entry.title;
     const active = () => current;
     void Promise.all([
-      displayTitle(sourceTitle) === sourceTitle ? translateReaderValues([sourceTitle], options, 'detail', '', trust, active)
+      displayTitle(sourceTitle) === sourceTitle ? translateReaderValues([sourceTitle], options, 'detail', source, trust, active)
         : Promise.resolve(new Map<string, string>()),
-      author && displayAuthor(author) === authorDisplay(author) ? translateReaderAuthors([author], options, '', trust, active)
+      author && displayAuthor(author) === authorDisplay(author) ? translateReaderAuthors([author], options, source, trust, active)
         : Promise.resolve(new Map<string, string>()),
     ]).then(([titles, authors]) => {
       if (current) scopedDisplay = { title: titles.get(sourceTitle), author: authors.get(author) };
@@ -62,6 +65,7 @@
   let folder = $state<'edit' | 'categories' | 'delete'>('edit');
   let title = $state('');
   let author = $state('');
+  let language = $state('');
   let description = $state('');
   let categories = $state('');
   let busy = $state(false);
@@ -113,6 +117,7 @@
     const profile = selected.entry.profile ?? EMPTY_BOOK_PROFILE;
     title = selected.entry.title;
     author = profile.author;
+    language = profile.language ?? '';
     description = profile.description;
     categories = profile.categories.join(', ');
     folder = mode;
@@ -133,7 +138,7 @@
         else await removeVBookReading(book.entry, true);
         toast('success', 'Đã xóa truyện và dữ liệu đã lưu.');
       } else {
-        await save(book, title, { author, description, categories: categories.split(/[,\n]+/u), shortcut: book.entry.profile?.shortcut ?? false });
+        await save(book, title, { language: folder === 'edit' ? language : book.entry.profile?.language, author, description, categories: categories.split(/[,\n]+/u), shortcut: book.entry.profile?.shortcut ?? false });
         toast('success', 'Đã lưu thay đổi.');
       }
       dialog.close();
@@ -154,19 +159,23 @@
         onOnline(book.entry, action);
       } else if (action === 'export') {
         const id = book.entry.id;
-        const [list, image] = await Promise.all([
+        const [list, image, declared] = await Promise.all([
           listLibraryChapters(id),
           libraryCover(id).catch(() => null),
+          libraryBookLanguage(id).catch(() => book.entry.profile?.language ?? ''),
         ]);
+        const sample = declared ? '' : list.chapters.length
+          ? await readLibraryChapter(id, 0).then(chapter => chapter.text.slice(0, 2800)).catch(() => '')
+          : await readLibrary(id, null).then(page => page.text.slice(0, 2800)).catch(() => '');
         await exportDialog.open({
           title: book.entry.title, author: book.entry.profile?.author ?? '',
-          description: book.entry.profile?.description ?? '', language: 'und',
+          description: book.entry.profile?.description ?? '', language: declared || 'und',
           cover: { type: image ? 'local' : 'none' }, coverPreview: image ?? undefined,
           chapters: list.kind === 'txt' && !list.chapters.length
             ? [{ index: 0, title: book.entry.title }] : list.chapters,
           current: book.entry.last_chapter,
+          chinese: isChineseBook(declared, sample),
           source: indices => ({ type: 'local', bookId: id, indices }),
-          legacy: async () => (await libraryExportFile(id, true)) ? {} : null,
         });
       } else if (await libraryExportFile(book.entry.id, false)) {
         toast('success', 'Đã lưu tệp truyện.');
@@ -259,6 +268,7 @@
       <p>Mỗi danh mục cách nhau bằng dấu phẩy.</p>
     {:else}
       <label>Tên truyện <input bind:value={title} required maxlength="500" /></label>
+      <BookLanguageField bind:value={language} />
       <label>Tác giả <input bind:value={author} maxlength="300" /></label>
       <label>Giới thiệu <textarea bind:value={description} rows="5" maxlength="40000"></textarea></label>
     {/if}

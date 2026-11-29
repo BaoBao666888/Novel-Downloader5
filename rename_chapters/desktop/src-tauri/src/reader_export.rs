@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use novel_studio_core::{
     CoreError,
-    document_export::{BookFormat, DocumentWriter},
+    document_export::{BookFormat, DocumentWriter, PlainTextOptions},
     epub_export::{EpubOptions, EpubWriter},
     library,
     vbook::{
@@ -74,6 +74,8 @@ pub enum ExportCover {
 pub struct ExportPlan {
     #[serde(default)]
     pub format: BookFormat,
+    #[serde(default)]
+    pub plain: PlainTextOptions,
     pub options: EpubOptions,
     pub source: ExportSource,
     pub cover: ExportCover,
@@ -345,7 +347,7 @@ pub async fn reader_export_book(
         } else {
             BookWriter::Document(
                 DocumentWriter::new(&path, plan.format, plan.options)
-                    .map_err(|err| err.to_string())?,
+                    .map_err(|err| err.to_string())?.with_plain_options(plan.plain),
             )
         };
         write_chapters(
@@ -423,6 +425,11 @@ fn write_chapters(
         ExportSource::Local { book_id, indices } => {
             let root = crate::translate_commands::library_workspace_dir(app)?;
             let library = library::Library::new(root.clone());
+            let builtin = matches!(translation, ExportTranslation::Qt | ExportTranslation::DichNgay | ExportTranslation::HanViet);
+            let language = library.language(book_id)?;
+            if builtin && !language.is_empty() && !library::chinese_book(&language, "") {
+                return Err("QT và Dịch Ngay dùng cho sách tiếng Trung.".into());
+            }
             let mut cache = library::ReadCache::default();
             let source = library.open_book_for_export(book_id, &mut cache)?;
             if path.canonicalize().is_ok_and(|out| out == source.path()) {
@@ -447,6 +454,11 @@ fn write_chapters(
                     return Err(
                         format!("Chương quá dài để xuất nguyên vẹn: {}", chapter.title).into(),
                     );
+                }
+                if builtin && !library::chinese_book(&language, &chapter.text) {
+                    writer.text(index, &chapter.title, None, &chapter.text)?;
+                    progress(position + 1, chapter.title, 0);
+                    continue;
                 }
                 let title = translator.text(chapter.title)?;
                 let text = translator.text(chapter.text)?;

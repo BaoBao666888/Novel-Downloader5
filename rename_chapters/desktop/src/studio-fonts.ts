@@ -1,30 +1,41 @@
 import { writable } from 'svelte/store';
-import { restoreStudioFonts } from './studio-font-catalog';
-
-void restoreStudioFonts();
 
 type Target = 'app' | 'reading' | 'cover';
-type StudioFonts = Record<Target, string> & { names: Record<Target, string> };
+type StudioFonts = Record<Target, string>;
+const targets = ['app', 'reading', 'cover'] as const;
 const key = 'novel-studio-fonts';
-const defaults: StudioFonts = { app: '', reading: '', cover: 'Studio Noto Serif', names: { app: '', reading: '', cover: '' } };
+const defaults: StudioFonts = { app: '', reading: '', cover: 'Studio Noto Serif' };
+
+export const bundledFonts = [
+  ['Studio Noto Sans', 'Noto Sans'], ['Studio Noto Serif', 'Noto Serif'],
+  ['Be Vietnam Pro', 'Be Vietnam Pro'], ['Literata', 'Literata'],
+] as const;
 
 const saved = (() => {
   try {
     const value = JSON.parse(localStorage.getItem(key) || '{}');
-    return { ...defaults, ...value, names: { ...defaults.names, ...value?.names } } as StudioFonts;
+    const result = { ...defaults };
+    for (const target of targets) {
+      const choice = value?.[target];
+      if (typeof choice !== 'string') continue;
+      result[target] = choice === 'installed' && typeof value.names?.[target] === 'string'
+        ? 'system:' + value.names[target] : choice;
+    }
+    return result;
   } catch { return defaults; }
 })();
 
 export const studioFonts = writable(saved);
+export const systemFontValue = (name: string) => 'system:' + name;
 
 studioFonts.subscribe(value => {
-  for (const target of ['app', 'reading', 'cover'] as const) {
-    const name = value[target] === 'installed' ? value.names[target] : value[target];
+  const root = document.documentElement.style;
+  for (const target of targets) {
+    const name = value[target].replace(/^system:/, '');
     const fallback = target === 'app' ? 'system-ui, sans-serif' : 'Georgia, serif';
-    const root = document.documentElement.style;
     const property = '--studio-' + target + '-font';
-    if (typeof name === 'string' && name.length <= 80 && /^[\p{L}\p{M}\p{N} ._+-]+$/u.test(name)) {
-      root.setProperty(property, '"' + name + '", ' + fallback);
+    if (name && name.length <= 160 && !/[\u0000-\u001f\u007f]/u.test(name)) {
+      root.setProperty(property, JSON.stringify(name) + ', ' + fallback);
     } else {
       root.removeProperty(property);
     }

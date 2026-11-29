@@ -37,16 +37,6 @@ export function readerFullscreen(
     if (enabled) controls = !controls;
   }
 
-  function tap(event: MouseEvent) {
-    if (!enabled || event.button !== 0 || event.defaultPrevented || window.getSelection()?.toString()) return;
-    if ((event.target as Element | null)?.closest('a,button,input,select,textarea,video,audio')) return;
-    const bounds = viewport()?.getBoundingClientRect();
-    if (bounds && event.clientX > bounds.left + bounds.width * .2 && event.clientX < bounds.right - bounds.width * .2
-      && event.clientY > bounds.top + bounds.height * .15 && event.clientY < bounds.bottom - bounds.height * .15) {
-      toggleControls();
-    }
-  }
-
   function key(event: KeyboardEvent) {
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return false;
     if (event.key === 'F11' || event.key === 'Escape' && enabled) {
@@ -62,7 +52,7 @@ export function readerFullscreen(
     return false;
   }
 
-  return { get enabled() { return enabled; }, get busy() { return busy; }, get controls() { return controls; }, set, tap, key };
+  return { get enabled() { return enabled; }, get busy() { return busy; }, get controls() { return controls; }, set, toggleControls, key };
 }
 
 export function readingPercent(body: HTMLElement) {

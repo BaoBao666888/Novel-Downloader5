@@ -4,14 +4,16 @@
   import { externalReplacementsChanged } from './reader-translation';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
-  import { authorDisplay, translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import { authorDisplay, isChineseBook, isBuiltinTranslation, translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
   import { cleanupSelection, readerSelection, type ReaderSelection } from "./selection";
   import QuickTermEditor from './QuickTermEditor.svelte';
-  import { quickDictionaryChanges } from './reader-translation';
+  import { dichNgayNamesChanged } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
+  import ReaderProgress from './ReaderProgress.svelte';
+  import { readerPaging, wholeBookPercent } from './reader-paging.svelte';
   import ReaderMiniHeader from './ReaderMiniHeader.svelte';
   import ReaderParagraphs from './ReaderParagraphs.svelte';
   import ReaderLoading from './ReaderLoading.svelte';
@@ -43,21 +45,18 @@
     libraryOverview,
     listLibraryBookmarks,
     listLibraryChapters,
+    libraryBookLanguage,
     listReaderNameHistory,
     mapReaderSelectionToName,
-    mapReaderSelectionToSource,
     readLibrary,
     readLibraryChapter,
     writeLibraryChapterEdit,
     type ChapterEdit,
-    reloadReaderChapterTranslation,
     removeLibraryBookmark,
     saveLibraryProgress,
     saveReaderGlobalDicts,
     saveReaderNameSets,
     suggestReaderName,
-    quickTranslateText,
-    translateLibraryChapter,
     updateLibraryNotes,
     updateReaderBookVpEntry,
     updateReaderNameEntry,
@@ -73,9 +72,7 @@
     type NameSuggestItem,
     type ReadingCursor,
     type SelectionNameMapResult,
-    type TranslatedChapterView,
     type TranslationCacheStats,
-    type TranslationMode,
   } from './studio';
   import { translate, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
@@ -110,15 +107,10 @@
   let selected = $state<number | null>(null);
   let query = $state('');
   let readMode = $state<'chapter' | 'page'>('chapter');
-  let viewLang = $state<'raw' | 'trans' | 'quick'>('raw');
-  let quickText = $state<string | null>(null);
-  let quickRevision = -1;
-  let translateMode = $state<TranslationMode>('server');
 
   // Chapter reader state
   let toc = $state<LibraryChapterList | null>(null);
   let chapter = $state<LibraryChapterContent | null>(null);
-  let translatedView = $state<TranslatedChapterView | null>(null);
   let localInfo: HTMLDialogElement;
   let tocOpen = $state(false);
   let tocQuery = $state('');
@@ -185,12 +177,28 @@
   let chapterEditor: ReturnType<typeof ChapterEditDialog>;
   let readProgress = $state(0);
 
+  const paging = readerPaging(() => $readerPrefs,
+    () => ({ ready: active && selected !== null && pending === null && Boolean(chapter || page?.text), fullscreen: fullscreen.enabled }),
+    direction => {
+      if (chapter && readMode === 'chapter') {
+        const next = chapter.index + direction;
+        if (next >= 0 && next < chapter.total_chapters) void openChapter(next, direction < 0 ? 1 : 0);
+      } else if (direction < 0 && cursors.length > 1) {
+        void loadPage(cursors.slice(0, -1), 1);
+      } else if (direction > 0 && page?.next) {
+        void loadPage([...cursors, page.next]);
+      }
+    }, fullscreen.toggleControls);
+  const bookPercent = $derived(readMode === 'chapter' && chapter
+    ? wholeBookPercent(chapter.index, chapter.total_chapters, paging.fraction)
+    : page?.total_bytes ? Math.floor(100 * (page.start_offset + paging.fraction * (page.end_offset - page.start_offset)) / page.total_bytes)
+      : undefined);
+
   async function saveChapterEdit(edit: ChapterEdit | null) {
     if (selected === null || !chapter) return;
     const index = chapter.index;
     const ratio = currentScrollRatio();
     await writeLibraryChapterEdit(selected, index, edit);
-    translatedView = null;
     await openChapter(index, ratio);
     if (chapter && toc) {
       toc = { ...toc, chapters: toc.chapters.map(item => item.index === index ? { ...item, title: chapter!.title } : item) };
@@ -286,21 +294,16 @@
   const hasChapters = $derived((toc?.chapters.length ?? 0) > 0);
   const displayedChapterTitle = $derived.by(() => {
     if (!chapter) return '';
-    if (viewLang === 'trans' && translatedView && translatedView.chapter_index === chapter.index) {
-      return translatedView.title_translated || chapter.title;
-    }
     return chapter.title;
   });
-  const displayedChapterText = $derived.by(() => {
-    if (!chapter) return '';
-    const readerTranslation = readerTranslationText.get(chapter.text);
-    if (readerTranslation) return readerTranslation;
-    if (viewLang === 'quick' && quickText !== null) return quickText;
-    if (viewLang === 'trans' && translatedView && translatedView.chapter_index === chapter.index) {
-      return translatedView.translated_text || chapter.text;
-    }
-    return chapter.text;
-  });
+  const displayedChapterText = $derived(chapter ? readerTranslationText.get(chapter.text) ?? chapter.text : '');
+  let metadataLanguage = $state('');
+  const bookLanguage = $derived(current?.profile?.language || metadataLanguage);
+  let inferredChinese = $state(false);
+  const inferredFromText = $derived(isChineseBook(undefined, chapter?.unfiltered_text ?? chapter?.text ?? page?.text ?? ''));
+  const chineseBook = $derived(Boolean(current && (bookLanguage ? isChineseBook(bookLanguage) : inferredChinese || inferredFromText)));
+  $effect(() => { if (current && !bookLanguage && inferredFromText) inferredChinese = true; });
+  const chineseShelf = $derived(shelfWindow.length > 0 && shelfWindow.every(({ entry }) => isChineseBook(entry.profile?.language)));
 
   const titleIsFirstLine = $derived(
     displayedChapterText.trimStart().split('\n', 1)[0]?.trim() === displayedChapterTitle.trim(),
@@ -410,8 +413,7 @@
 
   const externalTranslation = $derived(Boolean(chapter && readerTranslationText.has(chapter.text) &&
     selectedEngine && !['qt', 'dichngay', 'raw'].includes(selectedEngine)));
-  const nameEngine = $derived((chapter && readerTranslationText.has(chapter.text) && selectedEngine) ||
-    (viewLang === 'quick' ? 'qt' : 'dichngay'));
+  const nameEngine = $derived(selectedEngine === 'qt' ? 'qt' : 'dichngay');
 
   let textTools: ReturnType<typeof ReaderTextTools>;
 
@@ -422,8 +424,7 @@
   function listenToBook(offset?: number) {
     if (!current) return;
     const book = current;
-    const mode = viewLang;
-    const server = translateMode;
+    const language = bookLanguage;
     const option = selectedTranslation;
     const index = chapter?.index ?? 0;
     const chapterTitle = displayedChapterTitle || book.title;
@@ -438,14 +439,9 @@
         const item = await readLibraryChapter(book.id, next);
         const bookKey = 'local:' + book.id;
         const anchor = listeningAnchor(book.id, next);
-        if (option) {
-          const result = await translateReaderValues([item.text], option, 'chapterContent', '', trust, () => true, bookKey);
+        if (option && (!isBuiltinTranslation(option.engine) || isChineseBook(language, item.text))) {
+          const result = await translateReaderValues([item.text], option, 'chapterContent', language, trust, () => true, bookKey);
           return { title: item.title, anchor, text: result.get(item.text) ?? item.text };
-        }
-        if (mode === 'quick') return { title: item.title, anchor, text: await quickTranslateText(item.text, bookKey) };
-        if (mode === 'trans') {
-          const translation = await translateLibraryChapter(book.id, next, server, false);
-          return { title: translation.title_translated || item.title, anchor, text: translation.translated_text || item.text };
         }
         return { ...item, anchor };
       },
@@ -465,15 +461,6 @@
       guess: async () => {
         if (!snapshot) return '';
         if (output) return snapshot.text;
-        if (viewLang === 'trans' && !readerTranslationText.has(currentChapter.text) && shown !== currentChapter.text) {
-          const mapped = await mapReaderSelectionToSource({
-            book_id: id, chapter_index: currentChapter.index, selected_text: snapshot.text,
-            start_offset: [...shown.slice(0, snapshot.start)].length,
-            end_offset: [...shown.slice(0, snapshot.end)].length,
-            translation_mode: translateMode, translated_text: shown,
-          });
-          return mapped.source_candidate;
-        }
         return cleanupSelection(snapshot, currentChapter.text, shown, book, nameEngine === 'qt');
       },
       changed: async () => {
@@ -486,17 +473,8 @@
         }
         const ratio = currentScrollRatio();
         const latest = await readLibraryChapter(id, currentChapter.index);
-        const existing = readerTranslationText.get(currentChapter.text);
-        const result = existing && selectedEngine !== 'qt' && selectedEngine !== 'dichngay'
-          ? null
-          : viewLang === 'quick' ? await quickTranslateText(latest.text, book)
-          : viewLang === 'trans' ? await translateLibraryChapter(id, latest.index, translateMode, false) : null;
         if (selected !== id || chapter?.index !== currentChapter.index) return;
-        if (existing !== undefined && latest.text !== chapter.text) {
-          readerTranslationText = new Map(readerTranslationText).set(latest.text, existing);
-        }
-        if (typeof result === 'string') quickText = result;
-        else if (result) translatedView = result;
+        translationEditRatio = ratio;
         chapter = latest;
         restoreScrollRatio(ratio);
       },
@@ -515,7 +493,7 @@
   function onReaderKeydown(event: KeyboardEvent) {
     if (!active || selected === null || event.defaultPrevented || document.querySelector('dialog[open]')) return;
     if (fullscreen.key(event)) return;
-    if (pending !== null) return;
+    if (pending !== null || paging.key(event)) return;
     if (event.altKey && event.key === 'ArrowLeft') {
       event.preventDefault();
       if (readMode === 'chapter' && chapter && chapter.index > 0) {
@@ -605,21 +583,23 @@
   async function openBook(id: number, fromStart = false) {
     if (pending) return;
     selected = id;
+    metadataLanguage = '';
+    inferredChinese = false;
     toc = null;
     chapter = null;
-    quickText = null;
-    if (viewLang !== 'trans') viewLang = $readerBehavior.quickTranslation ? 'quick' : 'raw';
-    translatedView = null;
     selectionSnapshot = null;
     page = null;
     cursors = [null];
     tocOpen = false;
     tocQuery = '';
     readError = '';
+    paging.reset();
     pending = 'read';
     try {
-      await refreshBookDictionaries(id);
-      const list = await listLibraryChapters(id);
+      const [list, language] = await Promise.all([
+        listLibraryChapters(id), libraryBookLanguage(id, true).catch(() => ''), refreshBookDictionaries(id),
+      ]);
+      metadataLanguage = language;
       toc = list;
       if (list.chapters.length > 0) {
         readMode = 'chapter';
@@ -630,12 +610,6 @@
         chapter = await readLibraryChapter(id, target);
 
         persistChapterIndex(id, target);
-        if (viewLang === 'trans') {
-          translatedView = await translateLibraryChapter(id, target, translateMode, false);
-          cacheStats = await getReaderTranslationCacheStats();
-        } else if (viewLang === 'quick') {
-          await translateQuickChapter();
-        }
         restoreScrollRatio(savedRatio);
       } else if (list.kind === 'zip') {
         readMode = 'chapter';
@@ -662,22 +636,16 @@
 
   async function openChapter(index: number, preserveRatio = 0) {
     if (selected === null || pending) return;
+    paging.reset();
     pending = 'read';
     readError = '';
     selectionSnapshot = null;
     try {
       chapter = await readLibraryChapter(selected, index);
-      quickText = null;
 
       readMode = 'chapter';
       persistChapterIndex(selected, index);
       tocOpen = false;
-      if (viewLang === 'trans') {
-        translatedView = await translateLibraryChapter(selected, index, translateMode, false);
-        cacheStats = await getReaderTranslationCacheStats();
-      } else if (viewLang === 'quick') {
-        await translateQuickChapter();
-      }
       restoreScrollRatio(preserveRatio);
       const bookId = selected;
       books = books.map((b) => (b.id === bookId ? { ...b, last_read_ratio: preserveRatio } : b));
@@ -690,6 +658,7 @@
   }
 
   function handleReaderScroll() {
+    paging.measure();
     readProgress = readingPercent(reader);
     if (pending === 'read') return;
     if (selected === null || readMode !== 'chapter' || !chapter) return;
@@ -783,92 +752,10 @@
     }
   }
 
-  async function translateQuickChapter() {
-    const revision = $quickDictionaryChanges;
-    if (!chapter || selected === null || (quickText !== null && quickRevision === revision)) return;
-    const original = chapter;
-    const book = selected;
-    try {
-      const result = await quickTranslateText(original.text, 'local:' + book);
-      if (chapter === original && selected === book && revision === $quickDictionaryChanges) {
-        quickText = result;
-        quickRevision = revision;
-      }
-    }
-    catch (cause) {
-      toast('error', String(cause));
-      viewLang = 'raw';
-    }
-  }
-
-  async function switchViewLang(nextLang: 'raw' | 'trans' | 'quick') {
-    if (pending !== null || !chapter || selected === null) return;
-    const ratio = currentScrollRatio();
-    viewLang = nextLang;
-    selectionSnapshot = null;
-    if (nextLang === 'trans') {
-      if (!translatedView || translatedView.chapter_index !== chapter.index || translatedView.translation_mode !== translateMode) {
-        pending = 'translate';
-        readError = '';
-        try {
-          translatedView = await translateLibraryChapter(selected, chapter.index, translateMode, false);
-          cacheStats = await getReaderTranslationCacheStats();
-        } catch (cause) {
-          readError = String(cause);
-        } finally {
-          pending = null;
-        }
-      }
-    } else if (nextLang === 'quick' && (quickText === null || quickRevision !== $quickDictionaryChanges)) {
-      pending = 'translate';
-      await translateQuickChapter();
-      pending = null;
-    }
-    restoreScrollRatio(ratio);
-  }
-
-  async function onTranslateModeChange() {
-    if (viewLang === 'trans' && selected !== null && chapter && pending === null) {
-      const ratio = currentScrollRatio();
-      pending = 'translate';
-      readError = '';
-      try {
-        translatedView = await translateLibraryChapter(selected, chapter.index, translateMode, false);
-        cacheStats = await getReaderTranslationCacheStats();
-        restoreScrollRatio(ratio);
-      } catch (cause) {
-        readError = String(cause);
-      } finally {
-        pending = null;
-      }
-    }
-  }
-
-  async function reloadCurrentChapterTranslation() {
-    if (selected === null || !chapter || pending !== null) return;
-    const ratio = currentScrollRatio();
-    pending = 'translate';
-    readError = '';
-    try {
-      viewLang = 'trans';
-      translatedView = await reloadReaderChapterTranslation(selected, chapter.index, translateMode);
-      cacheStats = await getReaderTranslationCacheStats();
-      restoreScrollRatio(ratio);
-    } catch (cause) {
-      readError = String(cause);
-    } finally {
-      pending = null;
-    }
-  }
-
-  async function retranslatePreservingRatio() {
-    if (selected === null || !chapter) return;
-    const ratio = currentScrollRatio();
-    if (viewLang === 'trans') {
-      translatedView = await translateLibraryChapter(selected, chapter.index, translateMode, false);
-      cacheStats = await getReaderTranslationCacheStats();
-      restoreScrollRatio(ratio);
-    }
+  function retranslatePreservingRatio() {
+    if (!chapter || selectedEngine !== 'dichngay') return;
+    translationEditRatio = currentScrollRatio();
+    dichNgayNamesChanged.update(value => value + 1);
   }
 
   function openQuickTerm(mode: 'qt' | 'dichngay' = 'qt') {
@@ -877,10 +764,6 @@
     quickTermEditor.open('local:' + selected, snap, () => {
       if (readerTranslationText.has(chapter?.text ?? '')) translationEditRatio = currentScrollRatio();
       dismissSelection();
-      if (viewLang === 'quick') {
-        const ratio = currentScrollRatio();
-        void translateQuickChapter().then(() => restoreScrollRatio(ratio));
-      }
     }, chapter.text, displayedChapterText, mode);
   }
 
@@ -907,8 +790,8 @@
         selected_text: snap.text,
         start_offset: [...displayedChapterText.slice(0, snap.start)].length,
         end_offset: [...displayedChapterText.slice(0, snap.end)].length,
-        translation_mode: translateMode,
-        translated_text: viewLang === 'trans' ? displayedChapterText : chapter.text,
+        translation_mode: 'server',
+        translated_text: displayedChapterText,
       });
       selectionMapped = mapped;
       if (mapped.source_candidate) {
@@ -1182,7 +1065,6 @@
     try {
       await clearReaderTranslationCache();
       cacheStats = await getReaderTranslationCacheStats();
-      translatedView = null;
     } catch (cause) {
       readError = String(cause);
     } finally {
@@ -1229,15 +1111,16 @@
     nameSuggestDialog.close();
   }
 
-  async function loadPage(nextCursors: Array<ReadingCursor | null>) {
+  async function loadPage(nextCursors: Array<ReadingCursor | null>, ratio = 0) {
     if (selected === null || pending) return;
+    paging.reset();
     pending = 'read';
     readError = '';
     try {
       page = await readLibrary(selected, nextCursors.at(-1) ?? null);
       cursors = nextCursors;
       readMode = 'page';
-      if (reader) reader.scrollTop = 0;
+      restoreScrollRatio(ratio);
     } catch (cause) {
       readError = String(cause);
     } finally {
@@ -1265,10 +1148,11 @@
 <svelte:document onselectionchange={captureChapterSelection} />
 
 {#snippet libraryTranslate()}
-    <ReaderTranslateButton active={active && (!fullscreen.enabled || fullscreen.controls)}
+    <ReaderTranslateButton {active} sourceLanguage={bookLanguage} showControl={!fullscreen.enabled || fullscreen.controls}
+      allowBuiltins={selected === null ? chineseShelf : chineseBook}
       scopeBook={selected !== null ? 'local:' + selected : ''}
       chapterIdentity={selected !== null && chapter ? JSON.stringify([selected, chapter.index]) : ''} authors={authorInputs}
-      text={readerTranslationInputs} tocText={readerTocText} titles={readerBookTitles} fallbackQT={viewLang === 'quick'} kind={selected === null ? 'discovery' : 'chapterContent'}
+      text={readerTranslationInputs} tocText={readerTocText} titles={readerBookTitles} fallbackQT={selected !== null && chineseBook && $readerBehavior.quickTranslation} kind={selected === null ? 'discovery' : 'chapterContent'}
       onPending={pending => { translatingReader = pending; }}
       onResult={(values, engine, settings) => {
         readerTranslationText = values;
@@ -1278,8 +1162,7 @@
           restoreScrollRatio(translationEditRatio);
           translationEditRatio = null;
         }
-      }} onAuthors={values => { readerAuthorText = values; }}
-      onOriginal={() => { viewLang = 'raw'; }} />
+      }} onAuthors={values => { readerAuthorText = values; }} />
 {/snippet}
 
 <section class="heading" hidden={Boolean(current) || fullscreen.enabled} inert={Boolean(current) || fullscreen.enabled}>
@@ -1395,7 +1278,13 @@
   >
     {#if current}
       {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniHeader}
-        <ReaderMiniHeader book={readerLabel(current.title)} title={readerLabel(chapter ? displayedChapterTitle : current.title)} progress={readProgress + '%'} />
+        <ReaderMiniHeader book={readerLabel(current.title)} />
+      {/if}
+      {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniFooter && pending !== 'read' && (chapter || page?.text)}
+        <ReaderProgress chapter={readMode === 'chapter' ? (chapter?.index ?? -1) + 1 : 0}
+          total={readMode === 'chapter' ? chapter?.total_chapters ?? 0 : 0}
+          page={readMode === 'chapter' ? paging.page : cursors.length}
+          pages={readMode === 'chapter' ? paging.pages : undefined} percent={bookPercent} immersive />
       {/if}
       <header class="proof-head reader-header" hidden={fullscreen.enabled && !fullscreen.controls}
         inert={fullscreen.enabled && !fullscreen.controls}>
@@ -1408,16 +1297,6 @@
           <h2 title={readerLabel(chapter ? displayedChapterTitle : current.title)}>{readerLabel(chapter ? displayedChapterTitle : current.title)}</h2>
         </div>
         <div class="proof-actions">
-          {#if readMode === 'chapter' && chapter}
-            <div class="lang-segmented reader-lang-switch" role="group" aria-label="Chế độ hiển thị">
-              <button type="button" class="seg-btn" class:active={viewLang === 'raw'} aria-pressed={viewLang === 'raw'}
-                disabled={pending !== null} onclick={() => void switchViewLang('raw')}>Gốc</button>
-              <button type="button" class="seg-btn" class:active={viewLang === 'trans'} aria-pressed={viewLang === 'trans'}
-                disabled={pending !== null} onclick={() => void switchViewLang('trans')}>Dịch</button>
-              <button type="button" class="seg-btn" class:active={viewLang === 'quick'} aria-pressed={viewLang === 'quick'}
-                disabled={pending !== null} onclick={() => void switchViewLang('quick')}>QT</button>
-            </div>
-          {/if}
           {#if chapter || page}
             <button type="button" class="studio-icon-btn" title="Nghe truyện" aria-label="Nghe truyện" disabled={pending !== null}
               onclick={() => listenToBook()}><StudioIcon name="headphones" size={19} /></button>
@@ -1454,8 +1333,8 @@
         onTools={tool => openReaderTextTools(tool, true)} external={externalTranslation} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
     {/if}
 
-    {#if current && (!fullscreen.enabled || fullscreen.controls)}
-      <div class="reader-translation-tools">{@render libraryTranslate()}</div>
+    {#if current}
+      <div class="reader-translation-tools" hidden={fullscreen.enabled && !fullscreen.controls}>{@render libraryTranslate()}</div>
     {/if}
     {#if readError}
       <div class="reader-file-error notice error" hidden={fullscreen.enabled && !fullscreen.controls}>
@@ -1508,13 +1387,17 @@
     <div
       class="proof-body reading-body reader-scrollbar"
       bind:this={reader}
+      use:paging.observe
+      data-page-mode={$readerPrefs.pageMode}
+      data-reader-swipe={$readerPrefs.swipePage}
       role="region"
       tabindex="0"
       aria-label="Nội dung trang"
       onmouseup={captureChapterSelection}
       onkeyup={captureChapterSelection}
       onscroll={handleReaderScroll}
-      onclick={fullscreen.tap}
+      onclick={paging.tap}
+      ontouchstart={paging.swipe} ontouchend={paging.swipe} ontouchcancel={paging.swipe}
     >
       {#if pending === 'read'}
         <ReaderLoading />
@@ -1555,9 +1438,8 @@
         >
           <StudioIcon name="back" size={16} /><span>Trước</span>
         </button>
-        <span class="reader-footer-status num-stat" aria-live="polite">
-          Ch.{chapter.index + 1}/{chapter.total_chapters} · {readProgress}%
-        </span>
+        <ReaderProgress chapter={chapter.index + 1} total={chapter.total_chapters}
+          page={paging.page} pages={paging.pages} percent={bookPercent} />
         <button
           class="button primary icon-label"
           type="button"
@@ -1569,7 +1451,7 @@
       </footer>
     {:else if readMode === 'page' && page}
       <footer class="proof-footer reader-footer" hidden={fullscreen.enabled && !fullscreen.controls} inert={fullscreen.enabled && !fullscreen.controls}>
-        <span class="num-stat" aria-live="polite">Trang {cursors.length}</span>
+        <ReaderProgress chapter={0} total={0} page={cursors.length} percent={bookPercent} />
         <div class="proof-actions">
           <BackButton label="Trang trước" disabled={pending !== null || cursors.length < 2} onclick={() => loadPage(cursors.slice(0, -1))} />
           <button
@@ -2040,17 +1922,11 @@
 
 <dialog bind:this={readerTools} class="modal-box reader-tools" aria-labelledby="library-reader-tools-title">
   <h2 id="library-reader-tools-title">Thao tác chương</h2>
-  <div class="lang-segmented" role="group" aria-label="Nội dung truyện">
-    <button type="button" class="seg-btn" class:active={viewLang === 'raw'} aria-pressed={viewLang === 'raw'}
-      onclick={() => { readerTools.close(); void switchViewLang('raw'); }}>Bản gốc</button>
-    <button type="button" class="seg-btn" class:active={viewLang === 'trans'} aria-pressed={viewLang === 'trans'}
-      onclick={() => { readerTools.close(); void switchViewLang('trans'); }}>Bản dịch</button>
-    <button type="button" class="seg-btn" class:active={viewLang === 'quick'} aria-pressed={viewLang === 'quick'}
-      onclick={() => { readerTools.close(); void switchViewLang('quick'); }}>Dịch QT</button>
+  {#if chapter && chineseBook}
     <button class="button icon-label" type="button" onclick={() => { readerTools.close(); openQuickTerm(); }}>
       <StudioIcon name="edit" size={17} /> Sửa tên và từ khóa QT
     </button>
-  </div>
+  {/if}
   <button class="button icon-label" type="button" id="library-bookmarks-btn" onclick={() => {
     readerTools.close(); void openBookmarksModal();
   }}><StudioIcon name="bookmark" size={17} /> Dấu trang{current?.bookmark_count ? ` (${current.bookmark_count})` : ''}</button>
@@ -2073,22 +1949,9 @@
 <dialog bind:this={readingOptions} class="modal-box" aria-labelledby="reader-options-title">
   <h2 id="reader-options-title">Tùy chọn đọc</h2>
   <ReaderDisplayFields />
-  {#if hasChapters}
-      <label class="settings-field">Nguồn bản dịch
-        <select bind:value={translateMode} disabled={pending !== null} onchange={onTranslateModeChange}>
-          <option value="server">Dịch Ngay</option><option value="tm_translate_beta">Bộ nhớ dịch (thử nghiệm)</option>
-        </select>
-      </label>
-  {/if}
   <div class="reading-actions">
     <button class="button subtle" type="button" disabled={pending !== null}
       onclick={() => { readingOptions.close(); void openNameManager(); }}>Từ điển</button>
-    {#if readMode === 'chapter' && chapter}
-      {#if viewLang === 'trans'}
-        <button class="button subtle" type="button" disabled={pending !== null}
-          onclick={() => { readingOptions.close(); void reloadCurrentChapterTranslation(); }}>Dịch lại chương</button>
-      {/if}
-    {/if}
     {#if current?.kind === 'txt' && hasChapters && toc?.encoding.startsWith('utf-8')}
       <button class="button subtle" type="button" disabled={pending !== null}
         onclick={() => { readingOptions.close(); void toggleReadMode(); }}>
@@ -2295,18 +2158,6 @@
   .reader h2 { overflow-wrap: anywhere; }
   .reader .notice .button { margin-top: 8px; }
 
-  .lang-segmented {
-    display: inline-flex; align-items: center; padding: 2px;
-    border-radius: var(--radius-sm); background: var(--inset); border: 1px solid var(--line);
-  }
-  .seg-btn {
-    border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 12px;
-    padding: 4px 10px; border-radius: calc(var(--radius-sm) - 2px); cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
-  }
-  .seg-btn.active {
-    background: var(--accent); color: #fff;
-  }
 
   .toc-panel {
     border-bottom: 1px solid var(--line);
@@ -2340,15 +2191,13 @@
   .reader-header h2 { margin: 0; font: 650 clamp(.94rem, 2vw, 1.15rem)/1.25 var(--reader-font); }
   .reader-title-group { flex: 1 1 180px; min-width: 0; }
   .reader-header .proof-actions { margin-left: auto; display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; }
-  .reader-lang-switch { margin-inline-end: 4px; }
   .reader-title-group h2, .reader-title-group small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .reader-title-group small { opacity: .73; font-size: .73rem; }
-  .reader-header[hidden], .reader-footer[hidden], .reader-file-error[hidden] { display: none; }
+  .reader-header[hidden], .reader-footer[hidden], .reader-file-error[hidden], .reader-translation-tools[hidden] { display: none; }
   .reader-footer {
     min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 8px clamp(10px, 2.5vw, 24px); background: var(--reader-page); border-top: 1px solid var(--reader-rule);
   }
-  .reader-footer-status { font-size: .85rem; color: var(--reader-ink); opacity: .78; text-align: center; }
   .reader.reader-immersive {
     display: flex; flex-direction: column; background: var(--reader-page);
   }
@@ -2370,7 +2219,6 @@
   }
   @media (max-width: 560px) {
     .hide-xs { display: none; }
-    .reader-lang-switch { display: none; }
     .reader-header { padding-inline: 8px; gap: 4px; }
     .reading-body { min-height: 240px; max-height: max(240px, calc(100dvh - var(--studio-dock, 0px) - 210px)); }
     .reading-page { padding: 14px 12px 24px; }

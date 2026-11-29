@@ -103,14 +103,29 @@ pub struct Bookmark {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct BookProfile {
+    pub language: String,
     pub author: String,
     pub description: String,
     pub categories: Vec<String>,
     pub shortcut: bool,
 }
 
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct BookMetadata {
+    pub title: String,
+    pub author: String,
+    pub description: String,
+    pub language: String,
+}
+
 impl BookProfile {
     pub fn normalize(&mut self) {
+        let language = self.language.trim().replace('_', "-");
+        self.language = if language.len() <= 63 && language.split('-').enumerate().all(|(index, part)| {
+            if index == 0 { (2..=8).contains(&part.len()) && part.bytes().all(|ch| ch.is_ascii_alphabetic()) }
+            else { (1..=8).contains(&part.len()) && part.bytes().all(|ch| ch.is_ascii_alphanumeric()) }
+        }) { language } else { String::new() };
         self.author = self.author.trim().chars().take(300).collect();
         self.description = self.description.trim().chars().take(40_000).collect();
         let mut distinct = HashSet::new();
@@ -120,6 +135,25 @@ impl BookProfile {
         });
         self.categories.truncate(48);
     }
+}
+
+pub fn chinese_book(language: &str, body: &str) -> bool {
+    if !language.is_empty() {
+        return matches!(language.split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase().as_str(),
+            "zh" | "cn" | "cmn" | "zho" | "chi");
+    }
+    let mut han = 0;
+    let mut letters = 0;
+    for ch in body.chars().take(2800) {
+        match ch as u32 {
+            0x3040..=0x30ff | 0x31f0..=0x31ff | 0xff66..=0xff9f
+                | 0xac00..=0xd7ff | 0x1100..=0x11ff | 0x3130..=0x318f => return false,
+            0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af => han += 1,
+            _ => {}
+        }
+        letters += usize::from(ch.is_alphabetic());
+    }
+    han >= 4 && han * 2 >= letters
 }
 
 #[derive(Deserialize, Serialize)]
@@ -337,6 +371,9 @@ pub struct Cursor {
 #[derive(Serialize)]
 pub struct Page {
     text: String,
+    start_offset: u64,
+    end_offset: u64,
+    total_bytes: u64,
     next: Option<Cursor>,
 }
 
@@ -741,6 +778,19 @@ impl Library {
             return Err(err.into());
         }
         Ok(())
+    }
+
+    pub fn language(&self, id: u32) -> Result<String, CoreError> {
+        let (language, path) = {
+            let _lock = self.lock()?;
+            let stored = self.load()?.entries.into_iter().find(|entry| entry.id == id)
+                .ok_or("Tệp này không còn trong thư viện.")?;
+            (stored.profile.map(|profile| profile.language).unwrap_or_default(), stored.path)
+        };
+        if !language.is_empty() {
+            return Ok(language);
+        }
+        Ok(import_metadata(&path).language)
     }
 
     pub fn lookup_path(&self, id: u32) -> Result<PathBuf, CoreError> {
@@ -1588,6 +1638,49 @@ pub fn supports_book_path(path: &Path) -> bool {
     source_kind(path).is_some()
 }
 
+pub fn import_metadata(path: &Path) -> BookMetadata {
+    if !fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+        return BookMetadata::default();
+    }
+    let mut data = match source_kind(path) {
+        Some(SourceKind::Epub) => reader_epub::metadata(path).ok().flatten(),
+        Some(kind @ (SourceKind::Zip | SourceKind::Docx)) => read_import_archive(path, kind).ok().flatten(),
+        _ => None,
+    }.unwrap_or_default();
+    let mut profile = BookProfile {
+        language: data.language, author: data.author, description: data.description, ..Default::default()
+    };
+    profile.normalize();
+    data.title = data.title.trim().chars().take(500).collect();
+    data.author = profile.author;
+    data.description = profile.description;
+    data.language = profile.language;
+    data
+}
+
+fn read_import_archive(path: &Path, kind: SourceKind) -> Result<Option<BookMetadata>, CoreError> {
+    use std::io::Read;
+    const LIMIT: u64 = 512 * 1024;
+    let name = if kind == SourceKind::Docx { "docProps/core.xml" } else { "book.json" };
+    let mut archive = zip::ZipArchive::new(File::open(path)?)?;
+    let Ok(member) = archive.by_name(name) else { return Ok(None); };
+    if member.size() > LIMIT || reader_zip::safe_member_name(&member).is_err() {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    member.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > LIMIT { return Ok(None); }
+    if kind == SourceKind::Docx {
+        let (xml, _) = decode_zip_text(&bytes, false);
+        return Ok(Some(reader_epub::read_dc_metadata(&xml)));
+    }
+    let json: serde_json::Value = serde_json::from_slice(&bytes)?;
+    if json["format"] != "novel-studio/chapters/v1" {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::from_value(json)?))
+}
+
 pub(crate) fn split_document(path: &Path) -> Result<(String, Vec<usize>), CoreError> {
     let kind = source_kind(path).ok_or("Định dạng sách không được hỗ trợ.")?;
     if matches!(kind, SourceKind::Docx | SourceKind::Html | SourceKind::Markdown) {
@@ -1904,7 +1997,7 @@ fn read_page(mut file: File, cursor: Option<Cursor>) -> Result<Page, CoreError> 
         offset: offset + to as u64,
         stamp,
     });
-    Ok(Page { text, next })
+    Ok(Page { text, next, start_offset: offset, end_offset: offset + to as u64, total_bytes: metadata.len() })
 }
 
 #[cfg(test)]

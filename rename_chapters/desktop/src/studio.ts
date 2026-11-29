@@ -220,7 +220,7 @@ export const saveCredit = (revision: number, selection: string[]) => invoke<Cred
 export const undoCredit = () => invoke<CreditResult>('undo_credit');
 
 export type SourceKind = 'txt' | 'zip' | 'epub' | 'docx' | 'html' | 'markdown';
-export type BookProfile = { author: string; description: string; categories: string[]; shortcut: boolean };
+export type BookProfile = { language?: string; author: string; description: string; categories: string[]; shortcut: boolean };
 export const EMPTY_BOOK_PROFILE: BookProfile = { author: '', description: '', categories: [], shortcut: false };
 
 export type LibraryItem = {
@@ -273,7 +273,7 @@ export type LegacyImportResult = {
   skipped_missing: number;
 };
 export type ReadingCursor = { offset: number; stamp: string };
-export type LibraryPage = { text: string; next: ReadingCursor | null };
+export type LibraryPage = { text: string; next: ReadingCursor | null; start_offset: number; end_offset: number; total_bytes: number };
 export type LibraryChapterMeta = { index: number; title: string; size: number };
 export type LibraryChapterList = {
   book_id: number;
@@ -294,6 +294,9 @@ export type LibraryChapterContent = {
 
 export const listLibrary = () => invoke<LibraryItem[]>('list_library');
 export const pickLibraryImport = () => invoke<string[]>('pick_library_import');
+export type BookMetadata = { title: string; author: string; description: string; language: string };
+export const libraryImportMetadata = (paths: string[]) => invoke<BookMetadata[]>('library_import_metadata', { paths });
+export const libraryBookLanguage = (id: number, embeddedOnly = false) => invoke<string>('library_book_language', { id, embeddedOnly });
 export const importLibraryReview = (books: { path: string; title: string; profile: BookProfile; edit_on_open: boolean }[]) =>
   invoke<{ entries: LibraryItem[]; ids: number[] }>('import_library_review', { books });
 export const importLibraryPaths = (paths: string[]) =>
@@ -2238,9 +2241,10 @@ export type EpubTranslation = { engine: 'original' | 'qt' | 'hanViet' | 'dichNga
 export type EpubProgress = { phase: 'preparing' | 'chapters' | 'saving'; completed: number; total: number; reused: number; title: string };
 export type EpubReceipt = { path: string; bytes: number; chapters: number };
 export const chooseEpubCover = () => invoke<string | null>('choose_epub_cover');
-export type BookDocumentFormat = 'epub' | 'docx' | 'html' | 'markdown';
-export function exportReaderBook(format: BookDocumentFormat, options: EpubOptions, source: EpubSource, cover: EpubCover, translation: EpubTranslation, onProgress: (progress: EpubProgress) => void) {
+export type BookDocumentFormat = 'epub' | 'docx' | 'html' | 'markdown' | 'txt' | 'zip';
+export type PlainExportOptions = { bom: boolean; windowsNewlines: boolean; chapterFileTitles: boolean };
+export function exportReaderBook(format: BookDocumentFormat, options: EpubOptions, source: EpubSource, cover: EpubCover, translation: EpubTranslation, onProgress: (progress: EpubProgress) => void, plain?: PlainExportOptions) {
   const progress = new Channel<EpubProgress>();
   progress.onmessage = onProgress;
-  return invoke<EpubReceipt | null>('reader_export_book', { plan: { format, options, source, cover, translation }, progress });
+  return invoke<EpubReceipt | null>('reader_export_book', { plan: { format, options, source, cover, translation, plain }, progress });
 }

@@ -21,6 +21,8 @@ pub enum BookFormat {
     Html,
     Docx,
     Markdown,
+    Txt,
+    Zip,
 }
 
 impl BookFormat {
@@ -30,7 +32,23 @@ impl BookFormat {
             Self::Html => ("html", "Trang HTML"),
             Self::Docx => ("docx", "Tài liệu Word"),
             Self::Markdown => ("md", "Tài liệu Markdown"),
+            Self::Txt => ("txt", "Văn bản UTF-8"),
+            Self::Zip => ("zip", "ZIP từng chương"),
         }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PlainTextOptions {
+    pub bom: bool,
+    pub windows_newlines: bool,
+    pub chapter_file_titles: bool,
+}
+
+impl Default for PlainTextOptions {
+    fn default() -> Self {
+        Self { bom: false, windows_newlines: false, chapter_file_titles: true }
     }
 }
 
@@ -45,6 +63,7 @@ pub struct DocumentWriter {
     options: EpubOptions,
     chapters: BTreeMap<usize, Chapter>,
     contents: NamedTempFile,
+    plain: PlainTextOptions,
 }
 
 impl DocumentWriter {
@@ -65,7 +84,13 @@ impl DocumentWriter {
             options,
             chapters: BTreeMap::new(),
             contents: NamedTempFile::new_in(parent(path)?)?,
+            plain: PlainTextOptions::default(),
         })
+    }
+
+    pub fn with_plain_options(mut self, plain: PlainTextOptions) -> Self {
+        self.plain = plain;
+        self
     }
 
     pub fn text(&mut self, index: usize, title: &str, text: &str) -> Result<(), CoreError> {
@@ -119,6 +144,21 @@ impl DocumentWriter {
                     writeln!(output, "<w:p>{}</w:p>", word_run(line))?;
                 }
             }
+            BookFormat::Txt | BookFormat::Zip => {
+                if self.format == BookFormat::Zip && self.plain.bom {
+                    output.write_all(b"\xef\xbb\xbf")?;
+                }
+                let text = text.trim_start();
+                let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+                let has_title = first.trim() == title;
+                if self.options.show_chapter_titles && !has_title {
+                    plain_line(&mut output, title, self.plain)?;
+                    plain_line(&mut output, "", self.plain)?;
+                }
+                let body = if !self.options.show_chapter_titles && has_title { rest.trim_start() } else { text };
+                for line in body.lines() { plain_line(&mut output, line, self.plain)?; }
+                if self.format == BookFormat::Txt { plain_line(&mut output, "", self.plain)?; }
+            }
             BookFormat::Epub => unreachable!("checked in constructor"),
         }
 
@@ -157,6 +197,8 @@ impl DocumentWriter {
             zip.start_file("word/document.xml", opts.large_file(true))?;
             self.write_to(&mut zip, cancel)?;
             zip.finish()?;
+        } else if self.format == BookFormat::Zip {
+            self.write_archive(&mut stage, cancel)?;
         } else {
             self.write_to(&mut stage, cancel)?;
         }
@@ -167,6 +209,43 @@ impl DocumentWriter {
         let bytes = stage.as_file().metadata()?.len();
         stage.persist(path)?;
         Ok(bytes)
+    }
+
+    fn write_archive(&mut self, stage: &mut NamedTempFile, cancel: &AtomicBool) -> Result<(), CoreError> {
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        let mut zip = ZipWriter::new(stage.as_file_mut());
+        zip.start_file("book.json", options)?;
+        serde_json::to_writer(&mut zip, &serde_json::json!({
+            "format": "novel-studio/chapters/v1",
+            "title": self.options.title,
+            "author": self.options.author,
+            "description": if self.options.include_intro { self.options.description.as_str() } else { "" },
+            "language": self.options.language,
+        }))?;
+        let mut toc = self.options.include_toc_page.then(String::new);
+        let source = self.contents.as_file_mut();
+        for (position, chapter) in &self.chapters {
+            if cancel.load(Ordering::Relaxed) { return Err("Đã hủy xuất sách.".into()); }
+            let number = position.checked_add(1).ok_or("Số chương không hợp lệ.")?;
+            let name = if self.plain.chapter_file_titles {
+                let title = crate::vbook::download::sanitize_entry_title(&chapter.title, number);
+                format!("{number:08}/{title}.txt")
+            } else {
+                format!("{number:08}.txt")
+            };
+            if let Some(toc) = &mut toc {
+                use std::fmt::Write;
+                writeln!(toc, "{}\t{}", name, chapter.title.replace(['\n', '\r', '\t'], " "))?;
+            }
+            zip.start_file(name, options.large_file(true))?;
+            copy_chapter(source, &mut zip, chapter)?;
+        }
+        if let Some(toc) = toc {
+            zip.start_file("muc-luc.tsv", options)?;
+            zip.write_all(toc.as_bytes())?;
+        }
+        zip.finish()?;
+        Ok(())
     }
 
     fn write_to(&mut self, mut output: impl Write, cancel: &AtomicBool) -> Result<(), CoreError> {
@@ -260,6 +339,22 @@ impl DocumentWriter {
                     }
                 }
             }
+            BookFormat::Txt => {
+                if self.plain.bom { output.write_all(b"\xef\xbb\xbf")?; }
+                plain_line(&mut output, title, self.plain)?;
+                if !author.is_empty() { plain_line(&mut output, author, self.plain)?; }
+                plain_line(&mut output, "", self.plain)?;
+                if intro {
+                    for line in description.lines() { plain_line(&mut output, line, self.plain)?; }
+                    plain_line(&mut output, "", self.plain)?;
+                }
+                if *include_toc_page {
+                    plain_line(&mut output, "Mục lục", self.plain)?;
+                    for chapter in self.chapters.values() { plain_line(&mut output, &chapter.title, self.plain)?; }
+                    plain_line(&mut output, "", self.plain)?;
+                }
+            }
+            BookFormat::Zip => unreachable!("handled by write_archive"),
             BookFormat::Epub => unreachable!("checked in constructor"),
         }
         let spool = self.contents.as_file_mut();
@@ -267,19 +362,32 @@ impl DocumentWriter {
             if cancel.load(Ordering::Relaxed) {
                 return Err("Đã hủy xuất sách.".into());
             }
-            spool.seek(SeekFrom::Start(chapter.offset))?;
-            if io::copy(&mut spool.take(chapter.size), &mut output)? != chapter.size {
-                return Err("Không đọc đủ nội dung tạm.".into());
-            }
+            copy_chapter(spool, &mut output, chapter)?;
         }
         match self.format {
             BookFormat::Html => writeln!(output, "</main></body></html>")?,
             BookFormat::Docx => writeln!(output, "</w:body></w:document>")?,
-            BookFormat::Markdown => {}
+            BookFormat::Markdown | BookFormat::Txt => {}
+            BookFormat::Zip => unreachable!("handled by write_archive"),
             BookFormat::Epub => unreachable!("checked in constructor"),
         }
         Ok(())
     }
+}
+
+fn copy_chapter(
+    source: &mut std::fs::File, output: &mut impl Write, chapter: &Chapter,
+) -> Result<(), CoreError> {
+    source.seek(SeekFrom::Start(chapter.offset))?;
+    if io::copy(&mut source.take(chapter.size), output)? != chapter.size {
+        return Err("Không đọc đủ nội dung tạm.".into());
+    }
+    Ok(())
+}
+
+fn plain_line(output: &mut impl Write, text: &str, options: PlainTextOptions) -> io::Result<()> {
+    output.write_all(text.as_bytes())?;
+    output.write_all(if options.windows_newlines { b"\r\n" } else { b"\n" })
 }
 
 fn parent(path: &Path) -> Result<&Path, CoreError> {
@@ -352,6 +460,41 @@ mod tests {
             include_intro: true,
             include_toc_page: true,
             show_chapter_titles: true,
+        }
+    }
+
+    #[test]
+    fn text_and_zip_apply_chapter_selection_encoding_and_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let cancel = AtomicBool::new(false);
+        let plain = PlainTextOptions { bom: true, windows_newlines: true, chapter_file_titles: false };
+        for format in [BookFormat::Txt, BookFormat::Zip] {
+            let mut settings = options();
+            settings.language = "zh-Hant".into();
+            settings.show_chapter_titles = false;
+            let path = dir.path().join(format!("selection.{}", format.file_type().0));
+            let mut writer = DocumentWriter::new(&path, format, settings).unwrap().with_plain_options(plain);
+            writer.text(3, "Chương bốn", "Chương bốn\n\nTiếng gió.").unwrap();
+            writer.text(2, "Chương ba", "Nắng lên.").unwrap();
+            writer.finish(&path, &cancel).unwrap();
+            if format == BookFormat::Txt {
+                let bytes = std::fs::read(&path).unwrap();
+                assert!(bytes.starts_with(&[0xef, 0xbb, 0xbf]));
+                let body = std::str::from_utf8(&bytes[3..]).unwrap();
+                assert!(body.starts_with("Đêm & sáng\r\nTác giả\r\n"));
+                assert!(body.contains("Mục lục\r\nChương ba\r\nChương bốn\r\n"));
+                assert!(body.contains("Nắng lên.\r\n\r\nTiếng gió."));
+            } else {
+                let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+                let mut chapter = Vec::new();
+                zip.by_name("00000004.txt").unwrap().read_to_end(&mut chapter).unwrap();
+                assert_eq!(&chapter[..3], &[0xef, 0xbb, 0xbf]);
+                assert_eq!(&chapter[3..], "Tiếng gió.\r\n".as_bytes());
+                assert!(zip.by_name("00000001.txt").is_err());
+                let metadata = crate::library::import_metadata(&path);
+                assert_eq!(metadata.language, "zh-Hant");
+                assert_eq!(metadata.title, "Đêm & sáng");
+            }
         }
     }
 

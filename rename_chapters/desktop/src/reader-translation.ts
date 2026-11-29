@@ -57,6 +57,19 @@ export function languageCode(locale: string) {
   return /^[a-z]{2,3}$/.test(code) ? code : '';
 }
 
+export function isBuiltinTranslation(engine: string) {
+  return engine === 'qt' || engine === 'dichngay';
+}
+
+export function isChineseBook(language: string | undefined, sample = '') {
+  if (language) return languageCode(language) === 'zh';
+  const text = sample.slice(0, 2800);
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return false;
+  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
+  const letters = text.match(/\p{L}/gu)?.length ?? 0;
+  return han >= 4 && han * 2 >= letters;
+}
+
 export function authorDisplay(name: string) {
   return name.replace(/(^|[^\p{L}\p{M}])(\p{Ll})/gu, (_, before: string, letter: string) =>
     before + letter.toLocaleUpperCase('vi'));
@@ -65,7 +78,7 @@ export function authorDisplay(name: string) {
 export async function translateReaderAuthors(
   values: string[], options: ReaderTranslation, source: string, trust: boolean, active: () => boolean, book?: string,
 ) {
-  const chinese = values.filter(text => /\p{Script=Han}/u.test(text));
+  const chinese = source && languageCode(source) !== 'zh' ? [] : values.filter(text => /\p{Script=Han}/u.test(text));
   const readings = chinese.length ? await quickTranslateAuthors(chinese) : [];
   const result = new Map(chinese.map((text, index) => [text, readings[index] || text]));
   if (!active()) return result;

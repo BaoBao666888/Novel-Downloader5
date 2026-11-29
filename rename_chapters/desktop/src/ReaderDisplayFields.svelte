@@ -84,9 +84,44 @@
     {/each}
   </fieldset>
   {#if selected === 'comic' || selected === 'novel'}
+  <h3>Chuyển trang</h3>
+  <label class="settings-field">Cách đọc
+    <select bind:value={$readerPrefs.pageMode}>
+      <option value="scroll">Cuộn liên tục</option>
+      <option value="paged">{selected === 'comic' ? 'Từng ảnh' : 'Từng màn hình'}</option>
+    </select>
+  </label>
+  <label class="settings-field">Hiệu ứng chuyển trang
+    <select bind:value={$readerPrefs.pageEffect}>
+      <option value="none">Tức thì</option><option value="slide">Trượt</option><option value="fade">Mờ dần</option>
+    </select>
+  </label>
+  <label class="settings-field">Vùng chạm khi toàn màn hình
+    <select bind:value={$readerPrefs.turnZones}>
+      <option value="off">Tắt</option><option value="sides">Hai mép hẹp</option><option value="wide">Hai mép rộng</option>
+    </select>
+  </label>
+  <label class="settings-field">Chiều lật
+    <select bind:value={$readerPrefs.turnDirection}>
+      <option value="ltr">Trái sang phải</option><option value="rtl">Phải sang trái</option>
+    </select>
+  </label>
+  <div class="page-zone-preview" aria-label="Vùng chạm" data-zones={$readerPrefs.turnZones} data-direction={$readerPrefs.turnDirection}>
+    <span>{$readerPrefs.turnDirection === 'ltr' ? 'Trước' : 'Sau'}</span>
+    <span>Hiện điều khiển</span>
+    <span>{$readerPrefs.turnDirection === 'ltr' ? 'Sau' : 'Trước'}</span>
+  </div>
+  <label class="reader-display-toggle">
+    <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.swipePage} />
+    Vuốt ngang để chuyển trang
+  </label>
   <label class="reader-display-toggle">
     <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.miniHeader} />
-    Thanh thông tin khi đọc toàn màn hình
+    Tên truyện ở đầu màn hình
+  </label>
+  <label class="reader-display-toggle">
+    <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.miniFooter} />
+    Tiến độ ở cuối màn hình
   </label>
   <label class="reader-display-toggle">
     <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.fullscreenScrollbar} />
@@ -96,6 +131,11 @@
 </div>
 
 <style>
+  .page-zone-preview { grid-column: 1 / -1; display: grid; grid-template-columns: 20% 1fr 20%; min-height: 44px; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; font-size: .8rem; text-align: center; align-items: stretch; background: var(--inset); }
+  .page-zone-preview[data-zones='wide'] { grid-template-columns: 32% 1fr 32%; }
+  .page-zone-preview span { display: grid; align-content: center; padding: 4px; }
+  .page-zone-preview[data-zones='off'] span:not(:nth-child(2)) { visibility: hidden; }
+  .page-zone-preview[data-zones]:not([data-zones='off']) span:is(:first-child,:last-child) { color: var(--accent); background: var(--selection); }
   .reader-preview { padding: .95rem min(var(--reader-page-gutter), 8vw); border: 1px solid var(--reader-rule); border-radius: 10px; }
   .reader-preview .reader-prose { max-block-size: 10rem; overflow: auto; }
   .paper-options { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: .55rem; border: 0; padding: 0; margin: 0; }

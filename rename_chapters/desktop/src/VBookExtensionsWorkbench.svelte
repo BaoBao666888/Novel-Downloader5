@@ -2,6 +2,8 @@
   import type { AppLocale } from './ui-prefs';
   import ReaderExportDialog from './ReaderExportDialog.svelte';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
+  import ReaderProgress from './ReaderProgress.svelte';
+  import { readerPaging, wholeBookPercent } from './reader-paging.svelte';
   import ReaderMiniHeader from './ReaderMiniHeader.svelte';
   import ReaderParagraphs from './ReaderParagraphs.svelte';
   import ReaderLoading from './ReaderLoading.svelte';
@@ -15,7 +17,7 @@
   import ReaderAiChat from './ReaderAiChat.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
-  import { languageCode, externalReplacementsChanged, translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import { isChineseBook, externalReplacementsChanged, translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
   import { cleanupSelection, readerSelection, type ReaderSelection } from "./selection";
@@ -499,6 +501,24 @@
     || (exploreChap?.kind === 'comic' && !exploreChap.images.length ? 'Chương này chưa có ảnh.' : ''));
   const readable = $derived(exploreToc.filter(chapter => chapter.url && !chapter.pay && chapter.item_type !== 'section'));
   const chapterPosition = $derived(readable.findIndex(chapter => chapter.index === openedChapter));
+  const paging = readerPaging(() => comicAppearance,
+    () => ({ ready: active && readerPage === 'chapter' && !exploreBusy && !chapterIssue
+      && (exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic'),
+      fullscreen: fullscreen.enabled, comic: exploreChap?.kind === 'comic' }),
+    direction => {
+      const entry = chapterPosition >= 0 ? readable[chapterPosition + direction] : undefined;
+      if (entry) void openExploreChap(entry, undefined, false, direction < 0 ? 1000 : 0);
+    }, fullscreen.toggleControls);
+  const readerSourceLanguage = $derived.by(() => {
+    const stored = ($vbookReading?.saved ?? []).find(visit => visit.extension === exploreTarget?.id && visit.url === currentBookUrl());
+    return stored?.profile?.language || exploreDetail?.language || exploreTarget?.locale
+      || (exploreTarget?.ext_type === 'chinese_novel' ? 'zh' : '');
+  });
+  const readerChinese = $derived(isChineseBook(readerSourceLanguage,
+    exploreChap?.kind === 'novel' ? exploreChap.text : exploreDetail?.description || ''));
+  const progressChapters = $derived(exploreToc.filter(chapter => chapter.item_type !== 'section'));
+  const bookChapterIndex = $derived(progressChapters.findIndex(chapter => chapter.index === openedChapter));
+  const wholeProgress = $derived(wholeBookPercent(bookChapterIndex, progressChapters.length, paging.fraction));
   let chapterUrl = $state('');
   let copyNotice = $state('');
   let batchProgress = $state<VBookDownloadProgress | null>(null);
@@ -1879,6 +1899,7 @@
 
   function trackReadingScroll(event: Event) {
     const body = event.currentTarget as HTMLElement;
+    paging.measure();
     readProgress = readingPercent(body);
     if (readerPage !== 'chapter' || restoringScroll || !chapterUrl || chapterIssue || !exploreChap) return;
     const length = body.scrollHeight - body.clientHeight;
@@ -1954,16 +1975,16 @@
     });
     await exportDialog.open({
       title, author: detail?.author || '', description: detail?.description || '',
-      language: languageCode(target.locale) || (contentType === 'chinese_novel' ? 'zh' : 'und'),
+      language: readerSourceLanguage || 'und',
       cover: /^https?:\/\//i.test(cover) ? { type: 'source', url: cover }
         : cover.startsWith('data:image/') ? { type: 'custom', data: cover } : { type: 'none' },
       coverPreview: cover, coverReferer: url, extensionId: target.id,
-      comic, chapters, current: currentDownloadChapter, txt: !comic,
+      comic, chapters, current: currentDownloadChapter,
       source: (indices, reuseReadCache) => ({
         type: 'online', extension: target.id, bookUrl: url, contentType,
         items: select(indices), sections, preferences: { ...$readerBehavior, reuseReadCache },
       }),
-      legacy: async (format, indices, reuseReadCache, onProgress) => {
+      legacy: comic ? async (format, indices, reuseReadCache, onProgress) => {
         batchBusy = true;
         batchResult = null;
         try {
@@ -1975,7 +1996,7 @@
           if (result.failed || result.cancelled) toast('warning', `Đã lưu ${result.succeeded}/${result.total} chương.`);
           return { path: result.output_path, chapters: result.succeeded };
         } finally { batchBusy = false; }
-      },
+      } : undefined,
     });
   }
 
@@ -1988,7 +2009,7 @@
   }
 
   async function showQuickTranslation(chapter: VBookChapterContent, refresh = false) {
-    if (chapter.kind !== 'novel' || quickPending) return;
+    if (chapter.kind !== 'novel' || quickPending || !isChineseBook(readerSourceLanguage, chapter.text)) return;
     const revision = $quickDictionaryChanges;
     if (!refresh && quickText !== null && quickRevision === revision) {
       quickVisible = true;
@@ -2232,7 +2253,7 @@
       return;
     }
     if (active && readerPage === 'chapter' && (fullscreen.enabled || exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic')) {
-      fullscreen.key(event);
+      if (!fullscreen.key(event)) paging.key(event);
     }
   }
 
@@ -2243,6 +2264,7 @@
     exploreBusy = true;
     chapterError = '';
     chapterEdited = false;
+    paging.reset();
     readProgress = 0;
     if (!autoplay || exploreChap?.kind !== 'media_tracks') exploreChap = null;
     mediaAutoplay = autoplay;
@@ -3427,7 +3449,7 @@
   <ReaderTranslateButton {active} extension={exploreTarget?.id}
     scopeBook={exploreTarget && JSON.stringify([exploreTarget.id, currentBookUrl()]) || ''}
     chapterIdentity={readerPage === 'chapter' ? chapterUrl : ''}
-    sourceLanguage={exploreDetail?.language || exploreTarget?.locale || ''} text={readerText}
+    sourceLanguage={readerSourceLanguage} allowBuiltins={readerChinese} text={readerText}
     onPending={stage => { translatingReader = stage; if (!stage) finishReaderTranslation(); }} tocText={readerTocText} titles={bookTitleText} authors={authorText} fallbackQT={quickVisible}
     kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
     onResult={(values, engine, settings) => {
@@ -3769,7 +3791,11 @@
       style:--reader-align={comicAppearance.align} style:--reader-paragraph-gap={comicAppearance.paragraph + 'em'}
       style:--reader-indent={comicAppearance.indent + 'em'}>
       {#if fullscreen.enabled && !fullscreen.controls && comicAppearance.miniHeader}
-        <ReaderMiniHeader book={exploreDetail?.name && displayed(exploreDetail.name)} title={displayed(chapterTitle)} progress={readProgress + '%'} />
+        <ReaderMiniHeader book={displayed(exploreDetail?.name || exploreTarget.name)} />
+      {/if}
+      {#if canFullscreen && fullscreen.enabled && !fullscreen.controls && comicAppearance.miniFooter}
+        <ReaderProgress chapter={bookChapterIndex + 1} total={progressChapters.length} page={paging.page}
+          pages={paging.pages} percent={wholeProgress} immersive />
       {/if}
       <header class="chapter-toolbar" hidden={fullscreen.enabled && !fullscreen.controls}
         inert={fullscreen.enabled && !fullscreen.controls}>
@@ -3840,8 +3866,14 @@
       {/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Keyboard invokes fullscreen controls from the window handler.) -->
       <section class="online-reading-body reader-scrollbar" aria-label="Nội dung chương" tabindex="0"
-        bind:this={readingBody} onscroll={trackReadingScroll} onclick={fullscreen.tap}
-        onwheel={wheelShort} ontouchstart={swipeShort} ontouchend={swipeShort}
+        bind:this={readingBody} use:paging.observe onscroll={trackReadingScroll} onclick={paging.tap}
+        data-page-mode={canFullscreen ? comicAppearance.pageMode : undefined}
+        data-comic-paged={exploreChap?.kind === 'comic' && comicAppearance.pageMode === 'paged'}
+        data-reader-swipe={canFullscreen && comicAppearance.swipePage}
+        onwheel={wheelShort}
+        ontouchstart={event => shortMode ? swipeShort(event) : paging.swipe(event)}
+        ontouchend={event => shortMode ? swipeShort(event) : paging.swipe(event)}
+        ontouchcancel={paging.swipe}
         onpointerup={captureChapterSelection} onkeyup={captureChapterSelection}>
         {#if exploreBusy && !exploreChap}
           <ReaderLoading />
@@ -3919,9 +3951,8 @@
             onclick={() => openExploreChap(readable[chapterPosition - 1])}>
             <StudioIcon name="back" size={16} /><span>Trước</span>
           </button>
-          <span class="chapter-footer-stat num">
-            {#if chapterPosition >= 0}{chapterPosition + 1}/{readable.length} · {/if}{readProgress}%
-          </span>
+          <ReaderProgress chapter={bookChapterIndex + 1} total={progressChapters.length}
+            page={paging.page} pages={paging.pages} percent={wholeProgress} />
           <button class="button primary icon-label" type="button" disabled={exploreBusy || chapterPosition < 0 || chapterPosition + 1 >= readable.length}
             onclick={() => openExploreChap(readable[chapterPosition + 1])}>
             <span>Sau</span><StudioIcon name="forward_nav" size={16} />
@@ -4658,7 +4689,6 @@
     min-height: 48px; padding: 6px clamp(10px, 2vw, 22px);
     border-top: 1px solid var(--reader-rule); background: var(--reader-page);
   }
-  .chapter-footer-stat { font-size: .84rem; color: var(--reader-ink); opacity: .78; text-align: center; }
   .reader-immersive .chapter-toolbar {
     position: absolute; inset: env(safe-area-inset-top) 0 auto;
     box-shadow: 0 6px 25px color-mix(in srgb, var(--reader-ink) 13%, transparent);
@@ -4772,6 +4802,15 @@
   [data-comic-width='narrow'] .comic-pages { width: min(100%, 520px); }
   [data-comic-width='wide'] .comic-pages { width: 100%; }
   .reader-immersive .comic-pages { padding-block-start: 31px; }
+  .online-reading-body[data-comic-paged='true'] { scroll-snap-type: y mandatory; }
+  .online-reading-body[data-comic-paged='true'] .comic-pages { gap: 0; padding: 0; }
+  .online-reading-body[data-comic-paged='true'] .comic-pages :global(.comic-page) {
+    height: var(--reader-screen-page); aspect-ratio: auto; scroll-snap-align: start; scroll-snap-stop: always;
+    background: var(--reader-page);
+  }
+  .reader-immersive .online-reading-body[data-comic-paged='true'] .comic-pages :global(.comic-page img) {
+    inset-block: 32px; height: calc(100% - 64px);
+  }
 
 
 

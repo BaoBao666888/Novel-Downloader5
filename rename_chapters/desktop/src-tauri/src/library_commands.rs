@@ -125,6 +125,26 @@ pub async fn pick_library_import(window: Window) -> Result<Vec<PathBuf>, String>
 }
 
 #[tauri::command]
+pub async fn library_import_metadata(
+    paths: Vec<PathBuf>,
+) -> Result<Vec<library::BookMetadata>, String> {
+    if paths.len() > 500 { return Err("Mỗi lượt nhập tối đa 500 tệp.".into()); }
+    tauri::async_runtime::spawn_blocking(move || paths.iter().map(|path| library::import_metadata(path)).collect())
+        .await.map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn library_book_language(app: AppHandle, id: u32, embedded_only: Option<bool>) -> Result<String, String> {
+    run(app, move |library, _| {
+        if embedded_only.unwrap_or(false) {
+            Ok(library::import_metadata(&library.lookup_path(id)?).language)
+        } else {
+            library.language(id)
+        }
+    }).await
+}
+
+#[tauri::command]
 pub async fn import_library_review(
     app: AppHandle,
     books: Vec<library::ReviewedBook>,

@@ -56,6 +56,45 @@ fn archive_entries(archive: &mut ZipArchive<File>) -> ArchivePaths {
     (files, files_lower, ordered_paths)
 }
 
+pub fn metadata(path: &Path) -> Result<Option<crate::library::BookMetadata>, CoreError> {
+    let mut archive = ZipArchive::new(File::open(path)?)?;
+    let (files, lower, ordered) = archive_entries(&mut archive);
+    let Some((index, _)) = find_opf_path(&mut archive, &files, &lower, &ordered)
+        .and_then(|opf| resolve_archive_entry(&opf, &files, &lower))
+    else {
+        return Ok(None);
+    };
+    let (bytes, truncated) = read_member(&mut archive, index, MAX_META_BYTES)?;
+    if truncated { return Ok(None); }
+    let (xml, _) = decode_zip_text(&bytes, false);
+    Ok(Some(read_dc_metadata(&xml)))
+}
+
+pub(crate) fn read_dc_metadata(xml: &str) -> crate::library::BookMetadata {
+    use quick_xml::{Reader, events::Event};
+    let mut result = crate::library::BookMetadata::default();
+    let mut reader = Reader::from_str(xml);
+    while let Ok(event) = reader.read_event() {
+        let start = match event {
+            Event::Start(start) => start,
+            Event::Eof => break,
+            _ => continue,
+        };
+        let field = match start.local_name().as_ref() {
+            "title" => &mut result.title,
+            "creator" => &mut result.author,
+            "description" => &mut result.description,
+            "language" => &mut result.language,
+            _ => continue,
+        };
+        if !field.is_empty() { continue; }
+        if let Ok(value) = reader.read_text(start.name()) {
+            *field = decode_xml_entities(value.trim());
+        }
+    }
+    result
+}
+
 pub fn cover(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, CoreError> {
     let mut archive = ZipArchive::new(File::open(path)?)?;
     let (files, lower, ordered) = archive_entries(&mut archive);

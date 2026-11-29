@@ -23,7 +23,7 @@
   import { toast } from './toasts';
   import { offlineAsrStart, offlineAsrStop, cleanReaderText, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
   import {
-    defaultTranslation, externalReplacementsChanged, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderAuthors, translateReaderValues,
+    isBuiltinTranslation, defaultTranslation, externalReplacementsChanged, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderAuthors, translateReaderValues,
     type ReaderTextKind, type ReaderTranslation, type TranslationScope,
   } from './reader-translation';
 
@@ -31,16 +31,18 @@
   const subtitleDefault = { ...defaultTranslation, engine: "", from: "" };
 
   let {
-    active = true, scopeBook = '', extension = '', sourceLanguage = '', allowSubtitleBuiltins = false, chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
+    active = true, showControl = true, scopeBook = '', extension = '', sourceLanguage = '', allowSubtitleBuiltins = false, allowBuiltins = true, chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
     text, tocText = noText, titles = noText, authors = noText, fallbackQT = false, kind, onResult, onAuthors, onOriginal, onPending, onProgress, mediaSelection, onApply,
   }: {
     active?: boolean;
+    showControl?: boolean;
     stickyOnce?: boolean;
     controlLabel?: string;
     scopeBook?: string;
     extension?: string;
     sourceLanguage?: string;
     allowSubtitleBuiltins?: boolean;
+    allowBuiltins?: boolean;
     chapterIdentity?: string;
     text: string[];
     tocText?: string[];
@@ -70,7 +72,7 @@
     { id: 'dichngay', name: 'Dịch Ngay', icon_data_url: '' },
   ];
   const mediaOnly = $derived(kind === 'subtitles');
-  const engineList = $derived(mediaOnly && !allowSubtitleBuiltins ? engines : [...builtinEngines, ...engines]);
+  const engineList = $derived((!allowBuiltins || mediaOnly && !allowSubtitleBuiltins) ? engines : [...builtinEngines, ...engines]);
   const selectedEngine = $derived(engineList.find(entry => entry.id === options.engine));
   const visibleEngines = $derived(engineList.filter(entry => entry.name.toLocaleLowerCase().includes(engineSearch.trim().toLocaleLowerCase())));
   let scope = $state<TranslationScope>('once');
@@ -98,7 +100,7 @@
       : selection?.engine === 'dichngay' ? $dichNgayNamesChanged : $externalReplacementsChanged;
     const request = ++runId;
     if (!enabled) { untrack(() => { onPending?.(false); onProgress?.(0, 0); }); return; }
-    const raw = !selection || selection.enabled === false || selection.engine === 'raw';
+    const raw = !selection || selection.enabled === false || selection.engine === 'raw' || !allowBuiltins && isBuiltinTranslation(selection.engine);
     if (raw) {
       untrack(() => {
         busy = false;
@@ -238,15 +240,16 @@
     const choice = once && (stickyOnce || once.inputs === text || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book)
       ? once.options : saved?.options ?? mediaSelection ?? (fallbackQT ? defaultTranslation : undefined);
     options = { ...(choice && choice.engine !== 'raw' ? choice : mediaOnly ? (allowSubtitleBuiltins ? defaultTranslation : subtitleDefault) : options) };
+    if (!allowBuiltins && isBuiltinTranslation(options.engine)) options = { ...options, engine: '', from: '', to: '' };
     translationEnabled = choice ? choice.engine !== 'raw' && choice.enabled !== false : true;
     scope = choice === once?.options && choice ? 'once' : saved?.scope ?? 'once';
     pickerOpen = false;
     engineSearch = '';
     dialog.showModal();
-    if (!mediaOnly) void loadEngine(options.engine);
+    if (options.engine && (allowBuiltins || !isBuiltinTranslation(options.engine)) && !mediaOnly) void loadEngine(options.engine);
     try {
       engines = (await vbookGetSnapshot()).installed.filter(item => item.ext_type === 'translate');
-      if (mediaOnly) {
+      if (mediaOnly || !allowBuiltins) {
         if (!engineList.some(item => item.id === options.engine)) options.engine = engineList[0]?.id ?? '';
         if (options.engine) await loadEngine(options.engine);
         else meta = undefined;
@@ -272,7 +275,7 @@
 
 </script>
 
-{#if active}
+{#if active && showControl}
   <button type="button" class="studio-icon-btn reader-translate-button" aria-label={controlLabel}
     title={busy ? 'Đang dịch…' : controlLabel} aria-busy={busy} onclick={open}>
     <span class="translation-glyph"><StudioIcon name="translate" size={22} /></span>
