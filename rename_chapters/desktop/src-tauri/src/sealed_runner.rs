@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -9,33 +9,16 @@ use aes_gcm::{
     Aes256Gcm, KeyInit, Nonce,
     aead::{AeadInPlace, Tag},
 };
+use flate2::read::ZlibDecoder;
 use tauri::AppHandle;
 
 use crate::release_trust::{RUNNER, ReleaseTrust, SEALED_RUNNER, read_small, resource};
 
-const KEY: &str = "runner-update.key";
-const STARTER_KEY: &str = "runtime/runner-update.key";
 const CONTEXT: &[u8] = b"novel-studio/windows-runner/v1";
 const NONCE_BYTES: usize = 12;
 const TAG_BYTES: usize = 16;
 const RUNNER_LIMIT: u64 = 64 * 1024 * 1024;
 static PREPARING: Mutex<()> = Mutex::new(());
-
-fn read_key(path: &Path) -> Option<[u8; 32]> {
-    read_small(path, 32)?.try_into().ok()
-}
-
-pub(crate) fn preserve_starter_key(app: &AppHandle) -> io::Result<()> {
-    let Some(key) = resource(app, STARTER_KEY).and_then(|path| read_key(&path)) else {
-        return Ok(());
-    };
-    let config = crate::app_storage::config_dir(app).map_err(io::Error::other)?;
-    let path = config.join(KEY);
-    if read_key(&path).is_some_and(|saved| saved == key) {
-        return Ok(());
-    }
-    persist(&path, &key)
-}
 
 fn persist(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if fs::symlink_metadata(path)
@@ -69,14 +52,17 @@ fn decrypt(key: &[u8; 32], mut sealed: Vec<u8>) -> Option<Vec<u8>> {
             Tag::<Aes256Gcm>::from_slice(tag),
         )
         .ok()?;
-    sealed.copy_within(NONCE_BYTES..len, 0);
-    sealed.truncate(len - NONCE_BYTES);
-    Some(sealed)
+    let mut bytes = Vec::new();
+    ZlibDecoder::new(&*ciphertext)
+        .take(RUNNER_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= RUNNER_LIMIT).then_some(bytes)
 }
 
 pub(crate) fn open(app: &AppHandle, trust: &ReleaseTrust) -> Option<PathBuf> {
     let _preparing = PREPARING.lock().ok()?;
-    // A starter can already contain the same runner, validated against this release.
+    // An earlier installation can retain an identical binary from this signed release.
     if let Some(path) = resource(app, RUNNER)
         && trust.matches_file(RUNNER, &path)
     {
@@ -92,8 +78,7 @@ pub(crate) fn open(app: &AppHandle, trust: &ReleaseTrust) -> Option<PathBuf> {
         return Some(target);
     }
 
-    preserve_starter_key(app).ok()?;
-    let key = read_key(&root.join(KEY))?;
+    let key = trust.runner_seal_key(CONTEXT)?;
     let contents = read_small(&resource(app, SEALED_RUNNER)?, RUNNER_LIMIT)?;
     if !trust.verify_bytes(SEALED_RUNNER, &contents) {
         return None;
@@ -115,7 +100,9 @@ mod tests {
     fn rejects_wrong_keys_and_modified_ciphertext() {
         let key = [7; 32];
         let nonce = [12; NONCE_BYTES];
-        let mut payload = b"test runner".to_vec();
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(b"test runner").unwrap();
+        let mut payload = encoder.finish().unwrap();
         let tag = Aes256Gcm::new_from_slice(&key)
             .unwrap()
             .encrypt_in_place_detached(Nonce::from_slice(&nonce), CONTEXT, &mut payload)

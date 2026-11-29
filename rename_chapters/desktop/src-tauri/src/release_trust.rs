@@ -101,6 +101,18 @@ impl ReleaseTrust {
         matches!(&self.mode, Mode::Signed(manifest) if manifest.files.contains_key(logical))
     }
 
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    pub fn runner_seal_key(&self, context: &[u8]) -> Option<[u8; 32]> {
+        let Mode::Signed(manifest) = &self.mode else {
+            return None;
+        };
+        let mut digest = Sha256::new();
+        digest.update(context);
+        digest.update(manifest.files.get(APP)?.sha256.as_bytes());
+        digest.update(KEY);
+        Some(digest.finalize().into())
+    }
+
     pub fn matches_file(&self, logical: &str, path: &Path) -> bool {
         match &self.mode {
             Mode::Development => true,
