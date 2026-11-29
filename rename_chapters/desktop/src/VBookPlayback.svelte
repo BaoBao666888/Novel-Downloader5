@@ -1719,7 +1719,7 @@
   </dialog>
 </section>
 
-<VideoTranscript bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits} recognized={transcriptTrack}
+<VideoTranscript bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits} book={subtitleBook} recognized={transcriptTrack}
   onSave={storeCaptionEdits} onSeek={position => { if (media) media.currentTime = position; }} />
 
 <style>
@@ -1855,7 +1855,7 @@
     gap: 5px;
     padding: 3px 9px;
     border-radius: 999px;
-    font-size: 11.5px;
+    font-size: 0.8214rem;
     font-weight: 650;
     border: 1px solid var(--player-border);
     background: rgba(255, 255, 255, 0.08);
@@ -1880,7 +1880,7 @@
     background: rgba(14, 22, 34, 0.9);
     color: #fff;
     font-weight: 650;
-    font-size: 13px;
+    font-size: 0.9286rem;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   }
   .skip-segment-pill:hover {
@@ -1966,7 +1966,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 12.5px;
+    font-size: 0.8929rem;
     font-weight: 650;
     color: var(--player-muted);
   }

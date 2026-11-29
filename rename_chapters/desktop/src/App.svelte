@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ensureMediaRuntime, mediaRuntimeConsent, mediaRuntimeProgress, respondMediaRuntimeConsent } from './media-runtime';
+  import ReaderAccessSettings from './ReaderAccessSettings.svelte';
   import ReaderBehaviorSettings from './ReaderBehaviorSettings.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
@@ -39,7 +40,7 @@
     type LinePreview, type LineResult, type Outcome, type Preview, type Row, type VBookRunnerStatus,
   } from './studio';
   import {
-    applyUiPrefs, DEFAULT_UI_PREFS, loadUiPrefs,
+    applyUiPrefs, DEFAULT_UI_PREFS, UI_TEXT_SIZES, type UiTextSize, loadUiPrefs,
     type AccentPreset, type AppLocale, type DensityMode, type MotionMode, type SurfaceStyle, type ThemeMode, type UiPrefs,
   } from './ui-prefs';
   import { SUPPORTED_LOCALES, translate, type I18nKey } from './i18n';
@@ -731,10 +732,22 @@
 
   </section>
 
+  <ReaderAccessSettings />
+
   {:else if settingsGroup === 'appearance'}
   <section class="settings-section">
     <h2>{t('settings.section_appearance')}</h2>
     <div class="settings-grid">
+      <label class="settings-field">
+        <span>{t('settings.ui_text_size')}</span>
+        <select value={uiPrefs.textSize} onchange={event => {
+          uiPrefs = { ...uiPrefs, textSize: event.currentTarget.value as UiTextSize };
+        }}>
+          {#each UI_TEXT_SIZES as size (size)}
+            <option value={size}>{size === '100' ? t('settings.ui_text_auto') : size + '%'}</option>
+          {/each}
+        </select>
+      </label>
       <label class="settings-field">
         <span>{t('settings.theme_label')}</span>
         <select

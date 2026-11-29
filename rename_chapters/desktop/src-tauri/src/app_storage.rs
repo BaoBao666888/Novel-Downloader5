@@ -162,6 +162,11 @@ pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
     app.state::<AppStorage>().snapshot().map(|state| state.root)
 }
 
+pub(crate) fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.state::<AppStorage>().settings.parent().map(Path::to_path_buf)
+        .ok_or_else(|| "Không tìm thấy cấu hình ứng dụng.".to_owned())
+}
+
 pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), CoreError> {
     let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or("Thiếu thư mục dữ liệu.")?)?;
     serde_json::to_writer(&mut file, value)?;

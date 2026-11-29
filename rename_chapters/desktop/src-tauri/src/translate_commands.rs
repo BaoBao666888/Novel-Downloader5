@@ -915,15 +915,18 @@ pub async fn export_translated_text_file(
     window: Window,
     text: String,
     default_name: Option<String>,
-    webvtt: Option<bool>,
+    subtitle: Option<crate::vbook_commands::SubtitleBookContext>,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (title, label, extension, suggested) = if webvtt == Some(true) {
+        let (title, label, extension, suggested) = if subtitle.is_some() {
             if text.len() > 16 * 1024 * 1024 || !text.starts_with("WEBVTT\n") {
                 return Err("Tệp phụ đề WebVTT không hợp lệ.".into());
             }
             ("Xuất phụ đề", "Phụ đề WebVTT", "vtt", "phu-de.vtt")
         } else {
+            if text.starts_with("WEBVTT\n") {
+                return Err("Hãy xuất phụ đề từ trình xem video.".into());
+            }
             ("Xuất kết quả dịch", "Tệp văn bản TXT", "txt", "ket-qua-dich.txt")
         };
         let file_name = default_name
@@ -952,6 +955,13 @@ pub async fn export_translated_text_file(
         tmp.write_all(text.as_bytes())
             .map_err(|err| err.to_string())?;
         tmp.as_file().sync_all().map_err(|err| err.to_string())?;
+        if let Some(book) = subtitle {
+            let app = window.app_handle();
+            crate::reader_access::record(
+                app, crate::reader_access::Allowance::Subtitle, &book.extension, &book.chapter_url,
+                crate::reader_access::is_vip(app),
+            )?;
+        }
         tmp.persist(&path).map_err(|err| err.error.to_string())?;
         Ok(Some(path.display().to_string()))
     })

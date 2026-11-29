@@ -323,6 +323,16 @@ pub struct VBookMediaReply {
     pub body: Vec<u8>,
 }
 
+pub(crate) fn read_reader_access(_url: &str, _cookie: &str) -> Result<VBookMediaReply, CoreError> {
+    #[cfg(windows)]
+    {
+        let headers = [("Cookie".to_owned(), _cookie.to_owned())];
+        win_impl::WinHttpVBookTransport::new()?.fetch_reply(_url, 8, 16 * 1024, Some(&headers))
+    }
+    #[cfg(not(windows))]
+    Err("Chưa hỗ trợ kiểm tài khoản trên nền tảng này.".into())
+}
+
 pub fn read_vbook_media_range(
     _url: &str,
     mut _headers: std::collections::BTreeMap<String, String>,

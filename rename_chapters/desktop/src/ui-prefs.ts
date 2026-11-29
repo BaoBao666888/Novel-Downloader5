@@ -13,6 +13,8 @@ export type SurfaceStyle = 'editorial' | 'glass' | 'crisp';
 export type DensityMode = 'comfortable' | 'compact';
 export type MotionMode = 'full' | 'reduced' | 'none';
 export type ReaderLayout = 'gallery' | 'compact' | 'text';
+export const UI_TEXT_SIZES = ['90', '100', '115', '130', '150'] as const;
+export type UiTextSize = typeof UI_TEXT_SIZES[number];
 export type AppLocale = 'vi' | 'en';
 
 export type UiPrefs = {
@@ -22,6 +24,7 @@ export type UiPrefs = {
   accent: AccentPreset;
   surface: SurfaceStyle;
   density: DensityMode;
+  textSize: UiTextSize;
   motion: MotionMode;
   readerLayout: ReaderLayout;
 };
@@ -36,6 +39,7 @@ export const DEFAULT_UI_PREFS: UiPrefs = {
   accent: 'ocean',
   surface: 'editorial',
   density: 'comfortable',
+  textSize: '100',
   motion: 'full',
   readerLayout: 'gallery',
 };
@@ -52,6 +56,7 @@ export function loadUiPrefs(): UiPrefs {
         accent: isOneOf(parsed.accent, ['ocean', 'forest', 'indigo', 'amber', 'rose']) ? parsed.accent : DEFAULT_UI_PREFS.accent,
         surface: isOneOf(parsed.surface, ['editorial', 'glass', 'crisp']) ? parsed.surface : DEFAULT_UI_PREFS.surface,
         density: isOneOf(parsed.density, ['comfortable', 'compact']) ? parsed.density : DEFAULT_UI_PREFS.density,
+        textSize: isOneOf(parsed.textSize, UI_TEXT_SIZES) ? parsed.textSize : DEFAULT_UI_PREFS.textSize,
         readerLayout: isOneOf(parsed.readerLayout, ['gallery', 'compact', 'text']) ? parsed.readerLayout : DEFAULT_UI_PREFS.readerLayout,
         motion: isOneOf(parsed.motion, ['full', 'reduced', 'none']) ? parsed.motion : DEFAULT_UI_PREFS.motion,
       };
@@ -79,6 +84,7 @@ export function applyUiPrefs(prefs: UiPrefs): 'light' | 'dark' {
   root.dataset.accent = prefs.accent;
   root.dataset.surface = prefs.surface;
   root.dataset.density = prefs.density;
+  root.style.setProperty('--ui-text-scale', String(Number(prefs.textSize) / 100));
   root.dataset.motion = prefs.motion;
   root.dataset.readerLayout = prefs.readerLayout;
   try {

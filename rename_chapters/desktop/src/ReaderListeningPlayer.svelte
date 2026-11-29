@@ -731,15 +731,28 @@
       <section class="listen-details" aria-label="Hẹn giờ dừng">
           <h3>Hẹn giờ dừng</h3>
           <div class="timer-fields">
-            <select aria-label="Cách hẹn giờ" bind:value={timerDraft.type}>
-              <option value="time">Theo thời gian</option><option value="chapter">Theo số chương</option>
-            </select>
+            <label>Cách hẹn
+              <select aria-label="Cách hẹn giờ" bind:value={timerDraft.type}>
+                <option value="time">Theo thời gian</option>
+                <option value="chapter">Theo số chương</option>
+              </select>
+            </label>
             {#if timerDraft.type === 'time'}
-              <input type="number" bind:value={timerDraft.minutes} aria-label="Số phút" min="1" max="240" />
+              <label>Số phút
+                <input type="number" inputmode="numeric" bind:value={timerDraft.minutes}
+                  aria-label="Số phút" min="1" max="240" />
+              </label>
             {:else}
-              <input type="number" bind:value={timerDraft.chapters} aria-label="Số chương" min="1" max="50" />
+              <label>Số chương
+                <input type="number" inputmode="numeric" bind:value={timerDraft.chapters}
+                  aria-label="Số chương" min="1" max="50" />
+              </label>
             {/if}
-            <button class="button" type="button" onclick={armTimer}>Đặt hẹn</button>
+          </div>
+          <div class="timer-actions">
+            <button class="button primary icon-label" type="button" onclick={armTimer}>
+              <StudioIcon name="clock" size={16} /> Đặt hẹn
+            </button>
             {#if deadline || finishChapters}<button class="button subtle" type="button" onclick={clearTimer}>Hủy hẹn</button>{/if}
           </div>
           <label class="auto-next timer-auto"><input type="checkbox" class="preference-switch" role="switch" checked={timerDraft.automatic}
@@ -770,7 +783,7 @@
   .listen-player:has(.listen-settings) { width: min(95vw, 545px); }
   .listen-player:has(.listen-settings) .record { width: 64px; margin-block: 4px 6px; }
   .listen-player:has(.listen-settings) .record > span { display: none; }
-  .scope-tabs, .voice-actions, .timer-fields { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scope-tabs, .voice-actions, .timer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .scope-tabs { padding: 4px; background: var(--inset); border-radius: var(--radius-md); }
   .scope-tabs button { flex: 1; min-height: 38px; border-color: transparent; background: transparent; }
   .scope-tabs button[aria-pressed='true'] { background: var(--sheet); color: var(--accent); border-color: var(--line); }
@@ -787,8 +800,11 @@
   .rule-list { max-height: min(30vh, 230px); overflow-y: auto; }
   .speech-rule { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; margin-block-end: 5px; }
   .speech-rule input { min-width: 0; }
-  .timer-fields input { width: 5ch; }
-  .timer-fields select { flex: 1; min-width: 8em; }
+  .timer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 8px; }
+  .timer-fields label { display: grid; gap: 4px; min-width: 0; }
+  .timer-fields :is(input, select) { box-sizing: border-box; min-width: 0; width: 100%; min-height: 42px; }
+  .timer-fields input { font: inherit; font-variant-numeric: tabular-nums; }
+  .timer-actions { margin-block-start: 8px; }
 
   header, .player-heading, .listen-progress, .listen-controls, .auto-next { display: flex; align-items: center; gap: 6px; }
   .player-heading { margin-inline-end: auto; color: var(--accent); font-weight: 650; }

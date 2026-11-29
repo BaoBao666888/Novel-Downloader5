@@ -1665,9 +1665,12 @@ export const vbookExtensionActions = (installedId: string) =>
   invoke<{ actions: VBookExtensionAction[]; warning: string | null }>('vbook_extension_actions', { installedId });
 export const vbookRunExtensionAction = (installedId: string, key: string) =>
   invoke<string>('vbook_run_extension_action', { installedId, key });
-export const exportVideoSubtitles = (text: string) =>
-  invoke<string | null>('export_translated_text_file', { text, webvtt: true });
 export type SubtitleBookContext = { extension: string; book_url: string; chapter_url: string; title: string; book_title: string };
+export const exportVideoSubtitles = (text: string, subtitle: SubtitleBookContext) =>
+  invoke<string | null>('export_translated_text_file', { text, subtitle });
+export type ReaderAccessStatus = { available: boolean; username: string | null; vip: boolean; downloads: number; subtitles: number; limit: number };
+export const readerAccessStatus = (refresh = false) => invoke<ReaderAccessStatus>('reader_access_status', { refresh });
+export const readerAccessLogin = () => invoke<void>('reader_access_login');
 export type OfflineAsrStatus = { supported: boolean; ready: boolean; bytes: number };
 type OfflineAsrClip = { track: string; language: string; window: number };
 export type RecognizedSubtitleTrack = Omit<OfflineAsrClip, 'window'> & { windows: number };
@@ -2077,36 +2080,6 @@ export type VBookBatchDownloadResult = {
   cancelled: boolean;
   failures: VBookChapterFailure[];
 };
-
-export const vbookSaveChapterToLibrary = (
-  bookTitle: string,
-  chapterTitle: string,
-  content: string,
-  coverUrl?: string,
-) =>
-  invoke<{ entries: LibraryItem[]; added: number }>('vbook_save_chapter_to_library', {
-    bookTitle,
-    chapterTitle,
-    content,
-    coverUrl,
-  });
-
-export const vbookDownloadChaptersToLibrary = (
-  installedId: string,
-  bookTitle: string,
-  contentTypeHint: string | null,
-  items: VBookDownloadItem[],
-  coverUrl?: string,
-  preferences?: DownloadPreferences,
-) =>
-  invoke<VBookBatchDownloadResult>('vbook_download_chapters_to_library', {
-    installedId,
-    bookTitle,
-    contentTypeHint,
-    items,
-    coverUrl,
-    preferences,
-  });
 
 export type VBookOfflineResult = Pick<VBookBatchDownloadResult, 'total' | 'succeeded' | 'failed' | 'cancelled' | 'failures'>;
 export type VBookOfflineBook = { book: OnlineVisit; chapters: VBookDownloadItem[] };

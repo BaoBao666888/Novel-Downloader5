@@ -365,6 +365,10 @@ pub async fn offline_asr_export(
         if reader_cache::generation() != generation {
             return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
         }
+        crate::reader_access::record(
+            &app, crate::reader_access::Allowance::Subtitle, &book.extension, &book.chapter_url,
+            crate::reader_access::is_vip(&app),
+        )?;
         tmp.persist(&path).map_err(|err| err.error.to_string())?;
         Ok(Some(count))
     })

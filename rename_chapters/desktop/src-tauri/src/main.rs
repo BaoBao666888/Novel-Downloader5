@@ -28,6 +28,7 @@ mod caption_audio;
 mod quick_translate;
 mod reader_ai;
 mod reader_cache;
+mod reader_access;
 mod reader_cleanup;
 mod reader_edits;
 mod reader_web;
@@ -748,6 +749,7 @@ fn main() {
                 shared_browser::before_close(_window, api);
             }
         })
+        .manage(reader_access::ReaderAccess::default())
         .manage(vbook_browser::PlayerPages::default())
         .register_uri_scheme_protocol("studio-player", vbook_browser::serve_player_page)
         .manage(vbook_media::TrackMedia::default())
@@ -1050,8 +1052,6 @@ fn main() {
             vbook_commands::studio_webview_version,
             release_trust::release_integrity_status,
             vbook_commands::vbook_runner_status,
-            vbook_commands::vbook_save_chapter_to_library,
-            vbook_commands::vbook_download_chapters_to_library,
             vbook_commands::vbook_export_chapters,
             vbook_commands::vbook_download_offline,
             vbook_queue::vbook_queue_add,
@@ -1075,6 +1075,8 @@ fn main() {
             vbook_browser::vbook_webview_player,
             caption_edits::video_caption_edits,
             caption_edits::save_video_caption_edits,
+            reader_access::reader_access_status,
+            reader_access::reader_access_login,
             offline_asr::offline_asr_status,
             offline_asr::offline_asr_install,
             offline_asr::offline_asr_cached,

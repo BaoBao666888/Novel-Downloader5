@@ -465,7 +465,7 @@
   {/if}
 
   <details class="storage-summary-card browser-cleanup">
-    <summary><StudioIcon name="globe" size={17} /> Trình duyệt</summary>
+    <summary><span class="browser-title"><StudioIcon name="globe" size={17} /><span>Trình duyệt</span></span></summary>
     <div class="storage-actions">
       <button class="button subtle" type="button" disabled={busy} onclick={() => cleanBrowser('cache')}>Xóa bộ nhớ tạm</button>
       <button class="button subtle" type="button" disabled={busy} onclick={() => confirmBrowserCleanup('history')}>Xóa lịch sử…</button>
@@ -575,7 +575,8 @@
   .storage-title-wrap { min-width: 0; display: grid; gap: 2px; }
   .storage-title-wrap h1 { margin: 0; font-size: clamp(1.2rem, 2.5vw, 1.6rem); }
   .browser-cleanup summary { cursor: pointer; font-size: .88rem; font-weight: 650; }
-  .browser-cleanup summary :global(svg) { vertical-align: middle; margin-inline: 3px; }
+  .browser-title { display: inline-flex; align-items: center; vertical-align: middle; gap: 8px; }
+  .browser-title :global(svg) { flex: 0 0 auto; }
   .browser-cleanup[open] .storage-actions { margin-block-start: 9px; }
   .total-pill {
     display: grid; text-align: end; padding: 6px 12px;

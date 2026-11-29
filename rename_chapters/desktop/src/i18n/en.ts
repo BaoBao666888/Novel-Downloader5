@@ -54,6 +54,8 @@ export const en: Record<I18nKey, string> = {
   'settings.language_hint': 'Changes take effect immediately across navigation and shared dialogs.',
 
   'settings.section_appearance': 'Appearance & Motion',
+  'settings.ui_text_size': 'Interface text size',
+  'settings.ui_text_auto': 'Automatic · 100%',
   'settings.theme_label': 'Color Theme',
   'settings.theme_system': 'System Default',
   'settings.theme_light': 'Light',

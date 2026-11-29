@@ -76,7 +76,6 @@ fn wait_for_direct_download<'a>(
     })
 }
 
-use crate::translate_commands::library_workspace_dir;
 use crate::vbook_browser::VBookBrowserBridgeState;
 use crate::winhttp_transport::open_desktop_vbook_transport;
 
@@ -862,104 +861,6 @@ fn sanitize_filename_part(raw: &str, fallback: &str) -> String {
     }
 }
 
-#[tauri::command]
-pub async fn vbook_save_chapter_to_library(
-    app: AppHandle,
-    book_title: String,
-    chapter_title: String,
-    content: String,
-    cover_url: Option<String>,
-) -> Result<library::ImportResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let body = content.trim();
-        if body.is_empty() {
-            return Err("Nội dung chương trống, không thể lưu vào Thư viện.".to_owned());
-        }
-        let lib_dir = library_workspace_dir(&app)?;
-        let saved_dir = lib_dir.join("vbook-saved");
-        fs::create_dir_all(&saved_dir).map_err(|err| err.to_string())?;
-        let safe_book = sanitize_filename_part(&book_title, "vBook");
-        let safe_chap = sanitize_filename_part(&chapter_title, "Chuong");
-        let file_path = saved_dir.join(format!("{safe_book} - {safe_chap}.zip"));
-        let full_text = if chapter_title.trim().is_empty() {
-            format!("{body}\n")
-        } else {
-            format!("{}\n\n{body}\n", chapter_title.trim())
-        };
-        novel_studio_core::vbook::download::write_single_chapter_zip(
-            &file_path,
-            &safe_chap,
-            full_text.as_bytes(),
-        )
-        .map_err(|err| err.to_string())?;
-        library::Library::new(lib_dir)
-            .import_with_cover(vec![file_path], cover_url)
-            .map_err(|err| err.to_string())
-    })
-    .await
-    .map_err(|err| err.to_string())?
-}
-
-#[tauri::command]
-pub async fn vbook_download_chapters_to_library(
-    app: AppHandle,
-    installed_id: String,
-    book_title: String,
-    content_type_hint: Option<String>,
-    mut items: Vec<VBookDownloadItem>,
-    cover_url: Option<String>,
-    preferences: Option<DownloadPreferences>,
-) -> Result<VBookBatchDownloadResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let dl_state = app.state::<VBookDownloadState>();
-        if dl_state.active.swap(true, Ordering::SeqCst) {
-            return Err("Đang có một lượt tải vBook khác đang chạy.".to_owned());
-        }
-        dl_state.cancel.store(false, Ordering::SeqCst);
-        let _guard = DownloadGuard(&dl_state.active);
-
-        let lib_dir = library_workspace_dir(&app)?;
-        let saved_dir = lib_dir.join("vbook-saved");
-        let safe_book = sanitize_filename_part(&book_title, "vBook");
-        let zip_path = saved_dir.join(format!("{safe_book}.zip"));
-
-        let store = open_store(&app)?;
-        let svc = VBookRunnerService::new(&store);
-        items.sort_by_key(|item| item.index);
-        let extension = store
-            .get_installed(&installed_id)
-            .map_err(|err| err.to_string())?;
-        let prefs = preferences.unwrap_or_default();
-        let _cooldown = wait_for_direct_download(&app, &extension, prefs, &dl_state.cancel)?;
-        let res = download_chapters_to_file_configured(
-            &svc,
-            &installed_id,
-            &book_title,
-            content_type_hint.as_deref(),
-            &items,
-            &zip_path,
-            VBookExportFormat::Zip,
-            || open_executor(&app),
-            &dl_state.cancel,
-            |progress| {
-                let _ = app.emit("vbook-download-progress", progress);
-            },
-            |_| None,
-            prefs,
-        )
-        .map_err(|err| err.to_string())?;
-
-        if res.succeeded > 0 {
-            library::Library::new(lib_dir)
-                .import_with_cover(vec![zip_path], cover_url)
-                .map_err(|err| err.to_string())?;
-        }
-        Ok(res)
-    })
-    .await
-    .map_err(|err| err.to_string())?
-}
-
 pub(crate) fn offline_folder(
     app: &AppHandle,
     extension: &str,
@@ -1146,6 +1047,13 @@ pub async fn vbook_download_offline(
         let extension = store
             .get_installed(&book.extension)
             .map_err(|err| err.to_string())?;
+        if items.is_empty() {
+            return Err("Chưa chọn chương nào để tải.".into());
+        }
+        crate::reader_access::record(
+            &app, crate::reader_access::Allowance::Download, &book.extension, &book.url,
+            crate::reader_access::is_vip(&app),
+        )?;
         let prefs = preferences.unwrap_or_default();
         items.sort_by_key(|item| item.index);
         let _cooldown = wait_for_direct_download(&app, &extension, prefs, &state.cancel)?;
@@ -1209,6 +1117,7 @@ pub async fn vbook_export_chapters(
         if items.is_empty() {
             return Err("Chưa chọn chương nào để xuất.".to_owned());
         }
+        crate::reader_access::require_vip(&app)?;
         items.sort_by_key(|item| item.index);
         let safe_book = sanitize_filename_part(&book_title, "vBook");
         let comic = content_type_hint.as_deref() == Some("comic");

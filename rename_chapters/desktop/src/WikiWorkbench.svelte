@@ -77,6 +77,7 @@
   let chapterEditor: ReturnType<typeof WikiChapterEditor>;
   let chapterContent: HTMLDivElement;
   let requestedStart = 0;
+  let chapterPage = $state<number>();
   let chapterListScroll = 0;
   let chapterBook = $state.raw<WikiWork>();
   let chapters = $state.raw<WikiChapterPage>();
@@ -623,6 +624,7 @@
     chapterPending = true;
     try {
       chapters = await listWikiChapters(account.trim(), book.id, start);
+      chapterPage = Math.floor(chapters.start / chapters.page_size) + 1;
     } catch (cause) {
       chapterError = String(cause);
     } finally {
@@ -1109,7 +1111,24 @@
     {#if !wikiChapter && chapters}
       <BackButton label="Trang trước" disabled={chapterPending || chapters.start === 0}
         onclick={() => chapters && void readChapters(Math.max(0, chapters.start - chapters.page_size))} />
-      <small>Trang {Math.floor(chapters.start / chapters.page_size) + 1} / {Math.floor(chapters.last / chapters.page_size) + 1}</small>
+      {@const currentPage = Math.floor(chapters.start / chapters.page_size) + 1}
+      {@const lastPage = Math.floor(chapters.last / chapters.page_size) + 1}
+      {#if lastPage > 1}
+        <form class="wiki-chapter-page" onsubmit={event => {
+          event.preventDefault();
+          if (chapters && chapterPage !== undefined && chapterPage >= 1 && chapterPage <= lastPage && chapterPage !== currentPage) {
+            void readChapters((chapterPage - 1) * chapters.page_size);
+          }
+        }}>
+          <input type="number" inputmode="numeric" aria-label="Trang mục lục" min="1" max={lastPage}
+            bind:value={chapterPage} disabled={chapterPending} />
+          <span>/ {lastPage}</span>
+          <button type="submit" class="studio-icon-btn" aria-label="Đến trang" title="Đến trang"
+            disabled={chapterPending || chapterPage === undefined || chapterPage === currentPage}>
+            <StudioIcon name="forward_nav" size={17} />
+          </button>
+        </form>
+      {/if}
       <button type="button" class="studio-icon-btn" aria-label="Trang tiếp" title="Trang tiếp"
         disabled={chapterPending || chapters.start >= chapters.last}
         onclick={() => chapters && void readChapters(chapters.start + chapters.page_size)}><StudioIcon name="chevron" size={18} /></button>
@@ -1255,6 +1274,10 @@
 </dialog>
 
 <style>
+  .wiki-chapter-page { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  .wiki-chapter-page input { width: 6rem; min-height: 40px; }
+  .wiki-chapter-page span { white-space: nowrap; color: var(--muted); }
+
   .wiki-chapters { width: min(94vw, 680px); }
   .wiki-chapter-batch { width: min(94vw, 540px); }
   .wiki-chapter-batch .comparison-header > div { min-width: 0; }

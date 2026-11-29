@@ -423,6 +423,7 @@ pub async fn vbook_queue_add(
                 .get_installed(&book.extension)
                 .map_err(|err| err.to_string())?,
         );
+        let vip = crate::reader_access::is_vip(&app);
         let state = app.state::<VBookQueue>();
         let downloads = app.state::<VBookDownloadState>();
         let mut queue = state.0.lock().map_err(|_| "Hàng đợi đang bận.")?;
@@ -444,6 +445,14 @@ pub async fn vbook_queue_add(
         let start = !queue.running;
         if start && downloads.active.swap(true, Ordering::SeqCst) {
             return Err("Hãy chờ tác vụ xuất hoặc dọn dữ liệu hoàn tất.".into());
+        }
+        if let Err(error) = crate::reader_access::record(
+            &app, crate::reader_access::Allowance::Download, &book.extension, &book.url, vip,
+        ) {
+            if start {
+                downloads.active.store(false, Ordering::SeqCst);
+            }
+            return Err(error);
         }
         let id = queue.reuse_book_history_id(&book.extension, &book.url);
         let downloaded = offline::load(&folder).map_or(0, |book| book.chapters.len());

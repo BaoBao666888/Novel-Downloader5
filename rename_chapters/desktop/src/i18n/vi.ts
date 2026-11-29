@@ -52,6 +52,8 @@ export const vi = {
   'settings.language_hint': 'Thay đổi áp dụng ngay lập tức trên toàn bộ thanh điều hướng và hộp thoại chung.',
 
   'settings.section_appearance': 'Giao diện & Chuyển động',
+  'settings.ui_text_size': 'Cỡ chữ giao diện',
+  'settings.ui_text_auto': 'Tự động · 100%',
   'settings.theme_label': 'Chế độ màu',
   'settings.theme_system': 'Theo hệ thống',
   'settings.theme_light': 'Sáng',

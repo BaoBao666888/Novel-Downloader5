@@ -4060,7 +4060,7 @@
 
   .runner-badge {
     padding: 4px 10px;
-    font-size: 12px;
+    font-size: 0.8571rem;
   }
 
   .vbook-tabs {
@@ -4083,7 +4083,7 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 0.9286rem;
     font-weight: 600;
     transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
   }
@@ -4097,7 +4097,7 @@
   .tab-count {
     padding: 1px 6px;
     border-radius: 999px;
-    font-size: 11.5px;
+    font-size: 0.8214rem;
     background: var(--inset);
     color: var(--ink);
     border: 1px solid var(--line);
@@ -4147,7 +4147,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: 0.9286rem;
     color: var(--muted);
     padding: 0 4px;
     cursor: pointer;
@@ -4155,7 +4155,7 @@
 
   .filter-count {
     margin-left: auto;
-    font-size: 12.5px;
+    font-size: 0.8929rem;
     color: var(--muted);
   }
 
@@ -4238,7 +4238,7 @@
   }
 
   .ext-name {
-    font-size: 14.5px;
+    font-size: 1.0357rem;
     font-weight: 650;
     color: var(--ink);
     overflow-wrap: anywhere;
@@ -4249,14 +4249,14 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    font-size: 12px;
+    font-size: 0.8571rem;
     color: var(--muted);
     overflow-wrap: anywhere;
   }
 
   .ext-desc {
     margin: 0;
-    font-size: 12.5px;
+    font-size: 0.8929rem;
     line-height: 1.45;
     color: var(--muted);
     overflow-wrap: anywhere;
@@ -4275,7 +4275,7 @@
   .mini-action {
     min-height: 30px;
     padding: 4px 12px;
-    font-size: 12.5px;
+    font-size: 0.8929rem;
   }
 
 
@@ -4293,7 +4293,7 @@
     justify-content: center;
     gap: 12px;
     margin-top: 14px;
-    font-size: 13px;
+    font-size: 0.9286rem;
     color: var(--muted);
   }
 
@@ -4357,11 +4357,11 @@
   .country img { display: inline-block; vertical-align: middle; border-radius: 2px; }
   .inspector-title { flex: 1; min-width: 0; }
   .source-inspector .inspector-title h3 {
-    font: inherit; font-size: 17px; font-weight: 700; line-height: 1.3;
+    font: inherit; font-size: 1.2143rem; font-weight: 700; line-height: 1.3;
     display: block;
     overflow-wrap: anywhere;
   }
-  .inspector-title > span { color: var(--muted); font-size: 12px; }
+  .inspector-title > span { color: var(--muted); font-size: 0.8571rem; }
   .country { display: inline-block; margin-inline-start: 5px; }
   .inspector-source {
     margin-block: 10px 4px;
@@ -4377,12 +4377,12 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 0.9286rem;
   }
   .remove-source, .source-confirm .danger { color: var(--warning); }
   .source-confirm .danger:hover { background: var(--warning-bg); border-color: var(--warning-border); }
   .source-confirm { flex-wrap: wrap; justify-content: flex-end; padding-block: 6px; }
-  .source-confirm strong { flex: 1; font-size: 13px; }
+  .source-confirm strong { flex: 1; font-size: 0.9286rem; }
   .inspector-section { border-block-start: 1px solid var(--line); padding: 5px 0; margin: 0; }
   .inspector-section summary, .inspector-section h4 {
     display: flex;
@@ -4425,7 +4425,7 @@
   .setting-switch:checked { background: var(--selection); border-color: var(--accent); }
   .setting-switch:checked::before { transform: translateX(18px); background: var(--accent); }
   .connection-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .connection-fields label { display: grid; gap: 4px; font-size: 12px; font-weight: 650; }
+  .connection-fields label { display: grid; gap: 4px; font-size: 0.8571rem; font-weight: 650; }
   .connection-fields input { min-width: 0; width: 100%; }
   .storage-scope { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
   .storage-scope input { flex: 1; min-width: min(100%, 200px); }
@@ -4440,7 +4440,7 @@
   .storage-index-head, .storage-value-label, .storage-buttons {
     display: flex; align-items: center; justify-content: space-between; gap: 5px;
   }
-  .storage-index-head { font-size: 12px; }
+  .storage-index-head { font-size: 0.8571rem; }
   .storage-keys { display: grid; gap: 3px; max-height: 156px; overflow: auto; }
   .storage-keys button {
     min-width: 0;
@@ -4458,7 +4458,7 @@
   .storage-keys button:hover, .storage-keys button[aria-pressed='true'] { background: var(--selection); }
   .storage-editor { display: grid; align-content: start; gap: 5px; }
   .storage-editor :is(input, textarea) { min-width: 0; width: 100%; }
-  .storage-editor label { font-size: 12px; font-weight: 650; }
+  .storage-editor label { font-size: 0.8571rem; font-weight: 650; }
   .storage-buttons { justify-content: flex-end; }
   .inspector-footer { border-block-start: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
   @media (max-width: 520px) {
@@ -4522,7 +4522,7 @@
 
   .repo-url,
   .repo-stat {
-    font-size: 12px;
+    font-size: 0.8571rem;
     color: var(--muted);
     overflow-wrap: anywhere;
   }
@@ -4535,7 +4535,7 @@
 
   .direct-zip-box label {
     display: block;
-    font-size: 12.5px;
+    font-size: 0.8929rem;
     font-weight: 600;
     color: var(--muted);
   }
@@ -4552,13 +4552,13 @@
   }
 
   .config-row label {
-    font-size: 13px;
+    font-size: 0.9286rem;
     font-weight: 600;
   }
 
   .field-sub,
   .muted-hint {
-    font-size: 12px;
+    font-size: 0.8571rem;
     color: var(--muted);
     margin: 0;
   }
@@ -4792,7 +4792,7 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    font-size: 11.5px;
+    font-size: 0.8214rem;
     color: var(--muted);
     overflow: hidden;
   }
@@ -4830,7 +4830,7 @@
   }
 
   .explore-item-btn span {
-    font-size: 11.5px;
+    font-size: 0.8214rem;
     color: var(--muted);
     overflow-wrap: anywhere;
   }
@@ -4849,7 +4849,7 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-family: inherit;
-    font-size: 13px;
+    font-size: 0.9286rem;
     line-height: 1.5;
     max-height: 180px;
     overflow: auto;

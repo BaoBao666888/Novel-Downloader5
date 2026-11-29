@@ -55,7 +55,9 @@ pub async fn library_export_file(
     id: u32,
     zip_export: bool,
 ) -> Result<bool, String> {
-    run(window.app_handle().clone(), move |library, _| {
+    let app = window.app_handle().clone();
+    run(app.clone(), move |library, _| {
+        crate::reader_access::require_vip(&app)?;
         let source = library.lookup_path(id)?;
         let mut name = PathBuf::from(source.file_name().unwrap_or_default());
         if zip_export {

@@ -5,11 +5,12 @@
   import { exportRecognizedSubtitles, exportVideoSubtitles, type RecognizedSubtitleTrack, type SubtitleBookContext, type VideoCaptionEdits } from './studio';
   import { toast } from './toasts';
 
-  let { cues, current, display, edits, recognized, onSave, onSeek }: {
+  let { cues, current, display, edits, book, recognized, onSave, onSeek }: {
     cues: SubtitleCue[];
     current: number;
     display: (cue: SubtitleCue) => string;
     edits: VideoCaptionEdits;
+    book?: SubtitleBookContext;
     recognized?: { book: SubtitleBookContext; track: RecognizedSubtitleTrack };
     onSave: (value: VideoCaptionEdits) => Promise<void>;
     onSeek: (position: number) => void;
@@ -55,12 +56,13 @@
   }
 
   async function exportCues() {
+    if (!book) return;
     const text = cuesToWebVtt(cues, display);
     if (text === 'WEBVTT\n') return;
     exporting = true;
     error = '';
     try {
-      if (await exportVideoSubtitles(text)) {
+      if (await exportVideoSubtitles(text, book)) {
         toast('success', 'Đã xuất phụ đề.');
         exportOptions = false;
       }
@@ -107,7 +109,7 @@
     <h2>Lời phụ đề</h2>
     <button type="button" class="studio-icon-btn" aria-label="Xuất phụ đề" title="Xuất phụ đề (WebVTT)"
       aria-expanded={recognized ? exportOptions : undefined}
-      disabled={(!cues.length && !recognized) || exporting}
+      disabled={(!recognized && (!book || !cues.length)) || exporting}
       onclick={() => { if (recognized) exportOptions = !exportOptions; else void exportCues(); }}><StudioIcon name="download" size={18} /></button>
     <button type="button" class="studio-icon-btn" aria-label="Sửa từ" title="Sửa tên hoặc từ trong cả video" aria-pressed={replacement}
       onclick={() => { replacement = !replacement; editing = undefined; }}><StudioIcon name="edit" size={18} /></button>
@@ -115,7 +117,7 @@
   </header>
   {#if exportOptions && recognized}
     <div class="export-options" aria-label="Phạm vi xuất phụ đề">
-      <button class="button subtle" type="button" disabled={exporting || !cues.length} onclick={exportCues}>
+      <button class="button subtle" type="button" disabled={exporting || !book || !cues.length} onclick={exportCues}>
         <strong>Đoạn đang hiển thị</strong>
         <small>Gồm bản dịch và lời đã sửa</small>
       </button>
