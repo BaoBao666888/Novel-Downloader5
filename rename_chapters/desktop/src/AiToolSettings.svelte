@@ -56,9 +56,13 @@
 </script>
 
 <section class="ai-settings settings-content">
-  <h2>Công cụ AI</h2>
-  <div class="provider-settings">
-    <h3>{t('media.provider_list')}</h3>
+  <section class="provider-settings" aria-labelledby="installed-ai-heading">
+    <header>
+      <h2 id="installed-ai-heading">{t('media.provider_list')}</h2>
+      <button type="button" class="button icon-label" onclick={onInstall}>
+        <StudioIcon name="plus" size={17} /> {t('media.install_provider')}
+      </button>
+    </header>
     <div class="provider-actions">
       {#each providers ?? [] as provider (provider.id)}
         <button type="button" class="button subtle icon-label" onclick={() => onConfigure(provider.id)}>
@@ -67,11 +71,9 @@
       {:else}
         <p class="field-help">{t(providers ? 'media.no_provider' : 'media.loading_providers')}</p>
       {/each}
-      <button type="button" class="button icon-label" onclick={onInstall}>
-        <StudioIcon name="plus" size={17} /> {t('media.install_provider')}
-      </button>
     </div>
-  </div>
+  </section>
+  <h2 class="permissions-heading"><StudioIcon name="shield" size={18} /> {t('media.permissions_heading')}</h2>
   <p class="field-help">Quyền Toàn Thư viện áp dụng cho AI Chat và Reader. Quyền của truyện đang đọc cần bật thêm trong chat.</p>
   {#if error}<p role="alert" class="notice error">{error}</p>{/if}
   {#if loading}
@@ -97,6 +99,10 @@
 </section>
 
 <style>
+  .provider-settings header, .permissions-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .provider-settings header { justify-content: space-between; margin-bottom: 10px; }
+  .provider-settings h2, .permissions-heading { margin: 0; font-size: 1rem; }
+  .permissions-heading { margin-top: 20px; }
   .provider-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .provider-actions p { margin: 0; }
   .ai-settings { max-width: 680px; }

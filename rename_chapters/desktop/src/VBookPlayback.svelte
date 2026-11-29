@@ -35,7 +35,7 @@
   } from './vbook-playback';
   import {
     vbookFetchMediaResource,
-    vbookFetchSubtitle, getVideoCaptionEdits, saveVideoCaptionEdits, type SubtitleBookContext, type VideoCaptionEdits,
+    vbookFetchSubtitle, getVideoCaptionEdits, saveVideoCaptionEdits, type RecognizedSubtitleTrack, type SubtitleBookContext, type VideoCaptionEdits,
     vbookRegisterMedia,
     vbookReleaseMedia,
     type VBookTrackEntry,
@@ -209,6 +209,17 @@
 
   let panel = $state<HTMLElement>();
   let settings = $state<HTMLDialogElement>();
+  const settingGroups = [
+    { id: 'play', label: 'media.settings_play', icon: 'play' },
+    { id: 'captions', label: 'media.settings_captions', icon: 'captions' },
+    { id: 'narration', label: 'media.settings_narration', icon: 'headphones' },
+    { id: 'comments', label: 'media.settings_comments', icon: 'chat' },
+  ] as const;
+  let settingsGroup = $state<typeof settingGroups[number]['id']>('play');
+  const availableSettings = $derived(settingGroups.filter(group =>
+    group.id === 'play' || (!audioOnly && (group.id !== 'comments' || bulletSources.length))));
+  const activeSettings = $derived(availableSettings.some(group => group.id === settingsGroup) ? settingsGroup : 'play');
+
   let lyricsBox = $state<HTMLElement>();
   let loading = $state(false);
   let preparingCompat = $state(false);
@@ -231,6 +242,9 @@
   let lastDubSeek = 0;
   let captionLines = $state.raw<SubtitleCue[]>([]);
   let timedCaptions = $state.raw<SubtitleCue[]>([]);
+  let recognizedTrack = $state.raw<RecognizedSubtitleTrack>();
+  const transcriptTrack = $derived(caption === 'asr' && subtitleBook && recognizedTrack
+    ? { book: subtitleBook, track: recognizedTrack } : undefined);
   let recognized = $state.raw<SubtitleCue[]>([]);
   let speechCaptionsEnabled = $state(false);
   const speechLines = $derived(caption === 'asr' ? captionWindow(recognized, current, 0) : []);
@@ -1472,214 +1486,245 @@
       <h2 {id}>Cài đặt phát</h2>
       {@render control('close', 'Đóng', () => settings?.close())}
     </header>
-    <div class="media-settings-grid">
-      <h3>Hình và tiếng</h3>
-      {#if hlsLevels.length > 1}
-        <label>
-          Chất lượng (HLS)
-          <select bind:value={selectedHlsLevel}>
-            <option value={-1}>Tự động</option>
-            {#each hlsLevels as lvl (lvl.index)}
-              <option value={lvl.index}>{lvl.label}</option>
-            {/each}
-          </select>
-        </label>
-      {:else if dashQualities.length > 1}
-        <label>
-          Chất lượng (DASH)
-          <select bind:value={activeDashUrl}>
-            {#each dashQualities as q (q.url)}
-              <option value={q.url}>{q.label}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
-      <label>
-        Tốc độ
-        <select bind:value={$prefs.rate}>
-          {#each PREF_SPEEDS as rate}<option value={rate}>{rate}×</option>{/each}
-        </select>
-      </label>
-      <label>
-        Âm lượng
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step=".02"
-          aria-label="Âm lượng trong cài đặt"
-          class="studio-range" style:--range-fill={($prefs.volume * 100) + '%'}
-          bind:value={$prefs.volume}
-          oninput={() => (muted = false)}
-        />
-      </label>
-      {#if !audioOnly && (hlsAudio.length || audios.length || dashAudioFallback)}
-        <label>
-          Âm thanh
-          <select bind:value={audioChoice} onchange={() => { explicitAudio = true; dubAudible = false; }}>
-            <option value="original">Âm thanh gốc</option>
-            {#each hlsAudio as name, index}<option value={'hls:' + index}>{name}</option>{/each}
-            {#each audios as audio, index}<option value={'dub:' + index}>{audio.label}</option>{/each}
-          </select>
-        </label>
-      {/if}
+    <nav class="mode-switch media-settings-switch" aria-label={t('media.settings_groups')}>
+      {#each availableSettings as group (group.id)}
+        <button type="button" aria-pressed={activeSettings === group.id} onclick={() => { settingsGroup = group.id; }}>
+          <StudioIcon name={group.icon} size={16} /> {t(group.label)}
+        </button>
+      {/each}
+    </nav>
+    <div class="media-settings-body">
+      <section class="media-options" aria-label={t('media.settings_play')} hidden={activeSettings !== 'play'}>
+        <div class="media-settings-grid">
+          <h3>Hình và tiếng</h3>
+          {#if hlsLevels.length > 1}
+            <label>
+              Chất lượng (HLS)
+              <select bind:value={selectedHlsLevel}>
+                <option value={-1}>Tự động</option>
+                {#each hlsLevels as lvl (lvl.index)}
+                  <option value={lvl.index}>{lvl.label}</option>
+                {/each}
+              </select>
+            </label>
+          {:else if dashQualities.length > 1}
+            <label>
+              Chất lượng (DASH)
+              <select bind:value={activeDashUrl}>
+                {#each dashQualities as q (q.url)}
+                  <option value={q.url}>{q.label}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+          <label>
+            Tốc độ
+            <select bind:value={$prefs.rate}>
+              {#each PREF_SPEEDS as rate}<option value={rate}>{rate}×</option>{/each}
+            </select>
+          </label>
+          <label>
+            Âm lượng
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step=".02"
+              aria-label="Âm lượng trong cài đặt"
+              class="studio-range" style:--range-fill={($prefs.volume * 100) + '%'}
+              bind:value={$prefs.volume}
+              oninput={() => (muted = false)}
+            />
+          </label>
+          {#if !audioOnly && (hlsAudio.length || audios.length || dashAudioFallback)}
+            <label>
+              Âm thanh
+              <select bind:value={audioChoice} onchange={() => { explicitAudio = true; dubAudible = false; }}>
+                <option value="original">Âm thanh gốc</option>
+                {#each hlsAudio as name, index}<option value={'hls:' + index}>{name}</option>{/each}
+                {#each audios as audio, index}<option value={'dub:' + index}>{audio.label}</option>{/each}
+              </select>
+            </label>
+          {/if}
+        </div>
+        <div class="media-settings-grid">
+          <h3>Tự động</h3>
+          <label class="media-checkbox">
+            <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.autoplay} /> Phát ngay khi mở
+          </label>
+          <label class="media-checkbox">
+            <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.preload} /> Đệm trước dữ liệu
+          </label>
+          {#if !audioOnly}
+            <label class="media-checkbox">
+              <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.next} /> Tự phát tập sau
+            </label>
+          {/if}
+          {#if parsedSkips.length}
+            <label class="media-checkbox">
+              <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.autoSkip} /> Tự bỏ qua đoạn dạo/kết thúc
+            </label>
+          {/if}
+          {#if audioOnly}
+            <label>
+              Lặp lại
+              <select bind:value={$prefs.repeat}>
+                <option value="off">Tắt</option>
+                <option value="one">Bài đang phát</option>
+                <option value="all">Cả danh sách</option>
+              </select>
+            </label>
+          {/if}
+        </div>
+      </section>
       {#if !audioOnly}
-        <div class="caption-tools">
+        <section class="media-options" aria-label={t('media.settings_captions')} hidden={activeSettings !== 'captions'}>
+          <div class="media-settings-grid">
+            <h3>Luồng và bản dịch</h3>
+            <div class="caption-tools">
+              <button type="button" class="button subtle icon-label" onclick={() => captionInput?.click()}>
+                <StudioIcon name="plus" size={17} /> {t('media.attach_caption')}
+              </button>
+              <input type="file" hidden accept=".vtt,.srt,.ass,.ssa" bind:this={captionInput} onchange={event => {
+                const input = event.currentTarget;
+                const file = input.files?.[0];
+                input.value = '';
+                void attachCaption(file);
+              }} />
+              {#if importedCaption}
+                <button type="button" class="studio-icon-btn" title={t('media.remove_caption')}
+                  aria-label={t('media.remove_caption')} onclick={removeImportedCaption}><StudioIcon name="close" size={17} /></button>
+              {/if}
+              {#if !anyCaptions}<small>{t('media.no_captions')}</small>{/if}
+            </div>
+            {#if anyCaptions}
+              <label>
+                Luồng phụ đề
+                <select bind:value={caption}>
+                  {#each tracks as track, index}<option value={'file:' + index}>{track.label}</option>{/each}
+                  {#each hlsCaptions as name, index}<option value={'hls:' + index}>{name}</option>{/each}
+                  {#if speechCaptionsEnabled}<option value="asr">{t('media.asr_track')}</option>{/if}
+                </select>
+              </label>
+              <div class="media-translation">
+                <span>Dịch phụ đề</span>
+                <ReaderTranslateButton {active} extension={sourceExtension} scopeBook={sourceBook + ':subtitles'}
+                  sourceLanguage={chineseCaptions ? 'zh' : captionLanguage} allowSubtitleBuiltins={chineseCaptions} chapterIdentity={caption} text={subtitleCorpus}
+                  kind="subtitles" stickyOnce controlLabel="Dịch phụ đề" mediaSelection={captionEdits.translation}
+                  onApply={subtitleBook && captionEditGeneration !== undefined ? selection => {
+                    void storeCaptionEdits({ ...captionEdits, translation: selection }).catch(cause => toast('error', String(cause)));
+                  } : undefined}
+                  onProgress={(count, total) => { subtitleProgress = { count, total }; }}
+                  onPending={pending => { translatingSubtitles = pending; }} onResult={(values, _, selection) => {
+                    const key = JSON.stringify(selection ?? null);
+                    if (!selection || key !== subtitleTrackSettings || subtitleTranslations.size > 5000) {
+                      subtitleTrackSettings = key;
+                      subtitleTranslations = values;
+                    } else {
+                      subtitleTranslations = new Map([...subtitleTranslations, ...values]);
+                    }
+                  }} />
+                {#if translatingSubtitles && subtitleProgress.total}
+                  <small aria-live="polite">Đang dịch {subtitleProgress.count}/{subtitleProgress.total} câu</small>
+                {/if}
+              </div>
+              {#if caption}
+                <button type="button" class="button subtle icon-label" disabled={!timedCorpus.length && !transcriptTrack} onclick={openTranscript}>
+                  <StudioIcon name="reader" size={17} /> Lời phụ đề
+                </button>
+              {/if}
+            {/if}
+          </div>
+          {#if anyCaptions}
+            <div class="media-settings-grid">
+              <h3>Hiển thị</h3>
+              <label class="media-checkbox wide">
+                <input type="checkbox" class="preference-switch" role="switch" bind:checked={captionsShown} />
+                Hiện phụ đề trên video
+              </label>
+              <label>
+                Cỡ phụ đề
+                <select value={captionAppearance.size} onchange={event => captionStyle({ size: event.currentTarget.value as CaptionSize })}>
+                  <option value="sm">Nhỏ</option>
+                  <option value="md">Vừa</option>
+                  <option value="lg">Lớn</option>
+                  <option value="xl">Rất lớn</option>
+                </select>
+              </label>
+              <label>
+                Màu phụ đề
+                <select value={captionAppearance.color} onchange={event => captionStyle({ color: event.currentTarget.value as Prefs['captionColor'] })}>
+                  <option value="white">Trắng</option>
+                  <option value="gold">Vàng nhạt</option>
+                </select>
+              </label>
+              <label>
+                Nền phụ đề
+                <select value={captionAppearance.background} onchange={event => captionStyle({ background: event.currentTarget.value as Prefs['captionBg'] })}>
+                  <option value="blur">Mờ tối</option>
+                  <option value="solid">Đen đặc</option>
+                  <option value="none">Trong suốt</option>
+                </select>
+              </label>
+            </div>
+          {/if}
+          {#if !originalCaptions && effectiveSource}
+            <div class="media-settings-grid">
+              {#key captionScope}
+                <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media}
+                  active={active && (Boolean(external) || !preparingCompat)}
+                  conversionKey={external ? undefined : convertedMedia} trackIdentity={selected?.title}
+                  hlsTrack={external ? -1 : hlsCaptionTrack}
+                  bind:cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={(cues, track) => { recognized = cues; recognizedTrack = track; }} />
+              {/key}
+            </div>
+          {/if}
+        </section>
+        <section class="media-options" aria-label={t('media.settings_narration')} hidden={activeSettings !== 'narration'}>
+          {#if anyCaptions && caption}
+            <VideoNarration {media} cues={timedCorpus} translations={subtitleTranslations} translationPending={translatingSubtitles}
+              volume={muted ? 0 : $prefs.volume} {locale} onActive={value => { narrationActive = value; }} />
+          {:else}
+            <p class="field-help">Chọn hoặc tạo phụ đề để bật thuyết minh.</p>
+          {/if}
           <button type="button" class="button subtle icon-label" onclick={openVoiceSettings}>
             <StudioIcon name="settings" size={17} /> {t('media.voice_settings')}
           </button>
-          <button type="button" class="button subtle icon-label" onclick={() => captionInput?.click()}>
-            <StudioIcon name="plus" size={17} /> {t('media.attach_caption')}
-          </button>
-          <input type="file" hidden accept=".vtt,.srt,.ass,.ssa" bind:this={captionInput} onchange={event => {
-            const input = event.currentTarget;
-            const file = input.files?.[0];
-            input.value = '';
-            void attachCaption(file);
-          }} />
-          {#if importedCaption}
-            <button type="button" class="studio-icon-btn" title={t('media.remove_caption')}
-              aria-label={t('media.remove_caption')} onclick={removeImportedCaption}><StudioIcon name="close" size={17} /></button>
-          {/if}
-          {#if !anyCaptions}<small>{t('media.no_captions')}</small>{/if}
-        </div>
-        {#if !originalCaptions && effectiveSource}
-          <label class="media-checkbox">
-            <input type="checkbox" class="preference-switch" role="switch" bind:checked={$prefs.cacheCaptionData} />
-            {t('media.asr_cache')}
-          </label>
-          {#key captionScope}
-            <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media}
-              active={active && (Boolean(external) || !preparingCompat)}
-              conversionKey={external ? undefined : convertedMedia} trackIdentity={selected?.title}
-              hlsTrack={external ? -1 : hlsCaptionTrack}
-              cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={cues => { recognized = cues; }} />
-          {/key}
+        </section>
+        {#if bulletSources.length}
+          <section class="media-options" aria-label={t('media.settings_comments')} hidden={activeSettings !== 'comments'}>
+            <div class="media-settings-grid">
+              <h3>Bình luận chạy</h3>
+              <label class="media-checkbox">
+                <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.bullets} /> Hiện bình luận
+              </label>
+              <label>Nguồn bình luận
+                <select bind:value={bulletSource}>
+                  {#each bulletSources as feed, index}<option value={index}>{feed.label}</option>{/each}
+                </select>
+              </label>
+              <div class="media-translation">
+                <span>Dịch bình luận chạy</span>
+                <ReaderTranslateButton extension={sourceExtension} scopeBook={sourceBook + ':danmaku'}
+                  sourceLanguage={bulletLanguage} text={bulletCorpus} kind="danmaku" stickyOnce controlLabel="Dịch bình luận chạy"
+                  onResult={values => { danmakuTranslations = new Map([...danmakuTranslations, ...values]); }}
+                  onOriginal={() => { danmakuTranslations = new Map(); }} />
+              </div>
+              {#if bulletMessage}<p role="status">{bulletMessage}</p>{/if}
+            </div>
+          </section>
         {/if}
-      {/if}
-      {#if anyCaptions}
-        <h3>Phụ đề</h3>
-        <label>
-          Phụ đề
-          <select bind:value={caption}>
-            {#each tracks as track, index}<option value={'file:' + index}>{track.label}</option>{/each}
-            {#each hlsCaptions as name, index}<option value={'hls:' + index}>{name}</option>{/each}
-            {#if speechCaptionsEnabled}<option value="asr">{t('media.asr_track')}</option>{/if}
-          </select>
-        </label>
-        <div class="media-translation">
-          <span>Dịch phụ đề đang chọn</span>
-          <ReaderTranslateButton {active} extension={sourceExtension} scopeBook={sourceBook + ':subtitles'}
-            sourceLanguage={chineseCaptions ? 'zh' : captionLanguage} allowSubtitleBuiltins={chineseCaptions} chapterIdentity={caption} text={subtitleCorpus}
-            kind="subtitles" stickyOnce controlLabel="Dịch phụ đề" mediaSelection={captionEdits.translation}
-            onApply={subtitleBook && captionEditGeneration !== undefined ? selection => {
-              void storeCaptionEdits({ ...captionEdits, translation: selection }).catch(cause => toast('error', String(cause)));
-            } : undefined}
-            onProgress={(count, total) => { subtitleProgress = { count, total }; }}
-            onPending={pending => { translatingSubtitles = pending; }} onResult={(values, _, selection) => {
-              const key = JSON.stringify(selection ?? null);
-              if (!selection || key !== subtitleTrackSettings || subtitleTranslations.size > 5000) {
-                subtitleTrackSettings = key;
-                subtitleTranslations = values;
-              } else {
-                subtitleTranslations = new Map([...subtitleTranslations, ...values]);
-              }
-            }} />
-          {#if translatingSubtitles && subtitleProgress.total}
-            <small aria-live="polite">Đang dịch {subtitleProgress.count}/{subtitleProgress.total} câu</small>
-          {/if}
-        </div>
-        <label class="media-checkbox">
-          <input type="checkbox" class="preference-switch" role="switch" bind:checked={captionsShown} />
-          Hiện phụ đề trên video
-        </label>
-        {#if caption}
-          <button type="button" class="button subtle icon-label" disabled={!timedCorpus.length} onclick={openTranscript}>
-            <StudioIcon name="reader" size={17} /> Lời phụ đề
-          </button>
-          <VideoNarration {media} cues={timedCorpus} translations={subtitleTranslations} translationPending={translatingSubtitles}
-            volume={muted ? 0 : $prefs.volume} {locale} onActive={value => { narrationActive = value; }} onVoiceSettings={openVoiceSettings} />
-        {/if}
-        <label>
-          Cỡ phụ đề
-          <select value={captionAppearance.size} onchange={event => captionStyle({ size: event.currentTarget.value as CaptionSize })}>
-            <option value="sm">Nhỏ</option>
-            <option value="md">Vừa</option>
-            <option value="lg">Lớn</option>
-            <option value="xl">Rất lớn</option>
-          </select>
-        </label>
-        <label>
-          Màu phụ đề
-          <select value={captionAppearance.color} onchange={event => captionStyle({ color: event.currentTarget.value as Prefs['captionColor'] })}>
-            <option value="white">Trắng</option>
-            <option value="gold">Vàng nhạt</option>
-          </select>
-        </label>
-        <label>
-          Nền phụ đề
-          <select value={captionAppearance.background} onchange={event => captionStyle({ background: event.currentTarget.value as Prefs['captionBg'] })}>
-            <option value="blur">Mờ tối</option>
-            <option value="solid">Đen đặc</option>
-            <option value="none">Trong suốt</option>
-          </select>
-        </label>
-      {/if}
-      {#if bulletSources.length && !audioOnly}
-        <h3>Bình luận chạy</h3>
-        <label class="media-checkbox">
-          <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.bullets} /> Hiện bình luận
-        </label>
-        <label>Nguồn bình luận
-          <select bind:value={bulletSource}>
-            {#each bulletSources as feed, index}<option value={index}>{feed.label}</option>{/each}
-          </select>
-        </label>
-        <div class="media-translation">
-          <span>Dịch bình luận chạy</span>
-          <ReaderTranslateButton extension={sourceExtension} scopeBook={sourceBook + ':danmaku'}
-            sourceLanguage={bulletLanguage} text={bulletCorpus} kind="danmaku" stickyOnce controlLabel="Dịch bình luận chạy"
-            onResult={values => { danmakuTranslations = new Map([...danmakuTranslations, ...values]); }}
-            onOriginal={() => { danmakuTranslations = new Map(); }} />
-        </div>
-        {#if bulletMessage}<p role="status">{bulletMessage}</p>{/if}
-      {/if}
-      <h3>Tự động</h3>
-      <label class="media-checkbox">
-        <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.autoplay} /> Phát ngay khi mở
-      </label>
-      <label class="media-checkbox">
-        <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.preload} /> Đệm trước dữ liệu
-      </label>
-      {#if !audioOnly}
-        <label class="media-checkbox">
-          <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.next} /> Tự phát tập sau
-        </label>
-      {/if}
-      {#if parsedSkips.length}
-        <label class="media-checkbox">
-          <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.autoSkip} /> Tự bỏ qua đoạn dạo/kết thúc
-        </label>
-      {/if}
-      {#if audioOnly}
-        <label>
-          Lặp lại
-          <select bind:value={$prefs.repeat}>
-            <option value="off">Tắt</option>
-            <option value="one">Bài đang phát</option>
-            <option value="all">Cả danh sách</option>
-          </select>
-        </label>
       {/if}
     </div>
   </dialog>
 </section>
 
-<VideoTranscript bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits}
+<VideoTranscript bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits} recognized={transcriptTrack}
   onSave={storeCaptionEdits} onSeek={position => { if (media) media.currentTime = position; }} />
 
 <style>
   .caption-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .caption-tools input[hidden] { display: none; }
   .caption-tools small { color: var(--muted); inline-size: 100%; }
   .studio-player {
     position: relative;
@@ -1746,7 +1791,8 @@
     transform: translateX(var(--bullet-travel)); color: var(--bullet-color); white-space: nowrap;
     text-shadow: 0 1px 3px #000, 0 0 5px #000; font-size: clamp(.78rem, 2.4cqw, 1.16rem); font-weight: 650; }
   .bullet-overlay .fixed-bullet { inset-inline-start: 50%; transform: translateX(-50%); }
-  .media-translation { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .media-translation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .media-translation small { flex-basis: 100%; }
   .captions-overlay {
     position: absolute; inset-inline: 5%; inset-block-end: 7%; z-index: 1; display: grid;
     justify-items: center; gap: 3px; text-align: center; pointer-events: none; white-space: pre-wrap;
@@ -2120,9 +2166,18 @@
     display: none;
   }
   .media-settings {
-    width: min(520px, calc(100% - 24px));
+    width: min(620px, calc(100% - 24px));
+    max-height: min(82dvh, 720px);
     color: var(--ink);
   }
+  .media-settings[open] { display: flex; flex-direction: column; overflow: hidden; }
+  .media-heading h2 { margin: 0; }
+  .media-settings-switch { align-self: start; margin-block: 12px; flex-wrap: wrap; }
+  .media-settings-body { min-height: 0; overflow: auto; }
+  .media-options { display: grid; gap: 16px; }
+  .media-options[hidden] { display: none; }
+  .media-options > button { justify-self: start; }
+  .media-options p { margin: 0; }
   .media-heading {
     display: flex;
     align-items: center;
@@ -2133,8 +2188,9 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
     gap: 12px;
-    margin-block-start: 14px;
+    align-items: center;
   }
+  .media-settings-grid .wide { grid-column: 1 / -1; }
   .media-settings-grid h3 { grid-column: 1 / -1; margin: 0; padding-bottom: 5px; border-bottom: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
   .media-settings-grid label {
     display: grid;

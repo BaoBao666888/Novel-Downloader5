@@ -1670,6 +1670,7 @@ export const exportVideoSubtitles = (text: string) =>
 export type SubtitleBookContext = { extension: string; book_url: string; chapter_url: string; title: string; book_title: string };
 export type OfflineAsrStatus = { supported: boolean; ready: boolean; bytes: number };
 type OfflineAsrClip = { track: string; language: string; window: number };
+export type RecognizedSubtitleTrack = Omit<OfflineAsrClip, 'window'> & { windows: number };
 type OfflineAsrCue = { start: number; end: number; text: string };
 export const offlineAsrStatus = () => invoke<OfflineAsrStatus>('offline_asr_status');
 export const offlineAsrInstall = () => invoke<OfflineAsrStatus>('offline_asr_install');
@@ -1679,6 +1680,8 @@ export const offlineAsrWindow = (book: SubtitleBookContext, clip: OfflineAsrClip
   invoke<OfflineAsrCue[]>('offline_asr_window', { book, clip, url, session, generation, headers, conversionKey });
 export const offlineAsrCached = (book: SubtitleBookContext, clip: OfflineAsrClip) =>
   invoke<{ generation: number; cues: OfflineAsrCue[] | null }>('offline_asr_cached', { book, clip });
+export const exportRecognizedSubtitles = (book: SubtitleBookContext, track: RecognizedSubtitleTrack) =>
+  invoke<number | null>('offline_asr_export', { book, track });
 export const offlineAsrDecode = (book: SubtitleBookContext, clip: OfflineAsrClip, generation: number, pcm: string, session?: string) =>
   invoke<OfflineAsrCue[]>('offline_asr_decode', { book, clip, generation, pcm, session });
 export type VideoCaptionEdits = {

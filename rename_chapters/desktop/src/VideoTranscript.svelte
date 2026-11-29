@@ -2,14 +2,15 @@
   import StudioIcon from './StudioIcon.svelte';
   import { mediaTime } from './vbook-playback';
   import { cuesToWebVtt, subtitleCueId, type SubtitleCue } from './video-subtitles';
-  import { exportVideoSubtitles, type VideoCaptionEdits } from './studio';
+  import { exportRecognizedSubtitles, exportVideoSubtitles, type RecognizedSubtitleTrack, type SubtitleBookContext, type VideoCaptionEdits } from './studio';
   import { toast } from './toasts';
 
-  let { cues, current, display, edits, onSave, onSeek }: {
+  let { cues, current, display, edits, recognized, onSave, onSeek }: {
     cues: SubtitleCue[];
     current: number;
     display: (cue: SubtitleCue) => string;
     edits: VideoCaptionEdits;
+    recognized?: { book: SubtitleBookContext; track: RecognizedSubtitleTrack };
     onSave: (value: VideoCaptionEdits) => Promise<void>;
     onSeek: (position: number) => void;
   } = $props();
@@ -23,6 +24,7 @@
   let to = $state('');
   let busy = $state(false);
   let exporting = $state(false);
+  let exportOptions = $state(false);
   let error = $state('');
   let page = $state(0);
   const pageSize = 100;
@@ -35,6 +37,7 @@
     search = '';
     editing = undefined;
     replacement = false;
+    exportOptions = false;
     error = '';
     const index = cues.findIndex(cue => cue.end > current);
     page = Math.floor(Math.max(0, index) / pageSize);
@@ -55,8 +58,26 @@
     const text = cuesToWebVtt(cues, display);
     if (text === 'WEBVTT\n') return;
     exporting = true;
+    error = '';
     try {
-      if (await exportVideoSubtitles(text)) toast('success', 'Đã xuất phụ đề.');
+      if (await exportVideoSubtitles(text)) {
+        toast('success', 'Đã xuất phụ đề.');
+        exportOptions = false;
+      }
+    } catch (issue) { error = String(issue); }
+    finally { exporting = false; }
+  }
+
+  async function exportRecognized() {
+    if (!recognized) return;
+    exporting = true;
+    error = '';
+    try {
+      const count = await exportRecognizedSubtitles(recognized.book, recognized.track);
+      if (count !== null) {
+        toast('success', `Đã xuất ${count.toLocaleString('vi-VN')} câu phụ đề.`);
+        exportOptions = false;
+      }
     } catch (issue) { error = String(issue); }
     finally { exporting = false; }
   }
@@ -84,12 +105,26 @@
 <dialog bind:this={dialog} class="transcript" aria-label="Lời phụ đề">
   <header>
     <h2>Lời phụ đề</h2>
-    <button type="button" class="studio-icon-btn" aria-label="Xuất phụ đề hiện có" title="Xuất phụ đề hiện có (WebVTT)"
-      disabled={!cues.length || exporting} onclick={exportCues}><StudioIcon name="download" size={18} /></button>
+    <button type="button" class="studio-icon-btn" aria-label="Xuất phụ đề" title="Xuất phụ đề (WebVTT)"
+      aria-expanded={recognized ? exportOptions : undefined}
+      disabled={(!cues.length && !recognized) || exporting}
+      onclick={() => { if (recognized) exportOptions = !exportOptions; else void exportCues(); }}><StudioIcon name="download" size={18} /></button>
     <button type="button" class="studio-icon-btn" aria-label="Sửa từ" title="Sửa tên hoặc từ trong cả video" aria-pressed={replacement}
       onclick={() => { replacement = !replacement; editing = undefined; }}><StudioIcon name="edit" size={18} /></button>
     <button type="button" class="studio-icon-btn" aria-label="Đóng" onclick={() => dialog.close()}><StudioIcon name="close" /></button>
   </header>
+  {#if exportOptions && recognized}
+    <div class="export-options" aria-label="Phạm vi xuất phụ đề">
+      <button class="button subtle" type="button" disabled={exporting || !cues.length} onclick={exportCues}>
+        <strong>Đoạn đang hiển thị</strong>
+        <small>Gồm bản dịch và lời đã sửa</small>
+      </button>
+      <button class="button subtle" type="button" disabled={exporting} onclick={exportRecognized}>
+        <strong>Lời gốc đã nhận dạng</strong>
+        <small>Mọi đoạn đã lưu của video</small>
+      </button>
+    </div>
+  {/if}
   <input type="search" placeholder="Tìm lời phụ đề…" aria-label="Tìm lời phụ đề" bind:value={search} oninput={() => { page = 0; }} />
   {#if error}<p role="alert" class="notice error">{error}</p>{/if}
   {#if replacement}
@@ -147,6 +182,9 @@
   header, footer, li, .line-editor > div, .replacement { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   h2 { margin: 0; flex: 1; font-size: 1.12rem; }
   footer { justify-content: center; }
+  .export-options { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--inset); border-radius: var(--radius-sm); }
+  .export-options button { flex: 1 1 13rem; display: grid; justify-items: start; gap: 2px; text-align: start; padding: 8px; }
+  .export-options small { font-weight: 400; }
   .transcript-lines { overflow: auto; min-height: 0; gap: 0; }
   .line { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 8px 2px; border-block-end: 1px solid var(--line); }
   .line.current { background: var(--selection); }

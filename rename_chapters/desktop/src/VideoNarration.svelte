@@ -3,11 +3,10 @@
   import { extensionSpeechLimits } from './reader-listening';
   import { offlineTtsStatus, offlineTtsSynthesize, vbookGetSnapshot, vbookTtsSynthesize, vbookTtsVoices,
     type InstalledExtension, type OfflineVoiceStatus, type VBookTtsVoice } from './studio';
-  import StudioIcon from './StudioIcon.svelte';
   import type { AppLocale } from './ui-prefs';
   import { captionWindow, type SubtitleCue } from './video-subtitles';
 
-  let { media, cues, translations, translationPending, volume, locale, onActive, onVoiceSettings }: {
+  let { media, cues, translations, translationPending, volume, locale, onActive }: {
     media?: HTMLMediaElement;
     cues: SubtitleCue[];
     translations: Map<string, string>;
@@ -15,7 +14,6 @@
     volume: number;
     locale: AppLocale;
     onActive: (active: boolean) => void;
-    onVoiceSettings: () => void;
   } = $props();
 
   const t = (key: I18nKey) => translate(locale, key);
@@ -242,9 +240,6 @@
     {/if}
     {#if loading}<small role="status">{t('media.loading_voice')}</small>{/if}
     {#if issue}<small role="alert">{issue}</small>{/if}
-    <button class="button subtle icon-label" type="button" onclick={onVoiceSettings}>
-      <StudioIcon name="settings" size={17} /> {t('media.voice_settings')}
-    </button>
   {/if}
 </section>
 
@@ -254,6 +249,5 @@
   .narration-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 9px; }
   .narration-fields label { display: grid; gap: 5px; }
   .narration-fields select { min-width: 0; }
-  .narration button { justify-self: start; }
   small { color: var(--muted); }
 </style>

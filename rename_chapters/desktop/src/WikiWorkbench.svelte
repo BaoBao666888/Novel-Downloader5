@@ -1,9 +1,8 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
-  import { extensionsForUrl } from "./vbook-url";
   import BackButton from './BackButton.svelte';
-  import WikiTitleComparisonPanel from './WikiTitleComparison.svelte';
+  import WikiSourceLinks from './WikiSourceLinks.svelte';
   import WikiChapterEditor from './WikiChapterEditor.svelte';
   import BookCover from './BookCover.svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -11,7 +10,7 @@
   import { observeToast } from './toast-effect.svelte';
   import { toast } from './toasts';
   import {
-    applyWikiCheckedCount, compareWikiChapterTitles, type WikiTitleComparison,
+    applyWikiCheckedCount,
     cancelWikiSync,
     discardWikiDetailBatch,
     getUploadRuntimeStatus, getUploadSessionStatus, checkUploadSession,
@@ -26,7 +25,6 @@
     sharedBrowserOpen,
     syncWikiWorks,
     updateWikiBookMeta,
-    vbookGetSnapshot, vbookToc, type InstalledExtension, type VBookTocItem,
     type WikiBatchKind,
     type WikiDetailProgress,
     type WikiWork,
@@ -52,7 +50,7 @@
   let accountDraft = $state('');
   let address = $state('');
   let view = $state<WikiWorks | null>(null);
-  let busy = $state<'load' | 'import' | 'sync' | 'remove' | 'open' | 'detail' | 'detail-batch' | 'discard-batch' | 'apply-count' | 'compare-source' | 'compare-titles' | 'save' | null>(null);
+  let busy = $state<'load' | 'import' | 'sync' | 'remove' | 'open' | 'detail' | 'detail-batch' | 'discard-batch' | 'apply-count' | 'save' | null>(null);
   let stopping = $state(false);
   let error = $state('');
   let notice = $state('');
@@ -74,7 +72,7 @@
   let countDialog: HTMLDialogElement;
   let menu: HTMLDivElement;
   let menuRow = $state<WikiWork | null>(null);
-  let compareDialog: HTMLDialogElement;
+  let linkedSources: ReturnType<typeof WikiSourceLinks>;
   let chaptersDialog: HTMLDialogElement;
   let chapterEditor: ReturnType<typeof WikiChapterEditor>;
   let chapterContent: HTMLDivElement;
@@ -267,11 +265,6 @@
     return chapters?.rows.filter(item => !search || item.title.toLocaleLowerCase('vi').includes(search)
       || String(item.number) === search) ?? [];
   });
-  let sourceChoices = $state<{ url: string; ext: InstalledExtension }[]>([]);
-  let sourceChoice = $state(0);
-  let sourceResult = $state.raw<{ count: number; from: number; excerpt: VBookTocItem[]; titles: string[] }>();
-  let titleComparison = $state.raw<WikiTitleComparison>();
-  let sourceError = $state('');
   let batchKind = $state<WikiBatchKind>('detail');
   const modeLabels: Record<WikiBatchKind, string> = {
     detail: 'Tải chi tiết', count: 'So số chương', volumes: 'Quét tên quyển',
@@ -594,12 +587,11 @@
     detailDialog?.showModal();
   }
 
+  const draftSourceLinks = $derived(draftLinks.split(/\r?\n/).map(item => item.trim()).filter(Boolean));
+
   function saveDetailMeta() {
     if (!detailRow) return;
-    const links = draftLinks
-      .split(/\r?\n/)
-      .map((item) => item.trim())
-      .filter(Boolean);
+    const links = draftSourceLinks;
     const id = detailRow.id;
     return run('save', async () => {
       view = await updateWikiBookMeta(account.trim(), id, draftNotes, links);
@@ -663,65 +655,6 @@
     if (!url) return;
     chaptersDialog.close();
     void openInBrowser(edit ? url + '/chinh-sua' : url, item?.title || book?.title);
-  }
-
-  function openSourceComparison() {
-    const book = detailRow;
-    if (!book) return;
-    sourceResult = undefined;
-    titleComparison = undefined;
-    sourceError = '';
-    sourceChoices = [];
-    sourceChoice = 0;
-    compareDialog.showModal();
-    void run('compare-source', async () => {
-      const sources = (await vbookGetSnapshot()).installed.filter(ext => ext.scripts.toc);
-      sourceChoices = book.extra_links.flatMap(link => {
-        try {
-          const url = new URL(link);
-          if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return [];
-          return extensionsForUrl(url, sources).map(ext => ({ url: url.href, ext }));
-        } catch { return []; }
-      });
-    });
-  }
-
-  function compareSource() {
-    const book = detailRow;
-    const choice = sourceChoices[sourceChoice];
-    if (!book || !choice) return;
-    sourceError = '';
-    sourceResult = undefined;
-    titleComparison = undefined;
-    void run('compare-source', async () => {
-      try {
-        const items = await vbookToc(choice.ext.id, choice.url);
-        const chapters = items.filter(item => item.item_type !== 'section' && item.url);
-        if (!chapters.length) {
-          sourceError = 'Nguồn chưa trả về mục lục.';
-          return;
-        }
-        const from = book.chapter_count === null ? 0 : Math.max(0, Math.min(chapters.length, book.chapter_count) - 2);
-        sourceResult = { count: chapters.length, from, excerpt: chapters.slice(from, from + 7), titles: chapters.map(chapter => chapter.name) };
-      } catch (cause) {
-        sourceError = String(cause);
-      }
-    });
-  }
-
-  function compareTitles() {
-    const book = detailRow;
-    const titles = sourceResult?.titles;
-    if (!book?.url || !titles) return;
-    titleComparison = undefined;
-    sourceError = '';
-    void run('compare-titles', async () => {
-      try {
-        titleComparison = await compareWikiChapterTitles(account.trim(), book.id, titles);
-      } catch (cause) {
-        sourceError = String(cause);
-      }
-    });
   }
 
   function refreshDetail() {
@@ -1023,54 +956,8 @@
   </footer>
 </dialog>
 
-<dialog class="wiki-source-comparison" bind:this={compareDialog} aria-labelledby="wiki-comparison-title"
-  oncancel={event => { if (busy === 'compare-source' || busy === 'compare-titles') event.preventDefault(); }}>
-  <header class="comparison-header">
-    <div><h2 id="wiki-comparison-title">Đối chiếu nguồn</h2><small>{detailRow?.title}</small></div>
-    <button type="button" class="studio-icon-btn" aria-label="Đóng" disabled={busy === 'compare-source' || busy === 'compare-titles'} onclick={() => compareDialog.close()}><StudioIcon name="close" /></button>
-  </header>
-  {#if busy === 'compare-source'}
-    <Skeleton variant="lines" />
-  {:else if !sourceChoices.length}
-    <p>Chưa có nguồn đã cài hỗ trợ mục lục cho các link của truyện này.</p>
-  {:else}
-    <label class="comparison-source">Link nguồn
-      <select bind:value={sourceChoice} disabled={busy === 'compare-titles'} onchange={() => { sourceResult = undefined; titleComparison = undefined; sourceError = ''; }}>
-        {#each sourceChoices as choice, index}<option value={index}>{choice.ext.name} · {choice.url}</option>{/each}
-      </select>
-    </label>
-    {#if sourceError}<p class="notice error">{sourceError}</p>{/if}
-    {#if sourceResult}
-      <div class="comparison-counters">
-        <div><small>Wikidich đã lưu</small><strong>{detailRow?.chapter_count ?? '—'}</strong></div>
-        <div><small>Nguồn</small><strong>{quantity.format(sourceResult.count)}</strong></div>
-        {#if detailRow?.chapter_count != null}<div><small>Chênh lệch</small><strong>{sourceResult.count - detailRow.chapter_count}</strong></div>{/if}
-      </div>
-      {#if busy === 'compare-titles'}
-        <Skeleton variant="lines" count={4} />
-      {:else if titleComparison}
-        {#key titleComparison}<WikiTitleComparisonPanel result={titleComparison} />{/key}
-      {:else}
-        <ol class="comparison-chapters" start={sourceResult.from + 1}>
-          {#each sourceResult.excerpt as chapter}<li title={chapter.name}>{chapter.name}{chapter.pay ? ' · Cần quyền truy cập' : ''}</li>{/each}
-        </ol>
-      {/if}
-    {/if}
-    <footer class="dialog-actions">
-      {#if busy === 'compare-titles'}
-        <button type="button" class="button icon-label" disabled={stopping} onclick={cancel}><StudioIcon name="pause" size={17} /> {stopping ? 'Đang dừng…' : 'Dừng đối chiếu'}</button>
-      {:else}
-        <button type="button" class="button icon-label" onclick={compareSource}><StudioIcon name="refresh" size={17} />Kiểm tra mục lục</button>
-        {#if sourceResult && detailRow?.url}
-          <button type="button" class="button icon-label primary" onclick={compareTitles}><StudioIcon name="list" size={17} />So tên chương</button>
-          {#if onUploadBook}
-            <button type="button" class="button icon-label" onclick={() => { compareDialog.close(); if (detailRow) triggerUpload(detailRow); }}><StudioIcon name="upload" size={17} />Mở Đăng tải</button>
-          {/if}
-        {/if}
-      {/if}
-    </footer>
-  {/if}
-</dialog>
+<WikiSourceLinks bind:this={linkedSources} {account}
+  onOpen={() => detailDialog.close()} onUpload={onUploadBook ? triggerUpload : undefined} />
 
 <WikiChapterEditor bind:this={chapterEditor} onDraft={queueChapterDraft} onSaved={(url, removedDraft) => {
   if (removedDraft) forgetChapterDrafts([url]);
@@ -1332,8 +1219,11 @@
         disabled={busy !== null}
         placeholder="https://…"
       ></textarea>
-      {#if detailRow.extra_links.length}
-        <button type="button" class="button icon-label compare-link" disabled={!!busy} onclick={openSourceComparison}><StudioIcon name="list" size={17} />Đối chiếu nguồn</button>
+      {#if draftSourceLinks.length}
+        <button type="button" class="button icon-label compare-link" disabled={!!busy}
+          onclick={() => { if (detailRow) void linkedSources.open(detailRow, draftSourceLinks); }}>
+          <StudioIcon name="link" size={17} /> Kiểm tra liên kết
+        </button>
       {/if}
     </div>
     <footer class="dialog-actions wiki-detail-actions">
@@ -1404,16 +1294,6 @@
   .wiki-chapter-list small, .wiki-chapter-content small { color: var(--muted); }
   .wiki-chapter-text { font-size: 1rem; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline: 2px 10px; }
   .wiki-chapters .dialog-actions { flex-wrap: wrap; }
-  .wiki-source-comparison { width: min(94vw, 700px); }
-  .wiki-source-comparison .dialog-actions { flex-wrap: wrap; }
-  .comparison-header { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
-  .comparison-header small, .comparison-counters small { color: var(--muted); }
-  .comparison-source { display: grid; gap: 5px; margin-block: 14px; }
-  .comparison-source select { width: 100%; }
-  .comparison-counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-  .comparison-counters div { display: grid; gap: 3px; background: var(--inset); border-radius: var(--radius-sm); padding: 8px; }
-  .comparison-chapters { padding-inline-start: 2.3em; }
-  .comparison-chapters li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 4px; }
   .compare-link { justify-self: start; }
 
   .wiki-shelf { min-width: 0; display: grid; gap: 12px; padding-block: 10px 18px; }

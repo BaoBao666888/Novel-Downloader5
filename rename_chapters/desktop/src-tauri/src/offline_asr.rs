@@ -1,14 +1,21 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::io::{BufWriter, Write};
+use std::path::Path;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Window};
+use tauri_plugin_dialog::DialogExt;
 
 #[cfg(all(windows, target_arch = "x86_64"))]
 use crate::offline_tts::asr;
+use crate::reader_cache;
 use crate::vbook_commands::SubtitleBookContext;
+
+const WINDOW_SECONDS: u32 = 18;
+const MAX_WINDOWS: u32 = u16::MAX as u32 + 1;
 
 #[derive(Default)]
 pub struct CaptionSessions(Mutex<HashMap<String, Arc<AtomicBool>>>);
@@ -188,34 +195,14 @@ fn cache_slot(
     book: &SubtitleBookContext,
     clip: &Clip,
 ) -> Result<(std::path::PathBuf, crate::reader_cache::CacheLabel), String> {
-    use crate::reader_cache::{self, CHAPTERS, CacheLabel};
-    if book.book_url.is_empty()
-        || book.chapter_url.is_empty()
-        || book.book_url.len() > 8192
-        || book.chapter_url.len() > 8192
-        || clip.track.len() > 8192
-        || clip.language.len() > 3
-        || !clip.language.bytes().all(|c| c.is_ascii_lowercase())
-    {
-        return Err("Không xác định được tập hoặc ngôn ngữ phụ đề.".into());
-    }
+    use crate::reader_cache::CacheLabel;
+    validate_track(book, &clip.track, &clip.language)?;
     let ext = crate::vbook_commands::open_store(app)?
         .get_installed(&book.extension)
         .map_err(|err| err.to_string())?;
-    let slot = reader_cache::cache_slot(
-        app,
-        CHAPTERS,
-        &ext,
-        &(
-            "whisper-tiny-int8-1-18s",
-            &book.book_url,
-            &book.chapter_url,
-            &clip.track,
-            &clip.language,
-            clip.window,
-        ),
-    )
-    .ok_or("Nguồn này chưa cho phép lưu đệm phụ đề.")?;
+    let root = crate::app_storage::root(app)?;
+    let slot = window_slot(&root, &ext, book, &clip.track, &clip.language, clip.window)
+        .ok_or("Nguồn này chưa cho phép lưu đệm phụ đề.")?;
     Ok((
         slot,
         CacheLabel {
@@ -230,6 +217,159 @@ fn cache_slot(
             page: None,
         },
     ))
+}
+
+fn validate_track(book: &SubtitleBookContext, track: &str, language: &str) -> Result<(), String> {
+    if book.book_url.is_empty()
+        || book.chapter_url.is_empty()
+        || book.book_url.len() > 8192
+        || book.chapter_url.len() > 8192
+        || track.len() > 8192
+        || language.len() > 3
+        || !language.bytes().all(|c| c.is_ascii_lowercase())
+    {
+        return Err("Không xác định được tập hoặc ngôn ngữ phụ đề.".into());
+    }
+    Ok(())
+}
+
+fn window_slot(
+    root: &Path,
+    ext: &novel_studio_core::vbook::model::InstalledExtension,
+    book: &SubtitleBookContext,
+    track: &str,
+    language: &str,
+    window: u16,
+) -> Option<std::path::PathBuf> {
+    reader_cache::cache_slot_at(
+        root,
+        reader_cache::CHAPTERS,
+        ext,
+        &(
+            "whisper-tiny-int8-1-18s",
+            &book.book_url,
+            &book.chapter_url,
+            track,
+            language,
+            window,
+        ),
+    )
+}
+
+fn vtt_timestamp(ms: u64) -> String {
+    let hours = ms / 3_600_000;
+    let minutes = ms / 60_000 % 60;
+    let seconds = ms / 1000 % 60;
+    let milliseconds = ms % 1000;
+    format!("{hours:02}:{minutes:02}:{seconds:02}.{milliseconds:03}")
+}
+
+fn write_cached_vtt(
+    writer: &mut impl Write,
+    windows: u32,
+    mut read: impl FnMut(u16) -> Result<Vec<Cue>, String>,
+) -> Result<usize, String> {
+    writer
+        .write_all(b"WEBVTT\n")
+        .map_err(|err| err.to_string())?;
+    let mut count = 0;
+    for index in 0..windows {
+        let offset = f64::from(index * WINDOW_SECONDS);
+        let mut cues = read(index as u16)?;
+        cues.sort_by(|a, b| a.start.total_cmp(&b.start));
+        for cue in cues {
+            let start = ((offset + cue.start) * 1000.0).round() as u64;
+            let end = ((offset + cue.end) * 1000.0).round() as u64;
+            if !cue.start.is_finite() || !cue.end.is_finite() || cue.start < 0.0 || end <= start {
+                continue;
+            }
+            let text = cue
+                .text
+                .split(['\r', '\n'])
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n");
+            if text.is_empty() {
+                continue;
+            }
+            let safe = text
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            writeln!(
+                writer,
+                "\n{} --> {}\n{safe}",
+                vtt_timestamp(start),
+                vtt_timestamp(end)
+            )
+            .map_err(|err| err.to_string())?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+#[derive(Deserialize)]
+pub struct RecognizedTrack {
+    track: String,
+    language: String,
+    windows: u32,
+}
+
+#[tauri::command]
+pub async fn offline_asr_export(
+    app: AppHandle,
+    window: Window,
+    book: SubtitleBookContext,
+    track: RecognizedTrack,
+) -> Result<Option<usize>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_track(&book, &track.track, &track.language)?;
+        if !(1..=MAX_WINDOWS).contains(&track.windows) {
+            return Err("Không xác định được thời lượng video.".into());
+        }
+        let root = crate::app_storage::root(&app)?;
+        let ext = crate::vbook_commands::open_store(&app)?
+            .get_installed(&book.extension)
+            .map_err(|err| err.to_string())?;
+        let generation = reader_cache::generation();
+        let Some(chosen) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Xuất lời nhận dạng đã lưu")
+            .set_file_name("phu-de-nhan-dang.vtt")
+            .add_filter("Phụ đề WebVTT", &["vtt"])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path = chosen.into_path().map_err(|err| err.to_string())?;
+        let parent = path.parent().ok_or("Không tìm được thư mục lưu phụ đề.")?;
+        let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|err| err.to_string())?;
+        let mut writer = BufWriter::new(tmp.as_file_mut());
+        let count = write_cached_vtt(&mut writer, track.windows, |index| {
+            if reader_cache::generation() != generation {
+                return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
+            }
+            let slot = window_slot(&root, &ext, &book, &track.track, &track.language, index);
+            Ok(reader_cache::load(slot.as_deref()).unwrap_or_default())
+        })?;
+        writer.flush().map_err(|err| err.to_string())?;
+        drop(writer);
+        if count == 0 {
+            return Err("Chưa có lời nhận dạng đã lưu cho phụ đề này.".into());
+        }
+        tmp.as_file().sync_all().map_err(|err| err.to_string())?;
+        if reader_cache::generation() != generation {
+            return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
+        }
+        tmp.persist(&path).map_err(|err| err.error.to_string())?;
+        Ok(Some(count))
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
@@ -286,5 +426,47 @@ pub async fn offline_asr_decode(
     {
         let _ = (app, book, clip, generation, pcm, session);
         Err("Tạo phụ đề tại máy hiện dùng trên Windows x64.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exports_cached_windows_in_time_order_across_gaps() {
+        let mut out = Vec::new();
+        let count = write_cached_vtt(&mut out, 10, |index| {
+            Ok(match index {
+                0 => vec![Cue {
+                    start: 1.5,
+                    end: 3.0,
+                    text: "Câu <đầu> & thử".into(),
+                }],
+                9 => vec![
+                    Cue {
+                        start: 5.0,
+                        end: 6.0,
+                        text: "Câu cuối".into(),
+                    },
+                    Cue {
+                        start: 2.0,
+                        end: 4.25,
+                        text: "Câu xa\r\n\r\nDòng hai".into(),
+                    },
+                ],
+                _ => Vec::new(),
+            })
+        })
+        .unwrap();
+        assert_eq!(count, 3);
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            concat!(
+                "WEBVTT\n\n00:00:01.500 --> 00:00:03.000\nCâu &lt;đầu&gt; &amp; thử\n",
+                "\n00:02:44.000 --> 00:02:46.250\nCâu xa\nDòng hai\n",
+                "\n00:02:47.000 --> 00:02:48.000\nCâu cuối\n",
+            )
+        );
     }
 }

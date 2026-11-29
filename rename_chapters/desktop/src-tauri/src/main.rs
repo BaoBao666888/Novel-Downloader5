@@ -1078,6 +1078,7 @@ fn main() {
             offline_asr::offline_asr_status,
             offline_asr::offline_asr_install,
             offline_asr::offline_asr_cached,
+            offline_asr::offline_asr_export,
             offline_asr::offline_asr_decode,
             offline_asr::offline_asr_start,
             offline_asr::offline_asr_stop,

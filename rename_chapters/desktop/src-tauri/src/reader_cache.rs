@@ -40,6 +40,15 @@ pub fn cache_slot(
     ext: &InstalledExtension,
     data: &impl Serialize,
 ) -> Option<PathBuf> {
+    cache_slot_at(&root(app).ok()?, folder, ext, data)
+}
+
+pub(crate) fn cache_slot_at(
+    root: &Path,
+    folder: &str,
+    ext: &InstalledExtension,
+    data: &impl Serialize,
+) -> Option<PathBuf> {
     if !safe_id(&ext.id)
         || ext.config_schema.get("ignore").and_then(|v| v.as_bool()) == Some(true)
         || ext
@@ -50,9 +59,8 @@ pub fn cache_slot(
         return None;
     }
     let bytes = serde_json::to_vec(&(ext.version, ext.updated_at, data)).ok()?;
-    let root = root(app).ok()?;
     let path = root.join(folder).join(&ext.id).join(content_key(&bytes));
-    safe_subdir(&root, &path).then_some(path)
+    safe_subdir(root, &path).then_some(path)
 }
 
 // Refuse symlinks and junctions in any cache path component.

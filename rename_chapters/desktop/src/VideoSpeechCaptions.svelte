@@ -5,12 +5,12 @@
   import type { AppLocale } from './ui-prefs';
   import StudioIcon from './StudioIcon.svelte';
   import { offlineAsrCached, offlineAsrDecode, offlineAsrInstall, offlineAsrStatus, offlineAsrStart, offlineAsrStop, offlineAsrWindow,
-    type OfflineAsrStatus, type SubtitleBookContext } from './studio';
+    type OfflineAsrStatus, type RecognizedSubtitleTrack, type SubtitleBookContext } from './studio';
   import { isDash, isHls, type Playable } from './vbook-playback';
   import type { SubtitleCue } from './video-subtitles';
   import { readHlsCaptionWindow } from './hls-caption-audio';
 
-  let { source, book, media, conversionKey, trackIdentity = '', hlsTrack = -1, active = true, cache = false, locale, manager = false, onEnable, onCues }: {
+  let { source, book, media, conversionKey, trackIdentity = '', hlsTrack = -1, active = true, cache = $bindable(false), locale, manager = false, onEnable, onCues }: {
     source?: Playable | null;
     book?: SubtitleBookContext;
     media?: HTMLMediaElement;
@@ -22,7 +22,7 @@
     manager?: boolean;
     locale: AppLocale;
     onEnable?: (value: boolean) => void;
-    onCues?: (cues: SubtitleCue[]) => void;
+    onCues?: (cues: SubtitleCue[], track?: RecognizedSubtitleTrack) => void;
   } = $props();
 
   const t = (key: I18nKey, params?: Record<string, number>) => translate(locale, key, params);
@@ -146,7 +146,8 @@
         if (window >= now - 2 && window <= now + 4) {
           windows.set(window, cues.map(cue => ({ ...cue, start: start + cue.start, end: start + cue.end })));
           for (const index of windows.keys()) if (index < now - 2 || index > now + 4) windows.delete(index);
-          onCues?.([...windows.values()].flat().sort((a, b) => a.start - b.start));
+          onCues?.([...windows.values()].flat().sort((a, b) => a.start - b.start),
+            { track: trackKey, language: from, windows: totalWindows });
         }
       } catch (cause) {
         if (live) {
@@ -193,10 +194,13 @@
   {#if !manager && (!available || !book)}
     <small>{t('media.asr_direct_only')}</small>
   {:else if status?.supported}
-    {#if !manager}<label class="speech-toggle">
-      <input type="checkbox" class="preference-switch" role="switch" checked={enabled} disabled={!cache || !status.ready}
-        onchange={event => switchOn(event.currentTarget.checked)} /> {t('media.asr_enable')}
-    </label>{/if}
+    {#if !manager}
+      <label class="speech-toggle"><input type="checkbox" class="preference-switch" role="switch" bind:checked={cache} /> {t('media.asr_cache')}</label>
+      <label class="speech-toggle">
+        <input type="checkbox" class="preference-switch" role="switch" checked={enabled} disabled={!cache || !status.ready}
+          onchange={event => switchOn(event.currentTarget.checked)} /> {t('media.asr_enable')}
+      </label>
+    {/if}
     {#if !manager && !cache}
       <small>{t('media.asr_needs_cache')}</small>
     {:else if !status.ready}
