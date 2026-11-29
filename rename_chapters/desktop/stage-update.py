@@ -1,4 +1,4 @@
-"""Prepare signed Alpha assets for the release, locally."""
+"""Prepare signed update assets for a release, locally."""
 import argparse
 import base64
 import hashlib
@@ -10,8 +10,8 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-CHANNEL = "novel-studio/alpha/windows-x64/v1"
-MANIFEST = "novel-studio-alpha-update.json"
+CHANNEL = "novel-studio/update/windows-x64/v1"
+MANIFEST = "novel-studio-update.json"
 MAX_BYTES = 256 * 1024 * 1024
 
 

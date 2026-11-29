@@ -10,15 +10,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
-const CHANNEL: &str = "novel-studio/alpha/windows-x64/v1";
+const CHANNEL: &str = "novel-studio/update/windows-x64/v1";
 const SOURCE: &str =
-    "https://github.com/BaoBao666888/Novel-Downloader5/releases/download/novel-studio-alpha";
-const MANIFEST: &str = "novel-studio-alpha-update.json";
+    "https://github.com/BaoBao666888/Novel-Downloader5/releases/download/novel-studio-update";
+const MANIFEST: &str = "novel-studio-update.json";
 const MANIFEST_LIMIT: usize = 12 * 1024;
 const INSTALLER_LIMIT: u64 = 256 * 1024 * 1024;
 
 #[derive(Default)]
-pub struct AlphaUpdate {
+pub struct AppUpdate {
     pending: Mutex<Option<Offer>>,
 }
 
@@ -113,7 +113,7 @@ fn installation_directory() -> Option<PathBuf> {
 
 fn staged_path(app: &AppHandle) -> Result<PathBuf, String> {
     let root = crate::app_storage::config_dir(app)?;
-    let path = root.join("alpha-update");
+    let path = root.join("app-update");
     if !crate::reader_cache::safe_subdir(&root, &path) {
         return Err("Thư mục cập nhật không hợp lệ.".into());
     }
@@ -193,7 +193,7 @@ fn stage(
 }
 
 #[tauri::command]
-pub async fn alpha_update_check(app: AppHandle) -> Result<UpdateStatus, String> {
+pub async fn app_update_check(app: AppHandle) -> Result<UpdateStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let enabled = eligible(&app);
         let current = app.package_info().version.to_string();
@@ -205,7 +205,7 @@ pub async fn alpha_update_check(app: AppHandle) -> Result<UpdateStatus, String> 
         if !enabled {
             return Ok(result);
         }
-        let state = app.state::<AlphaUpdate>();
+        let state = app.state::<AppUpdate>();
         let mut pending = state
             .pending
             .try_lock()
@@ -218,7 +218,7 @@ pub async fn alpha_update_check(app: AppHandle) -> Result<UpdateStatus, String> 
             if err.contains("HTTP 404") {
                 return Ok(result);
             }
-            return Err("Chưa kết nối được kênh cập nhật Alpha.".into());
+            return Err("Chưa kết nối được kênh cập nhật.".into());
         }
         let offer = read_offer(&bytes, crate::release_trust::verify_release_signature)?;
         let path = staged_path(&app)?;
@@ -242,7 +242,7 @@ pub async fn alpha_update_check(app: AppHandle) -> Result<UpdateStatus, String> 
 }
 
 #[tauri::command]
-pub async fn alpha_update_install(app: AppHandle) -> Result<(), String> {
+pub async fn app_update_install(app: AppHandle) -> Result<(), String> {
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
         let _ = app;
@@ -265,7 +265,7 @@ pub async fn alpha_update_install(app: AppHandle) -> Result<(), String> {
             if crate::upload_runtime::upload_active(&app) {
                 return Err("Hãy chờ đăng chương xong rồi cập nhật.".into());
             }
-            let state = app.state::<AlphaUpdate>();
+            let state = app.state::<AppUpdate>();
             let pending = state
                 .pending
                 .try_lock()

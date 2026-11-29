@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ensureMediaRuntime, mediaRuntimeConsent, mediaRuntimeProgress, respondMediaRuntimeConsent } from './media-runtime';
-  import { checkAlphaUpdate, installAlphaUpdate, type AlphaUpdateStatus } from './studio';
+  import { checkAppUpdate, installAppUpdate, type AppUpdateStatus } from './studio';
   import ReaderAccessSettings from './ReaderAccessSettings.svelte';
   import ReaderBehaviorSettings from './ReaderBehaviorSettings.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
@@ -82,31 +82,31 @@
   let recoveredWiki = $state<{ account: string }>();
   let online = $state<ReturnType<typeof VBookExtensionsWorkbench>>();
 
-  let alphaUpdate = $state<AlphaUpdateStatus>();
-  let alphaChecking = $state(false);
-  let alphaInstalling = $state(false);
-  let alphaNotice = $state('');
+  let appUpdate = $state<AppUpdateStatus>();
+  let updateChecking = $state(false);
+  let updateInstalling = $state(false);
+  let updateNotice = $state('');
 
   async function checkUpdate(manual = false) {
-    if (alphaChecking || alphaInstalling) return;
-    alphaChecking = true;
-    alphaNotice = '';
+    if (updateChecking || updateInstalling) return;
+    updateChecking = true;
+    updateNotice = '';
     try {
-      alphaUpdate = await checkAlphaUpdate();
-      if (manual && alphaUpdate.enabled && !alphaUpdate.ready) alphaNotice = 'Chưa có bản Alpha mới hơn.';
+      appUpdate = await checkAppUpdate();
+      if (manual && appUpdate.enabled && !appUpdate.ready) updateNotice = 'Bạn đang dùng bản mới nhất.';
     } catch (cause) {
-      if (manual) alphaNotice = String(cause);
+      if (manual) updateNotice = String(cause);
     } finally {
-      alphaChecking = false;
+      updateChecking = false;
     }
   }
 
   async function applyUpdate() {
-    if (!alphaUpdate?.ready || alphaChecking || alphaInstalling || busy) return;
-    alphaInstalling = true;
-    try { await installAlphaUpdate(); }
+    if (!appUpdate?.ready || updateChecking || updateInstalling || busy) return;
+    updateInstalling = true;
+    try { await installAppUpdate(); }
     catch (cause) { toast('error', String(cause)); }
-    finally { alphaInstalling = false; }
+    finally { updateInstalling = false; }
   }
 
   onMount(() => {
@@ -626,9 +626,9 @@
         <span class="rail-glyph"><StudioIcon name={item.id} /></span><span class="rail-label">{t(item.labelKey)}</span>
       </button>
     {/each}
-    {#if alphaUpdate?.ready}
-      <button type="button" aria-label="Khởi động lại để cập nhật" title={`Cập nhật ${alphaUpdate.ready}`}
-        disabled={busy !== null || alphaInstalling || alphaChecking} onclick={applyUpdate}>
+    {#if appUpdate?.ready}
+      <button type="button" aria-label="Khởi động lại để cập nhật" title={`Cập nhật ${appUpdate.ready}`}
+        disabled={busy !== null || updateInstalling || updateChecking} onclick={applyUpdate}>
         <span class="rail-glyph"><StudioIcon name="download" /></span><span class="rail-label">Cập nhật</span>
       </button>
     {/if}
@@ -769,18 +769,18 @@
   </section>
 
   <ReaderAccessSettings />
-  {#if alphaUpdate?.enabled}
-    <section class="settings-section" aria-labelledby="alpha-update-heading">
-      <h2 id="alpha-update-heading">Cập nhật Alpha</h2>
-      <p class="field-help">Phiên bản {alphaUpdate.current}{alphaUpdate.ready ? ` · ${alphaUpdate.ready} đã sẵn sàng` : ''}</p>
-      {#if alphaNotice}<p class="field-help" role="status">{alphaNotice}</p>{/if}
-      {#if alphaUpdate.ready}
-        <button type="button" class="button primary icon-label" disabled={alphaInstalling || alphaChecking || !!busy} onclick={applyUpdate}>
+  {#if appUpdate?.enabled}
+    <section class="settings-section" aria-labelledby="app-update-heading">
+      <h2 id="app-update-heading">Cập nhật ứng dụng</h2>
+      <p class="field-help">Phiên bản {appUpdate.current}{appUpdate.ready ? ` · ${appUpdate.ready} đã sẵn sàng` : ''}</p>
+      {#if updateNotice}<p class="field-help" role="status">{updateNotice}</p>{/if}
+      {#if appUpdate.ready}
+        <button type="button" class="button primary icon-label" disabled={updateInstalling || updateChecking || !!busy} onclick={applyUpdate}>
           <StudioIcon name="refresh" size={17} /> Khởi động lại để cập nhật
         </button>
       {:else}
-        <button type="button" class="button icon-label" disabled={alphaChecking} onclick={() => checkUpdate(true)}>
-          <StudioIcon name="download" size={17} /> {alphaChecking ? 'Đang kiểm tra…' : 'Kiểm tra cập nhật'}
+        <button type="button" class="button icon-label" disabled={updateChecking} onclick={() => checkUpdate(true)}>
+          <StudioIcon name="download" size={17} /> {updateChecking ? 'Đang kiểm tra…' : 'Kiểm tra cập nhật'}
         </button>
       {/if}
     </section>

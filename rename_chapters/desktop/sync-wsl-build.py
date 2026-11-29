@@ -16,7 +16,7 @@ FILES = {"LICENSE", "han_viet/output.json", "translate/zh_to_vi/HanViet.json", *
     "app/core/renamer.py", "app/core/text_ops.py", "rust/Cargo.toml", "rust/Cargo.lock",
     "desktop/.gitignore", "desktop/README.md", "desktop/index.html", "desktop/package.json",
     "desktop/package-lock.json", "desktop/tsconfig.json", "desktop/vite.config.ts",
-    "desktop/package-windows.py", "desktop/stage-alpha-update.py", "desktop/sync-wsl-build.py",
+    "desktop/package-windows.py", "desktop/stage-update.py", "desktop/sync-wsl-build.py",
     "desktop/src-tauri/Cargo.toml", "desktop/src-tauri/Cargo.lock", "desktop/src-tauri/build.rs",
     "desktop/src-tauri/windows-app-manifest.xml", "desktop/src-tauri/tauri.conf.json", "desktop/src-tauri/tauri.nsis.conf.json",
 ))}

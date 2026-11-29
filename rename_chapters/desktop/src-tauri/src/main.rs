@@ -15,7 +15,7 @@ use workspace::{
 };
 
 mod app_storage;
-mod alpha_update;
+mod app_update;
 #[cfg(windows)]
 mod cover_image;
 mod legacy_recovery;
@@ -751,7 +751,7 @@ fn main() {
             }
         })
         .manage(reader_access::ReaderAccess::default())
-        .manage(alpha_update::AlphaUpdate::default())
+        .manage(app_update::AppUpdate::default())
         .manage(vbook_browser::PlayerPages::default())
         .register_uri_scheme_protocol("studio-player", vbook_browser::serve_player_page)
         .manage(vbook_media::TrackMedia::default())
@@ -1053,8 +1053,8 @@ fn main() {
             vbook_media::vbook_release_media,
             vbook_commands::studio_webview_version,
             release_trust::release_integrity_status,
-            alpha_update::alpha_update_check,
-            alpha_update::alpha_update_install,
+            app_update::app_update_check,
+            app_update::app_update_install,
             vbook_commands::vbook_runner_status,
             vbook_commands::vbook_export_chapters,
             vbook_commands::vbook_download_offline,
