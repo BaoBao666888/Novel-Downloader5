@@ -1,7 +1,9 @@
 <script lang="ts">
   import StudioIcon from './StudioIcon.svelte';
   import { dichNgayNamesChanged, notifyQuickDictionaryChanged } from './reader-translation';
-  import { dichNgayNameSuggestions, dichNgaySelectionMatch, editQuickTranslateEntry, editReaderDichNgayName, quickSelectionMatch, type QuickSelectionMatch, quickTranslateAuthors, quickTranslateText } from './studio';
+  import { dichNgayNameSuggestions, editQuickTranslateEntry, editReaderDichNgayName, type QuickSelectionMatch, quickTranslateAuthors, quickTermMeanings } from './studio';
+
+  import { matchReaderSelection, type ReaderSelection } from './selection';
 
   let dialog: HTMLDialogElement;
   const id = $props.id();
@@ -19,15 +21,24 @@
   let scope = $state('book');
   let suggestions = $state<string[]>([]);
   let busy = $state(false);
+  let updatingMeaning = $state(false);
+  let lookupVersion = 0;
+  let lookupTimer: ReturnType<typeof setTimeout> | undefined;
   let error = $state('');
 
-  export function open(bookKey: string, selected: string, saved: () => void, context = '', mode: 'qt' | 'dichngay' = 'qt', translated = false, within?: { shown: string; start: number; end: number }) {
+  export function open(bookKey: string, selection: ReaderSelection | null, saved: () => void, raw: string, shown: string, mode: 'qt' | 'dichngay' = 'qt') {
+    if (busy) return;
+    clearTimeout(lookupTimer);
+    lookupVersion += 1;
+    updatingMeaning = false;
+    const within = selection?.within;
+    const translated = raw !== shown;
     book = bookKey;
     onSaved = saved;
-    const text = selected.trim();
+    const text = selection?.text.trim() ?? '';
     engine = mode;
     translatedView = translated;
-    paragraph = context;
+    paragraph = '';
     picked = null;
     displayed = within?.shown ?? '';
     marked = within;
@@ -40,19 +51,25 @@
     error = '';
     dialog.showModal();
     if (source) void lookup();
-    else if (paragraph && within) void matchSelection(within.start, within.end);
+    else if (translated && selection) void matchSelection(selection, raw, shown);
   }
 
   function clip(value: string, start: number, end?: number) {
     return [...value].slice(start, end).join('');
   }
 
-  async function matchSelection(start: number, end: number) {
+  async function matchSelection(selection: ReaderSelection, raw: string, shown: string) {
     busy = true;
     try {
-      const match = engine === 'qt' ? quickSelectionMatch : dichNgaySelectionMatch;
-      picked = await match(paragraph, displayed, start, end, book);
-      if (picked && dialog.open) {
+      const { context, match } = await matchReaderSelection(selection, raw, shown, book, engine);
+      if (!dialog.open) return;
+      if (context) {
+        paragraph = context.source;
+        displayed = context.displayed;
+        marked = context.range;
+      }
+      picked = match;
+      if (picked) {
         source = clip(paragraph, picked.source_start, picked.source_end);
         meaning = clip(displayed, picked.target_start, picked.target_end);
       }
@@ -73,27 +90,38 @@
     picked = { ...picked, source_start: start, source_end: end };
     source = clip(paragraph, start, end).trim();
     suggestions = [];
-    void lookup();
+    scheduleLookup();
   }
 
-  async function lookup() {
+  function scheduleLookup() {
+    clearTimeout(lookupTimer);
+    lookupVersion += 1;
+    suggestions = [];
+    if (!source.trim()) { meaning = ''; updatingMeaning = false; return; }
+    const draft = meaning;
+    updatingMeaning = true;
+    lookupTimer = setTimeout(() => void lookup(true, draft), 180);
+  }
+
+  async function lookup(updateMeaning = false, initialMeaning = meaning) {
     const text = source.trim();
     if (!text || busy) return;
-    busy = true;
+    const revision = ++lookupVersion;
     error = '';
     try {
-      const [qt, readings] = await Promise.all([
-        (engine === 'qt' ? quickTranslateText(text, book) : Promise.resolve('')).catch(() => ''),
+      const [terms, readings] = await Promise.all([
+        engine === 'qt' ? quickTermMeanings(text, book) : Promise.resolve([]),
         engine === 'qt' ? quickTranslateAuthors([text]) : dichNgayNameSuggestions(text),
       ]);
-      if (source.trim() === text && dialog.open) {
-        suggestions = [...new Set([qt, ...readings].filter(value => value?.trim() && value !== text))];
-        if (!meaning) meaning = suggestions[0] ?? '';
+      if (lookupVersion !== revision || source.trim() !== text || !dialog.open) return;
+      suggestions = [...new Set([...terms, ...readings].filter(value => value?.trim() && value !== text))];
+      if (meaning === initialMeaning && (updateMeaning || !meaning)) {
+        meaning = engine === 'qt' ? terms[0] ?? '' : suggestions[0] ?? '';
       }
     } catch (cause) {
-      error = String(cause);
+      if (lookupVersion === revision && dialog.open) error = String(cause);
     } finally {
-      busy = false;
+      if (lookupVersion === revision) updatingMeaning = false;
     }
   }
 
@@ -107,7 +135,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || !source.trim() || (engine === 'dichngay' || kind === 'rules') && !meaning.trim()) return;
+    if (busy || updatingMeaning || !source.trim() || (engine === 'dichngay' || kind === 'rules') && !meaning.trim()) return;
     busy = true;
     error = '';
     try {
@@ -155,13 +183,16 @@
         <button class="button subtle use-selection" type="button" onpointerdown={event => event.preventDefault()} onclick={() => {
           const selection = window.getSelection();
           const node = selection?.anchorNode?.parentElement?.closest('.original-paragraph');
-          if (node && selection?.focusNode && node.contains(selection.focusNode)) source = clip(selection.toString().trim(), 0, 80);
+          if (node && selection?.focusNode && node.contains(selection.focusNode)) {
+            source = clip(selection.toString().trim(), 0, 80);
+            scheduleLookup();
+          }
         }}>Dùng cụm gốc đã tô</button>
       {/if}
     {/if}
     <div class="source-field">
-      <label>Nguyên văn <input required maxlength="80" bind:value={source} oninput={() => { suggestions = []; picked = null; }} /></label>
-      <button class="studio-icon-btn lookup" type="button" title="Tra nghĩa" aria-label="Tra nghĩa" disabled={!source.trim() || busy} onclick={lookup}><StudioIcon name="search" size={18} /></button>
+      <label>Nguyên văn <input required maxlength="80" bind:value={source} oninput={event => { source = event.currentTarget.value; picked = null; scheduleLookup(); }} /></label>
+      <button class="studio-icon-btn lookup" type="button" title="Tra nghĩa" aria-label="Tra nghĩa" disabled={!source.trim() || busy || updatingMeaning} onclick={() => void lookup()}><StudioIcon name="search" size={18} /></button>
     </div>
     {#if suggestions.length}
       <div class="choices" aria-label="Nghĩa gợi ý">
@@ -186,10 +217,11 @@
     </div>
     {#if engine === 'qt' && kind !== 'rules' && !meaning.trim()}<small>Để trống để ẩn từ này khi dịch.</small>{/if}
     {#if kind === 'rules'}<small>Dùng <code>{'{0}'}</code> cho phần thay đổi trong mẫu và nghĩa.</small>{/if}
-    {#if error}<p class="notice error" role="alert">{error}</p>{/if}
+    {#if error}<p class="notice error" role="alert">{error}</p>
+    {:else if translatedView && !busy && !source}<small>Chưa ghép được cụm gốc. Bạn có thể tô lại hoặc nhập nguyên văn.</small>{/if}
     <footer class="dialog-actions">
       <button class="button" type="button" disabled={busy} onclick={() => dialog.close()}>Hủy</button>
-      <button class="button primary icon-label" type="submit" disabled={busy || !source.trim() || (engine === 'dichngay' || kind === 'rules') && !meaning.trim()}><StudioIcon name="save" size={17} /> Lưu</button>
+      <button class="button primary icon-label" type="submit" disabled={busy || updatingMeaning || !source.trim() || (engine === 'dichngay' || kind === 'rules') && !meaning.trim()}><StudioIcon name="save" size={17} /> Lưu</button>
     </footer>
   </form>
 </dialog>

@@ -1700,9 +1700,10 @@ export const getVideoCaptionEdits = (book: SubtitleBookContext) =>
   invoke<[VideoCaptionEdits, number]>('video_caption_edits', { book });
 export const saveVideoCaptionEdits = (book: SubtitleBookContext, edits: VideoCaptionEdits, generation: number) =>
   invoke<void>('save_video_caption_edits', { book, edits, generation });
-export const vbookFetchCover = (url: string, referer?: string) => invoke<string>('vbook_fetch_cover', { url, referer });
-export const vbookSaveCover = (url: string, title: string, referer?: string) =>
-  invoke<boolean>('vbook_save_cover', { url, title, referer });
+export const vbookFetchCover = (url: string, referer?: string, installedId?: string) =>
+  invoke<string>('vbook_fetch_cover', { url, referer, installedId });
+export const vbookSaveCover = (url: string, title: string, referer?: string, installedId?: string) =>
+  invoke<boolean>('vbook_save_cover', { url, title, referer, installedId });
 export const vbookFetchDanmaku = (url: string, headers: Record<string, string>) =>
   invoke<ArrayBuffer>('vbook_fetch_danmaku', { url, headers });
 export const vbookFetchSubtitle = (url: string, headers: Record<string, string>, book?: SubtitleBookContext) =>
@@ -2193,6 +2194,8 @@ export const editQuickTranslateEntry = (kind: string, source: string, target: st
 export type QuickSelectionMatch = { source_start: number; source_end: number; target_start: number; target_end: number };
 export const quickSelectionMatch = (paragraph: string, displayed: string, start: number, end: number, book: string) =>
   invoke<QuickSelectionMatch | null>('quick_selection_match', { paragraph, displayed, start, end, book });
+export const quickTermMeanings = (term: string, book?: string) =>
+  invoke<string[]>('quick_term_meanings', { term, book });
 export const dichNgayNameSuggestions = (source: string) => invoke<string[]>('dich_ngay_name_suggestions', { source });
 export const dichNgaySelectionMatch = (paragraph: string, displayed: string, start: number, end: number, book: string) =>
   invoke<QuickSelectionMatch | null>('dich_ngay_selection_match', { paragraph, displayed, start, end, book });

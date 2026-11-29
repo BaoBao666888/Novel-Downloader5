@@ -7,7 +7,7 @@
   import { authorDisplay, translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
-  import { cleanupSelection, readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
+  import { cleanupSelection, readerSelection, type ReaderSelection } from "./selection";
   import QuickTermEditor from './QuickTermEditor.svelte';
   import { quickDictionaryChanges } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
@@ -858,16 +858,14 @@
   function openQuickTerm(mode: 'qt' | 'dichngay' = 'qt') {
     if (selected === null || !chapter) return;
     const snap = selectionSnapshot;
-    const context = snap ? selectedParagraph(chapter.text, displayedChapterText, snap.paragraph) : '';
-    const translated = displayedChapterText !== chapter.text;
-    quickTermEditor.open('local:' + selected, snap?.text ?? '', () => {
+    quickTermEditor.open('local:' + selected, snap, () => {
       if (readerTranslationText.has(chapter?.text ?? '')) translationEditRatio = currentScrollRatio();
       dismissSelection();
       if (viewLang === 'quick') {
         const ratio = currentScrollRatio();
         void translateQuickChapter().then(() => restoreScrollRatio(ratio));
       }
-    }, translated ? context : '', mode, translated, snap?.within);
+    }, chapter.text, displayedChapterText, mode);
   }
 
   async function openSelectionEditNameModal() {
@@ -1329,7 +1327,7 @@
               {#if book.type === 'file'}
                 <BookCover title={item.title} url={book.entry.cover_url} id={book.entry.id} revision={coverRevision} />
               {:else}
-                <BookCover title={item.title} url={book.entry.cover} />
+                <BookCover title={item.title} url={book.entry.cover} referer={book.entry.url} extensionId={book.entry.extension} />
               {/if}
               <div class="book-info">
                 <div class="book-row-top">

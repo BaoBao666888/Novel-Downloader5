@@ -959,6 +959,7 @@ fn main() {
             quick_translate::quick_translate_text,
             quick_translate::quick_translate_batch,
             quick_translate::quick_selection_match,
+            quick_translate::quick_term_meanings,
             quick_translate::quick_translate_authors,
             translate_commands::get_translate_server_config,
             translate_commands::save_translate_server_config,

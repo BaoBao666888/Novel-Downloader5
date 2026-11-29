@@ -771,7 +771,7 @@ pub async fn quick_selection_match(
     end: usize,
     book: String,
 ) -> Result<Option<QuickSelection>, String> {
-    if paragraph.len() > 24_000 || displayed.len() > 48_000 || end <= start {
+    if paragraph.len() > 256 * 1024 || displayed.len() > 512 * 1024 || end <= start {
         return Ok(None);
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -784,6 +784,29 @@ pub async fn quick_selection_match(
             (!overlay.is_empty()).then_some(&overlay),
         )
         .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn quick_term_meanings(
+    app: AppHandle,
+    term: String,
+    book: Option<String>,
+) -> Result<Vec<String>, String> {
+    let term = term.trim().to_owned();
+    if term.is_empty() || term.chars().count() > 80 {
+        return Ok(Vec::new());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let (base, policy, overlay) = quick_context(&app, book.as_deref())?;
+        let scoped = (!overlay.is_empty()).then_some(&overlay);
+        let preferred = base.translate_scoped(&term, policy, scoped).map_err(|error| error.to_string())?;
+        let mut values = base.meanings(&term, policy, scoped);
+        values.retain(|value| value != &preferred);
+        values.insert(0, preferred);
+        Ok(values)
     })
     .await
     .map_err(|error| error.to_string())?

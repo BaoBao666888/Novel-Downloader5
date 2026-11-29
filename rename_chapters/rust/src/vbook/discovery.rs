@@ -214,7 +214,7 @@ pub(super) fn parse_items(
             let item_type = field(node, "type").to_ascii_lowercase();
             Some(VBookSearchItem {
                 name,
-                cover: super::catalog::resolve_cover_url(&host, &field(node, "cover")),
+                cover: super::catalog::cover_url(&host, &field(node, "cover"), &field(node, "referrerpolicy")),
                 link,
                 description: html_to_plain_text(&field(node, "description")),
                 tag: field(node, "tag"),

@@ -17,7 +17,7 @@
   import { externalReplacementsChanged, translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
-  import { cleanupSelection, readerSelection, selectedParagraph, type ReaderSelection } from "./selection";
+  import { cleanupSelection, readerSelection, type ReaderSelection } from "./selection";
   import QuickTermEditor from './QuickTermEditor.svelte';
   import { quickDictionaryChanges } from './reader-translation';
   import ExtensionAvatar from './ExtensionAvatar.svelte';
@@ -2094,9 +2094,7 @@
     const chapter = exploreChap;
     if (chapter?.kind !== 'novel') return;
     const snap = readerSelection(onlineParagraphs) ?? onlineSelection;
-    const translated = chapterDisplay !== chapterOriginal;
-    const context = snap && translated ? selectedParagraph(chapterOriginal, chapterDisplay, snap.paragraph) : '';
-    quickTermEditor.open(quickBookKey(), snap?.text ?? '', () => {
+    quickTermEditor.open(quickBookKey(), snap, () => {
       dismissSelection();
       if (chapter !== exploreChap) return;
       const ratio = readingBody ? readingPercent(readingBody) : 0;
@@ -2107,7 +2105,7 @@
           if (chapter === exploreChap) restoreSelectionScroll(ratio);
         });
       } else quickText = null;
-    }, context, engine, translated, snap?.within);
+    }, chapterOriginal, chapterDisplay, engine);
   }
 
   function restoreSelectionScroll(ratio: number) {
@@ -3229,7 +3227,7 @@
   </header>
   {#if exploreDetail}
     <button class="toc-book-link" type="button" onclick={showChapterBook} aria-label={'Thông tin ' + exploreDetail.name}>
-      <span><BookCover title={exploreDetail.name} url={exploreDetail.cover} /></span>
+      <span><BookCover title={exploreDetail.name} url={exploreDetail.cover} referer={currentBookUrl()} extensionId={exploreTarget?.id} /></span>
       <span><strong>{displayed(exploreDetail.name)}</strong><small>{translatedAuthors.get(exploreDetail.author) ?? exploreDetail.author}</small></span>
       <StudioIcon name="chevron" size={16} />
     </button>
@@ -3596,7 +3594,7 @@
         {@const book = exploreDetail}
         <div class="detail-box">
           <div class="detail-hero">
-            <div class="detail-cover"><BookCoverMenu title={book.name} url={book.cover} referer={exploreTarget.source} /></div>
+            <div class="detail-cover"><BookCoverMenu title={book.name} url={book.cover} referer={detailAddress || exploreTarget.source} extensionId={exploreTarget.id} /></div>
             <dl class="detail-meta">
               {#if book.author}<div><dt>Tác giả</dt><dd>{translatedAuthors.get(book.author) ?? (translatingReader && /\p{Script=Han}/u.test(book.author) ? '…' : book.author)}</dd></div>{/if}
               {#if book.format}<div><dt>Định dạng</dt><dd>{book.format}</dd></div>{/if}

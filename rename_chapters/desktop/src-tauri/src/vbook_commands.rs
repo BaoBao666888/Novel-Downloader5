@@ -612,15 +612,30 @@ pub async fn vbook_read_delay(
     .map_err(|err| err.to_string())?
 }
 
-fn cover_bytes(url: &str, referer: Option<&str>) -> Result<(Vec<u8>, &'static str), String> {
-    let target = crate::shared_browser::parse_web_url(url)?;
-    let mut headers = BTreeMap::from([(
-        "Accept".into(),
-        "image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5".into(),
-    )]);
-    let read_cover = |address: &tauri::Url, headers| {
-        let bytes = crate::winhttp_transport::read_vbook_auxiliary(address.as_str(), headers)
-            .map_err(|error| error.to_string())?;
+fn cover_bytes(
+    app: &AppHandle,
+    url: &str,
+    referer: Option<&str>,
+    installed_id: Option<&str>,
+) -> Result<(Vec<u8>, &'static str), String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use crate::reader_cache::{self, IMAGES};
+    let mut target = crate::shared_browser::parse_web_url(url)?;
+    let mut script = None;
+    let mut policy = None;
+    if let Some(fragment) = target.fragment() {
+        let mut options = target.clone();
+        options.set_query(Some(fragment));
+        for (key, value) in options.query_pairs() {
+            match key.as_ref() {
+                "script" => script = Some(value.into_owned()),
+                "referrerpolicy" => policy = Some(value.into_owned()),
+                _ => {}
+            }
+        }
+    }
+    target.set_fragment(None);
+    let validated_image = |bytes: Vec<u8>| {
         if let Some(ext) = offline::image_suffix(&bytes) {
             return Ok((bytes, ext));
         }
@@ -630,12 +645,52 @@ fn cover_bytes(url: &str, referer: Option<&str>) -> Result<(Vec<u8>, &'static st
         }
         Err("Nguồn không trả ảnh bìa hợp lệ.".to_owned())
     };
-    if let Some(origin) = referer
-        .filter(|value| !value.trim().is_empty())
-        .and_then(|url| crate::shared_browser::parse_web_url(url).ok())
-        .map(|url| url.origin())
+    if let Some(script) = script {
+        let id = installed_id.ok_or("Thiếu nguồn để tải ảnh bìa.")?;
+        let store = open_store(app)?;
+        let ext = store.get_installed(id).map_err(|error| error.to_string())?;
+        let generation = reader_cache::generation();
+        let slot = reader_cache::cache_slot(app, IMAGES, &ext, &("cover", target.as_str(), &script));
+        if let Some(data) = reader_cache::load::<String>(slot.as_deref())
+            && let Ok(result) = STANDARD.decode(&data).map_err(|err| err.to_string()).and_then(validated_image)
+        {
+            return Ok(result);
+        }
+        let data = VBookRunnerService::new(&store)
+            .image_script(id, &script, target.as_str(), &mut open_executor(app))
+            .map_err(|err| err.to_string())?;
+        let result = validated_image(STANDARD.decode(&data).map_err(|err| err.to_string())?)?;
+        let label = reader_cache::CacheLabel {
+            source: ext.name,
+            book: String::new(),
+            book_url: referer.unwrap_or_default().to_owned(),
+            chapter_url: String::new(),
+            chapter: String::new(),
+            page: None,
+        };
+        reader_cache::save(slot.as_deref(), &label, &data, generation);
+        return Ok(result);
+    }
+    let mut headers = BTreeMap::from([(
+        "Accept".into(),
+        "image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5".into(),
+    )]);
+    let read_cover = |address: &tauri::Url, headers| {
+        let bytes = crate::winhttp_transport::read_vbook_auxiliary(address.as_str(), headers)
+            .map_err(|error| error.to_string())?;
+        validated_image(bytes)
+    };
+    if policy.as_deref() != Some("no-referrer")
+        && let Some(mut page) = referer
+            .and_then(|url| crate::shared_browser::parse_web_url(url).ok())
     {
-        headers.insert("Referer".into(), format!("{}/", origin.ascii_serialization()));
+        page.set_fragment(None);
+        let address = if policy.as_deref() == Some("origin") {
+            format!("{}/", page.origin().ascii_serialization())
+        } else {
+            page.to_string()
+        };
+        headers.insert("Referer".into(), address);
         if let Ok(cover) = read_cover(&target, headers.clone()) {
             return Ok(cover);
         }
@@ -665,9 +720,14 @@ fn fanqie_public_cover(source: &tauri::Url) -> Option<tauri::Url> {
 }
 
 #[tauri::command]
-pub async fn vbook_fetch_cover(url: String, referer: Option<String>) -> Result<String, String> {
+pub async fn vbook_fetch_cover(
+    app: AppHandle,
+    url: String,
+    referer: Option<String>,
+    installed_id: Option<String>,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (bytes, ext) = cover_bytes(&url, referer.as_deref())?;
+        let (bytes, ext) = cover_bytes(&app, &url, referer.as_deref(), installed_id.as_deref())?;
         let mime = if ext == "jpg" { "jpeg" } else { ext };
         let data = novel_studio_core::vbook::package::encode_base64(&bytes);
         Ok(format!("data:image/{mime};base64,{data}"))
@@ -682,10 +742,11 @@ pub async fn vbook_save_cover(
     url: String,
     referer: Option<String>,
     title: String,
+    installed_id: Option<String>,
 ) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
     tauri::async_runtime::spawn_blocking(move || {
-        let (bytes, ext) = cover_bytes(&url, referer.as_deref())?;
+        let (bytes, ext) = cover_bytes(&app, &url, referer.as_deref(), installed_id.as_deref())?;
         let title = sanitize_filename_part(&title, "Bia truyen");
         let Some(file) = app
             .dialog()

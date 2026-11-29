@@ -69,7 +69,7 @@
       {#each visible as entry (historyKey(entry))}
         <li oncontextmenu={event => { event.preventDefault(); showActions(entry); }}>
           <button class="history-card" type="button" onclick={() => onOpen(entry)} aria-label={'Mở ' + entry.title}>
-            <BookCover title={entry.title} url={entry.cover} />
+            <BookCover title={entry.title} url={entry.cover} referer={entry.url} extensionId={entry.extension} />
             <div class="history-meta">
               <strong class="reader-card-title" title={shown(entry.title)}>{shown(entry.title)}</strong>
               <span class="reader-card-title" title={shown(entry.chapter)}>{shown(entry.chapter) || (entry.contentType === 'news' ? 'Tin tức' : entry.contentType === 'forum' ? 'Diễn đàn' : 'Chưa đọc')}</span>

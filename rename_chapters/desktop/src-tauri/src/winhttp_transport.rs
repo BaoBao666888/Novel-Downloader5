@@ -1214,7 +1214,11 @@ mod win_impl {
                     }
                 }
                 for (name, value) in media_headers.unwrap_or_default() {
-                    if !send_media_headers && !name.eq_ignore_ascii_case("range") {
+                    // Keep the media request's negotiation across CDN redirects. Session
+                    // credentials and origin-specific headers stay on the original origin.
+                    if !send_media_headers && ![
+                        "range", "user-agent", "accept", "accept-language", "accept-encoding",
+                    ].iter().any(|header| name.eq_ignore_ascii_case(header)) {
                         continue;
                     }
                     let pair = to_wide_null(&format!("{name}: {value}\r\n"));

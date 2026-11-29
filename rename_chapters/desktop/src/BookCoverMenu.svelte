@@ -4,7 +4,7 @@
   import { longPress } from './long-press';
   import { vbookFetchCover, vbookSaveCover } from './studio';
   import { toast } from './toasts';
-  let { title, url, referer }: { title: string; url: string; referer?: string } = $props();
+  let { title, url, referer, extensionId }: { title: string; url: string; referer?: string; extensionId?: string } = $props();
   let menu: HTMLDivElement;
   const remote = $derived(/^https?:\/\//i.test(url));
   const inline = $derived(/^data:image\/(png|jpeg|webp|gif|avif);base64,/i.test(url));
@@ -21,7 +21,7 @@
   async function copyImage() {
     try {
       const png = (async () => {
-        const data = inline ? url : await vbookFetchCover(url, referer);
+        const data = inline ? url : await vbookFetchCover(url, referer, extensionId);
         const image = new Image(); image.src = data; await image.decode();
         if (image.naturalWidth * image.naturalHeight > 20_000_000) throw Error('Ảnh bìa quá lớn.');
         const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
@@ -34,7 +34,7 @@
   }
   async function save() {
     try {
-      if (remote && await vbookSaveCover(url, title, referer)) toast('success', 'Đã lưu ảnh bìa.');
+      if (remote && await vbookSaveCover(url, title, referer, extensionId)) toast('success', 'Đã lưu ảnh bìa.');
       if (inline) {
         const link = document.createElement('a'); link.href = url;
         link.download = title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 100) + '.' + url.slice(11).split(';')[0];
@@ -43,14 +43,14 @@
     } catch (cause) { toast('error', String(cause)); }
   }
   async function copyLink() {
-    try { await navigator.clipboard.writeText(url); toast('success', 'Đã sao chép link ảnh.'); }
+    try { await navigator.clipboard.writeText(remote ? url.split('#', 1)[0] : url); toast('success', 'Đã sao chép link ảnh.'); }
     catch (cause) { toast('error', String(cause)); }
   }
 </script>
 
 <button type="button" class="cover-trigger" aria-label="Thao tác ảnh bìa" title="Thao tác ảnh bìa"
   disabled={!remote && !inline} use:longPress={open} onclick={open}>
-  <BookCover {title} {url} {referer} />
+  <BookCover {title} {url} {referer} {extensionId} />
 </button>
 <div popover="auto" bind:this={menu} class="cover-menu" role="group" aria-label="Thao tác ảnh bìa">
   <button type="button" class="icon-label" onclick={() => { menu.hidePopover(); void save(); }}><StudioIcon name="download" size={17} /> Lưu ảnh bìa</button>

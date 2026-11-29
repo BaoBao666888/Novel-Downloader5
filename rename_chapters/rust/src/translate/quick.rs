@@ -243,18 +243,20 @@ impl Words {
         source: &str,
         target: &str,
         only_if_missing: bool,
+        short: bool,
     ) -> Result<(), CoreError> {
         let hash = hash_bytes(HASH_START, source.as_bytes());
         let new_word = self.get(source, hash).is_none();
         if only_if_missing && !new_word {
             return Ok(());
         }
-        if self.arena.len() + source.len() + target.len() + 8 > MAX_ARENA {
+        if self.arena.len() + source.len() + target.len() + 9 > MAX_ARENA {
             return Err("Bộ từ điển QT vượt dung lượng tra cứu 640 MB.".into());
         }
         let previous = self.entries.get(&hash).copied().unwrap_or(u32::MAX);
         let offset = self.arena.len() as u32;
         self.arena.extend(previous.to_le_bytes());
+        self.arena.push(u8::from(short));
         push_word(&mut self.arena, source, target)?;
         self.entries.insert(hash, offset);
         self.initials.extend(source.chars().next());
@@ -263,13 +265,18 @@ impl Words {
     }
 
     fn get(&self, source: &str, hash: u64) -> Option<&str> {
+        let (value, short) = self.get_raw(source, hash)?;
+        Some(if short { first_meaning(value) } else { value })
+    }
+
+    fn get_raw(&self, source: &str, hash: u64) -> Option<(&str, bool)> {
         let mut offset = *self.entries.get(&hash)?;
         while offset != u32::MAX {
             let bytes = self.arena.get(offset as usize..)?;
             let link = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
-            let (word, value, _) = take_word(bytes.get(4..)?)?;
+            let (word, value, _) = take_word(bytes.get(5..)?)?;
             if word == source {
-                return Some(value);
+                return Some((value, bytes[4] != 0));
             }
             offset = link;
         }
@@ -312,11 +319,8 @@ impl QuickDictionary {
             }
             return Ok(());
         }
-        let target = if short || target.trim().starts_with(MEANING_SEPARATORS) {
-            first_meaning(target)
-        } else {
-            target.trim()
-        };
+        let target = target.trim();
+        let short = short || target.starts_with(MEANING_SEPARATORS);
         let words = match kind {
             WordKind::Name => &mut self.names,
             WordKind::Phrase => &mut self.phrases,
@@ -325,7 +329,7 @@ impl QuickDictionary {
             WordKind::Rule => unreachable!(),
         };
         // An explicitly simplified spelling wins over a converted spelling in the same table.
-        words.insert(&simplified, target, simplified.as_ref() != source)
+        words.insert(&simplified, target, simplified.as_ref() != source, short)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -350,6 +354,37 @@ impl QuickDictionary {
                 .iter()
                 .filter(move |_| is_number_start(ch)),
         )
+    }
+
+    pub fn meanings(
+        &self,
+        term: &str,
+        policy: QuickPolicy,
+        scope: Option<&Self>,
+    ) -> Vec<String> {
+        let term = if policy.simplify { simplify(term) } else { term.into() };
+        let hash = hash_bytes(HASH_START, term.as_bytes());
+        let dictionaries = if policy.personal_first {
+            [scope, Some(self)]
+        } else {
+            [Some(self), scope]
+        };
+        let mut meanings = Vec::new();
+        for dictionary in dictionaries.into_iter().flatten() {
+            for words in dictionary.tables(policy.names_first) {
+                if let Some((value, _)) = words.get_raw(&term, hash) {
+                    for item in value.split(MEANING_SEPARATORS).map(str::trim) {
+                        if !item.is_empty() && !meanings.iter().any(|old| old == item) {
+                            meanings.push(item.to_owned());
+                            if meanings.len() == 16 {
+                                return meanings;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        meanings
     }
 
     pub fn translate_scoped(
@@ -906,6 +941,21 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(traditional.source_start..traditional.source_end, 0..1);
+    }
+
+    #[test]
+    fn selection_tracks_the_chapter_after_a_hidden_line_disappears() {
+        let dict = words(
+            WordKind::Phrase,
+            "廣告=\n密林=Rừng rậm\n少年=Thiếu niên",
+        );
+        let policy = QuickPolicy::default();
+        let raw = "廣告\n密林。\n少年。";
+        let shown = dict.translate_scoped(raw, policy, None).unwrap();
+        assert!(!shown.starts_with('\n'));
+        let selected = dict.selection_match(raw, &shown, 1..6, policy, None).unwrap().unwrap();
+        assert_eq!(selected.source_start..selected.source_end, 3..5);
+        assert_eq!(selected.target_start..selected.target_end, 0..8);
     }
 
     fn words(kind: WordKind, entries: &str) -> QuickDictionary {

@@ -187,7 +187,9 @@
     <div class="menu-book">
       <div class="menu-cover"><BookCover title={selected.entry.title}
         id={selected.type === 'file' ? selected.entry.id : undefined}
-        url={selected.type === 'file' ? selected.entry.cover_url : selected.entry.cover} /></div>
+        url={selected.type === 'file' ? selected.entry.cover_url : selected.entry.cover}
+        referer={selected.type === 'online' ? selected.entry.url : undefined}
+        extensionId={selected.type === 'online' ? selected.entry.extension : undefined} /></div>
       <div class="book-identity"><strong>{bookName}</strong>
         {#if selected.entry.profile?.author}<span>{authorName}</span>{/if}
       </div>

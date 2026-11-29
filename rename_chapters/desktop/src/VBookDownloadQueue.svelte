@@ -171,7 +171,7 @@
       {@const title = titles.get(job.id) ?? job.title}
       <li class="queue-row" data-status={job.status}>
         <div class="queue-thumb" aria-hidden="true">
-          <BookCover {title} url={job.cover} />
+          <BookCover {title} url={job.cover} referer={job.url} extensionId={job.extension} />
         </div>
         <div class="queue-book">
           <strong {title}>{title}</strong>

@@ -325,6 +325,16 @@ pub fn resolve_relative_url(base_url: &str, rel_or_abs: &str) -> String {
 }
 
 /// Resolves artwork while preserving the path and signed query supplied by the source.
+pub(super) fn cover_url(base: &str, raw: &str, policy: &str) -> String {
+    let mut url = resolve_cover_url(base, raw);
+    if !url.is_empty() && !url.starts_with("data:") && matches!(policy, "origin" | "no-referrer") {
+        url.push(if url.contains('#') { '&' } else { '#' });
+        url.push_str("referrerpolicy=");
+        url.push_str(policy);
+    }
+    url
+}
+
 pub(super) fn resolve_cover_url(base: &str, raw: &str) -> String {
     let target = raw.trim();
     if target.is_empty() || target.starts_with("data:") {

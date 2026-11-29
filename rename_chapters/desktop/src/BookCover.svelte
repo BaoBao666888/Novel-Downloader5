@@ -5,8 +5,8 @@
   let pendingCount = 0;
   const waiters: (() => void)[] = [];
   let cacheBytes = 0;
-  async function resolveCover(url: string, referer?: string) {
-    const key = JSON.stringify([url, referer]);
+  async function resolveCover(url: string, referer?: string, extensionId?: string) {
+    const key = JSON.stringify([url, referer, extensionId]);
     const cached = covers.get(key);
     if (cached) return cached;
     const existing = pending.get(key);
@@ -15,7 +15,7 @@
       if (pendingCount >= 6) await new Promise<void>(resolve => waiters.push(resolve));
       else pendingCount++;
       try {
-        const data = await vbookFetchCover(url, referer);
+        const data = await vbookFetchCover(url, referer, extensionId);
         if (data.length <= 1_200_000) {
           covers.set(key, data);
           cacheBytes += data.length;
@@ -39,7 +39,7 @@
 <script lang="ts">
   import { libraryCover } from './studio';
 
-  let { title, url = '', referer, id, revision = 0 }: { title: string; url?: string; referer?: string; id?: number; revision?: number } = $props();
+  let { title, url = '', referer, extensionId, id, revision = 0 }: { title: string; url?: string; referer?: string; extensionId?: string; id?: number; revision?: number } = $props();
   let node = $state<HTMLDivElement>();
   let asset = $state('');
   let awaitingAsset = $state(false);
@@ -49,20 +49,22 @@
   const address = $derived(url.startsWith('//') ? 'https:' + url : url.trim());
   const remote = $derived(/^https?:\/\//i.test(address));
   const direct = $derived(/^(?:https:\/\/|data:image\/(?:png|jpeg|webp|gif|avif);base64,)/i.test(address) ? address : '');
-  const key = $derived(JSON.stringify([address, referer]));
-  const fetchNative = $derived(remote && (!direct || failed === direct));
+  const key = $derived(JSON.stringify([address, referer, extensionId]));
+  const fragmentOptions = $derived(/[#&](?:script|referrerpolicy)=/i.test(address));
+  const fetchNative = $derived(remote && (fragmentOptions || !direct || failed === direct));
 
   $effect(() => {
     const target = node;
     const current = address;
     const base = referer;
+    const source = extensionId;
     const requestKey = key;
     if (!target || !fetchNative || asset) return;
     let live = true;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      void resolveCover(current, base)
+      void resolveCover(current, base, source)
         .then(data => { if (live) native = { key: requestKey, data }; })
         .catch(() => { if (live) native = { key: requestKey, data: '' }; });
     }, { rootMargin: '350px' });

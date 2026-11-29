@@ -1,4 +1,4 @@
-import { quickSelectionMatch } from './studio';
+import { dichNgaySelectionMatch, quickSelectionMatch } from './studio';
 
 export type ReaderSelection = {
   text: string;
@@ -77,13 +77,37 @@ export function selectedParagraph(text: string, shown: string, index: number): s
 }
 
 
+export type SelectionContext = {
+  source: string;
+  displayed: string;
+  range: { start: number; end: number };
+};
+
+export async function matchReaderSelection(
+  selection: ReaderSelection, raw: string, shown: string, book: string, engine: 'qt' | 'dichngay',
+) {
+  const paragraph = selectedParagraph(raw, shown, selection.paragraph);
+  const within = selection.within;
+  let context: SelectionContext | undefined;
+  if (paragraph && within) {
+    const { shown: displayed, start, end } = within;
+    context = { source: paragraph, displayed, range: { start, end } };
+    const match = await (engine === 'qt' ? quickSelectionMatch : dichNgaySelectionMatch)(paragraph, displayed, start, end, book);
+    if (match || engine === 'dichngay') return { context, match };
+  }
+  if (engine === 'qt') {
+    const start = [...shown.slice(0, selection.start)].length;
+    const end = start + [...shown.slice(selection.start, selection.end)].length;
+    const match = await quickSelectionMatch(raw, shown, start, end, book);
+    if (match) return { context: { source: raw, displayed: shown, range: { start, end } }, match };
+  }
+  return { context, match: null };
+}
+
 export async function cleanupSelection(selection: ReaderSelection | null, raw: string, shown: string, book: string, qt: boolean) {
   if (!selection) return '';
   if (raw === shown) return selection.text;
-  if (!qt || !selection.within) return '';
-  const paragraph = selectedParagraph(raw, shown, selection.paragraph);
-  if (!paragraph) return '';
-  const { start, end, shown: displayed } = selection.within;
-  const match = await quickSelectionMatch(paragraph, displayed, start, end, book);
-  return match ? [...paragraph].slice(match.source_start, match.source_end).join('') : '';
+  if (!qt) return '';
+  const { context, match } = await matchReaderSelection(selection, raw, shown, book, 'qt');
+  return context && match ? [...context.source].slice(match.source_start, match.source_end).join('') : '';
 }
