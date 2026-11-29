@@ -2210,3 +2210,23 @@ export const quickTranslateAuthors = (names: string[]) => invoke<string[]>('quic
 export const quickTranslateBatch = (values: string[], book?: string, hanViet?: 'qt' | 'dichngay') =>
   invoke<string[]>('quick_translate_batch', { values, book, hanViet });
 export const quickTranslateText = (text: string, book?: string) => invoke<string>('quick_translate_text', { text, book });
+
+export type EpubOptions = {
+  title: string; author: string; description: string; language: string;
+  includeIntro: boolean; includeTocPage: boolean; showChapterTitles: boolean;
+};
+export type EpubSource =
+  | { type: 'local'; bookId: number; indices: number[] }
+  | { type: 'online'; extension: string; bookUrl: string; contentType: string; items: VBookDownloadItem[];
+      sections: Record<number, string>; preferences: DownloadPreferences };
+export type EpubCover = { type: 'none' } | { type: 'local' } | { type: 'source'; url: string } | { type: 'custom'; data: string };
+export type EpubTranslation = { engine: 'original' | 'qt' | 'hanViet' | 'dichNgay' }
+  | { engine: 'extension'; id: string; from: string; to: string; model: string; style: string };
+export type EpubProgress = { phase: 'preparing' | 'chapters' | 'saving'; completed: number; total: number; title: string };
+export type EpubReceipt = { path: string; bytes: number; chapters: number };
+export const chooseEpubCover = () => invoke<string | null>('choose_epub_cover');
+export function exportEpub(options: EpubOptions, source: EpubSource, cover: EpubCover, translation: EpubTranslation, onProgress: (progress: EpubProgress) => void) {
+  const progress = new Channel<EpubProgress>();
+  progress.onmessage = onProgress;
+  return invoke<EpubReceipt | null>('reader_export_epub', { plan: { options, source, cover, translation }, progress });
+}

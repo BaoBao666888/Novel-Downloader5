@@ -22,6 +22,7 @@ mod legacy_recovery;
 mod library_commands;
 mod offline_tts;
 mod offline_asr;
+mod offline_codec;
 mod caption_edits;
 mod caption_translation;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -32,6 +33,7 @@ mod reader_cache;
 mod reader_access;
 mod reader_cleanup;
 mod reader_edits;
+mod reader_export;
 mod reader_web;
 mod release_trust;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -759,6 +761,7 @@ fn main() {
         .manage(vbook_media::TrackMedia::default())
         .manage(media_compat::MediaCompatibility::default())
         .manage(offline_asr::CaptionSessions::default())
+        .manage(offline_codec::OfflineCodecState::default())
         .register_asynchronous_uri_scheme_protocol("studio-media", vbook_media::handle)
         .setup(|app| {
             app.manage(
@@ -1060,6 +1063,8 @@ fn main() {
             app_update::app_update_install,
             vbook_commands::vbook_runner_status,
             vbook_commands::vbook_export_chapters,
+            reader_export::choose_epub_cover,
+            reader_export::reader_export_epub,
             vbook_commands::vbook_download_offline,
             vbook_queue::vbook_queue_add,
             vbook_queue::vbook_queue_list,

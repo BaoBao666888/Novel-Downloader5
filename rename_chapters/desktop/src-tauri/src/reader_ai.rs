@@ -167,7 +167,7 @@ fn online_tools(
                     truncated: false,
                 }));
             }
-            if let Some((_, text)) = vbook::offline::read(&downloaded, url) {
+            if let Some((_, text)) = vbook::offline::read(&crate::offline_codec::RunnerCodec(&app), &downloaded, url) {
                 return Ok(Some(ReaderAiText {
                     text,
                     truncated: false,

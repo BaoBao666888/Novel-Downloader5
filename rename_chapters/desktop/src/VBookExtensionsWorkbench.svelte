@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AppLocale } from './ui-prefs';
+  import ReaderExportDialog from './ReaderExportDialog.svelte';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
   import ReaderMiniHeader from './ReaderMiniHeader.svelte';
   import ReaderParagraphs from './ReaderParagraphs.svelte';
@@ -14,7 +15,7 @@
   import ReaderAiChat from './ReaderAiChat.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
-  import { externalReplacementsChanged, translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import { languageCode, externalReplacementsChanged, translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
   import { cleanupSelection, readerSelection, type ReaderSelection } from "./selection";
@@ -104,7 +105,6 @@
     type VBookDownloadItem,
     type VBookExtensionAction,
     type VBookDownloadProgress,
-    type VBookExportFormat,
     type VBookResolvedTrack,
     type VBookRunnerStatus,
     type VBookListSource,
@@ -282,6 +282,7 @@
   let shelfBusy = $state(false);
   let categoryDialog: BookCategoryDialog;
   let downloadDialog: HTMLDialogElement;
+  let exportDialog: ReaderExportDialog;
   let quickText = $state<string | null>(null);
   let quickRevision = -1;
   let onlineSelection = $state.raw<ReaderSelection | null>(null);
@@ -334,8 +335,6 @@
       : downloadChoices.slice(start, Number.isFinite(count) ? start + count : undefined);
     return picked.map(chapter => ({ index: chapter.index, title: chapter.name || 'Chương ' + (chapter.index + 1), url: chapter.url }));
   });
-  let downloadMode = $state<ShelfTransfer>('download');
-  let exportMode = $state<VBookExportFormat>('zip');
   let offlineBook = $state<VBookOfflineBook | null>(null);
   let offlineView = $state(false);
 
@@ -501,7 +500,6 @@
   const chapterPosition = $derived(readable.findIndex(chapter => chapter.index === openedChapter));
   let chapterUrl = $state('');
   let copyNotice = $state('');
-  let batchNotice = $state('');
   let batchProgress = $state<VBookDownloadProgress | null>(null);
   let batchResult = $state<VBookOfflineResult | null>(null);
   let batchBusy = $state(false);
@@ -1258,7 +1256,6 @@
     exploreChap = null;
     exploreChapTitle = '';
     copyNotice = '';
-    batchNotice = '';
     batchProgress = null;
     batchResult = null;
     resolvedTrack = null;
@@ -1371,7 +1368,6 @@
     exploreChap = null;
     exploreChapTitle = '';
     copyNotice = '';
-    batchNotice = '';
     batchResult = null;
     resolvedTrack = null;
     playerSource = null;
@@ -1712,11 +1708,14 @@
   }
 
   function openDownload(action: ShelfTransfer = 'download', chapter?: VBookTocItem, volume?: VBookTocItem) {
-    downloadMode = action;
+    if (action === 'export') {
+      void openExport();
+      return;
+    }
     downloadAnchor = chapter?.index;
     downloadVolume = volume?.index;
-    downloadFromCurrent = action === 'download' && !chapter && !volume && hasCurrentDownloadChapter;
-    downloadPreset = action === 'export' ? 'custom' : volume ? 'all' : chapter ? 'one' : '10';
+    downloadFromCurrent = !chapter && !volume && hasCurrentDownloadChapter;
+    downloadPreset = volume ? 'all' : chapter ? 'one' : '10';
     downloadFirst = firstTitle ?? 1;
     downloadLast = lastTitle ?? titleRows.length;
     downloadDialog.showModal();
@@ -1732,8 +1731,7 @@
     const items = pickedDownloads;
     if (!items.length) return;
     downloadDialog.close();
-    if (downloadMode === 'export') await exportRange(isComicBook ? 'zip' : exportMode, items);
-    else await downloadRange(items);
+    await downloadRange(items);
   }
 
   export async function resumeOnline(visit: OnlineVisit, action?: ShelfAction, fromShelf = false) {
@@ -1932,34 +1930,50 @@
     }
   }
 
-  async function exportRange(format: VBookExportFormat, items: VBookDownloadItem[]) {
-    if (!exploreTarget || batchBusy || exploreBusy) return;
-    if (!items.length) return;
-    batchBusy = true;
-    exploreError = '';
-    batchNotice = '';
-    batchResult = null;
-    batchProgress = {
-      completed: 0,
-      total: items.length,
-      succeeded: 0,
-      failed: 0,
-      current_title: items[0].title,
-      cancelled: false,
-    };
-    try {
-      const bookTitle = exploreDetail?.name || exploreTarget.name || 'vBook';
-      const hint = exploreDetail?.detail_type || exploreTarget.ext_type;
-      const res = await vbookExportChapters(exploreTarget.id, bookTitle, hint, items, format, savedBookUrl || exploreDetail?.url || bookAddress, $readerBehavior);
-      if (res) {
-        batchResult = res;
-        batchNotice = `Đã xuất ${res.succeeded}/${res.total} chương ra ${res.output_path}.`;
-      }
-    } catch (cause) {
-      exploreError = String(cause);
-    } finally {
-      batchBusy = false;
-    }
+  async function openExport() {
+    const target = exploreTarget;
+    if (!target || batchBusy || exploreBusy || !canDownload) return;
+    const detail = exploreDetail;
+    const url = currentBookUrl();
+    const rawCover = detail?.cover?.trim() || '';
+    const cover = rawCover.startsWith('//') ? 'https:' + rawCover : rawCover;
+    const contentType = detail?.detail_type || target.ext_type || 'novel';
+    const comic = contentType === 'comic';
+    const chapters = titleRows.map(({ index, title, url, pay }) => ({
+      index, title, url, available: !pay && Boolean(url) && (!comic || downloadedUrls.has(url)),
+    }));
+    if (!chapters.length) return;
+    const byIndex = new Map(chapters.map(item => [item.index, item]));
+    const sections = Object.fromEntries(volumes.flatMap(({ section, chapters }) =>
+      section ? chapters.map(item => [item.index, section.name]) : []));
+    const title = detail?.name || target.name;
+    const select = (indices: number[]) => indices.flatMap(index => {
+      const item = byIndex.get(index);
+      return item ? [{ index, url: item.url, title: item.title }] : [];
+    });
+    await exportDialog.open({
+      title, author: detail?.author || '', description: detail?.description || '',
+      language: languageCode(target.locale) || (contentType === 'chinese_novel' ? 'zh' : 'und'),
+      cover: /^https?:\/\//i.test(cover) ? { type: 'source', url: cover }
+        : cover.startsWith('data:image/') ? { type: 'custom', data: cover } : { type: 'none' },
+      coverPreview: cover, coverReferer: url, extensionId: target.id,
+      comic, chapters, current: currentDownloadChapter, txt: !comic,
+      source: indices => ({
+        type: 'online', extension: target.id, bookUrl: url, contentType,
+        items: select(indices), sections, preferences: $readerBehavior,
+      }),
+      legacy: async (format, indices) => {
+        batchBusy = true;
+        batchResult = null;
+        try {
+          const result = await vbookExportChapters(target.id, title, contentType, select(indices), format, url, $readerBehavior);
+          if (!result) return null;
+          batchResult = result;
+          if (result.failed || result.cancelled) toast('warning', `Đã lưu ${result.succeeded}/${result.total} chương.`);
+          return { path: result.output_path, chapters: result.succeeded };
+        } finally { batchBusy = false; }
+      },
+    });
   }
 
   async function cancelBatchDownload() {
@@ -2522,7 +2536,6 @@
   observeToast("progress", () => batchBusy ? 'Đang tải các chương đã chọn…' : '');
   observeToast("error", () => exploreError);
   observeToast("success", () => copyNotice);
-  observeToast("success", () => batchNotice);
   observeToast("error", () => engineError);
 </script>
 
@@ -3267,11 +3280,11 @@
 </dialog>
 
 <BookCategoryDialog bind:this={categoryDialog} />
+<ReaderExportDialog bind:this={exportDialog} />
 
 <dialog bind:this={downloadDialog} aria-labelledby="download-book-title">
-  <h2 id="download-book-title">{downloadMode === 'export' ? 'Xuất chương truyện' : 'Tải để đọc ngoại tuyến'}</h2>
+  <h2 id="download-book-title">Tải để đọc ngoại tuyến</h2>
   <form class="download-book-form" onsubmit={submitDownload}>
-    {#if downloadMode === 'download'}
       {#if downloadVolume !== undefined}
         <p class="download-scope">{volumes.find(group => group.section?.index === downloadVolume)?.section?.name}</p>
       {/if}
@@ -3284,7 +3297,6 @@
           <label><input type="radio" name="download-preset" {value} bind:group={downloadPreset} /><span>{label}</span></label>
         {/each}
       </fieldset>
-    {/if}
     {#if downloadPreset === 'custom'}
       <fieldset class="toc-range">
         <legend>Phạm vi chương</legend>
@@ -3293,19 +3305,9 @@
       </fieldset>
     {/if}
     <small class="muted-hint" aria-live="polite">{pickedDownloads.length} chương được chọn</small>
-    {#if downloadMode === 'export' && isComicBook}
-      <p class="muted-hint">Xuất các chương tranh đã tải thành tệp CBZ.</p>
-    {:else if downloadMode === 'export'}
-      <label class="download-format">Định dạng tệp
-        <select bind:value={exportMode}>
-          <option value="zip">Tệp ZIP</option>
-          <option value="txt">Tệp TXT</option>
-        </select>
-      </label>
-    {/if}
     <div class="dialog-actions">
       <button type="button" class="button" onclick={() => downloadDialog.close()}>Hủy</button>
-      <button type="submit" class="button primary" disabled={!pickedDownloads.length || batchBusy}>{downloadMode === 'export' ? 'Xuất tệp' : 'Thêm vào hàng đợi'}</button>
+      <button type="submit" class="button primary" disabled={!pickedDownloads.length || batchBusy}>Thêm vào hàng đợi</button>
     </div>
   </form>
 </dialog>
@@ -3578,6 +3580,8 @@
                   <button class="button icon-label" type="button" disabled={exploreBusy || !readable.length} onclick={() => openDownload()}>
                     <StudioIcon name="download" size={16} /><span>Tải xuống</span>
                   </button>
+                  <button class="studio-icon-btn" type="button" title="Xuất sách" aria-label="Xuất sách"
+                    disabled={exploreBusy || !readable.length} onclick={openExport}><StudioIcon name="archive" size={18} /></button>
                 {/if}
               {/if}
             </div>
@@ -4749,7 +4753,6 @@
   .download-scope { margin: 0; font-weight: 650; }
   .download-from { display: flex; align-items: center; gap: 7px; }
   .download-book-form { display: grid; gap: 12px; }
-  .download-format { display: grid; gap: 4px; }
   @media (min-width: 880px) {
     .book-layout.paired { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   }

@@ -28,10 +28,10 @@ use tauri_plugin_dialog::DialogExt;
 #[derive(Default)]
 pub struct VBookDownloadState {
     pub(crate) active: AtomicBool,
-    cancel: AtomicBool,
+    pub(crate) cancel: AtomicBool,
 }
 
-struct DownloadGuard<'a>(&'a AtomicBool);
+pub(crate) struct DownloadGuard<'a>(&'a AtomicBool);
 
 impl Drop for DownloadGuard<'_> {
     fn drop(&mut self) {
@@ -39,7 +39,16 @@ impl Drop for DownloadGuard<'_> {
     }
 }
 
-struct SourceDownloadCooldown<'a> {
+pub(crate) fn start_direct_transfer(app: &AppHandle) -> Result<(&VBookDownloadState, DownloadGuard<'_>), String> {
+    let state = app.state::<VBookDownloadState>().inner();
+    if state.active.swap(true, Ordering::SeqCst) {
+        return Err("Đang có một lượt tải hoặc xuất truyện khác.".into());
+    }
+    state.cancel.store(false, Ordering::SeqCst);
+    Ok((state, DownloadGuard(&state.active)))
+}
+
+pub(crate) struct SourceDownloadCooldown<'a> {
     queue: tauri::State<'a, crate::vbook_queue::VBookQueue>,
     extension: &'a InstalledExtension,
     preferences: DownloadPreferences,
@@ -54,7 +63,7 @@ impl Drop for SourceDownloadCooldown<'_> {
     }
 }
 
-fn wait_for_direct_download<'a>(
+pub(crate) fn wait_for_direct_download<'a>(
     app: &'a AppHandle,
     extension: &'a InstalledExtension,
     preferences: DownloadPreferences,
@@ -171,7 +180,7 @@ pub(crate) fn trusted_rust_runner(app: &AppHandle) -> Option<PathBuf> {
     dev_runner.or_else(|| bundled_rust_runner(app))
 }
 
-fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
+pub(crate) fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
     let rust_runner = trusted_rust_runner(app);
     let bridge_app = app.clone();
     let cookie_app = app.clone();
@@ -612,7 +621,7 @@ pub async fn vbook_read_delay(
     .map_err(|err| err.to_string())?
 }
 
-fn cover_bytes(
+pub(crate) fn cover_bytes(
     app: &AppHandle,
     url: &str,
     referer: Option<&str>,
@@ -908,7 +917,7 @@ pub async fn vbook_runner_status(app: AppHandle) -> Result<RunnerStatus, String>
     .map_err(|err| err.to_string())?
 }
 
-fn sanitize_filename_part(raw: &str, fallback: &str) -> String {
+pub(crate) fn sanitize_filename_part(raw: &str, fallback: &str) -> String {
     let cleaned: String = raw
         .trim()
         .chars()
@@ -965,7 +974,7 @@ pub async fn vbook_offline_book(
     .map_err(|err| err.to_string())?
 }
 
-fn cached_text_chapter(
+pub(crate) fn cached_text_chapter(
     app: &AppHandle,
     extension: &InstalledExtension,
     item: &VBookDownloadItem,
@@ -1016,7 +1025,7 @@ pub(crate) fn download_turn(
             let VBookChapterContent::Comic { images } = content else {
                 return Err("Nguồn không trả truyện tranh.".into());
             };
-            offline::save_comic(&folder, &item.url, images.len(), |index| {
+            offline::save_comic(&crate::offline_codec::RunnerCodec(&app), &folder, &item.url, images.len(), |index| {
                 use base64::Engine;
                 let until = std::time::Instant::now()
                     + std::time::Duration::from_millis(next_request_delay(extension, prefs));
@@ -1066,7 +1075,7 @@ pub(crate) fn download_turn(
         cancel,
         |_| {},
         |item| {
-            offline::read(&folder, &item.url).or_else(|| {
+            offline::read(&crate::offline_codec::RunnerCodec(&app), &folder, &item.url).or_else(|| {
                 use_cache
                     .then(|| cached_text_chapter(app, extension, item, &hint))
                     .flatten()
@@ -1074,7 +1083,7 @@ pub(crate) fn download_turn(
         },
         prefs,
         |item, title, text| {
-            offline::save_chapter(&folder, &item.url, title, text)?;
+            offline::save_chapter(&crate::offline_codec::RunnerCodec(&app), &folder, &item.url, title, text)?;
             Ok(VBookDownloadItem {
                 title: title.into(),
                 ..item.clone()
@@ -1138,7 +1147,7 @@ pub async fn vbook_download_offline(
                 let _ = app.emit("vbook-download-progress", progress);
             },
             |item| {
-                offline::read(&folder, &item.url).or_else(|| {
+                offline::read(&crate::offline_codec::RunnerCodec(&app), &folder, &item.url).or_else(|| {
                     use_cache
                         .then(|| cached_text_chapter(&app, &extension, item, &hint))
                         .flatten()
@@ -1146,7 +1155,7 @@ pub async fn vbook_download_offline(
             },
             prefs,
             |item, title, text| {
-                offline::save_chapter(&folder, &item.url, title, text)?;
+                offline::save_chapter(&crate::offline_codec::RunnerCodec(&app), &folder, &item.url, title, text)?;
                 Ok(VBookDownloadItem {
                     title: title.into(),
                     ..item.clone()
@@ -1210,12 +1219,7 @@ pub async fn vbook_export_chapters(
             out_path.set_extension(ext);
         }
 
-        let dl_state = app.state::<VBookDownloadState>();
-        if dl_state.active.swap(true, Ordering::SeqCst) {
-            return Err("Đang có một lượt tải vBook khác đang chạy.".to_owned());
-        }
-        dl_state.cancel.store(false, Ordering::SeqCst);
-        let _guard = DownloadGuard(&dl_state.active);
+        let (dl_state, _guard) = start_direct_transfer(&app)?;
 
         let store = open_store(&app)?;
         let svc = VBookRunnerService::new(&store);
@@ -1232,7 +1236,7 @@ pub async fn vbook_export_chapters(
             {
                 return Err("Hãy tải đủ các chương tranh đã chọn trước khi xuất.".into());
             }
-            offline::export_comic(folder, &items, &out_path, &dl_state.cancel)
+            offline::export_comic(&crate::offline_codec::RunnerCodec(&app), folder, &items, &out_path, &dl_state.cancel)
                 .map_err(|err| err.to_string())?;
             return Ok(Some(VBookBatchDownloadResult {
                 output_path: out_path.display().to_string(),
@@ -1266,7 +1270,7 @@ pub async fn vbook_export_chapters(
             |item| {
                 folder
                     .as_ref()
-                    .and_then(|folder| offline::read(folder, &item.url))
+                    .and_then(|folder| offline::read(&crate::offline_codec::RunnerCodec(&app), folder, &item.url))
                     .or_else(|| {
                         use_cache
                             .then(|| {
@@ -1312,7 +1316,7 @@ pub async fn vbook_read_image(
             let book = book_url.as_deref().ok_or("Thiếu truyện ngoại tuyến.")?;
             let folder = offline_folder(&app, &installed_id, book)?;
             let bytes =
-                offline::comic_page(&folder, &chapter_url, page.ok_or("Thiếu số trang ảnh.")?)
+                offline::comic_page(&crate::offline_codec::RunnerCodec(&app), &folder, &chapter_url, page.ok_or("Thiếu số trang ảnh.")?)
                     .map_err(|err| err.to_string())?;
             return Ok(novel_studio_core::vbook::package::encode_base64(&bytes));
         }
@@ -1557,7 +1561,7 @@ pub async fn vbook_chap(
         if refresh != Some(true)
             && let Some(url) = book_url.as_deref()
             && let Ok(folder) = offline_folder(&app, &installed_id, url)
-            && let Some((title, text)) = offline::read(&folder, &chapter_url)
+            && let Some((title, text)) = offline::read(&crate::offline_codec::RunnerCodec(&app), &folder, &chapter_url)
         {
             return Ok(VBookChapterContent::Novel {
                 title,

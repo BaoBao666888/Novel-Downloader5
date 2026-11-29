@@ -24,6 +24,7 @@ serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-dialog = "2"
 tempfile = "3"
+time = { version = "0.3", default-features = false, features = ["std"] }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 aes-gcm = { version = "=0.10.3", default-features = false, features = ["alloc", "aes", "zeroize"] }

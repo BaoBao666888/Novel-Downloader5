@@ -3,11 +3,33 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use super::{download::VBookDownloadItem, package::content_key, reading::OnlineVisit};
 use crate::CoreError;
 
 const MAX_CHAPTER_BYTES: usize = 64 << 20;
+const SEALED: &[u8] = b"NS-CHAPTER-1\0";
+const CODEC_OVERHEAD: usize = 8192;
+
+pub trait Codec: Sync {
+    fn transform(
+        &self,
+        seal: bool,
+        identity: &[u8; 32],
+        bytes: &[u8],
+    ) -> Result<Vec<u8>, CoreError>;
+}
+
+fn identity(folder: &Path, url: &str, page: usize) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    hash.update(folder.file_name().unwrap_or_default().as_encoded_bytes());
+    hash.update([0]);
+    hash.update(url);
+    hash.update([0]);
+    hash.update((page as u64).to_le_bytes());
+    hash.finalize().into()
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct OfflineBook {
@@ -40,20 +62,36 @@ pub fn load(folder: &Path) -> Option<OfflineBook> {
     serde_json::from_reader(fs::File::open(path).ok()?).ok()
 }
 
-pub fn read(folder: &Path, url: &str) -> Option<(String, String)> {
+pub fn read(codec: &dyn Codec, folder: &Path, url: &str) -> Option<(String, String)> {
     let path = chapter_path(folder, url);
     let info = fs::symlink_metadata(&path).ok()?;
-    if !info.is_file() || info.len() > MAX_CHAPTER_BYTES as u64 {
+    if !info.is_file() || info.len() > (MAX_CHAPTER_BYTES + CODEC_OVERHEAD + SEALED.len()) as u64 {
         return None;
     }
     let bytes = fs::read(path).ok()?;
+    let decrypted;
+    let compressed = if let Some(cipher) = bytes.strip_prefix(SEALED) {
+        decrypted = codec
+            .transform(false, &identity(folder, url, 0), cipher)
+            .ok()?;
+        decrypted.as_slice()
+    } else {
+        bytes.as_slice()
+    };
     let plain =
-        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&bytes, MAX_CHAPTER_BYTES).ok()?;
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(compressed, MAX_CHAPTER_BYTES)
+            .ok()?;
     let chapter: Chapter = serde_json::from_slice(&plain).ok()?;
     Some((chapter.title, chapter.text))
 }
 
-pub fn save_chapter(folder: &Path, url: &str, title: &str, text: String) -> Result<(), CoreError> {
+pub fn save_chapter(
+    codec: &dyn Codec,
+    folder: &Path,
+    url: &str,
+    title: &str,
+    text: String,
+) -> Result<(), CoreError> {
     let dir = folder.join("chapters");
     fs::create_dir_all(&dir)?;
     let plain = serde_json::to_vec(&Chapter {
@@ -63,8 +101,10 @@ pub fn save_chapter(folder: &Path, url: &str, title: &str, text: String) -> Resu
     if plain.len() > MAX_CHAPTER_BYTES {
         return Err("Chương vượt dung lượng lưu ngoại tuyến.".into());
     }
-    let bytes = miniz_oxide::deflate::compress_to_vec_zlib(&plain, 3);
+    let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&plain, 3);
+    let bytes = codec.transform(true, &identity(folder, url, 0), &compressed)?;
     let mut stage = tempfile::NamedTempFile::new_in(&dir)?;
+    stage.write_all(SEALED)?;
     stage.write_all(&bytes)?;
     stage.as_file().sync_all()?;
     stage.persist(chapter_path(folder, url))?;
@@ -114,17 +154,37 @@ pub fn comic_pages(folder: &Path, url: &str) -> Option<usize> {
     comic_archive(folder, url).ok().map(|zip| zip.len())
 }
 
-pub fn comic_page(folder: &Path, url: &str, page: usize) -> Result<Vec<u8>, CoreError> {
-    use std::io::Read;
+pub fn comic_page(
+    codec: &dyn Codec,
+    folder: &Path,
+    url: &str,
+    page: usize,
+) -> Result<Vec<u8>, CoreError> {
     let mut zip = comic_archive(folder, url)?;
+    read_comic_page(codec, folder, url, &mut zip, page)
+}
+
+fn read_comic_page(
+    codec: &dyn Codec,
+    folder: &Path,
+    url: &str,
+    zip: &mut zip::ZipArchive<fs::File>,
+    page: usize,
+) -> Result<Vec<u8>, CoreError> {
+    use std::io::Read;
     let index = page.checked_sub(1).ok_or("Số trang không hợp lệ.")?;
-    let mut file = zip.by_index(index)?;
-    if file.size() > MAX_PAGE_BYTES || !file.is_file() {
+    let file = zip.by_index(index)?;
+    let sealed = file.name().ends_with(".sealed");
+    let limit = MAX_PAGE_BYTES + if sealed { CODEC_OVERHEAD as u64 } else { 0 };
+    if file.size() > limit || !file.is_file() {
         return Err("Trang ảnh vượt giới hạn.".into());
     }
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
-    if image_suffix(&bytes).is_none() {
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if sealed {
+        bytes = codec.transform(false, &identity(folder, url, page), &bytes)?;
+    }
+    if bytes.len() as u64 > MAX_PAGE_BYTES || image_suffix(&bytes).is_none() {
         return Err("Định dạng ảnh không được hỗ trợ.".into());
     }
     Ok(bytes)
@@ -179,6 +239,7 @@ fn has_image_brand(bytes: &[u8], matches_brand: impl Fn(&[u8]) -> bool) -> bool 
 }
 
 pub fn save_comic(
+    codec: &dyn Codec,
     folder: &Path,
     url: &str,
     count: usize,
@@ -194,7 +255,17 @@ pub fn save_comic(
         let mut zip = zip::ZipWriter::new(stage.as_file_mut());
         for index in 0..count {
             let data = fetch(index)?;
-            append_image(&mut zip, "", index + 1, &data)?;
+            if data.len() as u64 > MAX_PAGE_BYTES || image_suffix(&data).is_none() {
+                return Err("Trang ảnh không hợp lệ.".into());
+            }
+            let sealed = codec.transform(true, &identity(folder, url, index + 1), &data)?;
+            zip.start_file(
+                format!("{:04}.sealed", index + 1),
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Stored)
+                    .large_file(true),
+            )?;
+            zip.write_all(&sealed)?;
         }
         zip.finish()?;
     }
@@ -222,37 +293,47 @@ fn append_image<W: Write + std::io::Seek>(
     Ok(())
 }
 
+pub fn visit_comic_pages(
+    codec: &dyn Codec,
+    folder: &Path,
+    url: &str,
+    mut page: impl FnMut(usize, Vec<u8>) -> Result<(), CoreError>,
+) -> Result<(), CoreError> {
+    let mut archive = comic_archive(folder, url)
+        .map_err(|_| "Hãy tải đủ các chương tranh đã chọn trước khi xuất.")?;
+    for index in 1..=archive.len() {
+        page(
+            index,
+            read_comic_page(codec, folder, url, &mut archive, index)?,
+        )?;
+    }
+    Ok(())
+}
+
 pub fn export_comic(
+    codec: &dyn Codec,
     folder: &Path,
     items: &[VBookDownloadItem],
     output: &Path,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<(), CoreError> {
-    use std::io::Read;
     use std::sync::atomic::Ordering;
     let parent = output.parent().ok_or("Chưa chọn thư mục xuất truyện.")?;
     let mut stage = tempfile::NamedTempFile::new_in(parent)?;
     {
         let mut zip = zip::ZipWriter::new(stage.as_file_mut());
         for (index, item) in items.iter().enumerate() {
-            let mut chapter = comic_archive(folder, &item.url)?;
             let prefix = format!(
                 "{:05}-{}/",
                 index + 1,
                 super::download::sanitize_entry_title(&item.title, index + 1)
             );
-            for page in 0..chapter.len() {
+            visit_comic_pages(codec, folder, &item.url, |page, bytes| {
                 if cancel.load(Ordering::Relaxed) {
                     return Err("Đã hủy xuất truyện tranh.".into());
                 }
-                let mut entry = chapter.by_index(page)?;
-                if !entry.is_file() || entry.size() > MAX_PAGE_BYTES {
-                    return Err("Trang ảnh trong gói không hợp lệ.".into());
-                }
-                let mut bytes = Vec::new();
-                entry.read_to_end(&mut bytes)?;
-                append_image(&mut zip, &prefix, page + 1, &bytes)?;
-            }
+                append_image(&mut zip, &prefix, page, &bytes)
+            })?;
         }
         zip.finish()?;
     }
@@ -265,6 +346,38 @@ pub fn export_comic(
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicBool;
+
+    struct TestCodec;
+
+    impl Codec for TestCodec {
+        fn transform(&self, _seal: bool, _: &[u8; 32], bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
+            Ok(bytes.iter().map(|byte| byte ^ 0x5a).collect())
+        }
+    }
+
+    #[test]
+    fn text_downloads_use_protected_records_and_read_legacy_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = "https://example.test/chuong-1";
+        let path = chapter_path(dir.path(), url);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let legacy = br#"{"title":"Old","text":"Legacy"}"#;
+        std::fs::write(&path, miniz_oxide::deflate::compress_to_vec_zlib(legacy, 3)).unwrap();
+        assert_eq!(read(&TestCodec, dir.path(), url).unwrap().1, "Legacy");
+
+        save_chapter(
+            &TestCodec,
+            dir.path(),
+            url,
+            "Chương 1",
+            "Đoạn đã tải".into(),
+        )
+        .unwrap();
+        let on_disk = std::fs::read(&path).unwrap();
+        assert!(on_disk.starts_with(SEALED));
+        assert!(miniz_oxide::inflate::decompress_to_vec_zlib(&on_disk).is_err());
+        assert_eq!(read(&TestCodec, dir.path(), url).unwrap().1, "Đoạn đã tải");
+    }
 
     #[test]
     fn recognizes_avif_with_a_compatible_brand_without_accepting_heic() {
@@ -281,11 +394,11 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let chapter = "https://example.test/comic/1";
         let images: [&[u8]; 2] = [b"\x89PNG\r\n\x1a\nfirst", b"\xff\xd8\xffsecond"];
-        save_comic(temp.path(), chapter, images.len(), |i| {
+        save_comic(&TestCodec, temp.path(), chapter, images.len(), |i| {
             Ok(images[i].to_vec())
         })
         .unwrap();
-        let fail = save_comic(temp.path(), chapter, images.len(), |i| {
+        let fail = save_comic(&TestCodec, temp.path(), chapter, images.len(), |i| {
             if i == 0 {
                 Ok(images[0].to_vec())
             } else {
@@ -294,15 +407,25 @@ mod tests {
         });
         assert!(fail.is_err());
         assert_eq!(comic_pages(temp.path(), chapter), Some(2));
-        assert_eq!(comic_page(temp.path(), chapter, 2).unwrap(), images[1]);
-        assert!(comic_page(temp.path(), chapter, 0).is_err());
+        assert_eq!(
+            comic_page(&TestCodec, temp.path(), chapter, 2).unwrap(),
+            images[1]
+        );
+        assert!(comic_page(&TestCodec, temp.path(), chapter, 0).is_err());
         let output = temp.path().join("book.cbz");
         let item = VBookDownloadItem {
             index: 0,
             title: "Chương thử".into(),
             url: chapter.into(),
         };
-        export_comic(temp.path(), &[item], &output, &AtomicBool::new(false)).unwrap();
+        export_comic(
+            &TestCodec,
+            temp.path(),
+            &[item],
+            &output,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         let mut zip = zip::ZipArchive::new(fs::File::open(output).unwrap()).unwrap();
         assert_eq!(zip.by_index(0).unwrap().name(), "00001-Chương thử/0001.png");
         assert_eq!(zip.by_index(1).unwrap().name(), "00001-Chương thử/0002.jpg");

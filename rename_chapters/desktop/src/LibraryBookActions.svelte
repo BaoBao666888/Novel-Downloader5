@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import ReaderExportDialog from './ReaderExportDialog.svelte';
   import BookCover from './BookCover.svelte';
   import { tick } from 'svelte';
   import { authorDisplay, readerTranslations, storedTranslation, translateReaderAuthors, translateReaderValues } from './reader-translation';
@@ -14,7 +15,7 @@
   import { editSavedVBook, removeVBookReading } from './reader-history';
   import {
     EMPTY_BOOK_PROFILE, chooseLibraryCover, getReaderWebStatus, libraryDeleteBook,
-    libraryExportFile, librarySaveProfile, type BookProfile,
+    libraryExportFile, librarySaveProfile, libraryCover, listLibraryChapters, type BookProfile,
   } from './studio';
   import { toast } from './toasts';
 
@@ -28,6 +29,7 @@
   } = $props();
   let menu = $state<HTMLDivElement>();
   let dialog: HTMLDialogElement;
+  let exportDialog: ReaderExportDialog;
   let trigger: HTMLElement | null = null;
   let selected = $state<ShelfBook | null>(null);
   let scopedDisplay = $state<{ title?: string; author?: string }>();
@@ -148,8 +150,22 @@
     return withBook(async book => {
       if (book.type === 'online') {
         onOnline(book.entry, action);
-      } else if (await libraryExportFile(book.entry.id, action === 'export')) {
-        toast('success', action === 'export' ? 'Đã xuất tệp ZIP.' : 'Đã lưu tệp truyện.');
+      } else if (action === 'export') {
+        const id = book.entry.id;
+        const [list, image] = await Promise.all([
+          listLibraryChapters(id),
+          libraryCover(id).catch(() => null),
+        ]);
+        await exportDialog.open({
+          title: book.entry.title, author: book.entry.profile?.author ?? '',
+          description: book.entry.profile?.description ?? '', language: 'und',
+          cover: { type: image ? 'local' : 'none' }, coverPreview: image ?? undefined,
+          chapters: list.chapters, current: book.entry.last_chapter,
+          source: indices => ({ type: 'local', bookId: id, indices }),
+          legacy: async () => (await libraryExportFile(id, true)) ? {} : null,
+        });
+      } else if (await libraryExportFile(book.entry.id, false)) {
+        toast('success', 'Đã lưu tệp truyện.');
       }
     });
   }
@@ -181,6 +197,8 @@
     });
   }
 </script>
+
+<ReaderExportDialog bind:this={exportDialog} />
 
 <div class="book-menu" popover="auto" role="menu" tabindex="-1" aria-label="Thao tác truyện" bind:this={menu} onkeydown={moveFocus}>
   {#if selected}

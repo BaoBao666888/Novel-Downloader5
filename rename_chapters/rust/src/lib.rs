@@ -7,6 +7,7 @@ pub mod merge;
 mod names;
 mod python;
 mod reader_epub;
+pub mod epub_export;
 mod reader_zip;
 pub mod rename;
 pub mod rename_apply;
