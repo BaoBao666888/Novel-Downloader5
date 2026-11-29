@@ -54,6 +54,15 @@ def main():
         embedded = json.loads((stage / "release-manifest.json").read_bytes())
         if embedded.get("format") != "novel-studio/windows-x64/v1" or embedded.get("version") != version:
             raise SystemExit("The signed version inside the installer does not match this release.")
+        listing = subprocess.check_output(["7z", "l", "-slt", installer], text=True)
+        filenames = {line.removeprefix("Path = ").replace("\\", "/").casefold()
+                     for line in listing.splitlines() if line.startswith("Path = ")}
+        if (packaging.SEALED_RUNNER_RESOURCE not in filenames
+                or packaging.SEALED_RUNNER_RESOURCE not in embedded["files"]
+                or any(name.rsplit("/", 1)[-1] in {
+                    "runner-update.key", "vbook-runner-private.exe", "fanqie-bridge.exe", "fanqie bridge.exe",
+                } for name in filenames)):
+            raise SystemExit("The public update must contain only the encrypted runner and no key or Fanqie Bridge EXE.")
         size = installer.stat().st_size
         digest = hashlib.sha256()
         with installer.open("rb") as file:

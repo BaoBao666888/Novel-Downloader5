@@ -34,6 +34,8 @@ mod reader_cleanup;
 mod reader_edits;
 mod reader_web;
 mod release_trust;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod sealed_runner;
 mod secret_store;
 mod shared_browser;
 mod storage_inventory;

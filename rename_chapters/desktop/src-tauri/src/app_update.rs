@@ -283,6 +283,8 @@ pub async fn app_update_install(app: AppHandle) -> Result<(), String> {
                 return Err("Bộ cài vừa thay đổi. Hãy kiểm tra cập nhật lại.".into());
             }
             let directory = installation_directory().ok_or("Không tìm thấy thư mục cài đặt.")?;
+            crate::sealed_runner::preserve_starter_key(&app)
+                .map_err(|_| "Chưa lưu được khóa mở runner của bản cài ban đầu.")?;
             let mut destination = std::ffi::OsString::from("/D=");
             destination.push(directory.as_os_str());
             crate::shared_browser::checkpoint_before_update(&app)

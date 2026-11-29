@@ -140,6 +140,13 @@ fn verify_bundled_runner(path: &std::path::Path) -> bool {
 }
 
 fn bundled_rust_runner(app: &AppHandle) -> Option<PathBuf> {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    if crate::release_trust::required() {
+        let trust = app.state::<crate::release_trust::ReleaseTrust>();
+        if trust.includes(crate::release_trust::SEALED_RUNNER) {
+            return crate::sealed_runner::open(app, &trust);
+        }
+    }
     let binary = app
         .path()
         .resolve(

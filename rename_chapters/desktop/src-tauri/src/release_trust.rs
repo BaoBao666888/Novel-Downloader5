@@ -14,6 +14,7 @@ const FORMAT: &str = "novel-studio/windows-x64/v1";
 const MANIFEST: &str = "runtime/release-manifest.json";
 const SIGNATURE: &str = "runtime/release-manifest.sig";
 pub const RUNNER: &str = "runtime/vbook-runner-private.exe";
+pub const SEALED_RUNNER: &str = "runtime/vbook-runner.sealed";
 pub const FANQIE: &str = "extensions/fanqie-bridge.zip";
 pub const PYTHON: &str = "runtime/python/python.exe";
 const APP: &str = "novel-studio-desktop.exe";
@@ -96,18 +97,21 @@ impl ReleaseTrust {
         valid
     }
 
-    pub fn verify_file(&self, logical: &str, path: &Path) -> bool {
+    pub fn includes(&self, logical: &str) -> bool {
+        matches!(&self.mode, Mode::Signed(manifest) if manifest.files.contains_key(logical))
+    }
+
+    pub fn matches_file(&self, logical: &str, path: &Path) -> bool {
         match &self.mode {
             Mode::Development => true,
             Mode::Rejected => false,
-            Mode::Signed(manifest) => self.checked(
-                logical,
-                manifest
-                    .files
-                    .get(logical)
-                    .is_some_and(|entry| verify_digest(entry, path).unwrap_or(false)),
-            ),
+            Mode::Signed(manifest) => manifest.files.get(logical)
+                .is_some_and(|entry| verify_digest(entry, path).unwrap_or(false)),
         }
+    }
+
+    pub fn verify_file(&self, logical: &str, path: &Path) -> bool {
+        self.checked(logical, self.matches_file(logical, path))
     }
 
     pub fn verify_bytes(&self, logical: &str, bytes: &[u8]) -> bool {
@@ -172,7 +176,11 @@ impl ReleaseTrust {
     }
 }
 
-fn read_small(path: &Path, limit: u64) -> Option<Vec<u8>> {
+pub(crate) fn read_small(path: &Path, limit: u64) -> Option<Vec<u8>> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || !crate::app_storage::regular(&meta) || meta.len() > limit {
+        return None;
+    }
     let mut bytes = Vec::new();
     File::open(path)
         .ok()?
@@ -204,7 +212,7 @@ fn load_manifest(app: &AppHandle) -> Result<Manifest, String> {
             .iter()
             .all(|name| manifest.files.contains_key(*name))
         || manifest.files.keys().any(|name| {
-            ![APP, RUNNER, FANQIE].contains(&name.as_str())
+            ![APP, RUNNER, SEALED_RUNNER, FANQIE].contains(&name.as_str())
                 && !name.strip_prefix(PYTHON_PREFIX).is_some_and(safe_filename)
         })
     {
@@ -226,7 +234,8 @@ fn safe_filename(name: &str) -> bool {
 }
 
 fn verify_digest(entry: &Entry, path: &Path) -> std::io::Result<bool> {
-    if !fs::symlink_metadata(path)?.file_type().is_file() {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() || !crate::app_storage::regular(&meta) {
         return Ok(false);
     }
     let mut file = File::open(path)?;
