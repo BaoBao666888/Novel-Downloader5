@@ -4,7 +4,7 @@
   import { externalReplacementsChanged } from './reader-translation';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
-  import { authorDisplay, isChineseBook, isBuiltinTranslation, translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import { authorDisplay, sourceLocale, isBuiltinTranslation, isChineseBook, translateReaderValues, type ReaderLabels, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
   import { cleanupSelection, readerSelection, type ReaderSelection } from "./selection";
@@ -28,12 +28,13 @@
   import LibraryBookActions, { type ShelfAction, type ShelfBook } from './LibraryBookActions.svelte';
   import LibraryImportReview from './LibraryImportReview.svelte';
   import Skeleton from './Skeleton.svelte';
-  import { historyKey, vbookReading, type OnlineVisit } from './reader-history';
+  import { historyKey, onlineBookLanguage, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
   import { defaultReaderPrefs, readerPrefs } from './reader-preferences';
   import { onMount } from 'svelte';
   import {
     addLibraryBookmark,
+    vbookGetSnapshot,
     clearReaderTranslationCache,
     exportReaderNameSetText,
     getReaderBookVpSet,
@@ -191,7 +192,7 @@
     }, fullscreen.toggleControls);
   const bookPercent = $derived(readMode === 'chapter' && chapter
     ? wholeBookPercent(chapter.index, chapter.total_chapters, paging.fraction)
-    : page?.total_bytes ? Math.floor(100 * (page.start_offset + paging.fraction * (page.end_offset - page.start_offset)) / page.total_bytes)
+    : page?.total_bytes ? Math.min(100, 100 * (page.start_offset + paging.fraction * (page.end_offset - page.start_offset)) / page.total_bytes)
       : undefined);
 
   async function saveChapterEdit(edit: ChapterEdit | null) {
@@ -254,14 +255,26 @@
   const clampedShelfPage = $derived(Math.min(shelfPage, shelfPages - 1));
   const shelfWindow = $derived(matchedBooks.slice(clampedShelfPage * shelfPageSize, (clampedShelfPage + 1) * shelfPageSize));
 
+  let sourceLocales = $state.raw(new Map<string, string>());
+  let shelfLabels = $state.raw(new Map<string, ReaderLabels>());
+  const shelfItems = $derived(shelfWindow.map(book => ({
+    id: cardKey(book),
+    book: book.type === 'file' ? 'local:' + book.entry.id : historyKey(book.entry),
+    extension: book.type === 'online' ? book.entry.extension : '',
+    language: shelfLanguage(book),
+    title: book.entry.title, author: book.entry.profile?.author,
+    chapter: book.type === 'online' ? book.entry.chapter : '',
+  })));
+  function shelfLanguage(book: ShelfBook) {
+    return book.type === 'file' ? sourceLocale(book.entry.profile?.language)
+      : onlineBookLanguage(book.entry, sourceLocales.get(book.entry.extension));
+  }
   let readerAuthorText = $state.raw(new Map<string, string>());
-  const authorInputs = $derived(selected === null ? shelfWindow.map(({ entry }) => entry.profile?.author ?? '') : [current?.profile?.author ?? '']);
+  const authorInputs = $derived([current?.profile?.author ?? '']);
   const readerTocText = $derived(tocOpen ? toc?.chapters.map(item => item.title) ?? [] : []);
   const readerBookTitles = $derived(current?.title ? [current.title] : []);
   let readerTranslationText = $state.raw(new Map<string, string>());
-  const readerTranslationInputs = $derived(selected === null
-    ? shelfWindow.map(({ entry }) => entry.title)
-    : readMode === 'chapter' && chapter ? [chapter.title, chapter.text] : [page?.text ?? '']);
+  const readerTranslationInputs = $derived(readMode === 'chapter' && chapter ? [chapter.title, chapter.text] : [page?.text ?? '']);
   let translatingReader = $state(false);
   const awaitingTranslation = (text: string) => translatingReader && /\p{Script=Han}/u.test(text) && !readerTranslationText.has(text);
   const readerLabel = (text: string) => readerTranslationText.get(text) ?? (awaitingTranslation(text) ? '…' : text);
@@ -298,12 +311,11 @@
   });
   const displayedChapterText = $derived(chapter ? readerTranslationText.get(chapter.text) ?? chapter.text : '');
   let metadataLanguage = $state('');
-  const bookLanguage = $derived(current?.profile?.language || metadataLanguage);
+  const bookLanguage = $derived(sourceLocale(current?.profile?.language) || sourceLocale(metadataLanguage));
   let inferredChinese = $state(false);
   const inferredFromText = $derived(isChineseBook(undefined, chapter?.unfiltered_text ?? chapter?.text ?? page?.text ?? ''));
   const chineseBook = $derived(Boolean(current && (bookLanguage ? isChineseBook(bookLanguage) : inferredChinese || inferredFromText)));
   $effect(() => { if (current && !bookLanguage && inferredFromText) inferredChinese = true; });
-  const chineseShelf = $derived(shelfWindow.length > 0 && shelfWindow.every(({ entry }) => isChineseBook(entry.profile?.language)));
 
   const titleIsFirstLine = $derived(
     displayedChapterText.trimStart().split('\n', 1)[0]?.trim() === displayedChapterTitle.trim(),
@@ -339,6 +351,15 @@
       return { scope: 'global' as const, setName: 'Name chung', target: globalDicts.name[src] };
     }
     return null;
+  });
+
+  $effect(() => {
+    if (!active) return;
+    let current = true;
+    void vbookGetSnapshot().then(snapshot => {
+      if (current) sourceLocales = new Map(snapshot.installed.map(ext => [ext.id, ext.locale]));
+    }).catch(() => {});
+    return () => { current = false; };
   });
 
   onMount(() => {
@@ -439,7 +460,7 @@
         const item = await readLibraryChapter(book.id, next);
         const bookKey = 'local:' + book.id;
         const anchor = listeningAnchor(book.id, next);
-        if (option && (!isBuiltinTranslation(option.engine) || isChineseBook(language, item.text))) {
+        if (option) {
           const result = await translateReaderValues([item.text], option, 'chapterContent', language, trust, () => true, bookKey);
           return { title: item.title, anchor, text: result.get(item.text) ?? item.text };
         }
@@ -1149,7 +1170,6 @@
 
 {#snippet libraryTranslate()}
     <ReaderTranslateButton {active} sourceLanguage={bookLanguage} showControl={!fullscreen.enabled || fullscreen.controls}
-      allowBuiltins={selected === null ? chineseShelf : chineseBook}
       scopeBook={selected !== null ? 'local:' + selected : ''}
       chapterIdentity={selected !== null && chapter ? JSON.stringify([selected, chapter.index]) : ''} authors={authorInputs}
       text={readerTranslationInputs} tocText={readerTocText} titles={readerBookTitles} fallbackQT={selected !== null && chineseBook && $readerBehavior.quickTranslation} kind={selected === null ? 'discovery' : 'chapterContent'}
@@ -1168,7 +1188,9 @@
 <section class="heading" hidden={Boolean(current) || fullscreen.enabled} inert={Boolean(current) || fullscreen.enabled}>
   <h1>Thư viện</h1>
   <div class="heading-actions">
-    {#if !current}{@render libraryTranslate()}{/if}
+    {#if !current}
+      <ReaderTranslateButton {active} labelEntries={shelfItems} kind="discovery" onLabels={values => { shelfLabels = values; }} />
+    {/if}
     <button
       id="library-stats-btn"
       class="button subtle icon-label"
@@ -1220,6 +1242,7 @@
       <ul class="shelf-items">
         {#each shelfWindow as book (cardKey(book))}
           {@const item = book.entry}
+          {@const label = shelfLabels.get(cardKey(book))}
           <li class="shelf-card">
             <button class="shelf-book" type="button" aria-pressed={book.type === 'file' && selected === book.entry.id}
               disabled={pending !== null} onclick={() => openShelfBook(book)} use:longPress={event => bookActions.open(event, book)}>
@@ -1230,17 +1253,17 @@
               {/if}
               <div class="book-info">
                 <div class="book-row-top">
-                  <span class="book-title reader-card-title" title={readerLabel(item.title)}>{readerLabel(item.title)}</span>
+                  <span class="book-title reader-card-title" title={label?.title ?? item.title}>{label?.title ?? item.title}</span>
                   <span class="kind-tag" class:is-zip={book.type === 'online' || book.entry.kind === 'zip'}
                     class:is-epub={book.type === 'file' && book.entry.kind === 'epub'}
                     title={book.type === 'online' ? book.entry.source : undefined}>{book.type === 'online' ? book.entry.source || 'Truyện online' : book.entry.kind.toUpperCase()}</span>
                 </div>
                 <div class="book-row-meta">
                   {#if book.type === 'file'}
-                    <small>{readerAuthor(book.entry.profile?.author) || (selected === book.entry.id ? 'Đang mở' : book.entry.last_chapter !== undefined ? `Chương ${book.entry.last_chapter + 1}` : 'Chưa đọc')}</small>
+                    <small>{(label?.author ?? authorDisplay(book.entry.profile?.author ?? '')) || (selected === book.entry.id ? 'Đang mở' : book.entry.last_chapter !== undefined ? `Chương ${book.entry.last_chapter + 1}` : 'Chưa đọc')}</small>
                     {#if book.entry.size}<small class="num-stat">{formatSize(book.entry.size)}</small>{/if}
                   {:else}
-                    <small>{readerAuthor(book.entry.profile?.author) || book.entry.chapter || book.entry.source}</small>
+                    <small>{(label?.author ?? authorDisplay(book.entry.profile?.author ?? '')) || (label?.chapter ?? book.entry.chapter) || book.entry.source}</small>
                   {/if}
                 </div>
               </div>
@@ -1278,7 +1301,7 @@
   >
     {#if current}
       {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniHeader}
-        <ReaderMiniHeader book={readerLabel(current.title)} />
+        <ReaderMiniHeader chapter={readerLabel(displayedChapterTitle)} />
       {/if}
       {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniFooter && pending !== 'read' && (chapter || page?.text)}
         <ReaderProgress chapter={readMode === 'chapter' ? (chapter?.index ?? -1) + 1 : 0}
@@ -1922,7 +1945,7 @@
 
 <dialog bind:this={readerTools} class="modal-box reader-tools" aria-labelledby="library-reader-tools-title">
   <h2 id="library-reader-tools-title">Thao tác chương</h2>
-  {#if chapter && chineseBook}
+  {#if chapter && (chineseBook || isBuiltinTranslation(selectedEngine))}
     <button class="button icon-label" type="button" onclick={() => { readerTools.close(); openQuickTerm(); }}>
       <StudioIcon name="edit" size={17} /> Sửa tên và từ khóa QT
     </button>
@@ -1977,7 +2000,9 @@
 <LibraryImportReview bind:this={importReview} onSaved={finishImport} />
 
 <LibraryBookActions {onSplit} onRead={(id) => void openBook(id)} bind:this={bookActions} {active} onUpdate={updateShelf}
-  displayTitle={readerLabel} displayAuthor={readerAuthor} onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />
+  displayTitle={(value, book) => shelfLabels.get(cardKey(book))?.title ?? value}
+  displayAuthor={(value, book) => shelfLabels.get(cardKey(book))?.author ?? authorDisplay(value)}
+  sourceLanguage={shelfLanguage} onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />
 
 <dialog id="library-bookmarks-dialog" class="modal-box modal-wide" bind:this={bookmarksDialog} aria-labelledby="library-bookmarks-title">
   <div class="modal-head">

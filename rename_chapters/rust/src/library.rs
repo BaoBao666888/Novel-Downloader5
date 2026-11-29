@@ -137,23 +137,8 @@ impl BookProfile {
     }
 }
 
-pub fn chinese_book(language: &str, body: &str) -> bool {
-    if !language.is_empty() {
-        return matches!(language.split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase().as_str(),
-            "zh" | "cn" | "cmn" | "zho" | "chi");
-    }
-    let mut han = 0;
-    let mut letters = 0;
-    for ch in body.chars().take(2800) {
-        match ch as u32 {
-            0x3040..=0x30ff | 0x31f0..=0x31ff | 0xff66..=0xff9f
-                | 0xac00..=0xd7ff | 0x1100..=0x11ff | 0x3130..=0x318f => return false,
-            0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af => han += 1,
-            _ => {}
-        }
-        letters += usize::from(ch.is_alphabetic());
-    }
-    han >= 4 && han * 2 >= letters
+pub fn is_han(ch: char) -> bool {
+    matches!(ch as u32, 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af)
 }
 
 #[derive(Deserialize, Serialize)]

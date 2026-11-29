@@ -24,6 +24,7 @@
   import OfflineVoiceSettings from "./OfflineVoiceSettings.svelte";
   import VideoSpeechCaptions from "./VideoSpeechCaptions.svelte";
   import ReaderListeningPlayer from "./ReaderListeningPlayer.svelte";
+  import MediaDock from "./MediaDock.svelte";
   import { forgetListeningBook } from "./reader-listening";
   import SharedBrowserPanel from './SharedBrowserPanel.svelte';
   import StorageLocationSettings from './StorageLocationSettings.svelte';
@@ -664,6 +665,8 @@
   online?.openListeningExtensionSettings(id);
 }} />
 
+<MediaDock inBrowser={mode === 'browser'} />
+
 <LegacyRecoveryDialog bind:this={recovery} onRestored={result => {
   if (result.reader) void library?.reload();
   if (result.wikidich) recoveredWiki = { account: result.wikidich.account };
@@ -703,7 +706,7 @@
   {/if}
   {#if visited.has('vbook')}
     <div hidden={mode !== 'vbook'}>
-      <VBookExtensionsWorkbench locale={uiPrefs.locale} onAiSettings={showChatSettings} onVoiceSettings={showVoiceSettings} active={mode === 'vbook'} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} onSendTitlesToTextOps={sendOnlineTitlesToTextOps} />
+      <VBookExtensionsWorkbench locale={uiPrefs.locale} onAiSettings={showChatSettings} onVoiceSettings={showVoiceSettings} active={mode === 'vbook'} onRestoreMedia={() => { changeArea('library'); changeLibraryTool('vbook'); }} onFullscreenChange={(enabled) => (readerFullscreen = enabled)} bind:this={online} onStorage={showReaderStorage} onBackToLibrary={() => changeLibraryTool('library')} parentBusy={busy !== null} onUseTitles={useOnlineTitles} onSendTitlesToTextOps={sendOnlineTitlesToTextOps} />
     </div>
   {/if}
   {#if mode === 'storage'}

@@ -4,11 +4,14 @@
   import { isPress } from './vbook-press';
   import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
-  import { removeVBookReading, historyKey, vbookReading, type OnlineVisit } from './reader-history';
+  import { removeVBookReading, historyKey, onlineBookLanguage, vbookReading, type OnlineVisit } from './reader-history';
+  import type { InstalledExtension } from './studio';
+  import type { ReaderLabels } from './reader-translation';
   import { toast } from './toasts';
 
-  let { onOpen, onAdd, onDownload, active = true }: {
+  let { onOpen, onAdd, onDownload, active = true, sources = [] }: {
     active?: boolean;
+    sources?: InstalledExtension[];
     onOpen: (visit: OnlineVisit) => void;
     onAdd: (visit: OnlineVisit) => void;
     onDownload: (visit: OnlineVisit) => void;
@@ -17,15 +20,19 @@
   let actionDialog: HTMLDialogElement;
   let confirmRemove = $state(false);
   let query = $state('');
-  const visible = $derived(($vbookReading?.history ?? []).filter(entry =>
-    [entry.title, entry.chapter, entry.source].some(text => text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-  ));
-
-  let translations = $state.raw(new Map<string, string>());
-  const inputs = $derived(visible.filter(entry => !['audio', 'video'].includes(entry.contentType))
-    .flatMap(entry => [entry.title, entry.chapter]));
-  let translatingHistory = $state(false);
-  const shown = (value: string) => translations.get(value) ?? (translatingHistory && /\p{Script=Han}/u.test(value) ? '…' : value);
+  let translations = $state.raw(new Map<string, ReaderLabels>());
+  const sourceLocales = $derived(new Map(sources.map(source => [source.id, source.locale])));
+  const all = $derived($vbookReading?.history ?? []);
+  const visible = $derived(all.filter(entry => {
+    const label = translations.get(historyKey(entry));
+    return [entry.title, entry.chapter, entry.source, label?.title, label?.chapter]
+      .some(text => text?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  }));
+  const labelEntries = $derived(all.map(entry => ({
+    id: historyKey(entry), book: historyKey(entry), extension: entry.extension,
+    language: onlineBookLanguage(entry, sourceLocales.get(entry.extension)),
+    title: entry.title, chapter: entry.chapter,
+  })));
 
   function showActions(entry: OnlineVisit) {
     selected = entry;
@@ -59,20 +66,23 @@
 <section class="history" aria-label="Lịch sử">
   <header class="heading">
     <h1>Lịch sử</h1>
-    <ReaderTranslateButton {active} text={inputs} kind="discovery" onPending={pending => { translatingHistory = pending; }} onResult={values => { translations = values; }} />
-    {#if $vbookReading?.history.length}<input type="search" bind:value={query} placeholder="Tìm trong lịch sử…" aria-label="Tìm trong lịch sử" />{/if}
+    <div class="history-heading-tools">
+      {#if all.length}<input type="search" bind:value={query} placeholder="Tìm trong lịch sử…" aria-label="Tìm trong lịch sử" />{/if}
+      <ReaderTranslateButton {active} {labelEntries} kind="discovery" onLabels={values => { translations = values; }} />
+    </div>
   </header>
   {#if !$vbookReading}
     <Skeleton variant="covers" />
   {:else if visible.length}
     <ul class="history-grid">
       {#each visible as entry (historyKey(entry))}
+        {@const label = translations.get(historyKey(entry))}
         <li oncontextmenu={event => { event.preventDefault(); showActions(entry); }}>
           <button class="history-card" type="button" onclick={() => onOpen(entry)} aria-label={'Mở ' + entry.title}>
             <BookCover title={entry.title} url={entry.cover} referer={entry.url} extensionId={entry.extension} />
             <div class="history-meta">
-              <strong class="reader-card-title" title={shown(entry.title)}>{shown(entry.title)}</strong>
-              <span class="reader-card-title" title={shown(entry.chapter)}>{shown(entry.chapter) || (entry.contentType === 'news' ? 'Tin tức' : entry.contentType === 'forum' ? 'Diễn đàn' : 'Chưa đọc')}</span>
+              <strong class="reader-card-title" title={(label?.title ?? entry.title)}>{(label?.title ?? entry.title)}</strong>
+              <span class="reader-card-title" title={(label?.chapter ?? entry.chapter)}>{(label?.chapter ?? entry.chapter) || (entry.contentType === 'news' ? 'Tin tức' : entry.contentType === 'forum' ? 'Diễn đàn' : 'Chưa đọc')}</span>
               <small class="reader-card-title" title={entry.source}>{entry.source}{entry.time ? ' · ' + date.format(entry.time) : ''}</small>
             </div>
           </button>
@@ -90,7 +100,7 @@
 
 
 <dialog class="history-action-dialog" bind:this={actionDialog} aria-labelledby="history-actions-title">
-  <h2 id="history-actions-title">{confirmRemove ? 'Xóa khỏi lịch sử?' : selected?.title}</h2>
+  <h2 id="history-actions-title">{confirmRemove ? 'Xóa khỏi lịch sử?' : (selected && (translations.get(historyKey(selected))?.title ?? selected.title))}</h2>
   {#if confirmRemove}
     <p>{selected?.title}</p>
     {#if !isPress(selected?.contentType)}<p>Mục lục, chương đã tải và ảnh đã lưu của truyện sẽ bị xóa.</p>{/if}
@@ -115,7 +125,8 @@
   .history { display: grid; gap: 14px; }
   .history .heading { flex-direction: row; align-items: center; flex-wrap: wrap; margin-bottom: 0; }
   .history .heading h1 { white-space: nowrap; }
-  .history .heading input { min-width: 135px; max-width: min(100%, 340px); }
+  .history-heading-tools { margin-inline-start: auto; display: flex; align-items: center; justify-content: flex-end; gap: .55rem; min-width: 0; }
+  .history-heading-tools input { width: min(340px, 42vw); min-width: 110px; }
   .history-action-dialog { width: min(390px, calc(100vw - 32px)); }
   .history-action-dialog h2 { margin-block-end: 16px; overflow-wrap: anywhere; }
   .history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--reader-card-width)), 1fr)); gap: clamp(10px, 2vw, 22px); list-style: none; padding: 0; margin: 0; }

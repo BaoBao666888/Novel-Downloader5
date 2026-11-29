@@ -1,8 +1,8 @@
 <script lang="ts">
-  let { book }: { book?: string } = $props();
+  let { chapter }: { chapter?: string } = $props();
 </script>
 
-{#if book}<div class="reading-mini" aria-hidden="true"><strong>{book}</strong></div>{/if}
+{#if chapter}<div class="reading-mini" aria-hidden="true"><strong>{chapter}</strong></div>{/if}
 
 <style>
   .reading-mini {

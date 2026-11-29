@@ -212,7 +212,9 @@ impl<'a> ExportTranslator<'a> {
 
     fn text(&mut self, text: String) -> Result<String, CoreError> {
         let (app, translation, book) = (self.app, self.translation, self.book);
-        if text.trim().is_empty() {
+        if text.trim().is_empty() || matches!(translation, ExportTranslation::Qt | ExportTranslation::HanViet | ExportTranslation::DichNgay)
+            && !text.chars().any(library::is_han)
+        {
             return Ok(text);
         }
         let result = match translation {
@@ -425,11 +427,6 @@ fn write_chapters(
         ExportSource::Local { book_id, indices } => {
             let root = crate::translate_commands::library_workspace_dir(app)?;
             let library = library::Library::new(root.clone());
-            let builtin = matches!(translation, ExportTranslation::Qt | ExportTranslation::DichNgay | ExportTranslation::HanViet);
-            let language = library.language(book_id)?;
-            if builtin && !language.is_empty() && !library::chinese_book(&language, "") {
-                return Err("QT và Dịch Ngay dùng cho sách tiếng Trung.".into());
-            }
             let mut cache = library::ReadCache::default();
             let source = library.open_book_for_export(book_id, &mut cache)?;
             if path.canonicalize().is_ok_and(|out| out == source.path()) {
@@ -454,11 +451,6 @@ fn write_chapters(
                     return Err(
                         format!("Chương quá dài để xuất nguyên vẹn: {}", chapter.title).into(),
                     );
-                }
-                if builtin && !library::chinese_book(&language, &chapter.text) {
-                    writer.text(index, &chapter.title, None, &chapter.text)?;
-                    progress(position + 1, chapter.title, 0);
-                    continue;
                 }
                 let title = translator.text(chapter.title)?;
                 let text = translator.text(chapter.text)?;

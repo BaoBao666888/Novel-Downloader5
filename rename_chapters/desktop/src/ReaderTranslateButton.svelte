@@ -23,16 +23,17 @@
   import { toast } from './toasts';
   import { offlineAsrStart, offlineAsrStop, cleanReaderText, vbookGetSnapshot, vbookTranslateMeta, type InstalledExtension, type VBookTranslateMeta } from './studio';
   import {
-    isBuiltinTranslation, defaultTranslation, externalReplacementsChanged, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderAuthors, translateReaderValues,
-    type ReaderTextKind, type ReaderTranslation, type TranslationScope,
+    isChineseBook, isBuiltinTranslation, defaultTranslation, externalReplacementsChanged, dichNgayNamesChanged, quickDictionaryChanges, readerTranslations, rememberTranslation, storedTranslation, translateReaderAuthors, translateReaderValues,
+    type ReaderLabelEntry, type ReaderLabels, type ReaderTextKind, type ReaderTranslation, type TranslationScope,
   } from './reader-translation';
 
   const noText: string[] = [];
   const subtitleDefault = { ...defaultTranslation, engine: "", from: "" };
 
   let {
-    active = true, showControl = true, scopeBook = '', extension = '', sourceLanguage = '', allowSubtitleBuiltins = false, allowBuiltins = true, chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
-    text, tocText = noText, titles = noText, authors = noText, fallbackQT = false, kind, onResult, onAuthors, onOriginal, onPending, onProgress, mediaSelection, onApply,
+    active = true, showControl = true, scopeBook = '', extension = '', sourceLanguage = '', allowSubtitleBuiltins = false, chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
+    text = noText, tocText = noText, titles = noText, authors = noText, fallbackQT = false, labelEntries, onLabels,
+    kind, onResult, onAuthors, onOriginal, onPending, onProgress, mediaSelection, onApply,
   }: {
     active?: boolean;
     showControl?: boolean;
@@ -42,9 +43,10 @@
     extension?: string;
     sourceLanguage?: string;
     allowSubtitleBuiltins?: boolean;
-    allowBuiltins?: boolean;
     chapterIdentity?: string;
-    text: string[];
+    text?: string[];
+    labelEntries?: ReaderLabelEntry[];
+    onLabels?: (values: Map<string, ReaderLabels>) => void;
     tocText?: string[];
     titles?: string[];
     fallbackQT?: boolean;
@@ -56,7 +58,7 @@
     mediaSelection?: ReaderTranslation | null;
     onApply?: (settings: ReaderTranslation) => void;
     kind: ReaderTextKind;
-    onResult: (values: Map<string, string>, engine?: string, settings?: ReaderTranslation) => void;
+    onResult?: (values: Map<string, string>, engine?: string, settings?: ReaderTranslation) => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
@@ -72,7 +74,7 @@
     { id: 'dichngay', name: 'Dịch Ngay', icon_data_url: '' },
   ];
   const mediaOnly = $derived(kind === 'subtitles');
-  const engineList = $derived((!allowBuiltins || mediaOnly && !allowSubtitleBuiltins) ? engines : [...builtinEngines, ...engines]);
+  const engineList = $derived((mediaOnly && !allowSubtitleBuiltins) ? engines : [...builtinEngines, ...engines]);
   const selectedEngine = $derived(engineList.find(entry => entry.id === options.engine));
   const visibleEngines = $derived(engineList.filter(entry => entry.name.toLocaleLowerCase().includes(engineSearch.trim().toLocaleLowerCase())));
   let scope = $state<TranslationScope>('once');
@@ -100,13 +102,79 @@
       : selection?.engine === 'dichngay' ? $dichNgayNamesChanged : $externalReplacementsChanged;
     const request = ++runId;
     if (!enabled) { untrack(() => { onPending?.(false); onProgress?.(0, 0); }); return; }
-    const raw = !selection || selection.enabled === false || selection.engine === 'raw' || !allowBuiltins && isBuiltinTranslation(selection.engine);
+    if (labelEntries) {
+      const entries = labelEntries;
+      const preferences = $readerTranslations;
+      const automatic = $readerBehavior.quickTranslation;
+      const quick = $quickDictionaryChanges, dichNgay = $dichNgayNamesChanged, external = $externalReplacementsChanged;
+      const result = new Map<string, ReaderLabels>();
+      const jobs = entries.flatMap(entry => {
+        const choice = once?.options ?? storedTranslation(preferences, entry.book, entry.extension)?.options
+          ?? (automatic && isChineseBook(entry.language, entry.title + '\n' + (entry.chapter ?? '')) ? defaultTranslation : undefined);
+        if (!choice || choice.enabled === false || choice.engine === 'raw') return [];
+        const revision = choice.engine === 'qt' ? quick : choice.engine === 'dichngay' ? dichNgay : external;
+        const keys = [entry.title, entry.author, entry.chapter].map((value, field) =>
+          value?.trim() ? JSON.stringify(['reader-label', entry.book, entry.language, value, field, trusted, choice, revision]) : '');
+        const originals = [entry.title, entry.author, entry.chapter];
+        const cached = keys.map((key, i) => key ? completed.get(key) : originals[i]);
+        if (keys.every((key, i) => !key || cached[i] !== undefined)) {
+          result.set(entry.id, { title: cached[0] ?? entry.title, author: cached[1], chapter: cached[2] });
+          return [];
+        }
+        if (isBuiltinTranslation(choice.engine) && !originals.some(value => value && /\p{Script=Han}/u.test(value))) return [];
+        return [{ entry, choice, keys }];
+      });
+      untrack(() => {
+        busy = jobs.length > 0;
+        onPending?.(busy);
+        if (result.size || !busy) onLabels?.(new Map(result));
+      });
+      if (!jobs.length) return;
+      let offset = 0;
+      const current = () => request === runId;
+      const worker = async () => {
+        while (current()) {
+          const job = jobs[offset++];
+          if (!job) return;
+          const { entry, choice, keys } = job;
+          try {
+            const titles = await translateReaderValues([entry.title, entry.chapter ?? ''], choice,
+              'detail', entry.language, trusted, current, entry.book);
+            if (!current()) return;
+            const authors = entry.author ? await translateReaderAuthors([entry.author], choice,
+              entry.language, trusted, current, entry.book) : new Map<string, string>();
+            if (!current()) return;
+            const label = {
+              title: titles.get(entry.title) ?? entry.title,
+              author: entry.author ? authors.get(entry.author) ?? entry.author : undefined,
+              chapter: entry.chapter ? titles.get(entry.chapter) ?? entry.chapter : undefined,
+            };
+            [label.title, label.author, label.chapter].forEach((value, i) => {
+              if (keys[i] && value !== undefined) remember(keys[i], value);
+            });
+            result.set(entry.id, label);
+          } catch {
+            // Keep the original title if this source's translator fails.
+          }
+        }
+      };
+      const start = setTimeout(() => {
+        void Promise.all(Array.from({ length: Math.min(3, jobs.length) }, worker)).then(() => {
+          if (!current()) return;
+          busy = false;
+          onPending?.(false);
+          onLabels?.(new Map(result));
+        });
+      }, 70);
+      return () => { clearTimeout(start); if (current()) runId++; };
+    }
+    const raw = !selection || selection.enabled === false || selection.engine === 'raw' || mediaOnly && !allowSubtitleBuiltins && isBuiltinTranslation(selection.engine);
     if (raw) {
       untrack(() => {
         busy = false;
         onPending?.(false);
         onProgress?.(0, 0);
-        onResult(new Map());
+        onResult?.(new Map());
         onAuthors?.(new Map());
         if (selection?.enabled === false || selection?.engine === 'raw') onOriginal?.();
       });
@@ -133,7 +201,7 @@
       return { ...job, key, missing };
     });
     const publish = () => {
-      onResult(result, selection.engine, selection);
+      onResult?.(result, selection.engine, selection);
       onAuthors?.(authorResult);
     };
     const total = jobs.reduce((count, job) => count + job.missing.length, 0);
@@ -240,16 +308,15 @@
     const choice = once && (stickyOnce || once.inputs === text || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book)
       ? once.options : saved?.options ?? mediaSelection ?? (fallbackQT ? defaultTranslation : undefined);
     options = { ...(choice && choice.engine !== 'raw' ? choice : mediaOnly ? (allowSubtitleBuiltins ? defaultTranslation : subtitleDefault) : options) };
-    if (!allowBuiltins && isBuiltinTranslation(options.engine)) options = { ...options, engine: '', from: '', to: '' };
     translationEnabled = choice ? choice.engine !== 'raw' && choice.enabled !== false : true;
     scope = choice === once?.options && choice ? 'once' : saved?.scope ?? 'once';
     pickerOpen = false;
     engineSearch = '';
     dialog.showModal();
-    if (options.engine && (allowBuiltins || !isBuiltinTranslation(options.engine)) && !mediaOnly) void loadEngine(options.engine);
+    if (options.engine && !mediaOnly) void loadEngine(options.engine);
     try {
       engines = (await vbookGetSnapshot()).installed.filter(item => item.ext_type === 'translate');
-      if (mediaOnly || !allowBuiltins) {
+      if (mediaOnly) {
         if (!engineList.some(item => item.id === options.engine)) options.engine = engineList[0]?.id ?? '';
         if (options.engine) await loadEngine(options.engine);
         else meta = undefined;

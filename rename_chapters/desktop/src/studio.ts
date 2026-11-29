@@ -28,11 +28,13 @@ export type BrowserTabInfo = {
   title: string;
   url: string;
   zoom: number;
+  mobile: boolean;
 };
 export type SavedTabEntry = {
   title: string;
   url: string;
   zoom: number;
+  mobile: boolean;
 };
 export type SharedBrowserSnapshot = {
   tabs: BrowserTabInfo[];
@@ -43,6 +45,7 @@ export type SharedBrowserSnapshot = {
   saved_tabs: SavedTabEntry[];
   search_engine: string;
   block_ads: boolean;
+  online_suggestions: boolean;
 };
 
 export const getSharedBrowserState = () => invoke<SharedBrowserSnapshot>('shared_browser_state');
@@ -51,12 +54,13 @@ export const studioBrowserTabLimit = 8;
 export type BrowserBounds = { x: number; y: number; width: number; height: number; rightRadius?: number };
 export const sharedBrowserSetViewport = (bounds: BrowserBounds | null, occlusions?: BrowserBounds[]) =>
   invoke<void>('shared_browser_set_viewport', { bounds, occlusions });
-export const sharedBrowserOpen = (url: string, title?: string | null, newTab?: boolean, reveal?: boolean) =>
+export const sharedBrowserOpen = (url: string, title?: string | null, newTab?: boolean, reveal?: boolean, background?: boolean) =>
   invoke<SharedBrowserSnapshot>('shared_browser_open', {
     url,
     title: title ?? null,
     newTab: newTab ?? false,
     reveal: reveal ?? false,
+    background: background ?? false,
   });
 export const sharedBrowserFocusTab = (tabId: number) =>
   invoke<SharedBrowserSnapshot>('shared_browser_focus_tab', { tabId });
@@ -68,27 +72,40 @@ export const sharedBrowserAction = (tabId: number, action: 'back' | 'forward' | 
   invoke<SharedBrowserSnapshot>('shared_browser_action', { tabId, action });
 export const sharedBrowserSetZoom = (tabId: number, zoom: number) =>
   invoke<SharedBrowserSnapshot>('shared_browser_set_zoom', { tabId, zoom });
+export const sharedBrowserFind = (tabId: number, query: string, backwards: boolean, reset: boolean) =>
+  invoke<boolean>('shared_browser_find', { tabId, query, backwards, reset });
+export const sharedBrowserSetMobile = (tabId: number, mobile: boolean) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_set_mobile', { tabId, mobile });
+export const sharedBrowserSuggest = (query: string) => invoke<string[]>('shared_browser_suggest', { query });
+export const sharedBrowserTranslatePage = (tabId: number, action: 'qt' | 'dichNgay' | 'restore') =>
+  invoke<number>('shared_browser_translate_page', { tabId, action });
 export const sharedBrowserTranslateTab = (tabId: number) =>
   invoke<SharedBrowserSnapshot>('shared_browser_translate_tab', { tabId });
 export const sharedBrowserSetPrefs = (prefs: {
   searchEngine?: string | null;
   blockAds?: boolean | null;
+  onlineSuggestions?: boolean | null;
 }) =>
   invoke<SharedBrowserSnapshot>('shared_browser_set_prefs', {
     searchEngine: prefs.searchEngine ?? null,
     blockAds: prefs.blockAds ?? null,
+    onlineSuggestions: prefs.onlineSuggestions ?? null,
   });
 export const sharedBrowserAddBookmark = (title: string, url: string) =>
   invoke<SharedBrowserSnapshot>('shared_browser_add_bookmark', { title, url });
 export const sharedBrowserRemoveBookmark = (id: string) =>
   invoke<SharedBrowserSnapshot>('shared_browser_remove_bookmark', { id });
-export const sharedBrowserDeleteHistoryEntry = (url: string) =>
-  invoke<SharedBrowserSnapshot>('shared_browser_delete_history_entry', { url });
+export const sharedBrowserDeleteHistoryEntry = (url: string, timestamp?: number) =>
+  invoke<SharedBrowserSnapshot>('shared_browser_delete_history_entry', { url, timestamp: timestamp ?? null });
 export const sharedBrowserClearCache = () => invoke<SharedBrowserSnapshot>('shared_browser_clear_cache');
 export const sharedBrowserClearHistory = () =>
   invoke<SharedBrowserSnapshot>('shared_browser_clear_history');
 export const sharedBrowserClearSearches = () =>
   invoke<SharedBrowserSnapshot>('shared_browser_clear_searches');
+export const sharedSearchHistory = (edit?: { kind: 'record' | 'delete'; query: string }) =>
+  invoke<string[]>('shared_search_history', { edit: edit ?? null });
+export const sharedBrowserClearSaved = (kind: 'bookmarks' | 'tabs') =>
+  invoke<SharedBrowserSnapshot>('shared_browser_clear_saved', { kind });
 export const sharedBrowserRestoreSession = () =>
   invoke<SharedBrowserSnapshot>('shared_browser_restore_session');
 export const sharedBrowserClearBrowsingData = () =>

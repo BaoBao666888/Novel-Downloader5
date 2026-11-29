@@ -1,18 +1,21 @@
 <script lang="ts">
   import { listeningWindow } from "./reader-listening";
+  import { audioDock, audioDockExpanded } from "./media-dock";
   import BackButton from './BackButton.svelte';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
   import StudioIcon from './StudioIcon.svelte';
+  import SearchHistoryRows from './SearchHistoryRows.svelte';
+  import { holdForMenu } from './long-press';
   import { toast } from './toasts';
   import { extensionsForUrl } from './vbook-url';
   import {
     checkpointSharedBrowser, getSharedBrowserState, sharedBrowserAction, sharedBrowserAddBookmark,
     sharedBrowserClearBrowsingData, sharedBrowserClearCache, sharedBrowserClearHistory, sharedBrowserClearSearches,
-    sharedBrowserCloseTab, sharedBrowserDeleteHistoryEntry, sharedBrowserFocusTab,
+    sharedBrowserCloseTab, sharedBrowserDeleteHistoryEntry, sharedBrowserFind, sharedBrowserFocusTab,
     sharedBrowserNavigate, sharedBrowserOpen, sharedBrowserRemoveBookmark, sharedBrowserRestoreSession,
-    sharedBrowserSetPrefs, sharedBrowserSetViewport, sharedBrowserSetZoom, sharedBrowserTranslateTab,
-    studioBrowserTabLimit, vbookGetSnapshot, type InstalledExtension, type BrowserBounds, type SharedBrowserSnapshot,
+    sharedBrowserSetMobile, sharedBrowserSetPrefs, sharedBrowserSetViewport, sharedBrowserSetZoom, sharedBrowserSuggest, sharedBrowserTranslatePage, sharedBrowserTranslateTab, sharedSearchHistory,
+    studioBrowserTabLimit, vbookGetSnapshot, type InstalledExtension, type BrowserBounds, type BrowserHistoryEntry, type SharedBrowserSnapshot,
   } from './studio';
 
   let { active = true, onOpenSource }: {
@@ -20,10 +23,26 @@
   } = $props();
   let installed = $state.raw<InstalledExtension[]>([]);
   let sourcesDialog: HTMLDialogElement;
-  type Panel = 'tabs' | 'tools' | 'bookmarks' | 'history' | 'clear-data' | 'clear-history';
+  type Panel = 'tabs' | 'tools' | 'translate' | 'bookmarks' | 'history' | 'address' | 'entry' | 'clear-data' | 'clear-history' | 'clear-searches';
   let snapshot = $state<SharedBrowserSnapshot | null>(null);
   let address = $state('');
   let historyQuery = $state('');
+  let historyPage = $state(0);
+  let entryAction = $state<BrowserHistoryEntry>();
+  let entryReturn: Panel = 'history';
+  let terms = $state<string[]>([]);
+  let addressQuery = $state('');
+  let addressSearchField = $state<HTMLInputElement>();
+  let remoteTerms = $state<string[]>([]);
+  let findOpen = $state(false);
+  let findQuery = $state('');
+  let foundInPage = $state<boolean>();
+  let findField = $state<HTMLInputElement>();
+  let findRevision = 0;
+  let lastFindQuery = '';
+  let previousFindTab: number | undefined;
+  let findTimer: ReturnType<typeof setTimeout>;
+  let searchRevision = 0;
   let busy = $state(false);
   let fresh = $state(false);
   let panel = $state<Panel>('tools');
@@ -71,19 +90,39 @@
 
   const bookmarks = $derived(snapshot?.bookmarks ?? []);
   const history = $derived(snapshot?.history ?? []);
-  const filteredHistory = $derived.by(() => {
-    const query = historyQuery.trim().toLocaleLowerCase();
-    return history.filter(item => !query || [item.title, item.url].some(text => text.toLocaleLowerCase().includes(query))).slice(0, 60);
+  function matchesAddress(item: BrowserHistoryEntry, raw: string) {
+    const query = raw.trim().toLocaleLowerCase();
+    return !query || [item.title, item.url].some(text => text.toLocaleLowerCase().includes(query));
+  }
+  const filteredHistory = $derived(history.filter(item => matchesAddress(item, historyQuery)));
+  const historyPageCount = $derived(Math.max(1, Math.ceil(filteredHistory.length / 30)));
+  const historyDays = $derived.by(() => {
+    const days = new Map<string, BrowserHistoryEntry[]>();
+    const start = Math.min(historyPage, historyPageCount - 1) * 30;
+    for (const item of filteredHistory.slice(start, start + 30)) {
+      const day = new Date(item.visited_at_ms).toLocaleDateString('vi', { dateStyle: 'full' });
+      const list = days.get(day) ?? [];
+      list.push(item);
+      days.set(day, list);
+    }
+    return [...days];
   });
-  const suggestions = $derived((snapshot?.recent_searches ?? []).slice(0, 5));
+  const recentTerms = $derived(terms.filter(term => term.toLocaleLowerCase().includes(addressQuery.trim().toLocaleLowerCase())).slice(0, 12));
+  const onlineTerms = $derived(remoteTerms.filter(term => !recentTerms.some(saved => saved.toLocaleLowerCase() === term.toLocaleLowerCase()) &&
+    term.toLocaleLowerCase() !== addressQuery.trim().toLocaleLowerCase()));
+  const addressPages = $derived(history.filter(item => matchesAddress(item, addressQuery)).filter((item, index, all) =>
+    all.findIndex(other => other.url === item.url) === index).slice(0, 8));
   const panelTitle: Record<Panel, string> = {
-    tabs: 'Tab đang mở', tools: 'Tùy chọn trình duyệt', bookmarks: 'Dấu trang',
-    history: 'Lịch sử duyệt web', 'clear-data': 'Xóa cookie & dữ liệu duyệt web?', 'clear-history': 'Xóa lịch sử duyệt web?',
+    tabs: 'Tab đang mở', tools: 'Tùy chọn trình duyệt', translate: 'Dịch trang', bookmarks: 'Dấu trang',
+    history: 'Lịch sử duyệt web', address: 'Tìm kiếm hoặc nhập địa chỉ', entry: 'Trang đã truy cập',
+    'clear-data': 'Xóa cookie & dữ liệu duyệt web?', 'clear-history': 'Xóa lịch sử duyệt web?',
+    'clear-searches': 'Xóa lịch sử tìm kiếm?',
   };
 
   function applySnapshot(next: SharedBrowserSnapshot, updateAddress = false) {
     const previous = snapshot?.active_tab_id;
     snapshot = next;
+    terms = next.recent_searches;
     if (updateAddress || previous !== next.active_tab_id || (!fresh && document.activeElement !== addressField)) {
       address = next.tabs.find(tab => tab.id === next.active_tab_id)?.url ?? '';
     }
@@ -93,9 +132,10 @@
 
   function refresh() {
     const request = ++requestedSnapshot;
+    const revision = searchRevision;
     return getSharedBrowserState().then(next => {
       if (request !== requestedSnapshot || !active || busy) return;
-      applySnapshot(next);
+      applySnapshot(revision === searchRevision ? next : { ...next, recent_searches: terms });
       if (!openedBrowser) {
         openedBrowser = true;
         if (!next.tabs.length && next.saved_tabs.length) void restore();
@@ -115,6 +155,12 @@
         clearTimeout(refreshTimer);
         refreshTimer = setTimeout(() => void refresh(), 100);
       }),
+      listen<string[]>('shared-search-history-changed', ({ payload }) => {
+        searchRevision++;
+        terms = payload;
+      }),
+      listen<string>('shared-browser-share-link', ({ payload }) => { if (active) void shareAddress(payload); }),
+      listen<string>('shared-browser-context-error', ({ payload }) => { if (active) toast('error', payload); }),
       listen('shared-browser-show', () => {
         fresh = false;
         closePanel();
@@ -124,6 +170,7 @@
     return () => {
       clearInterval(checkpoint);
       clearTimeout(refreshTimer);
+      clearTimeout(findTimer);
       for (const listener of listeners) void listener.then(stop => stop());
       void queueViewport(null);
     };
@@ -139,7 +186,9 @@
     requestedSnapshot += 1;
     busy = true;
     try {
-      applySnapshot(await action(), true);
+      const revision = searchRevision;
+      const next = await action();
+      applySnapshot(revision === searchRevision ? next : { ...next, recent_searches: terms }, true);
       if (message) toast('success', message);
       return true;
     } catch (cause) {
@@ -174,7 +223,9 @@
   $effect(() => {
     const element = surface;
     const listener = $listeningWindow;
-    if (!active || !showingPage || panelActive || listener.expanded || !element) {
+    const audioOpen = $audioDockExpanded;
+    const dockedAudio = $audioDock !== null;
+    if (!active || !showingPage || panelActive || listener.expanded || audioOpen || !element) {
       void queueViewport(null);
       return;
     }
@@ -208,7 +259,7 @@
         const x = Math.max(0, Math.ceil(rect.left));
         const y = Math.max(0, Math.ceil(rect.top));
         const width = Math.floor(Math.min(innerWidth, rect.right)) - x;
-        const height = Math.floor(Math.min(bottom - (listener.active ? 64 : 0), rect.bottom)) - y;
+        const height = Math.floor(Math.min(bottom - (listener.active || dockedAudio ? 64 : 0), rect.bottom)) - y;
         void queueViewport(width >= 1 && height >= 1 ? { x, y, width, height } : null, occlusions);
         if (performance.now() < transitionUntil) position();
       });
@@ -255,13 +306,127 @@
     dialog.showModal();
   }
 
+  async function editAddress(value = address) {
+    addressQuery = value;
+    await openPanel('address');
+    addressSearchField?.focus();
+    addressSearchField?.select();
+  }
+
   async function newPage() {
     fresh = true;
     address = '';
-    closePanel();
-    await tick();
-    addressField?.focus();
+    await editAddress('');
   }
+
+  $effect(() => {
+    const query = addressQuery.trim();
+    remoteTerms = [];
+    if (!active || !panelActive || panel !== 'address' || !snapshot?.online_suggestions ||
+        !query || query.length > 120 || /[/:@?=&]/.test(query)) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void sharedBrowserSuggest(query).then(values => {
+        if (current) remoteTerms = values;
+      }).catch(() => {});
+    }, 280);
+    return () => { current = false; clearTimeout(timer); };
+  });
+
+  function searchAddress(provider: string, term: string) {
+    const urls: Record<string, [string, string]> = {
+      google: ['https://www.google.com/search', 'q'],
+      bing: ['https://www.bing.com/search', 'q'],
+      baidu: ['https://www.baidu.com/s', 'wd'],
+    };
+    const [href, key] = urls[provider] ?? urls.google;
+    const url = new URL(href);
+    url.searchParams.set(key, term);
+    return url.href;
+  }
+
+  function useTerm(term: string) {
+    const query = term.trim();
+    if (!query || busy) return;
+    void sharedSearchHistory({ kind: 'record', query }).catch(cause => toast('error', String(cause)));
+    void openAddress(searchAddress(snapshot?.search_engine ?? 'google', query));
+  }
+
+  function fillAddress(value: string) {
+    addressQuery = value;
+    addressSearchField?.focus();
+  }
+
+  function openEntryMenu(event: MouseEvent, item: BrowserHistoryEntry, back: Panel) {
+    event.preventDefault();
+    entryAction = item;
+    entryReturn = back;
+    void openPanel('entry');
+  }
+
+  async function openEntryTab(item: BrowserHistoryEntry, background: boolean) {
+    if (tabsFull) return;
+    if (await run(() => sharedBrowserOpen(item.url, item.title, true, false, background), background ? 'Đã mở tab nền.' : undefined)) {
+      if (!background) fresh = false;
+      closePanel();
+    }
+  }
+
+  async function copyAddress(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('success', 'Đã sao chép liên kết.');
+    } catch (cause) { toast('error', String(cause)); }
+  }
+
+  async function shareAddress(url: string, title = '') {
+    if (!navigator.share) {
+      await copyAddress(url);
+      return;
+    }
+    try { await navigator.share({ url, title }); }
+    catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) await copyAddress(url);
+    }
+  }
+
+  async function findOnPage(backwards = false) {
+    if (!activeTab || !showingPage) return;
+    const query = findQuery.trim();
+    const revision = ++findRevision;
+    const reset = lastFindQuery !== query;
+    lastFindQuery = query;
+    try {
+      const matched = await sharedBrowserFind(activeTab.id, query, backwards, reset);
+      if (revision === findRevision) foundInPage = query ? matched : undefined;
+    } catch (cause) {
+      if (revision === findRevision) toast('error', String(cause));
+    }
+  }
+
+  async function openFind() {
+    closePanel();
+    findOpen = true;
+    await tick();
+    findField?.focus();
+    findField?.select();
+  }
+
+  function closeFind() {
+    clearTimeout(findTimer);
+    findOpen = false;
+    findRevision += 1;
+    foundInPage = undefined;
+    lastFindQuery = '';
+    const tabId = previousFindTab;
+    if (tabId !== undefined) void sharedBrowserFind(tabId, '', false, true).catch(() => {});
+  }
+
+  $effect(() => {
+    const tabId = showingPage && active ? activeTab?.id : undefined;
+    if (previousFindTab !== tabId && findOpen) closeFind();
+    previousFindTab = tabId;
+  });
 
   async function openAddress(target = address) {
     const text = target.trim();
@@ -311,6 +476,19 @@
     if (await run(() => sharedBrowserTranslateTab(activeTab!.id))) closePanel();
   }
 
+  async function translateInPage(action: 'qt' | 'dichNgay' | 'restore') {
+    if (busy || !activeTab) return;
+    busy = true;
+    try {
+      const count = await sharedBrowserTranslatePage(activeTab.id, action);
+      if (action === 'restore') toast('success', 'Đã hiện nguyên văn.');
+      else if (count === 0) toast('info', 'Không có đoạn tiếng Trung mới.');
+      else toast('success', 'Đã dịch trang.');
+      closePanel();
+    } catch (cause) { toast('error', String(cause)); }
+    finally { busy = false; }
+  }
+
   async function clearData() {
     if (await run(sharedBrowserClearBrowsingData, 'Đã xóa dữ liệu duyệt web.')) closePanel();
   }
@@ -343,7 +521,10 @@
       </div>
       <form class="address" onsubmit={event => { event.preventDefault(); void openAddress(); }}>
         <input id="shared-browser-url" type="text" aria-label="Tìm kiếm hoặc nhập địa chỉ" placeholder="Địa chỉ hoặc từ khóa"
-          bind:this={addressField} bind:value={address} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+          bind:this={addressField} bind:value={address} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"
+          onclick={() => editAddress()} onkeydown={event => {
+            if (event.key === 'ArrowDown') { event.preventDefault(); void editAddress(); }
+          }} />
         <button id="shared-browser-open-btn" type="submit" class="address-go" aria-label="Mở địa chỉ" title="Mở địa chỉ" disabled={busy || !address.trim()}>
           <StudioIcon name="search" size={17} />
         </button>
@@ -362,6 +543,20 @@
       <button class="icon-button tools-button" type="button" aria-label="Tùy chọn trình duyệt" title="Tùy chọn trình duyệt"
         onclick={() => openPanel('tools')}><StudioIcon name="more" size={18} /></button>
     </div>
+    {#if showingPage && findOpen}
+      <form class="find-bar" onsubmit={event => { event.preventDefault(); clearTimeout(findTimer); void findOnPage(); }}>
+        <input type="search" bind:this={findField} bind:value={findQuery} placeholder="Tìm trong trang…" aria-label="Tìm trong trang"
+          oninput={() => { clearTimeout(findTimer); findTimer = setTimeout(() => void findOnPage(), 160); }}
+          onkeydown={event => {
+            if (event.key === 'Escape') closeFind();
+            if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); clearTimeout(findTimer); void findOnPage(true); }
+          }} />
+        {#if foundInPage === false}<small role="status">Không tìm thấy</small>{/if}
+        <button type="button" class="icon-button" title="Kết quả trước" aria-label="Kết quả trước" onclick={() => { clearTimeout(findTimer); void findOnPage(true); }}><StudioIcon name="back" size={16} /></button>
+        <button type="submit" class="icon-button" title="Kết quả sau" aria-label="Kết quả sau"><StudioIcon name="forward_nav" size={16} /></button>
+        <button type="button" class="icon-button" title="Đóng tìm trong trang" aria-label="Đóng tìm trong trang" onclick={closeFind}><StudioIcon name="close" size={16} /></button>
+      </form>
+    {/if}
   </header>
 
   {#if showingPage}
@@ -377,23 +572,26 @@
         </div>
 
         <div class="browser-shortcuts" aria-label="Điểm đến">
-          <button type="button" class="shortcut" onclick={() => openAddress('https://wikicv.org/')} disabled={busy}>
-            <span class="shortcut-mark" aria-hidden="true">W</span>Wikidich
-          </button>
+          {#each [['G', 'Google', 'https://www.google.com/'], ['百', 'Baidu', 'https://www.baidu.com/'], ['b', 'Bing', 'https://www.bing.com/']] as [mark, label, url]}
+            <button type="button" class="shortcut" onclick={() => openAddress(url)} disabled={busy}>
+              <span class="shortcut-mark" aria-hidden="true">{mark}</span>{label}
+            </button>
+          {/each}
           <button type="button" class="shortcut" onclick={() => openPanel('bookmarks')}>
             <span class="shortcut-mark" aria-hidden="true"><StudioIcon name="bookmark" size={17} /></span>Dấu trang
           </button>
           <button type="button" class="shortcut" onclick={() => openPanel('history')}>
             <span class="shortcut-mark" aria-hidden="true"><StudioIcon name="history" size={17} /></span>Lịch sử
           </button>
+          <button type="button" class="shortcut" onclick={() => editAddress('')}>
+            <span class="shortcut-mark" aria-hidden="true"><StudioIcon name="search" size={17} /></span>Tìm kiếm
+          </button>
         </div>
 
-        {#if suggestions.length}
+        {#if terms.length}
           <section class="recent">
-            <h2>Tìm gần đây</h2>
-            <div>{#each suggestions as term}
-              <button class="button subtle" type="button" disabled={busy} onclick={() => openAddress(term)}>{term}</button>
-            {/each}</div>
+            <h2>Tìm kiếm gần đây</h2>
+            <SearchHistoryRows entries={terms.slice(0, 5)} select={useTerm} disabled={busy} />
           </section>
         {/if}
         {#if bookmarks.length || history.length}
@@ -401,7 +599,9 @@
             <h2>{bookmarks.length ? 'Dấu trang' : 'Vừa truy cập'}</h2>
             <ul class="browser-entries">
               {#each (bookmarks.length ? bookmarks : history).slice(0, 4) as item}
-                <li><button class="entry" type="button" disabled={busy} onclick={() => openAddress(item.url)}>
+                <li><button class="entry" type="button" disabled={busy}
+                  use:holdForMenu={event => { if ('visited_at_ms' in item) openEntryMenu(event, item, 'history'); }}
+                  onclick={() => openAddress(item.url)}>
                   <strong>{item.title || item.url}</strong><small>{item.url}</small>
                 </button></li>
               {/each}
@@ -434,12 +634,70 @@
         {#if !tabs.length && snapshot?.saved_tabs.length}<button class="button" type="button" disabled={busy} onclick={restore}>Khôi phục phiên trước</button>{/if}
         <button class="button primary" type="button" disabled={busy || tabsFull} onclick={newPage}>Tab mới</button>
       </footer>
+    {:else if panel === 'address'}
+      <form class="address address-dialog-input" onsubmit={event => { event.preventDefault(); void openAddress(addressQuery); }}>
+        <input type="search" aria-label="Địa chỉ hoặc từ khóa" placeholder="Địa chỉ hoặc từ khóa…" bind:value={addressQuery}
+          bind:this={addressSearchField} autocomplete="off" spellcheck="false" enterkeyhint="go" />
+        <button class="address-go" type="submit" title="Mở địa chỉ" aria-label="Mở địa chỉ" disabled={busy || !addressQuery.trim()}><StudioIcon name="search" size={18} /></button>
+      </form>
+      {#if recentTerms.length}
+        <h3 class="suggestion-heading">Tìm kiếm gần đây</h3>
+        <SearchHistoryRows entries={recentTerms} select={useTerm} fill={fillAddress} disabled={busy} />
+      {/if}
+      {#if onlineTerms.length}
+        <h3 class="suggestion-heading">Gợi ý trực tuyến</h3>
+        <ul class="browser-entries">
+          {#each onlineTerms as term}
+            <li><button type="button" class="entry" onclick={() => useTerm(term)}>{term}</button>
+              <button type="button" class="icon-button" title="Điền vào ô tìm kiếm" aria-label={`Điền ${term}`} onclick={() => fillAddress(term)}><StudioIcon name="edit" size={16} /></button></li>
+          {/each}
+        </ul>
+      {/if}
+      {#if addressPages.length}
+        <h3 class="suggestion-heading">Trang đã truy cập</h3>
+        <ul class="browser-entries">
+          {#each addressPages as item (item.url)}
+            <li>
+              <button class="entry" type="button" disabled={busy} use:holdForMenu={event => openEntryMenu(event, item, 'address')}
+                onclick={() => openAddress(item.url)}><strong>{item.title}</strong><small>{item.url}</small></button>
+              <button class="icon-button" type="button" title="Điền vào ô tìm kiếm" aria-label={`Điền địa chỉ ${item.title}`} onclick={() => fillAddress(item.url)}><StudioIcon name="edit" size={16} /></button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {:else if panel === 'entry' && entryAction}
+      {@const item = entryAction}
+      <div class="entry-preview"><strong>{item.title || item.url}</strong><small>{item.url}</small></div>
+      <div class="panel-tools">
+        <button class="button icon-label" type="button" disabled={busy || tabsFull} onclick={() => openEntryTab(item, false)}><StudioIcon name="external" size={16} />Mở tab mới</button>
+        <button class="button icon-label" type="button" disabled={busy || tabsFull} onclick={() => openEntryTab(item, true)}><StudioIcon name="layers" size={16} />Mở tab nền</button>
+        <button class="button icon-label" type="button" onclick={() => copyAddress(item.url)}><StudioIcon name="copy" size={16} />Sao chép</button>
+        <button class="button icon-label" type="button" onclick={() => shareAddress(item.url, item.title)}><StudioIcon name="link" size={16} />Chia sẻ</button>
+        <button class="button icon-label" type="button" disabled={busy} onclick={async () => {
+          if (await run(() => sharedBrowserDeleteHistoryEntry(item.url, item.visited_at_ms), 'Đã xóa lần truy cập.')) void openPanel(entryReturn);
+        }}><StudioIcon name="trash" size={16} />Xóa lần truy cập</button>
+      </div>
+      <footer class="dialog-actions"><BackButton onclick={() => openPanel(entryReturn)} /></footer>
+    {:else if panel === 'translate'}
+      <div class="panel-tools">
+        <button class="button" type="button" disabled={busy || tabsFull} onclick={translatePage}>Google Dịch</button>
+        <button class="button" type="button" disabled={busy} onclick={() => translateInPage('qt')}>QT</button>
+        <button class="button" type="button" disabled={busy} onclick={() => translateInPage('dichNgay')}>Dịch Ngay</button>
+        <button class="button" type="button" disabled={busy} onclick={() => translateInPage('restore')}>Nguyên văn</button>
+      </div>
+      <footer class="dialog-actions"><BackButton onclick={() => openPanel('tools')} /></footer>
     {:else if panel === 'tools'}
       <div class="panel-tools">
+        <button class="button icon-label" type="button" onclick={() => editAddress()}><StudioIcon name="search" size={16} />Tìm kiếm / địa chỉ</button>
+        <button class="button icon-label" type="button" disabled={!showingPage} onclick={openFind}><StudioIcon name="search" size={16} />Tìm trong trang</button>
+        <button class="button icon-label" type="button" disabled={!showingPage} onclick={() => { if (activeTab) void shareAddress(activeTab.url, activeTab.title); }}><StudioIcon name="link" size={16} />Chia sẻ trang</button>
+        <button class="button icon-label" type="button" disabled={busy || !showingPage} onclick={async () => {
+          if (activeTab && await run(() => sharedBrowserSetMobile(activeTab!.id, !activeTab!.mobile))) closePanel();
+        }}><StudioIcon name="globe" size={16} />{activeTab?.mobile ? 'Trang máy tính' : 'Trang di động'}</button>
         <button class="button icon-label" type="button" disabled={busy || !activeTab} onclick={saveBookmark}><StudioIcon name="bookmark" size={16} />Lưu dấu trang</button>
         <button class="button icon-label" type="button" onclick={() => openPanel('bookmarks')}><StudioIcon name="bookmark" size={16} />Dấu trang</button>
         <button class="button icon-label" type="button" onclick={() => openPanel('history')}><StudioIcon name="history" size={16} />Lịch sử</button>
-        <button class="button icon-label" type="button" disabled={busy || !activeTab || tabsFull} onclick={translatePage}><StudioIcon name="globe" size={16} />Dịch trang</button>
+        <button class="button icon-label" type="button" disabled={busy || !showingPage} onclick={() => openPanel('translate')}><StudioIcon name="translate" size={16} />Dịch trang</button>
         <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('forward'); closePanel(); }}>Tiến tới</button>
         <button class="button compact-travel" type="button" disabled={busy || !showingPage} onclick={() => { control('reload'); closePanel(); }}>Tải lại</button>
         <div class="zoom-controls" aria-label="Thu phóng">
@@ -456,46 +714,74 @@
         </select>
         <label class="ad-toggle"><input id="shared-browser-adblock-toggle" type="checkbox" checked={snapshot?.block_ads ?? true}
           disabled={busy} onchange={event => { const blockAds = event.currentTarget.checked; void run(() => sharedBrowserSetPrefs({ blockAds })); }} /> Chặn quảng cáo và theo dõi</label>
+        <label class="ad-toggle"><input type="checkbox" checked={snapshot?.online_suggestions ?? false}
+          disabled={busy} onchange={event => { void run(() => sharedBrowserSetPrefs({ onlineSuggestions: event.currentTarget.checked })); }} /> Gợi ý trực tuyến từ Google</label>
         <button class="button subtle clear-browser" type="button" disabled={busy} onclick={() => run(sharedBrowserClearCache, 'Đã xóa bộ nhớ tạm trình duyệt.')}>Xóa bộ nhớ tạm</button>
         <button class="button subtle clear-browser" type="button" disabled={busy} onclick={() => openPanel('clear-data')}>Xóa cookie & dữ liệu duyệt web</button>
       </div>
     {:else if panel === 'clear-history'}
-      <p>Các trang đã truy cập và tìm kiếm gần đây sẽ bị xóa vĩnh viễn.</p>
+      <p>Các lần truy cập trang web sẽ bị xóa vĩnh viễn.</p>
       <footer class="dialog-actions">
         <BackButton onclick={() => openPanel('history')} />
         <button class="button primary" type="button" disabled={busy} onclick={async () => {
           if (await run(sharedBrowserClearHistory, 'Đã xóa lịch sử duyệt web.')) openPanel('history');
         }}>Xóa lịch sử</button>
       </footer>
+    {:else if panel === 'clear-searches'}
+      <p>Các từ khóa đã lưu từ trình duyệt và mọi extension sẽ bị xóa vĩnh viễn.</p>
+      <footer class="dialog-actions">
+        <BackButton onclick={() => openPanel('history')} />
+        <button class="button primary" type="button" disabled={busy} onclick={async () => {
+          if (await run(sharedBrowserClearSearches, 'Đã xóa lịch sử tìm kiếm.')) void openPanel('history');
+        }}>Xóa tìm kiếm</button>
+      </footer>
     {:else if panel === 'clear-data'}
-      <p>Trang web có thể yêu cầu đăng nhập lại. Cookie, bộ nhớ tạm và lịch sử duyệt web sẽ bị xóa.</p>
+      <p>Cookie và dữ liệu trang web sẽ bị xóa. Bạn có thể cần đăng nhập lại.</p>
       <footer class="dialog-actions">
         <BackButton onclick={() => openPanel('tools')} />
         <button class="button primary" type="button" disabled={busy} onclick={clearData}>Xóa cookie & dữ liệu duyệt web</button>
       </footer>
-    {:else}
-      {#if panel === 'history'}
-        <input class="filter-history" type="search" aria-label="Tìm trong lịch sử" placeholder="Tìm trong lịch sử…" bind:value={historyQuery} />
-      {/if}
+    {:else if panel === 'history'}
+      <input class="filter-history" type="search" aria-label="Tìm trong lịch sử" placeholder="Tìm trong lịch sử…" bind:value={historyQuery}
+        oninput={() => { historyPage = 0; }} />
+      {#each historyDays as [day, items] (day)}
+        <h3 class="suggestion-heading">{day}</h3>
+        <ul class="browser-entries">
+          {#each items as item}
+            <li>
+              <button class="entry" type="button" disabled={busy} use:holdForMenu={event => openEntryMenu(event, item, 'history')}
+                onclick={() => openAddress(item.url)}>
+                <strong>{item.title || item.url}</strong><small>{new Date(item.visited_at_ms).toLocaleTimeString('vi', { timeStyle: 'short' })} · {item.url}</small>
+              </button>
+              <button class="icon-button" type="button" aria-label={`Tùy chọn ${item.title || item.url}`} title="Tùy chọn lần truy cập"
+                disabled={busy} onclick={event => openEntryMenu(event, item, 'history')}><StudioIcon name="more" size={16} /></button>
+            </li>
+          {/each}
+        </ul>
+      {:else}<p class="panel-empty">Không có kết quả.</p>{/each}
+      <footer class="dialog-actions">
+        {#if historyPageCount > 1}
+          <button type="button" class="icon-button" aria-label="Trang lịch sử trước" disabled={historyPage <= 0} onclick={() => { historyPage--; }}><StudioIcon name="back" size={16} /></button>
+          <span>{Math.min(historyPage + 1, historyPageCount)} / {historyPageCount}</span>
+          <button type="button" class="icon-button" aria-label="Trang lịch sử sau" disabled={historyPage + 1 >= historyPageCount} onclick={() => { historyPage++; }}><StudioIcon name="forward_nav" size={16} /></button>
+        {/if}
+        {#if terms.length}<button class="button" type="button" disabled={busy} onclick={() => openPanel('clear-searches')}>Xóa tìm kiếm…</button>{/if}
+        {#if history.length}<button class="button" type="button" disabled={busy} onclick={() => openPanel('clear-history')}>Xóa lịch sử…</button>{/if}
+      </footer>
+    {:else if panel === 'bookmarks'}
       <ul class="browser-entries">
-        {#each (panel === 'bookmarks' ? bookmarks : filteredHistory) as item}
+        {#each bookmarks as item (item.id)}
           <li>
             <button class="entry" type="button" disabled={busy} onclick={() => openAddress(item.url)}>
               <strong>{item.title || item.url}</strong><small>{item.url}</small>
             </button>
-            <button class="icon-button" type="button" aria-label={`Xóa ${item.title || item.url}`}
-              title="Xóa" disabled={busy} onclick={() => run(() => 'id' in item ? sharedBrowserRemoveBookmark(item.id) : sharedBrowserDeleteHistoryEntry(item.url))}>
+            <button class="icon-button" type="button" aria-label={`Xóa ${item.title || item.url}`} title="Xóa dấu trang"
+              disabled={busy} onclick={() => run(() => sharedBrowserRemoveBookmark(item.id))}>
               <StudioIcon name="close" size={16} />
             </button>
           </li>
-        {:else}<li class="panel-empty">{panel === 'bookmarks' ? 'Chưa có dấu trang.' : 'Không có kết quả.'}</li>{/each}
+        {:else}<li class="panel-empty">Chưa có dấu trang.</li>{/each}
       </ul>
-      {#if panel === 'history'}
-        <footer class="dialog-actions">
-          {#if suggestions.length}<button class="button" type="button" disabled={busy} onclick={() => run(sharedBrowserClearSearches)}>Xóa tìm gần đây</button>{/if}
-          {#if history.length}<button class="button" type="button" disabled={busy} onclick={() => openPanel('clear-history')}>Xóa lịch sử</button>{/if}
-        </footer>
-      {/if}
     {/if}
 </dialog>
 
@@ -561,8 +847,6 @@
   .shortcut-mark { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 18px; }
   .recent { margin-block-start: 23px; }
   .recent h2 { font-size: 1rem; margin: 0 0 8px; }
-  .recent > div { display: flex; gap: 6px; flex-wrap: wrap; }
-  .recent > div button { max-width: 100%; overflow-wrap: anywhere; }
   .browser-dialog { width: min(475px, calc(100vw - 24px)); max-height: min(80dvh, 660px); padding: 16px; }
   .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block-end: 8px; }
   .dialog-head h2 { margin: 0; font-size: 1.2rem; }
@@ -581,6 +865,13 @@
   .ad-toggle { display: flex; align-items: center; gap: 9px; padding: 6px; }
   .zoom-controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
   .compact-travel { display: none; }
+  .find-bar { display: flex; align-items: center; gap: 4px; padding: 0 10px 7px; }
+  .find-bar input { flex: 1; min-width: 0; }
+  .find-bar small { color: var(--muted); }
+  .address-dialog-input { margin-block: 6px 12px; }
+  .suggestion-heading { font-size: .92rem; margin: 14px 4px 6px; color: var(--muted); }
+  .entry-preview { min-width: 0; display: grid; gap: 3px; margin: 8px 0 14px; overflow-wrap: anywhere; }
+  .entry-preview small { color: var(--muted); }
   .filter-history { width: 100%; margin-block-end: 8px; }
   @media (max-width: 650px) {
     .browser { border-radius: var(--radius-md); }

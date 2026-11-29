@@ -223,6 +223,18 @@ pub(crate) fn read_release_range(url: &str, start: usize, len: usize) -> Result<
     )
 }
 
+pub(crate) fn read_browser_suggestions(url: &str) -> Result<Vec<u8>, String> {
+    #[cfg(windows)]
+    return win_impl::WinHttpVBookTransport::new()
+        .and_then(|client| client.fetch_bytes(url, 4, 65536, None))
+        .map_err(|err| err.to_string());
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        Ok(Vec::new())
+    }
+}
+
 pub fn read_vbook_auxiliary(
     url: &str,
     headers: std::collections::BTreeMap<String, String>,

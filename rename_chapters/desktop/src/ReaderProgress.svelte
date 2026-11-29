@@ -10,7 +10,7 @@
   {/if}
   <span class="book-location">
     <span title="Trang đang xem">{pages ? page + '/' + pages : 'Trang ' + page}</span>
-    {#if percent !== undefined}<strong title="Tiến độ toàn truyện">{percent}%</strong>{/if}
+    {#if percent !== undefined}<strong title="Tiến độ toàn truyện">{percent.toFixed(2)}%</strong>{/if}
   </span>
 </div>
 

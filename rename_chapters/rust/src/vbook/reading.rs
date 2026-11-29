@@ -18,6 +18,8 @@ pub struct OnlineVisit {
     pub title: String,
     pub cover: String,
     pub content_type: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source_language: String,
     #[serde(default)]
     pub chapter_url: String,
     #[serde(default)]
@@ -255,6 +257,10 @@ impl ReadingState {
 
     pub fn record(&mut self, mut entry: OnlineVisit, keep_history: bool) -> bool {
         if let Some(saved) = self.saved.iter_mut().find(|saved| saved.matches(&entry)) {
+            let language_changed = !entry.source_language.is_empty() && saved.source_language != entry.source_language;
+            if language_changed {
+                saved.source_language.clone_from(&entry.source_language);
+            }
             if !entry.chapter_url.is_empty() {
                 entry.keep_chapter(saved);
                 let changed = saved.chapter_url != entry.chapter_url
@@ -263,9 +269,9 @@ impl ReadingState {
                 saved.chapter_url = entry.chapter_url;
                 saved.chapter = entry.chapter;
                 saved.scroll_permille = entry.scroll_permille;
-                return changed;
+                return changed || language_changed;
             }
-            return false;
+            return language_changed;
         }
         if !keep_history {
             return false;
@@ -276,6 +282,9 @@ impl ReadingState {
             .find(|previous| previous.matches(&entry))
         {
             entry.keep_chapter(previous);
+            if entry.source_language.is_empty() {
+                entry.source_language.clone_from(&previous.source_language);
+            }
         }
         entry.time = current_time();
         self.history.retain(|previous| !previous.matches(&entry));
@@ -396,6 +405,7 @@ mod tests {
             title: name.into(),
             cover: String::new(),
             content_type: "novel".into(),
+            source_language: String::new(),
             chapter_url: String::new(),
             chapter: String::new(),
             time: 0,

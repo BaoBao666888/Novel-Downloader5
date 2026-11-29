@@ -945,9 +945,15 @@ fn build_other_nodes(
     let browser_children: Vec<_> = [
         make_leaf(
             "sys-shared-browser",
-            "Trình duyệt dùng chung",
             "Dấu trang, tab & lịch sử",
-            bytes(&active.join("shared-browser")),
+            "Trình duyệt dùng chung",
+            bytes(&active.join("shared-browser").join("state.json")),
+        ),
+        make_leaf(
+            "sys-shared-browser-webview",
+            "Dữ liệu trang web & bộ nhớ tạm",
+            "Hồ sơ trình duyệt dùng chung",
+            bytes(&active.join("shared-browser").join("webview")),
         ),
         make_leaf(
             "sys-ebwebview",

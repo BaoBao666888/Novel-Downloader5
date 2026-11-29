@@ -1,10 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { writable } from 'svelte/store';
+import { sourceLocale } from './reader-translation';
 import type { BookProfile, VBookDetail, VBookTocItem } from './studio';
 
 export type OnlineVisit = {
   extension: string; source: string; url: string; chapterUrl: string;
-  title: string; chapter: string; cover: string; contentType: string; time?: number; profile?: BookProfile; scrollPermille?: number;
+  title: string; chapter: string; cover: string; contentType: string; sourceLanguage?: string; time?: number; profile?: BookProfile; scrollPermille?: number;
 };
 export type OnlineBookManifest = { detail: VBookDetail | null; toc: VBookTocItem[] | null };
 type VBookReading = { saved: OnlineVisit[]; history: OnlineVisit[] };
@@ -40,6 +41,10 @@ export async function migrateVBookHistory() {
   await request('vbook_import_reading', { entries: legacyVisits() });
   try { localStorage.removeItem(LEGACY_KEY); }
   catch { /* The native store records completion. */ }
+}
+
+export function onlineBookLanguage(entry: OnlineVisit, installedLocale?: string) {
+  return sourceLocale(entry.profile?.language) || sourceLocale(installedLocale ?? entry.sourceLanguage);
 }
 
 export function historyKey(entry: OnlineVisit) {

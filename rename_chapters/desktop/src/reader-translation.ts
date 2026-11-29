@@ -2,6 +2,10 @@ import { writable } from 'svelte/store';
 import { quickTranslateAuthors, quickTranslateBatch, translateFreeText, vbookTranslateText } from './studio';
 
 export type ReaderTranslation = { engine: string; from: string; to: string; model: string; style: string; enabled?: boolean };
+export type ReaderLabelEntry = {
+  id: string; book: string; extension: string; language: string; title: string; author?: string; chapter?: string;
+};
+export type ReaderLabels = { title: string; author?: string; chapter?: string };
 export type TranslationScope = 'once' | 'book' | 'extension' | 'all';
 export type ReaderTextKind = 'chapterContent' | 'tableOfContent' | 'detail' | 'discovery' | 'subtitles' | 'danmaku';
 
@@ -51,10 +55,19 @@ export function rememberTranslation(scope: TranslationScope, book: string, exten
   });
 }
 
-export function languageCode(locale: string) {
-  const code = locale.trim().toLowerCase().split(/[-_]/)[0];
-  if (['cn', 'cmn', 'zho', 'chi'].includes(code) || ['chinese', '中文', '简体中文', '繁體中文'].includes(locale.trim().toLowerCase())) return 'zh';
-  return /^[a-z]{2,3}$/.test(code) ? code : '';
+export function sourceLocale(locale: string | undefined) {
+  const raw = locale?.trim().replace(/_/g, '-') ?? '';
+  const normalized = raw.toLowerCase();
+  if (['zh-cn', 'zh-sg', '简体中文', '簡體中文', '中文简体', '中文（简体）'].includes(normalized)) return 'zh-Hans';
+  if (['zh-tw', 'zh-hk', 'zh-mo', '繁體中文', '繁体中文', '中文（繁體）'].includes(normalized)) return 'zh-Hant';
+  if (['chinese', '中文'].includes(normalized)) return 'zh';
+  if (['global', 'all', 'auto', 'any', 'mul', 'und', 'unknown', 'mixed', 'zxx', 'xx'].includes(normalized)) return '';
+  return /^[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/i.test(raw) ? raw : '';
+}
+
+export function languageCode(locale: string | undefined) {
+  const code = sourceLocale(locale).toLowerCase().split('-')[0];
+  return ['cn', 'cmn', 'zho', 'chi'].includes(code) ? 'zh' : code;
 }
 
 export function isBuiltinTranslation(engine: string) {
@@ -62,12 +75,13 @@ export function isBuiltinTranslation(engine: string) {
 }
 
 export function isChineseBook(language: string | undefined, sample = '') {
-  if (language) return languageCode(language) === 'zh';
+  const known = languageCode(language);
+  if (known) return known === 'zh';
   const text = sample.slice(0, 2800);
   if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return false;
   const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
-  return han >= 4 && han * 2 >= letters;
+  return han >= 2 && han * 2 >= letters;
 }
 
 export function authorDisplay(name: string) {
@@ -78,7 +92,8 @@ export function authorDisplay(name: string) {
 export async function translateReaderAuthors(
   values: string[], options: ReaderTranslation, source: string, trust: boolean, active: () => boolean, book?: string,
 ) {
-  const chinese = source && languageCode(source) !== 'zh' ? [] : values.filter(text => /\p{Script=Han}/u.test(text));
+  const chinese = languageCode(source) && languageCode(source) !== 'zh' && !isBuiltinTranslation(options.engine)
+    ? [] : values.filter(text => /\p{Script=Han}/u.test(text));
   const readings = chinese.length ? await quickTranslateAuthors(chinese) : [];
   const result = new Map(chinese.map((text, index) => [text, readings[index] || text]));
   if (!active()) return result;
@@ -95,17 +110,16 @@ export async function translateReaderValues(
   values: string[], options: ReaderTranslation, kind: ReaderTextKind, sourceLanguage: string, trust: boolean, active: () => boolean, book?: string,
   session?: string, onProgress?: (count: number) => void,
 ) {
-  const clean = [...new Set(values.filter(text => text.trim()))];
+  const builtin = isBuiltinTranslation(options.engine);
+  const clean = [...new Set(values.filter(text => text.trim() && (!builtin || /\p{Script=Han}/u.test(text))))];
   const explicitMediaLanguage = (kind === 'subtitles' || kind === 'danmaku') && options.from.trim();
-  const locale = trust && !explicitMediaLanguage ? languageCode(sourceLanguage) : '';
-  const from = locale && languageCode(options.from) !== locale ? locale : options.from;
+  const locale = !builtin && trust && !explicitMediaLanguage ? sourceLocale(sourceLanguage) : '';
+  const from = locale && languageCode(options.from) !== languageCode(locale) ? languageCode(locale) : options.from;
   const to = options.to;
   const result = new Map<string, string>();
-  if ((locale && locale === languageCode(to)) || !clean.length) return result;
-  if (options.engine === 'qt' || options.engine === 'dichngay') {
-    if (from && languageCode(from) !== 'zh') return result;
-    if (to !== 'vi' && to !== 'hv') return result;
-  }
+  const inputLanguage = languageCode(from);
+  if ((!builtin && inputLanguage && inputLanguage === languageCode(to)) || !clean.length) return result;
+  if (builtin && to !== 'vi' && to !== 'hv') return result;
   const request = async (text: string) => {
     if (options.engine === 'dichngay') {
       return (await translateFreeText({ text, target_lang: 'vi', translation_mode: 'server', reader_book: book }, session)).translated_text;

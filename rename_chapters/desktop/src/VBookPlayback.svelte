@@ -71,7 +71,7 @@
     onPlaylist,
     onEnded,
     onProgress,
-    onPlayingChange,
+    onPlayingChange, onPipChange, onMinimizeAudio,
     sourceExtension = '',
     sourceLanguage = '',
     sourceBook = '',
@@ -114,6 +114,8 @@
     onEnded: (mode: 'next' | 'all' | 'shuffle' | 'shuffle_all') => void;
     onProgress?: (permille: number) => void;
     onPlayingChange?: (playing: boolean) => void;
+    onPipChange?: (pip: boolean) => void;
+    onMinimizeAudio?: () => void;
     sourceExtension?: string;
     sourceLanguage?: string;
     sourceBook?: string;
@@ -132,6 +134,7 @@
   let media = $state<HTMLMediaElement>();
   let dub = $state<HTMLAudioElement>();
   let expanded = $state(false);
+  let pipOpen = $state(false);
   let nativeFullscreen = false;
   let changingFullscreen = false;
   let destroyed = false;
@@ -846,6 +849,11 @@
     showControlsTemporarily();
   }
 
+  export function togglePlayback() { toggle(); }
+  export function pausePlayback() { media?.pause(); }
+  export function restartPlayback() { if (media) { seek(0); void media.play().catch(() => {}); } }
+  export function mediaRatio() { return duration > 0 ? Math.round(current * 1000 / duration) : 0; }
+
   function seek(position: number) {
     if (!media) return;
     const end = duration || (media.seekable.length ? media.seekable.end(media.seekable.length - 1) : 0);
@@ -956,11 +964,27 @@
     }
   });
 
+  $effect(() => {
+    const video = media;
+    if (!(video instanceof HTMLVideoElement)) return;
+    const enter = () => { pipOpen = true; onPipChange?.(true); };
+    const leave = () => { pipOpen = false; onPipChange?.(false); };
+    video.addEventListener('enterpictureinpicture', enter);
+    video.addEventListener('leavepictureinpicture', leave);
+    return () => {
+      video.removeEventListener('enterpictureinpicture', enter);
+      video.removeEventListener('leavepictureinpicture', leave);
+    };
+  });
+
   async function togglePip() {
     if (!(media instanceof HTMLVideoElement) || !document.pictureInPictureEnabled) return;
     try {
       if (document.pictureInPictureElement === media) await document.exitPictureInPicture();
-      else await media.requestPictureInPicture();
+      else {
+        await media.requestPictureInPicture();
+        if (nativeFullscreen || document.fullscreenElement === panel) await expand();
+      }
     } catch (cause) {
       toast('warning', 'Trình duyệt không bật được Hình trong hình: ' + String(cause));
     }
@@ -971,7 +995,7 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (!active || event.defaultPrevented || document.querySelector('dialog[open]')) return;
     if (shortMode && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)) return;
     if (event.key === 'Escape' && expanded && document.fullscreenElement !== panel) {
       event.preventDefault();
@@ -1290,7 +1314,7 @@
             </button>
           {/if}
           {#if document.pictureInPictureEnabled && source}
-            {@render control('pip', 'Hình trong hình (PiP)', () => void togglePip(), busy)}
+            {@render control('pip', 'Hình trong hình (PiP)', () => void togglePip(), busy, pipOpen)}
           {/if}
           {@render control(expanded ? 'shrink' : 'fullscreen', expanded ? 'Thoát toàn màn hình (Esc)' : 'Toàn màn hình (F)', () => void expand())}
         </div>
@@ -1424,6 +1448,9 @@
               <option value={index}>{track.title}{track.quality ? ' · ' + track.quality : ''}</option>
             {/each}
           </select>
+        {/if}
+        {#if audioOnly && onMinimizeAudio}
+          {@render control('minus', 'Thu nhỏ trình phát âm thanh', onMinimizeAudio, !source)}
         {/if}
         {@render control('settings', 'Cài đặt phát', () => settings?.showModal())}
       </div>

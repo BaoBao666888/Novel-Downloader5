@@ -11,19 +11,20 @@
   import ReaderExportDialog from './ReaderExportDialog.svelte';
   import BookCover from './BookCover.svelte';
   import { tick } from 'svelte';
-  import { authorDisplay, isBuiltinTranslation, isChineseBook, readerTranslations, storedTranslation, translateReaderAuthors, translateReaderValues } from './reader-translation';
+  import { authorDisplay, readerTranslations, storedTranslation, translateReaderAuthors, translateReaderValues } from './reader-translation';
   import { readerBehavior } from './reader-behavior';
   import { editSavedVBook, removeVBookReading } from './reader-history';
   import {
     EMPTY_BOOK_PROFILE, chooseLibraryCover, getReaderWebStatus, libraryDeleteBook,
-    libraryExportFile, librarySaveProfile, libraryCover, listLibraryChapters, readLibraryChapter, readLibrary, libraryBookLanguage, type BookProfile,
+    libraryExportFile, librarySaveProfile, libraryCover, listLibraryChapters, libraryBookLanguage, type BookProfile,
   } from './studio';
   import { toast } from './toasts';
 
-  let { active, onUpdate, onCover, onOnline, onSplit, onRead, displayTitle, displayAuthor }: {
+  let { active, onUpdate, onCover, onOnline, onSplit, onRead, displayTitle, displayAuthor, sourceLanguage }: {
     active: boolean;
-    displayTitle: (value: string) => string;
-    displayAuthor: (value: string) => string;
+    displayTitle: (value: string, book: ShelfBook) => string;
+    displayAuthor: (value: string, book: ShelfBook) => string;
+    sourceLanguage: (book: ShelfBook) => string;
     onUpdate: (books: LibraryItem[]) => void;
     onCover: () => void;
     onSplit: (book: LibraryItem) => void;
@@ -36,8 +37,8 @@
   let trigger: HTMLElement | null = null;
   let selected = $state<ShelfBook | null>(null);
   let scopedDisplay = $state<{ title?: string; author?: string }>();
-  const bookName = $derived(selected ? scopedDisplay?.title ?? displayTitle(selected.entry.title) : '');
-  const authorName = $derived(selected ? scopedDisplay?.author ?? displayAuthor(selected.entry.profile?.author ?? '') : '');
+  const bookName = $derived(selected ? scopedDisplay?.title ?? displayTitle(selected.entry.title, selected) : '');
+  const authorName = $derived(selected ? scopedDisplay?.author ?? displayAuthor(selected.entry.profile?.author ?? '', selected) : '');
   $effect(() => {
     const book = selected;
     const options = book && storedTranslation($readerTranslations,
@@ -46,16 +47,15 @@
     const trust = $readerBehavior.trustSourceLanguage;
     scopedDisplay = undefined;
     if (!book || !options || options.enabled === false || options.engine === 'raw') return;
-    const source = book.entry.profile?.language ?? '';
-    if (isBuiltinTranslation(options.engine) && !isChineseBook(source, book.type === 'online' ? book.entry.title : '')) return;
+    const source = sourceLanguage(book);
     let current = true;
     const author = book.entry.profile?.author ?? '';
     const sourceTitle = book.entry.title;
     const active = () => current;
     void Promise.all([
-      displayTitle(sourceTitle) === sourceTitle ? translateReaderValues([sourceTitle], options, 'detail', source, trust, active)
+      displayTitle(sourceTitle, book) === sourceTitle ? translateReaderValues([sourceTitle], options, 'detail', source, trust, active)
         : Promise.resolve(new Map<string, string>()),
-      author && displayAuthor(author) === authorDisplay(author) ? translateReaderAuthors([author], options, source, trust, active)
+      author && displayAuthor(author, book) === authorDisplay(author) ? translateReaderAuthors([author], options, source, trust, active)
         : Promise.resolve(new Map<string, string>()),
     ]).then(([titles, authors]) => {
       if (current) scopedDisplay = { title: titles.get(sourceTitle), author: authors.get(author) };
@@ -164,9 +164,6 @@
           libraryCover(id).catch(() => null),
           libraryBookLanguage(id).catch(() => book.entry.profile?.language ?? ''),
         ]);
-        const sample = declared ? '' : list.chapters.length
-          ? await readLibraryChapter(id, 0).then(chapter => chapter.text.slice(0, 2800)).catch(() => '')
-          : await readLibrary(id, null).then(page => page.text.slice(0, 2800)).catch(() => '');
         await exportDialog.open({
           title: book.entry.title, author: book.entry.profile?.author ?? '',
           description: book.entry.profile?.description ?? '', language: declared || 'und',
@@ -174,7 +171,6 @@
           chapters: list.kind === 'txt' && !list.chapters.length
             ? [{ index: 0, title: book.entry.title }] : list.chapters,
           current: book.entry.last_chapter,
-          chinese: isChineseBook(declared, sample),
           source: indices => ({ type: 'local', bookId: id, indices }),
         });
       } else if (await libraryExportFile(book.entry.id, false)) {

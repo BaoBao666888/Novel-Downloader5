@@ -15,7 +15,6 @@
     current?: number;
     source: (indices: number[], reuseReadCache: boolean) => EpubSource;
     legacy?: (format: 'zip' | 'txt', indices: number[], reuseReadCache: boolean, onProgress: (progress: EpubProgress) => void) => Promise<{ path?: string; chapters?: number } | null>;
-    chinese?: boolean;
   };
 </script>
 
@@ -30,7 +29,6 @@
     type InstalledExtension, type VBookTranslateMeta, type PlainExportOptions,
   } from './studio';
   import { languageName, preferVietnamese } from './vbook-locale';
-  import { isChineseBook } from './reader-translation';
 
   let dialog: HTMLDialogElement;
   let book = $state.raw<ExportBook>();
@@ -89,7 +87,6 @@
   const coverUrl = $derived(cover.type === 'custom' ? cover.data : cover.type === 'none' ? '' : book?.coverPreview || '');
   const comicZip = $derived(format === 'zip' && book?.comic === true);
   const plainFormat = $derived((format === 'txt' || format === 'zip') && !comicZip);
-  const allowBuiltin = $derived(Boolean(book && (book.chinese ?? isChineseBook(book.language))));
   const fromLanguages = $derived(meta?.languages.filter(item => item.direction === 'from' || !item.direction) ?? []);
   const toLanguages = $derived(meta?.languages.filter(item => item.direction === 'to' || !item.direction) ?? []);
   const externalEngine = $derived(engines.find(item => item.id === engine));
@@ -293,11 +290,9 @@
                   <label class="full">Nội dung
                     <select value={engine} onchange={setEngine}>
                       <option value="original">Nguyên văn</option>
-                      {#if allowBuiltin}
-                        <option value="qt">Quick Translator</option>
-                        <option value="hanViet">Hán Việt</option>
-                        <option value="dichNgay">Dịch ngay</option>
-                      {/if}
+                      <option value="qt">Quick Translator</option>
+                      <option value="hanViet">Hán Việt</option>
+                      <option value="dichNgay">Dịch ngay</option>
                       {#each engines as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
                     </select>
                   </label>

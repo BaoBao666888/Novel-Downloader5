@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { listen } from '@tauri-apps/api/event';
+  import SearchHistoryRows from './SearchHistoryRows.svelte';
+  import { toast } from './toasts';
   import { shortItems, shortUrl, type ShortList } from './vbook-shorts';
   import { pressLink, pressTime, pressTitle } from './vbook-press';
   import BookCover from './BookCover.svelte';
@@ -7,7 +10,7 @@
   import StudioIcon from './StudioIcon.svelte';
   import { observeToast } from './toast-effect.svelte';
   import {
-    vbookSearch, vbookSourceScreen,
+    sharedSearchHistory, vbookSearch, vbookSourceScreen,
     type InstalledExtension, type VBookExploreSection, type VBookItemAction,
     type VBookListSource, type VBookSearchItem,
   } from './studio';
@@ -41,6 +44,42 @@
   let loading = $state(false);
   let error = $state('');
   let query = $state('');
+  let historyOpen = $state(false);
+  let searchHistory = $state<string[]>([]);
+  let searchHistoryRevision = 0;
+  let searchField = $state<HTMLInputElement>();
+  const matchingTerms = $derived(searchHistory.filter(term =>
+    term.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0, 12));
+
+  $effect(() => {
+    if (!active || view !== 'search') return;
+    const revision = searchHistoryRevision;
+    void sharedSearchHistory().then(terms => {
+      if (revision === searchHistoryRevision) searchHistory = terms;
+    }).catch(() => {});
+  });
+
+  onMount(() => {
+    const changes = listen<string[]>('shared-search-history-changed', ({ payload }) => {
+      searchHistoryRevision++;
+      searchHistory = payload;
+    });
+    return () => { void changes.then(stop => stop()); };
+  });
+
+  function submitSearch(term = query) {
+    const value = term.trim();
+    if (!value || blocked || loading) return;
+    query = value;
+    historyOpen = false;
+    void sharedSearchHistory({ kind: 'record', query: value }).catch(cause => toast('error', String(cause)));
+    void loadPage('');
+  }
+
+  function fillSearch(term: string) {
+    query = term;
+    searchField?.focus();
+  }
   let list = $state<VBookListSource | null>(null);
   let items = $state<VBookSearchItem[]>([]);
   let next = $state<string | null>(null);
@@ -407,10 +446,26 @@
       {#if !initialList}<h2>{displayed(list.title) || 'Danh sách truyện'}</h2>{/if}
     </div>
   {:else if view === 'search'}
-    <form class="source-search" onsubmit={(event) => { event.preventDefault(); if (query.trim()) void loadPage(''); }}>
-      <input id={active ? 'vbook-explore-query' : undefined} type="search" bind:value={query} aria-label="Từ khóa tìm kiếm" placeholder="Tên truyện…" />
-      <button class="button primary" type="submit" disabled={loading || blocked || !query.trim()}>Tìm kiếm</button>
-    </form>
+    <div class="source-search-region" onfocusout={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null) && event.relatedTarget) historyOpen = false;
+    }}>
+      <form class="source-search" onsubmit={(event) => { event.preventDefault(); submitSearch(); }}>
+        <input id={active ? 'vbook-explore-query' : undefined} type="search" bind:this={searchField} bind:value={query}
+          aria-label="Từ khóa tìm kiếm" placeholder="Tên truyện…" onfocus={() => { historyOpen = true; }}
+          oninput={() => { historyOpen = true; }} onkeydown={event => { if (event.key === 'Escape') historyOpen = false; }} />
+        <button class="studio-icon-btn" type="button" aria-label="Lịch sử tìm kiếm" title="Lịch sử tìm kiếm" aria-expanded={historyOpen}
+          onclick={() => { historyOpen = !historyOpen; }}><StudioIcon name="history" size={18} /></button>
+        <button class="button primary icon-label" type="submit" disabled={loading || blocked || !query.trim()}><StudioIcon name="search" size={17} />Tìm kiếm</button>
+      </form>
+      {#if historyOpen}
+        <section class="source-search-history">
+          <h2>Tìm kiếm gần đây</h2>
+          {#if matchingTerms.length}
+            <SearchHistoryRows entries={matchingTerms} select={submitSearch} fill={fillSearch} disabled={loading || blocked} />
+          {:else}<p>Không có từ khóa phù hợp.</p>{/if}
+        </section>
+      {/if}
+    </div>
   {/if}
 
 
@@ -503,8 +558,12 @@
     text-align: start; min-height: 48px; padding: 8px 12px;
   }
   .genre span + span { color: var(--accent); }
-  .source-search { max-width: 600px; }
-  .source-search input { min-width: 10rem; flex: 1; }
+  .source-search-region { max-width: 600px; }
+  .source-search-history { margin-top: 8px; padding: 8px; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; max-height: min(52vh, 410px); overflow: auto; }
+  .source-search-history h2, .source-search-history p { margin: 4px 8px 6px; font-size: .9rem; }
+  .source-search-history p { color: var(--muted); }
+  .source-search { flex-wrap: nowrap; }
+  .source-search input { min-width: 0; flex: 1; }
   .source-heading { justify-content: space-between; }
   .source-heading h2, .source-heading h4, .source-note { margin: 0; }
   .source-heading h2, .source-heading h4 { font-size: 1.15rem; }

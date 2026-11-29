@@ -2,7 +2,7 @@ import type { ReaderPrefs } from './reader-preferences';
 
 export function wholeBookPercent(chapter: number, chapters: number, fraction: number) {
   if (chapter < 0 || chapters < 1) return undefined;
-  return Math.min(100, Math.floor((chapter + Math.max(0, Math.min(1, fraction))) * 100 / chapters));
+  return Math.min(100, (chapter + Math.max(0, Math.min(1, fraction))) * 100 / chapters);
 }
 
 export function readerPaging(

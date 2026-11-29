@@ -11,6 +11,10 @@ use tauri::webview::{Cookie, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewUrl};
 use tempfile::NamedTempFile;
 
+#[cfg(windows)]
+#[path = "shared_browser_context.rs"]
+mod browser_context;
+
 const DEFAULT_HOME_URL: &str = "https://www.google.com/";
 const MAX_OPEN_TABS: usize = 8;
 const MAX_HISTORY_ENTRIES: usize = 500;
@@ -51,6 +55,8 @@ pub struct SavedTabEntry {
     pub title: String,
     pub url: String,
     pub zoom: f64,
+    #[serde(default)]
+    pub mobile: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,6 +66,7 @@ pub struct BrowserTabInfo {
     pub title: String,
     pub url: String,
     pub zoom: f64,
+    pub mobile: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,6 +79,7 @@ pub struct SharedBrowserSnapshot {
     pub saved_tabs: Vec<SavedTabEntry>,
     pub search_engine: String,
     pub block_ads: bool,
+    pub online_suggestions: bool,
 }
 
 fn default_search_engine() -> String {
@@ -96,6 +104,8 @@ struct PersistedBrowserState {
     search_engine: String,
     #[serde(default = "default_true")]
     block_ads: bool,
+    #[serde(default)]
+    online_suggestions: bool,
 }
 
 impl Default for PersistedBrowserState {
@@ -107,6 +117,7 @@ impl Default for PersistedBrowserState {
             saved_tabs: Vec::new(),
             search_engine: default_search_engine(),
             block_ads: true,
+            online_suggestions: false,
         }
     }
 }
@@ -164,6 +175,7 @@ impl TabRegistry {
                     title: tab.title.clone(),
                     url: history_url_without_fragment(&url),
                     zoom: tab.zoom,
+                    mobile: tab.mobile,
                 })
             })
             .take(MAX_OPEN_TABS)
@@ -412,20 +424,71 @@ fn record_history_in(root: &Path, title: &str, url: &Url) -> Result<(), String> 
     save_persisted_to(root, &data)
 }
 
-fn record_search_in(root: &Path, query: &str) -> Result<(), String> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
-        return Ok(());
+const SEARCH_HISTORY_CHANGED: &str = "shared-search-history-changed";
+
+fn search_history_term(query: &str) -> String {
+    query.trim().chars().take(180).collect()
+}
+
+fn record_search_in(root: &Path, query: &str) -> Result<Vec<String>, String> {
+    let term = search_history_term(query);
+    let mut data = load_persisted_from(root)?;
+    if !term.is_empty() && !term.chars().any(char::is_control) {
+        let key = term.to_lowercase();
+        data.recent_searches
+            .retain(|item| item.to_lowercase() != key);
+        data.recent_searches.insert(0, term);
+        data.recent_searches.truncate(MAX_RECENT_SEARCHES);
+        save_persisted_to(root, &data)?;
     }
+    Ok(data.recent_searches)
+}
+
+fn delete_search_in(root: &Path, query: &str) -> Result<Vec<String>, String> {
+    let key = search_history_term(query).to_lowercase();
     let mut data = load_persisted_from(root)?;
     data.recent_searches
-        .retain(|item| !item.eq_ignore_ascii_case(trimmed));
-    data.recent_searches
-        .insert(0, trimmed.chars().take(180).collect());
-    if data.recent_searches.len() > MAX_RECENT_SEARCHES {
-        data.recent_searches.truncate(MAX_RECENT_SEARCHES);
+        .retain(|item| item.to_lowercase() != key);
+    save_persisted_to(root, &data)?;
+    Ok(data.recent_searches)
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SearchHistoryEdit {
+    Record { query: String },
+    Delete { query: String },
+}
+
+fn update_search_history(
+    app: &AppHandle,
+    edit: Option<SearchHistoryEdit>,
+) -> Result<Vec<String>, String> {
+    let state = app.state::<SharedBrowserState>();
+    let _guard = state
+        .io_lock
+        .lock()
+        .map_err(|_| "Kho trình duyệt đang bận.")?;
+    let root = shared_browser_root(app)?;
+    let list = match &edit {
+        Some(SearchHistoryEdit::Record { query }) => record_search_in(&root, query)?,
+        Some(SearchHistoryEdit::Delete { query }) => delete_search_in(&root, query)?,
+        None => load_persisted_from(&root)?.recent_searches,
+    };
+    if edit.is_some() {
+        let _ = app.emit(SEARCH_HISTORY_CHANGED, &list);
     }
-    save_persisted_to(root, &data)
+    Ok(list)
+}
+
+#[tauri::command]
+pub async fn shared_search_history(
+    app: AppHandle,
+    edit: Option<SearchHistoryEdit>,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || update_search_history(&app, edit))
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 fn add_bookmark_in(root: &Path, title: &str, url: &str) -> Result<PersistedBrowserState, String> {
@@ -468,9 +531,15 @@ fn remove_bookmark_in(root: &Path, id: &str) -> Result<PersistedBrowserState, St
     Ok(data)
 }
 
-fn delete_history_entry_in(root: &Path, url: &str) -> Result<PersistedBrowserState, String> {
+fn delete_history_entry_in(
+    root: &Path,
+    url: &str,
+    timestamp: Option<u64>,
+) -> Result<PersistedBrowserState, String> {
     let mut data = load_persisted_from(root)?;
-    data.history.retain(|entry| entry.url != url);
+    data.history.retain(|entry| {
+        entry.url != url || timestamp.is_some_and(|stamp| entry.visited_at_ms != stamp)
+    });
     save_persisted_to(root, &data)?;
     Ok(data)
 }
@@ -478,7 +547,6 @@ fn delete_history_entry_in(root: &Path, url: &str) -> Result<PersistedBrowserSta
 fn clear_history_in(root: &Path) -> Result<PersistedBrowserState, String> {
     let mut data = load_persisted_from(root)?;
     data.history.clear();
-    data.recent_searches.clear();
     save_persisted_to(root, &data)?;
     Ok(data)
 }
@@ -536,6 +604,7 @@ fn build_snapshot(app: &AppHandle) -> Result<SharedBrowserSnapshot, String> {
         saved_tabs: persisted.saved_tabs,
         search_engine: persisted.search_engine,
         block_ads: persisted.block_ads,
+        online_suggestions: persisted.online_suggestions,
     })
 }
 
@@ -769,6 +838,16 @@ pub fn open_in_shared_browser(
     title_hint: Option<&str>,
     new_tab: bool,
 ) -> Result<SharedBrowserSnapshot, String> {
+    open_browser_tab(app, raw_url, title_hint, new_tab, true)
+}
+
+fn open_browser_tab(
+    app: &AppHandle,
+    raw_url: &str,
+    title_hint: Option<&str>,
+    new_tab: bool,
+    foreground: bool,
+) -> Result<SharedBrowserSnapshot, String> {
     prepare_shared_profile(app)?;
     let engine = current_search_engine(app);
     let (url, search_query) = resolve_address_or_search(raw_url, &engine)?;
@@ -785,11 +864,13 @@ pub fn open_in_shared_browser(
         .or_else(|| search_query.as_ref().map(|q| format!("Tìm: {q}")))
         .unwrap_or_else(|| url.host_str().unwrap_or("Trình duyệt").to_owned());
 
-    if let Some(query) = &search_query
-        && let Ok(_guard) = state.io_lock.lock()
-        && let Ok(root) = shared_browser_root(app)
-    {
-        let _ = record_search_in(&root, query);
+    if let Some(query) = &search_query {
+        let _ = update_search_history(
+            app,
+            Some(SearchHistoryEdit::Record {
+                query: query.clone(),
+            }),
+        );
     }
 
     let (target_existing, open_count) = {
@@ -893,9 +974,14 @@ pub fn open_in_shared_browser(
             title: display_title.clone(),
             url: url.to_string(),
             zoom: 1.0,
+            mobile: false,
         });
-        reg.active_tab_id = Some(tab_id);
+        if foreground || reg.active_tab_id.is_none() {
+            reg.active_tab_id = Some(tab_id);
+        }
     }
+    #[cfg(windows)]
+    browser_context::install(&view, app, tab_id);
     update_tab_page(app, tab_id, Some(&url), None);
     present_active_tab(app)?;
     build_snapshot(app)
@@ -1213,6 +1299,9 @@ fn cookies_for_target(view: &tauri::Webview, url: &Url) -> Result<Vec<Cookie<'st
 
 fn parse_cookie_header(header: &str) -> Result<Vec<(&str, &str)>, String> {
     const INVALID: &str = "Cookie không hợp lệ. Dùng dạng tên=giá trị; tên2=giá trị2.";
+    let header = header
+        .trim_start_matches('\u{feff}')
+        .trim_matches([' ', '\t', '\r', '\n']);
     if header.len() > 32_768
         || !header
             .bytes()
@@ -1220,9 +1309,8 @@ fn parse_cookie_header(header: &str) -> Result<Vec<(&str, &str)>, String> {
     {
         return Err(INVALID.into());
     }
-    let header = header.trim();
     let header = match header.split_once(':') {
-        Some((name, value)) if name.eq_ignore_ascii_case("cookie") => value,
+        Some((name, value)) if name.trim_end().eq_ignore_ascii_case("cookie") => value,
         _ => header,
     };
     header
@@ -1238,7 +1326,7 @@ fn parse_cookie_header(header: &str) -> Result<Vec<(&str, &str)>, String> {
             if name.is_empty() || !name.bytes().all(name_byte) || name.len() + value.len() > 4096 {
                 return Err(INVALID.into());
             }
-            if value.bytes().any(|byte| byte < b' ' || byte == b',') {
+            if value.bytes().any(|byte| byte < b' ') {
                 return Err(INVALID.into());
             }
             Ok((name, value))
@@ -1257,6 +1345,7 @@ fn replace_site_cookies(
     let host = url.host_str().ok_or(SAVE_ERROR)?;
     let mut retained = vec![false; current.len()];
     let mut additions = Vec::new();
+    let mut expected = Vec::new();
     for &(name, value) in &requested {
         if let Some((index, existing)) = current
             .iter()
@@ -1264,6 +1353,7 @@ fn replace_site_cookies(
             .find(|(index, existing)| !retained[*index] && existing.name() == name)
         {
             retained[index] = true;
+            expected.push((name, value));
             if existing.value() != value {
                 let mut replacement = existing.clone();
                 replacement.set_value(value.to_owned());
@@ -1273,8 +1363,11 @@ fn replace_site_cookies(
             if additions.iter().any(|cookie| cookie.name() == name)
                 || current.iter().any(|cookie| cookie.name() == name)
             {
-                return Err("Cookie mới không thể trùng tên.".into());
+                // Cookie headers list the most specific path first but omit the actual scope.
+                // Preserve known scopes and keep the first value if a new scope is ambiguous.
+                continue;
             }
+            expected.push((name, value));
             additions.push(
                 Cookie::build((name.to_owned(), value.to_owned()))
                     .domain(host.to_owned())
@@ -1294,7 +1387,6 @@ fn replace_site_cookies(
             view.delete_cookie(cookie.clone()).map_err(|_| SAVE_ERROR)?;
         }
     }
-    let mut expected = requested;
     expected.sort_unstable();
     // WebView2 queues changes to its cookie store. Verify the final header after they settle.
     for attempt in 0..=8 {
@@ -1394,9 +1486,12 @@ pub async fn shared_browser_open(
     title: Option<String>,
     new_tab: Option<bool>,
     reveal: Option<bool>,
+    background: Option<bool>,
 ) -> Result<SharedBrowserSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if reveal == Some(true) {
+        if background == Some(true) {
+            open_browser_tab(&app, &url, title.as_deref(), true, false)
+        } else if reveal == Some(true) {
             show_in_shared_browser(&app, &url, title.as_deref(), new_tab.unwrap_or(false))
         } else {
             open_in_shared_browser(&app, &url, title.as_deref(), new_tab.unwrap_or(false))
@@ -1476,12 +1571,12 @@ pub async fn shared_browser_navigate(
         let engine = current_search_engine(&app);
         let (parsed, search_query) = resolve_address_or_search(&url, &engine)?;
         if let Some(query) = &search_query {
-            let state = app.state::<SharedBrowserState>();
-            if let Ok(_guard) = state.io_lock.lock()
-                && let Ok(root) = shared_browser_root(&app)
-            {
-                let _ = record_search_in(&root, query);
-            }
+            let _ = update_search_history(
+                &app,
+                Some(SearchHistoryEdit::Record {
+                    query: query.clone(),
+                }),
+            );
         }
         let url_str = parsed.to_string();
         let label = {
@@ -1590,6 +1685,226 @@ pub async fn shared_browser_set_zoom(
     .map_err(|err| err.to_string())?
 }
 
+fn tab_webview(app: &AppHandle, tab_id: u64) -> Result<tauri::Webview, String> {
+    let state = app.state::<SharedBrowserState>();
+    let tabs = state
+        .tabs
+        .lock()
+        .map_err(|_| "Trạng thái trình duyệt đang bận.")?;
+    let tab = tabs
+        .tabs
+        .iter()
+        .find(|tab| tab.id == tab_id)
+        .ok_or("Tab đã đóng.")?;
+    app.get_webview(&tab.label)
+        .ok_or_else(|| "Tab đã đóng.".to_owned())
+}
+
+#[tauri::command]
+pub async fn shared_browser_find(
+    app: AppHandle,
+    tab_id: u64,
+    query: String,
+    backwards: bool,
+    reset: bool,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let query: String = query.trim().chars().take(400).collect();
+        let literal = serde_json::to_string(&query).map_err(|err| err.to_string())?;
+        let script = format!(
+            "(() => {{ if ({reset} || !{literal}) window.getSelection()?.removeAllRanges(); return !!{literal} && window.find({literal}, false, {backwards}, true); }})()"
+        );
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        tab_webview(&app, tab_id)?.eval_with_callback(script, move |value| {
+            let _ = send.send(value.trim() == "true");
+        }).map_err(|err| err.to_string())?;
+        receive.recv_timeout(std::time::Duration::from_secs(3))
+            .map_err(|_| "Trang chưa phản hồi.".to_owned())
+    }).await.map_err(|err| err.to_string())?
+}
+
+#[cfg(windows)]
+fn set_tab_mobile(app: &AppHandle, tab_id: u64, mobile: bool) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings2;
+    use windows::core::Interface;
+
+    let default_agent = webview_user_agent(app).ok_or("Không lấy được thông tin trình duyệt.")?;
+    let version = default_agent
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix("Chrome/"))
+        .filter(|part| part.chars().all(|ch| ch.is_ascii_digit() || ch == '.'))
+        .ok_or("Không lấy được phiên bản trình duyệt.")?;
+    let agent = if mobile {
+        format!(
+            "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Mobile Safari/537.36"
+        )
+    } else {
+        default_agent
+    };
+    let view = tab_webview(app, tab_id)?;
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    view.with_webview(move |platform| {
+        let result = (|| -> windows::core::Result<()> {
+            let agent = windows::core::HSTRING::from(agent);
+            unsafe {
+                let core = platform.controller().CoreWebView2()?;
+                let settings: ICoreWebView2Settings2 = core.Settings()?.cast()?;
+                settings.SetUserAgent(&agent)
+            }
+        })();
+        let _ = send.send(result.map_err(|err| err.to_string()));
+    })
+    .map_err(|err| err.to_string())?;
+    receive
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .map_err(|_| "Trang chưa phản hồi.".to_owned())??;
+    {
+        let state = app.state::<SharedBrowserState>();
+        let mut tabs = state
+            .tabs
+            .lock()
+            .map_err(|_| "Trạng thái trình duyệt đang bận.")?;
+        let tab = tabs
+            .tabs
+            .iter_mut()
+            .find(|tab| tab.id == tab_id)
+            .ok_or("Tab đã đóng.")?;
+        tab.mobile = mobile;
+    }
+    sync_saved_tabs_for_app(app);
+    view.eval("window.location.reload();")
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn shared_browser_set_mobile(
+    app: AppHandle,
+    tab_id: u64,
+    mobile: bool,
+) -> Result<SharedBrowserSnapshot, String> {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        set_tab_mobile(&app, tab_id, mobile)?;
+        build_snapshot(&app)
+    })
+    .await
+    .map_err(|err| err.to_string())?;
+    #[cfg(not(windows))]
+    {
+        let _ = (app, tab_id, mobile);
+        Err("Đổi phiên bản trang hiện hỗ trợ trên Windows.".into())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BrowserPageTranslation {
+    Qt,
+    DichNgay,
+    Restore,
+}
+
+fn browser_text_script(
+    view: &tauri::Webview,
+    action: &str,
+    url: &str,
+    job: &str,
+    values: &[String],
+) -> Result<Option<Vec<String>>, String> {
+    const SCRIPT: &str = include_str!("shared_browser_text.js");
+    let args = serde_json::to_string(&(action, url, job, values)).map_err(|err| err.to_string())?;
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    view.eval_with_callback(format!("({SCRIPT})(...{args})"), move |response| {
+        let _ = send.send(response);
+    })
+    .map_err(|err| err.to_string())?;
+    let response = receive
+        .recv_timeout(std::time::Duration::from_secs(4))
+        .map_err(|_| "Trang chưa phản hồi.".to_owned())?;
+    if response.len() > 90_000 {
+        return Err("Nội dung trang quá dài.".into());
+    }
+    serde_json::from_str(&response).map_err(|_| "Không đọc được nội dung trang.".into())
+}
+
+#[tauri::command]
+pub async fn shared_browser_translate_page(
+    app: AppHandle,
+    tab_id: u64,
+    action: BrowserPageTranslation,
+) -> Result<usize, String> {
+    let view = tab_webview(&app, tab_id)?;
+    let job = format!("{tab_id}-{}", now_ms());
+    let view_to_read = view.clone();
+    let job_to_read = job.clone();
+    let restore = matches!(action, BrowserPageTranslation::Restore);
+    let (url, texts) = tauri::async_runtime::spawn_blocking(move || {
+        let url = view_to_read.url().map_err(|err| err.to_string())?;
+        if !should_record_history(&url) {
+            return Err("Không dịch trang đăng nhập hoặc trang xác thực.".to_owned());
+        }
+        let texts = browser_text_script(
+            &view_to_read,
+            if restore { "restore" } else { "collect" },
+            url.as_str(),
+            &job_to_read,
+            &[],
+        )?
+        .ok_or("Trang đã thay đổi.")?;
+        if texts.len() > 180 || texts.iter().map(String::len).sum::<usize>() > 36_000 {
+            return Err("Nội dung trang quá dài.".to_owned());
+        }
+        Ok((url, texts))
+    })
+    .await
+    .map_err(|err| err.to_string())??;
+    if restore || texts.is_empty() {
+        return Ok(0);
+    }
+    let count = texts.len();
+    let translated = match action {
+        BrowserPageTranslation::Qt => {
+            crate::quick_translate::quick_translate_batch(app.clone(), texts, None, None).await?
+        }
+        BrowserPageTranslation::DichNgay => {
+            use crate::translate_commands::{FreeTextTranslateRequest, translate_free_text};
+            const SEPARATOR: &str = "<!--NOVEL-STUDIO-TEXT-->";
+            if texts.iter().any(|text| text.contains(SEPARATOR)) {
+                return Err("Văn bản trang có định dạng không hỗ trợ.".into());
+            }
+            let text = texts.join(&format!("\n{SEPARATOR}\n"));
+            let output = translate_free_text(
+                app,
+                FreeTextTranslateRequest {
+                    text,
+                    translation_mode: "server".into(),
+                    target_lang: "vi".into(),
+                    set_name: None,
+                    reader_book: None,
+                },
+                None,
+            )
+            .await?;
+            output
+                .translated_text
+                .split(SEPARATOR)
+                .map(|text| text.trim().to_owned())
+                .collect()
+        }
+        BrowserPageTranslation::Restore => unreachable!(),
+    };
+    if translated.len() != count {
+        return Err("Bản dịch trả về thiếu đoạn.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        browser_text_script(&view, "apply", url.as_str(), &job, &translated)?
+            .ok_or("Trang đã thay đổi.")?;
+        Ok(count)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 #[tauri::command]
 pub async fn shared_browser_translate_tab(
     app: AppHandle,
@@ -1620,6 +1935,7 @@ pub async fn shared_browser_set_prefs(
     app: AppHandle,
     search_engine: Option<String>,
     block_ads: Option<bool>,
+    online_suggestions: Option<bool>,
 ) -> Result<SharedBrowserSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
         {
@@ -1637,9 +1953,59 @@ pub async fn shared_browser_set_prefs(
                 data.block_ads = block;
                 state.block_ads_cached.store(block, Ordering::Relaxed);
             }
+            if let Some(online) = online_suggestions {
+                data.online_suggestions = online;
+            }
             save_persisted_to(&root, &data)?;
         }
         build_snapshot(&app)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn shared_browser_suggest(app: AppHandle, query: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let query = query.trim();
+        if query.is_empty()
+            || query.chars().count() > 120
+            || query
+                .chars()
+                .any(|ch| ch.is_control() || "/:@?=&".contains(ch))
+        {
+            return Ok(Vec::new());
+        }
+        {
+            let state = app.state::<SharedBrowserState>();
+            let _guard = state
+                .io_lock
+                .lock()
+                .map_err(|_| "Kho trình duyệt đang bận.")?;
+            if !load_persisted_from(&shared_browser_root(&app)?)?.online_suggestions {
+                return Ok(Vec::new());
+            }
+        }
+        let url = format!(
+            "https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&q={}",
+            percent_encode_component(query)
+        );
+        let bytes = crate::winhttp_transport::read_browser_suggestions(&url)?;
+        let response: Vec<serde_json::Value> =
+            serde_json::from_slice(&bytes).map_err(|err| err.to_string())?;
+        let rows = response.get(1).and_then(serde_json::Value::as_array);
+        Ok(rows
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                let term = row.as_str()?.trim();
+                (!term.is_empty()
+                    && term.chars().count() <= 180
+                    && !term.chars().any(char::is_control))
+                .then(|| term.to_owned())
+            })
+            .take(8)
+            .collect())
     })
     .await
     .map_err(|err| err.to_string())?
@@ -1692,6 +2058,7 @@ pub async fn shared_browser_remove_bookmark(
 pub async fn shared_browser_delete_history_entry(
     app: AppHandle,
     url: String,
+    timestamp: Option<u64>,
 ) -> Result<SharedBrowserSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
         {
@@ -1701,7 +2068,7 @@ pub async fn shared_browser_delete_history_entry(
                 .lock()
                 .map_err(|_| "Kho trình duyệt đang bận.".to_owned())?;
             let root = shared_browser_root(&app)?;
-            delete_history_entry_in(&root, &url)?;
+            delete_history_entry_in(&root, &url, timestamp)?;
         }
         build_snapshot(&app)
     })
@@ -1733,7 +2100,7 @@ fn clear_profile(app: &AppHandle, kind: BrowserCleanup) -> Result<(), String> {
                         BrowserCleanup::History => {
                             COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY
                         }
-                        BrowserCleanup::Data => COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_PROFILE,
+                        BrowserCleanup::Data => COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_SITE,
                     };
                     profile.ClearBrowsingData(flags, &handler)
                 }
@@ -1779,25 +2146,15 @@ async fn clean_browser(
                 browser_session_store(&app)?.clear()?;
             }
         }
-        if !matches!(kind, BrowserCleanup::Cache) {
+        if matches!(kind, BrowserCleanup::History) {
             let _guard = state
                 .io_lock
                 .lock()
                 .map_err(|_| "Kho trình duyệt đang bận.")?;
-            let root = shared_browser_root(&app)?;
-            if matches!(kind, BrowserCleanup::Data) {
-                let mut data = load_persisted_from(&root)?;
-                data.history.clear();
-                data.recent_searches.clear();
-                data.saved_tabs.clear();
-                save_persisted_to(&root, &data)?;
-            } else {
-                clear_history_in(&root)?;
-            }
+            clear_history_in(&shared_browser_root(&app)?)?;
         }
-        let snapshot = build_snapshot(&app)?;
-        let _ = app.emit("shared-browser-tabs-changed", ());
-        Ok(snapshot)
+        notify_tabs(&app);
+        build_snapshot(&app)
     })
     .await
     .map_err(|err| err.to_string())?
@@ -1826,7 +2183,58 @@ pub async fn shared_browser_clear_searches(
                 .map_err(|_| "Kho trình duyệt đang bận.".to_owned())?;
             let root = shared_browser_root(&app)?;
             clear_searches_in(&root)?;
+            let _ = app.emit(SEARCH_HISTORY_CHANGED, Vec::<String>::new());
         }
+        build_snapshot(&app)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BrowserSavedData {
+    Bookmarks,
+    Tabs,
+}
+
+#[tauri::command]
+pub async fn shared_browser_clear_saved(
+    app: AppHandle,
+    kind: BrowserSavedData,
+) -> Result<SharedBrowserSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<SharedBrowserState>();
+        if matches!(kind, BrowserSavedData::Tabs) {
+            let _creation = state
+                .tab_creation
+                .lock()
+                .map_err(|_| "Trình duyệt đang bận.")?;
+            let removed = {
+                let mut tabs = state
+                    .tabs
+                    .lock()
+                    .map_err(|_| "Trạng thái trình duyệt đang bận.")?;
+                tabs.active_tab_id = None;
+                std::mem::take(&mut tabs.tabs)
+            };
+            for tab in removed {
+                if let Some(view) = app.get_webview(&tab.label) {
+                    let _ = view.close();
+                }
+            }
+            sync_saved_tabs_for_app(&app);
+        } else {
+            let _guard = state
+                .io_lock
+                .lock()
+                .map_err(|_| "Kho trình duyệt đang bận.")?;
+            let root = shared_browser_root(&app)?;
+            let mut data = load_persisted_from(&root)?;
+            data.bookmarks.clear();
+            save_persisted_to(&root, &data)?;
+        }
+        notify_tabs(&app);
         build_snapshot(&app)
     })
     .await
@@ -1853,12 +2261,25 @@ pub async fn shared_browser_restore_session(
             }
             if let Ok(snapshot) = open_in_shared_browser(&app, &item.url, Some(&item.title), true)
                 && let Some(last) = snapshot.tabs.last()
-                && (item.zoom - 1.0).abs() > 0.01
-                && let Some(win) = app.get_webview(&last.label)
             {
-                let _ = win.set_zoom(item.zoom.clamp(0.5, 2.5));
+                #[cfg(windows)]
+                if item.mobile {
+                    let _ = set_tab_mobile(&app, last.id, true);
+                }
+                if (item.zoom - 1.0).abs() > 0.01 {
+                    let clamped = item.zoom.clamp(0.5, 2.5);
+                    if let Some(view) = app.get_webview(&last.label) {
+                        let _ = view.set_zoom(clamped);
+                    }
+                    if let Ok(mut tabs) = app.state::<SharedBrowserState>().tabs.lock()
+                        && let Some(tab) = tabs.tabs.iter_mut().find(|tab| tab.id == last.id)
+                    {
+                        tab.zoom = clamped;
+                    }
+                }
             }
         }
+        sync_saved_tabs_for_app(&app);
         build_snapshot(&app)
     })
     .await
@@ -1874,6 +2295,24 @@ pub async fn shared_browser_clear_browsing_data(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn source_cookie_header_accepts_commas_and_repeated_names() {
+        let parsed = super::parse_cookie_header(
+            "\u{feff}Cookie: id=first; id=second; flags=x,y; quoted=\"tag\"\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            parsed,
+            [
+                ("id", "first"),
+                ("id", "second"),
+                ("flags", "x,y"),
+                ("quoted", "\"tag\"")
+            ]
+        );
+        assert!(super::parse_cookie_header("Cookie: a=x\nCookie: b=y").is_err());
+    }
+
     use super::*;
 
     #[test]
@@ -1938,7 +2377,7 @@ mod tests {
         assert_eq!(after_read.history.len(), 1);
         assert_eq!(after_read.history[0].url, "https://example.org/read/1");
 
-        let del = delete_history_entry_in(dir.path(), "https://example.org/read/1").unwrap();
+        let del = delete_history_entry_in(dir.path(), "https://example.org/read/1", None).unwrap();
         assert!(del.history.is_empty());
 
         record_search_in(dir.path(), "tu tien").unwrap();
@@ -1946,6 +2385,9 @@ mod tests {
         record_search_in(dir.path(), "tu tien").unwrap();
         let searched = load_persisted_from(dir.path()).unwrap();
         assert_eq!(searched.recent_searches, vec!["tu tien", "huyen huyen"]);
+        assert_eq!(record_search_in(dir.path(), "  Đạo  ").unwrap().len(), 3);
+        assert_eq!(record_search_in(dir.path(), "đạo").unwrap()[0], "đạo");
+        assert_eq!(delete_search_in(dir.path(), "ĐẠO").unwrap().len(), 2);
         let cleared_searches = clear_searches_in(dir.path()).unwrap();
         assert!(cleared_searches.recent_searches.is_empty());
 
@@ -1962,7 +2404,9 @@ mod tests {
         assert_eq!(persisted.history.len(), MAX_HISTORY_ENTRIES);
         assert_eq!(persisted.history[0].url, "https://example.org/p/509");
 
+        record_search_in(dir.path(), "tìm truyện").unwrap();
         let cleared = clear_history_in(dir.path()).unwrap();
         assert!(cleared.history.is_empty());
+        assert_eq!(cleared.recent_searches, vec!["tìm truyện"]);
     }
 }

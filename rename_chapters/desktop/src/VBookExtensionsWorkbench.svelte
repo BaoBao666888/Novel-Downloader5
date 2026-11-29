@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { AppLocale } from './ui-prefs';
+  import type { ComponentProps } from 'svelte';
+  import { audioDock } from './media-dock';
   import ReaderExportDialog from './ReaderExportDialog.svelte';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
   import ReaderProgress from './ReaderProgress.svelte';
@@ -17,7 +19,7 @@
   import ReaderAiChat from './ReaderAiChat.svelte';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import { listeningRequest, paragraphStart } from './reader-listening';
-  import { isChineseBook, externalReplacementsChanged, translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import { isChineseBook, sourceLocale, externalReplacementsChanged, translateReaderValues, type ReaderTranslation } from './reader-translation';
   import ReaderTextTools from "./ReaderTextTools.svelte";
   import ReaderSelectionToolbar from "./ReaderSelectionToolbar.svelte";
   import { cleanupSelection, readerSelection, type ReaderSelection } from "./selection";
@@ -125,6 +127,7 @@
     onFullscreenChange: (enabled: boolean) => void;
     onStorage: () => void;
     onBackToLibrary: () => void;
+    onRestoreMedia: () => void;
     onAiSettings?: () => void;
     onVoiceSettings?: () => void;
     locale?: AppLocale;
@@ -156,7 +159,7 @@
     onUseTitles,
     onSendTitlesToTextOps,
     onStorage,
-    onBackToLibrary,
+    onBackToLibrary, onRestoreMedia,
     onAiSettings, onVoiceSettings, locale = 'vi',
     active,
     onFullscreenChange,
@@ -511,11 +514,8 @@
     }, fullscreen.toggleControls);
   const readerSourceLanguage = $derived.by(() => {
     const stored = ($vbookReading?.saved ?? []).find(visit => visit.extension === exploreTarget?.id && visit.url === currentBookUrl());
-    return stored?.profile?.language || exploreDetail?.language || exploreTarget?.locale
-      || (exploreTarget?.ext_type === 'chinese_novel' ? 'zh' : '');
+    return sourceLocale(stored?.profile?.language) || sourceLocale(exploreTarget?.locale ?? stored?.sourceLanguage);
   });
-  const readerChinese = $derived(isChineseBook(readerSourceLanguage,
-    exploreChap?.kind === 'novel' ? exploreChap.text : exploreDetail?.description || ''));
   const progressChapters = $derived(exploreToc.filter(chapter => chapter.item_type !== 'section'));
   const bookChapterIndex = $derived(progressChapters.findIndex(chapter => chapter.index === openedChapter));
   const wholeProgress = $derived(wholeBookPercent(bookChapterIndex, progressChapters.length, paging.fraction));
@@ -1065,6 +1065,24 @@
       maximumWorkers: Math.max(1, Math.min(30, connectionNumber(schema.thread_num) ?? 30)) };
   });
 
+  async function loadSourceCookieFile(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || file.size === 0) return;
+    if (file.size > 96 * 1024) { toast('error', 'Tệp cookie quá lớn.'); return; }
+    const session = inspectorSession;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const charset = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
+        : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+      if (session !== inspectorSession) return;
+      const draft = new TextDecoder(charset, { fatal: true }).decode(bytes).trim();
+      if (draft) cookieDraft = draft;
+    } catch {
+      if (session === inspectorSession) toast('error', 'Không đọc được tệp cookie dạng văn bản.');
+    }
+  }
+
   async function loadSourceCookie(value?: string, refresh = false) {
     const ext = configTarget;
     if (!ext || cookieBusy || (value === undefined && cookieLoaded && !refresh)) return;
@@ -1290,6 +1308,7 @@
 
   function setReaderPage(page: ReaderPage, scroll = 0) {
     if (readerPage === 'chapter' && page !== 'chapter') {
+      parkPlayer();
       flushReadingScroll();
       shortFeed = undefined;
       shortFetching = undefined;
@@ -1556,7 +1575,7 @@
   function openPress(extension: InstalledExtension, url: string, name = '', cover = '') {
     pressVisit = {
       extension: extension.id, source: extension.name, url, chapterUrl: '', chapter: '',
-      title: pressTitle(name) || extension.name, cover, contentType: extension.ext_type,
+      title: pressTitle(name) || extension.name, cover, contentType: extension.ext_type, sourceLanguage: sourceLocale(extension.locale),
     };
     savePressVisit(pressVisit, extension);
     showReaderPage('press');
@@ -1645,6 +1664,7 @@
       extension: exploreTarget.id, source: exploreTarget.name,
       url: savedBookUrl || exploreDetail?.url || bookAddress, chapterUrl,
       contentType: contentType || exploreDetail?.detail_type || exploreTarget.ext_type,
+      sourceLanguage: sourceLocale(exploreTarget.locale),
       title: exploreDetail?.name || chapter || exploreTarget.name, chapter, cover: exploreDetail?.cover || '',
       profile: { author: exploreDetail?.author || '', description: exploreDetail?.description || '', categories: [], shortcut: false },
     };
@@ -1878,16 +1898,6 @@
     chapterTocOpen = true;
     chapterToc.showModal();
     void tick().then(() => chapterToc.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }));
-  }
-
-  function saveMediaProgress(permille: number) {
-    if (readerPage !== 'chapter' || !chapterUrl || !exploreChap) return;
-    const entry = onlineEntry(chapterUrl, exploreChapTitle, exploreChap.kind === 'media_tracks' ? exploreChap.media_kind : undefined);
-    if (!entry) return;
-    const clamped = Math.round(Math.max(0, Math.min(1000, permille)));
-    pendingScroll = { entry, scroll: clamped };
-    clearTimeout(readingScrollTimer);
-    readingScrollTimer = setTimeout(flushReadingScroll, 900);
   }
 
   function flushReadingScroll() {
@@ -2259,6 +2269,15 @@
 
   async function openExploreChap(entry: VBookTocItem, contentType?: string, refresh = false, scroll = 0, autoplay = false, resuming = false) {
     if (!exploreTarget || exploreBusy || batchBusy || !entry.url || entry.item_type === 'section' || entry.pay) return;
+    const previous = !refresh && frame?.key === frameKey(exploreTarget.id, currentBookUrl(), entry.url) && frame.props.source ? frame : undefined;
+    if (previous) {
+      useMediaEpisode(previous, entry);
+      audioReduced = false;
+      if (resuming && readerPage === 'book') setReaderPage('chapter');
+      else showReaderPage('chapter');
+      return;
+    }
+    parkPlayer();
     flushReadingScroll();
     restoringScroll = true;
     exploreBusy = true;
@@ -2350,8 +2369,51 @@
     return declaredAudio(raw, trackHost(resolvedTrack?.raw ?? selectedTrack?.raw, playerSource?.url || chapterUrl), mediaHeaders);
   });
 
+  async function resolvePlayerTrack(extension: InstalledExtension, track: VBookTrackEntry, chapter: string, book: string, kind: string) {
+    const result = extension.scripts.track ? await vbookResolveTrack(extension.id, track.data) : null;
+    const data = result?.data ?? track.data;
+    const declaredType = result?.raw && typeof result.raw === 'object' && 'type' in result.raw ? result.track_type : '';
+    const type = (declaredType || track.track_type || 'auto').toLowerCase();
+    const mime = result?.mime_type || '';
+    const base = mediaUrl(chapter) || mediaUrl(book) || mediaUrl(extension.source);
+    const host = trackHost(result?.raw ?? track.raw, base);
+    const headers = subtitleHeaders(track.raw, result?.headers);
+    const page = type === 'webview' || type === 'auto' && /^\s*(?:<|\{|data:text\/html)/i.test(data) ? webviewPayload(data, host) : null;
+    if (type === 'webview' || type === 'auto' && page?.html) {
+      if (!page || (!page.url && !page.html)) throw Error('Nguồn chưa cung cấp địa chỉ phát trong WebView.');
+      let source: Playable | null = null;
+      if (type === 'webview' && page.url && !page.direct) {
+        try {
+          const stream = await vbookAutoMedia(page.url, headers['user-agent'], headers.referer || chapter);
+          source = makePlayable(stream, page.url, { referer: page.url, ...headers }, mime === 'text/html' ? '' : mime);
+        } catch { /* The source can still play inside its own WebView. */ }
+      }
+      return { result, page, source };
+    }
+    const choice = kind === 'audio'
+      ? declaredAudio(result?.audios?.length ? result.audios : trackAudios(result?.raw ?? track.raw), host, headers)[0]?.src
+      : undefined;
+    const direct = choice ?? makePlayable(data, host, headers, mime, type);
+    const obvious = direct && (choice || direct.playlist
+      || /^data:(?:audio|video)\//i.test(direct.url)
+      || mime.toLowerCase().startsWith('video/')
+      || mime.toLowerCase().startsWith('audio/')
+      || isHls(direct.url, mime, type)
+      || /\.mpd(?:[?#]|$)/i.test(direct.url)
+      || /\.(?:mp4|m4[av]|mp3|aac|ogg|opus|oga|ogv|wav|webm|weba|mov|flac|mkv|flv)(?:[?#]|$)/i.test(direct.url));
+    const source = type === 'auto' && !obvious && direct
+      ? makePlayable(await vbookAutoMedia(direct.url), direct.url, { referer: direct.url, ...headers }, mime)
+      : direct;
+    if (!source) throw Error('Nguồn chưa cung cấp luồng phát hợp lệ.');
+    return { result, page: null, source };
+  }
+
   async function runResolveTrack(track: VBookTrackEntry, autoplay = true) {
     if (!exploreTarget || exploreBusy) return;
+    const extension = exploreTarget;
+    const chapter = chapterUrl;
+    const book = currentBookUrl();
+    const kind = exploreChap?.kind === 'media_tracks' ? exploreChap.media_kind : '';
     exploreBusy = true;
     chapterError = '';
     resolvedTrack = null;
@@ -2360,51 +2422,224 @@
     selectedTrack = track;
     mediaAutoplay = autoplay;
     try {
-      const result = exploreTarget.scripts.track ? await vbookResolveTrack(exploreTarget.id, track.data) : null;
+      const { result, page, source } = await resolvePlayerTrack(extension, track, chapter, book, kind);
+      if (exploreTarget?.id !== extension.id || chapterUrl !== chapter) return;
       resolvedTrack = result;
-      const data = result?.data ?? track.data;
-      const declaredType = result?.raw && typeof result.raw === 'object' && 'type' in result.raw ? result.track_type : '';
-      const type = (declaredType || track.track_type || 'auto').toLowerCase();
-      const mime = result?.mime_type || '';
-      const base = mediaUrl(chapterUrl) || mediaUrl(currentBookUrl()) || mediaUrl(exploreTarget.source);
-      const host = trackHost(result?.raw ?? track.raw, base);
-      const headers = subtitleHeaders(track.raw, result?.headers);
-      const page = type === 'webview' || type === 'auto' && /^\s*(?:<|\{|data:text\/html)/i.test(data) ? webviewPayload(data, host) : null;
-      if (type === 'webview' || type === 'auto' && page?.html) {
-        if (!page || (!page.url && !page.html)) throw Error('Nguồn chưa cung cấp địa chỉ phát trong WebView.');
-        playerWebview = page;
-        if (type === 'webview' && page.url && !page.direct) {
-          try {
-            const stream = await vbookAutoMedia(page.url, headers['user-agent'], headers.referer || chapterUrl);
-            playerSource = makePlayable(stream, page.url, { referer: page.url, ...headers }, mime === 'text/html' ? '' : mime);
-          } catch { /* The source can still play inside its own WebView. */ }
-        }
-        return;
-      }
-      const choice = exploreChap?.kind === 'media_tracks' && exploreChap.media_kind === 'audio'
-        ? declaredAudio(result?.audios?.length ? result.audios : trackAudios(result?.raw ?? track.raw), host, headers)[0]?.src
-        : undefined;
-      const direct = choice ?? makePlayable(data, host, headers, mime, type);
-      const obvious = direct && (choice || direct.playlist
-        || /^data:(?:audio|video)\//i.test(direct.url)
-        || mime.toLowerCase().startsWith('video/')
-        || mime.toLowerCase().startsWith('audio/')
-        || isHls(direct.url, mime, type)
-        || /\.mpd(?:[?#]|$)/i.test(direct.url)
-        || /\.(?:mp4|m4[av]|mp3|aac|ogg|opus|oga|ogv|wav|webm|weba|mov|flac|mkv|flv)(?:[?#]|$)/i.test(direct.url));
-      if (type === 'auto' && !obvious && direct) {
-        const stream = await vbookAutoMedia(direct.url);
-        playerSource = makePlayable(stream, direct.url, { referer: direct.url, ...headers }, mime);
-      } else {
-        playerSource = direct;
-      }
-      if (!playerSource) throw Error('Nguồn chưa cung cấp luồng phát hợp lệ.');
+      playerWebview = page;
+      playerSource = source;
     } catch (cause) {
-      chapterError = cause instanceof Error ? cause.message : String(cause);
+      if (exploreTarget?.id === extension.id && chapterUrl === chapter) chapterError = cause instanceof Error ? cause.message : String(cause);
     } finally {
       exploreBusy = false;
     }
   }
+
+  type PlaybackProps = ComponentProps<typeof VBookPlayback>;
+  type PlaybackFrame = {
+    key: string;
+    visit: OnlineVisit;
+    extension: InstalledExtension;
+    episodes: VBookTocItem[];
+    resolved: VBookResolvedTrack | null;
+    page: ReturnType<typeof webviewPayload> | null;
+    props: PlaybackProps;
+  };
+  let playback = $state<ReturnType<typeof VBookPlayback>>();
+  let frame = $state.raw<PlaybackFrame>();
+  let mount = $state<HTMLDivElement>();
+  let parking = $state<HTMLDivElement>();
+  let mediaSlot = $state<HTMLDivElement>();
+  let pip = $state(false);
+  let audioReduced = $state(false);
+  let backgroundBusy = $state(false);
+  const backgroundPlayed = new Set<string>();
+  const frameKey = (extension: string, book: string, chapter: string) => JSON.stringify([extension, book, chapter]);
+  const currentMediaKey = $derived(readerPage === 'chapter' && exploreChap?.kind === 'media_tracks' && exploreTarget
+    ? frameKey(exploreTarget.id, currentBookUrl(), chapterUrl) : '');
+  const attached = $derived(active && !audioReduced && !!frame && currentMediaKey === frame.key);
+  function useMediaEpisode(selected: PlaybackFrame, entry: VBookTocItem) {
+    exploreChap = { kind: 'media_tracks', media_kind: selected.props.kind, tracks: selected.props.servers };
+    exploreChapTitle = entry.name || selected.visit.chapter;
+    chapterUrl = entry.url;
+    openedChapter = entry.index;
+    selectedTrack = selected.props.selected;
+    resolvedTrack = selected.resolved;
+    playerSource = selected.props.source;
+    playerWebview = selected.page;
+    playerInitialRatio = selected.props.initialRatio ?? 0;
+    mediaAutoplay = selected.props.autoplay;
+  }
+
+  const currentPlayer = $derived.by((): PlaybackFrame | undefined => {
+    if (!currentMediaKey || !exploreTarget || exploreChap?.kind !== 'media_tracks') return;
+    const visit = onlineEntry(chapterUrl, exploreChapTitle, exploreChap.media_kind);
+    if (!visit) return;
+    return {
+      key: currentMediaKey, visit, extension: exploreTarget, episodes: [...readable],
+      resolved: resolvedTrack, page: playerWebview,
+      props: {
+        locale, onAiSettings, onVoiceSettings, shortMode, repeatShort: !!shortFeed, onDoubleTap: shortMode ? saveShort : undefined,
+        sourceExtension: exploreTarget.id, sourceLanguage: exploreDetail?.language || exploreTarget.locale,
+        sourceBook: JSON.stringify([exploreTarget.id, currentBookUrl()]),
+        subtitleBook: { extension: exploreTarget.id, book_url: currentBookUrl(), chapter_url: chapterUrl, title: chapterTitle, book_title: exploreDetail?.name || chapterTitle },
+        source: playerSource, kind: exploreChap.media_kind, title: displayed(chapterTitle),
+        album: displayed(exploreDetail?.name ?? ''), cover: imageUrl(exploreDetail?.cover || ''),
+        subtitles: [...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])],
+        bulletSources: danmakuSources(resolvedTrack?.raw, selectedTrack?.raw),
+        mediaBase: trackHost(resolvedTrack?.raw ?? selectedTrack?.raw, chapterUrl),
+        audios: mediaAudios, lyrics: resolvedTrack?.lyrics ?? [], timeSkips: resolvedTrack?.time_skip ?? [],
+        servers: exploreChap.tracks, selected: selectedTrack,
+        busy: exploreBusy, error: chapterIssue, webview: !!playerWebview, autoplay: mediaAutoplay,
+        initialRatio: playerInitialRatio,
+        hasPrevious: (shortFeed?.current ?? chapterPosition) > 0,
+        hasNext: shortFeed ? !shortFeed.exhausted || shortFeed.current + 1 < shortFeed.items.length : chapterPosition >= 0 && chapterPosition + 1 < readable.length,
+        hasPlaylist: !shortFeed && !!exploreToc.length,
+        onServer: track => { if (attached) void runResolveTrack(track, mediaPlaying); },
+        onPrevious: () => { if (attached) shortMode ? stepShort(-1) : playEpisode(readable[chapterPosition - 1]); },
+        onNext: () => { if (attached) shortMode ? stepShort(1) : playEpisode(readable[chapterPosition + 1]); },
+        onPlaylist: openChapterToc,
+        onWebview: startWebviewPlayback,
+        onEnded: handlePlaybackEnd,
+        onError: mediaError,
+      },
+    };
+  });
+
+  $effect(() => {
+    const next = currentPlayer;
+    if (!next) return;
+    untrack(() => {
+      const prior = frame;
+      if (!active && prior?.key !== next.key) return;
+      if (prior?.key !== next.key) {
+        audioReduced = false;
+        if (prior?.props.kind !== next.props.kind) pip = false;
+        backgroundPlayed.clear();
+      }
+      frame = next;
+    });
+  });
+
+  function movePlayer(parent?: HTMLElement) {
+    if (!parent || !mount || mount.parentElement === parent || !parent.isConnected) return;
+    // The atomic DOM move keeps the decoder and a native PiP window attached.
+    const destination = parent as HTMLElement & { moveBefore?: (child: Node, before: Node | null) => void };
+    if (destination.moveBefore && mount.isConnected) destination.moveBefore(mount, null);
+    else destination.appendChild(mount);
+  }
+
+  function parkPlayer() { movePlayer(parking); }
+
+  $effect.pre(() => {
+    if (!attached) parkPlayer();
+  });
+  $effect(() => {
+    if (attached) movePlayer(mediaSlot);
+    else if (frame?.props.kind === 'video' && !pip) untrack(() => playback?.pausePlayback());
+  });
+
+  function mediaError(message: string) {
+    if (attached) chapterError = message;
+    else toast('error', message);
+  }
+
+  function frameProgress(permille: number) {
+    if (!frame) return;
+    const clamped = Math.round(Math.max(0, Math.min(1000, permille)));
+    void saveReadingScroll(frame.visit, clamped).catch(cause => toast('error', String(cause)));
+  }
+
+  function handlePlaybackEnd(mode: 'next' | 'all' | 'shuffle' | 'shuffle_all') {
+    if (attached) { episodeEnded(mode); return; }
+    if (frame?.props.kind === 'audio') void nextBackgroundAudio(1, mode);
+  }
+
+  function backgroundIndex(selected: PlaybackFrame) {
+    return selected.episodes.findIndex(item => item.url === selected.visit.chapterUrl);
+  }
+
+  async function nextBackgroundAudio(direction: -1 | 1, mode?: 'next' | 'all' | 'shuffle' | 'shuffle_all') {
+    const prior = frame;
+    if (!prior || prior.props.kind !== 'audio' || backgroundBusy) return;
+    const index = backgroundIndex(prior);
+    if (index < 0) return;
+    const list = prior.episodes;
+    let row = list[mode === 'all' ? (index + 1) % list.length : index + direction];
+    if (mode === 'shuffle' || mode === 'shuffle_all') {
+      backgroundPlayed.add(prior.visit.chapterUrl);
+      let choices = list.filter(item => !backgroundPlayed.has(item.url));
+      if (!choices.length && mode === 'shuffle_all') {
+        backgroundPlayed.clear();
+        choices = list.filter(item => item.url !== prior.visit.chapterUrl);
+      }
+      row = choices[Math.floor(Math.random() * choices.length)] ?? (mode === 'shuffle_all' && list.length === 1 ? list[0] : undefined);
+    }
+    if (!row) return;
+    if (row.url === prior.visit.chapterUrl) {
+      playback?.restartPlayback();
+      return;
+    }
+    backgroundBusy = true;
+    try {
+      const { extension, visit } = prior;
+      const media = await vbookChap(extension.id, row.url, 'audio', row.name, false, visit.title, visit.url);
+      if (frame !== prior || media.kind !== 'media_tracks' || media.media_kind !== 'audio') return;
+      const track = media.tracks[0] ?? { title: 'Nguồn mặc định', data: row.url, quality: '', track_type: 'auto', subtitles: [], raw: null };
+      const { result, page, source } = await resolvePlayerTrack(extension, track, row.url, visit.url, 'audio');
+      if (frame !== prior) return;
+      if (!source) throw Error('Bài này cần mở trong trình duyệt.');
+      const entry = { ...visit, chapterUrl: row.url, chapter: row.name, scrollPermille: 0 };
+      const sameReader = currentMediaKey === prior.key;
+      const nextIndex = list.indexOf(row);
+      const next: PlaybackFrame = {
+        ...prior, key: frameKey(extension.id, visit.url, row.url), visit: entry, resolved: result, page,
+        props: { ...prior.props, source, title: row.name, lyrics: result?.lyrics ?? [], timeSkips: result?.time_skip ?? [],
+          servers: media.tracks, selected: track, error: '', initialRatio: 0, autoplay: true,
+          hasPrevious: nextIndex > 0, hasNext: nextIndex + 1 < list.length, webview: !!page },
+      };
+      frame = next;
+      if (sameReader) useMediaEpisode(next, row);
+      const ignoreHistory = extension.config_schema.ignore === true || [true, 'true'].includes(extension.user_config.ignore as boolean | string);
+      void rememberReading(entry, !ignoreHistory).catch(cause => toast('error', String(cause)));
+    } catch (cause) {
+      if (frame === prior) toast('error', String(cause));
+    } finally {
+      backgroundBusy = false;
+    }
+  }
+
+  function restorePlayer() {
+    const current = frame;
+    if (!current) return;
+    onRestoreMedia();
+    if (currentMediaKey === current.key) audioReduced = false;
+    else void resumeOnline({ ...current.visit, scrollPermille: playback?.mediaRatio() }).then(() => {
+      if (currentMediaKey === current.key) audioReduced = false;
+    });
+  }
+
+  function stopBackgroundAudio() {
+    playback?.pausePlayback();
+    if (currentMediaKey === frame?.key && active) audioReduced = false;
+    else frame = undefined;
+  }
+
+  $effect(() => {
+    const selected = frame;
+    const playing = mediaPlaying;
+    if (!selected || selected.props.kind !== 'audio' || !selected.props.source || attached) {
+      audioDock.set(null);
+      return;
+    }
+    const index = backgroundIndex(selected);
+    audioDock.set({
+      title: selected.props.title, album: selected.props.album, cover: selected.props.cover,
+      playing, busy: backgroundBusy || selected.props.busy,
+      previous: index > 0 ? () => void nextBackgroundAudio(-1) : undefined,
+      next: index >= 0 && index + 1 < selected.episodes.length ? () => void nextBackgroundAudio(1) : undefined,
+      toggle: () => playback?.togglePlayback(), restore: restorePlayer, stop: stopBackgroundAudio,
+    });
+  });
 
   async function startWebviewPlayback() {
     if (!exploreTarget || !playerWebview) return;
@@ -2567,6 +2802,16 @@
 {#snippet extensionIcon(name: string, url: string)}
   <ExtensionAvatar {url} initials={initials(name)} />
 {/snippet}
+
+<div hidden bind:this={parking}>
+  {#if frame}
+    <div class="online-media-mount" bind:this={mount}>
+      <VBookPlayback {...frame.props} bind:this={playback} active={attached}
+        onPlayingChange={value => { mediaPlaying = value; }} onPipChange={value => { pip = value; }}
+        onMinimizeAudio={() => { audioReduced = true; }} onProgress={frameProgress} />
+    </div>
+  {/if}
+</div>
 
 {#if readerPage === 'sources'}
 <section class="heading sources-heading">
@@ -3053,6 +3298,11 @@
             <textarea class="cfg-textarea" rows="3" aria-label="Cookie của nguồn" autocomplete="off"
               spellcheck="false" disabled={cookieBusy || !cookieLoaded} bind:value={cookieDraft} placeholder="tên=giá trị; tên2=giá trị2"></textarea>
             <div class="cookie-tools">
+              <label class="studio-icon-btn cookie-file" title="Chọn tệp cookie">
+                <StudioIcon name="files" size={18} />
+                <input type="file" accept=".txt,.cookie,text/plain" aria-label="Chọn tệp cookie"
+                  disabled={cookieBusy || !cookieLoaded} onchange={event => loadSourceCookieFile(event.currentTarget)} />
+              </label>
               <button class="studio-icon-btn" type="button" title="Tải lại cookie" aria-label="Tải lại cookie" disabled={cookieBusy}
                 onclick={() => loadSourceCookie(undefined, true)}><StudioIcon name="refresh" size={18} /></button>
               <button class="studio-icon-btn" type="button" title="Xóa nội dung" aria-label="Xóa nội dung" disabled={cookieBusy || !cookieDraft}
@@ -3061,7 +3311,7 @@
                 onclick={() => loadSourceCookie(cookieDraft)}><StudioIcon name="save" size={18} /></button>
             </div>
           </div>
-          <p class="muted-hint">Cookie dùng chung với Trình duyệt. Để trống rồi lưu để xóa.</p>
+          <p class="muted-hint">Dán header hoặc chọn tệp văn bản rồi lưu. Để trống rồi lưu để xóa.</p>
         {/if}
       </details>
       <details class="inspector-section" ontoggle={event => { if (event.currentTarget.open) void editSourceStorage('load'); }}>
@@ -3254,7 +3504,7 @@
 
 {#if readerPage === 'history'}
   <BackButton onclick={goBack} label="Về nguồn vBook" />
-  <ReaderHistory {active} onOpen={resumeOnline} onAdd={addHistoryBook} onDownload={entry => resumeOnline(entry, 'download')} />
+  <ReaderHistory {active} sources={snapshot?.installed} onOpen={resumeOnline} onAdd={addHistoryBook} onDownload={entry => resumeOnline(entry, 'download')} />
 {/if}
 
 <dialog class="reader-toc-dialog" bind:this={chapterToc} onclose={() => { chapterTocOpen = false; }} aria-labelledby="online-toc-title">
@@ -3449,7 +3699,7 @@
   <ReaderTranslateButton {active} extension={exploreTarget?.id}
     scopeBook={exploreTarget && JSON.stringify([exploreTarget.id, currentBookUrl()]) || ''}
     chapterIdentity={readerPage === 'chapter' ? chapterUrl : ''}
-    sourceLanguage={readerSourceLanguage} allowBuiltins={readerChinese} text={readerText}
+    sourceLanguage={readerSourceLanguage} text={readerText}
     onPending={stage => { translatingReader = stage; if (!stage) finishReaderTranslation(); }} tocText={readerTocText} titles={bookTitleText} authors={authorText} fallbackQT={quickVisible}
     kind={readerPage === 'chapter' ? 'chapterContent' : 'detail'}
     onResult={(values, engine, settings) => {
@@ -3791,7 +4041,7 @@
       style:--reader-align={comicAppearance.align} style:--reader-paragraph-gap={comicAppearance.paragraph + 'em'}
       style:--reader-indent={comicAppearance.indent + 'em'}>
       {#if fullscreen.enabled && !fullscreen.controls && comicAppearance.miniHeader}
-        <ReaderMiniHeader book={displayed(exploreDetail?.name || exploreTarget.name)} />
+        <ReaderMiniHeader chapter={displayed(chapterTitle)} />
       {/if}
       {#if canFullscreen && fullscreen.enabled && !fullscreen.controls && comicAppearance.miniFooter}
         <ReaderProgress chapter={bookChapterIndex + 1} total={progressChapters.length} page={paging.page}
@@ -3917,25 +4167,7 @@
               </div>
             {/key}
           {:else if exploreChap.kind === 'media_tracks'}
-            <VBookPlayback {active} {locale} {onAiSettings} {onVoiceSettings} onPlayingChange={value => { mediaPlaying = value; }}
-              {shortMode} repeatShort={!!shortFeed} onDoubleTap={shortMode ? saveShort : undefined} sourceExtension={exploreTarget.id}
-              sourceLanguage={exploreDetail?.language || exploreTarget.locale}
-              sourceBook={JSON.stringify([exploreTarget.id, currentBookUrl()])}
-              subtitleBook={{ extension: exploreTarget.id, book_url: currentBookUrl(), chapter_url: chapterUrl, title: chapterTitle, book_title: exploreDetail?.name || chapterTitle }}
-              source={playerSource} kind={exploreChap.media_kind} title={displayed(chapterTitle)}
-              album={displayed(exploreDetail?.name ?? '')} cover={imageUrl(exploreDetail?.cover || '')}
-              subtitles={[...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])]}
-              bulletSources={danmakuSources(resolvedTrack?.raw, selectedTrack?.raw)}
-              mediaBase={trackHost(resolvedTrack?.raw ?? selectedTrack?.raw, chapterUrl)}
-              audios={mediaAudios} lyrics={resolvedTrack?.lyrics ?? []} timeSkips={resolvedTrack?.time_skip ?? []}
-              servers={exploreChap.tracks} selected={selectedTrack}
-              busy={exploreBusy} error={chapterIssue} webview={!!playerWebview} autoplay={mediaAutoplay}
-              initialRatio={playerInitialRatio}
-              hasPrevious={(shortFeed?.current ?? chapterPosition) > 0} hasNext={shortFeed ? !shortFeed.exhausted || shortFeed.current + 1 < shortFeed.items.length : chapterPosition >= 0 && chapterPosition + 1 < readable.length}
-              hasPlaylist={!shortFeed && !!exploreToc.length} onServer={track => runResolveTrack(track, mediaPlaying)}
-              onWebview={startWebviewPlayback} onPrevious={() => shortMode ? stepShort(-1) : playEpisode(readable[chapterPosition - 1])}
-              onNext={() => shortMode ? stepShort(1) : playEpisode(readable[chapterPosition + 1])} onPlaylist={openChapterToc}
-              onEnded={episodeEnded} onProgress={saveMediaProgress} onError={message => { chapterError = message; }} />
+            <div class="online-media-slot" bind:this={mediaSlot}></div>
           {/if}
         {/if}
         {#if commentSource && (!fullscreen.enabled || fullscreen.controls)}
@@ -4457,6 +4689,9 @@
   .inspector-section .muted-hint { margin: 5px 0 8px; }
   .cookie-editor { display: grid; gap: 4px; }
   .cookie-editor textarea { width: 100%; resize: vertical; overflow-wrap: anywhere; }
+  .cookie-file { position: relative; cursor: pointer; }
+  .cookie-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+  .cookie-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
   .cookie-tools { display: flex; justify-content: flex-end; gap: 3px; }
   .config-list > div { display: flex; gap: 5px; align-items: center; }
   .config-list > div input { flex: 1; min-width: 0; }
@@ -4675,6 +4910,8 @@
   .short-reader .chapter-footer { display: none; }
   .short-reader .chapter-buttons .chapter-prev, .short-reader .chapter-buttons .chapter-next { display: none; }
   .online-reading-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
+  .online-media-slot { display: contents; }
+  .online-media-mount { min-width: 0; }
   .online-reading-body:has(:global(.studio-player)) { padding: 0; overflow-y: auto; }
   .online-reading-body:focus { outline: none; }
   .online-reading-body:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -1px; }

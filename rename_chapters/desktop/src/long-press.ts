@@ -1,4 +1,4 @@
-export function longPress(node: HTMLElement, onPress: (event: MouseEvent) => void) {
+export function longPress(node: HTMLElement, onPress: (event: MouseEvent) => void, mouse = false) {
   let timer: ReturnType<typeof setTimeout>;
   let start: PointerEvent | undefined;
   let suppressClick = false;
@@ -6,7 +6,7 @@ export function longPress(node: HTMLElement, onPress: (event: MouseEvent) => voi
   function cancel() { clearTimeout(timer); start = undefined; }
   function down(event: PointerEvent) {
     cancel();
-    if (event.pointerType === 'mouse' || !event.isPrimary || event.button !== 0) return;
+    if ((!mouse && event.pointerType === 'mouse') || !event.isPrimary || event.button !== 0) return;
     start = event;
     timer = setTimeout(() => {
       if (!start) return;
@@ -45,4 +45,8 @@ export function longPress(node: HTMLElement, onPress: (event: MouseEvent) => voi
     node.removeEventListener('contextmenu', context);
     node.removeEventListener('click', click, true);
   } };
+}
+
+export function holdForMenu(node: HTMLElement, onPress: (event: MouseEvent) => void) {
+  return longPress(node, onPress, true);
 }

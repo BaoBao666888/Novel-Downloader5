@@ -10,8 +10,12 @@
     deleteReaderStorage,
     vbookQueueClearHistory,
     sharedBrowserClearCache,
+    sharedBrowserClearSearches,
+    sharedBrowserClearSaved,
+    getSharedBrowserState,
     sharedBrowserClearHistory,
     sharedBrowserClearBrowsingData,
+    type SharedBrowserSnapshot,
     type LibraryStats,
     type StorageInventory,
     type StorageItem,
@@ -42,12 +46,25 @@
   let confirmation = $state<HTMLDialogElement>();
   let clearHistoryDialog = $state<HTMLDialogElement>();
   let browserDialog = $state<HTMLDialogElement>();
+  let browserSnapshot = $state<SharedBrowserSnapshot | null>(null);
   const browserCleanup = {
-    cache: { label: 'Bộ nhớ tạm', action: sharedBrowserClearCache },
-    history: { label: 'Lịch sử duyệt web', action: sharedBrowserClearHistory, warning: 'Các trang đã truy cập và tìm kiếm gần đây sẽ bị xóa vĩnh viễn.' },
-    data: { label: 'Cookie & dữ liệu duyệt web', action: sharedBrowserClearBrowsingData, warning: 'Cookie, dữ liệu trang web và lịch sử sẽ bị xóa. Bạn có thể phải đăng nhập lại trên các trang đang dùng.' },
+    cache: { label: 'Bộ nhớ tạm', action: sharedBrowserClearCache, warning: '' },
+    history: { label: 'Lịch sử duyệt web', action: sharedBrowserClearHistory, warning: 'Các lần truy cập trang web sẽ bị xóa vĩnh viễn.' },
+    searches: { label: 'Lịch sử tìm kiếm', action: sharedBrowserClearSearches, warning: 'Các từ khóa đã lưu từ trình duyệt và mọi extension sẽ bị xóa vĩnh viễn.' },
+    bookmarks: { label: 'Dấu trang', action: () => sharedBrowserClearSaved('bookmarks'), warning: 'Tất cả dấu trang trình duyệt sẽ bị xóa.' },
+    tabs: { label: 'Tab trình duyệt', action: () => sharedBrowserClearSaved('tabs'), warning: 'Các tab hiện tại sẽ đóng và phiên đã lưu sẽ bị xóa.' },
+    data: { label: 'Cookie & dữ liệu duyệt web', action: sharedBrowserClearBrowsingData, warning: 'Cookie và dữ liệu trang web sẽ bị xóa. Bạn có thể cần đăng nhập lại.' },
   };
-  let confirmedCleanup = $state<'history' | 'data'>('history');
+  type BrowserCleanup = keyof typeof browserCleanup;
+  let confirmedCleanup = $state<BrowserCleanup>('history');
+  const browserRows = $derived([
+    { kind: 'cache', icon: 'files', detail: 'Ảnh và tài nguyên web tạm', count: null },
+    { kind: 'history', icon: 'history', detail: 'Các lần mở trang', count: browserSnapshot?.history.length },
+    { kind: 'searches', icon: 'search', detail: 'Dùng chung với nguồn vBook', count: browserSnapshot?.recent_searches.length },
+    { kind: 'bookmarks', icon: 'bookmark', detail: 'Các trang bạn đã lưu', count: browserSnapshot?.bookmarks.length },
+    { kind: 'tabs', icon: 'layers', detail: 'Tab đang mở và phiên trước', count: Math.max(browserSnapshot?.tabs.length ?? 0, browserSnapshot?.saved_tabs.length ?? 0) },
+    { kind: 'data', icon: 'shield', detail: 'Phiên đăng nhập và dữ liệu trang web', count: null },
+  ] as const);
 
   const largestFirst = (a: StorageNode, b: StorageNode) => b.bytes - a.bytes || a.name.localeCompare(b.name, 'vi');
   function sortBySize(nodes: StorageNode[]): StorageNode[] {
@@ -62,14 +79,14 @@
     error = notice = '';
     try {
       const cleanup = browserCleanup[kind];
-      await cleanup.action();
+      browserSnapshot = await cleanup.action();
       await load();
       notice = `Đã xóa ${cleanup.label.toLocaleLowerCase('vi')}.`;
     } catch (cause) { error = String(cause); }
     finally { busy = false; }
   }
 
-  function confirmBrowserCleanup(kind: 'history' | 'data') {
+  function confirmBrowserCleanup(kind: BrowserCleanup) {
     confirmedCleanup = kind;
     browserDialog?.showModal();
   }
@@ -266,6 +283,7 @@
     busy = true;
     error = '';
     try {
+      void getSharedBrowserState().then(state => { browserSnapshot = state; }).catch(() => {});
       totals = await getLibraryStats(measure);
       inventory = await readerStorageInventory();
       const present = new Set(collectAllSelectable(inventory.groups).map(key));
@@ -466,11 +484,16 @@
 
   <details class="storage-summary-card browser-cleanup">
     <summary><span class="browser-title"><StudioIcon name="globe" size={17} /><span>Trình duyệt</span></span></summary>
-    <div class="storage-actions">
-      <button class="button subtle" type="button" disabled={busy} onclick={() => cleanBrowser('cache')}>Xóa bộ nhớ tạm</button>
-      <button class="button subtle" type="button" disabled={busy} onclick={() => confirmBrowserCleanup('history')}>Xóa lịch sử…</button>
-      <button class="button subtle" type="button" disabled={busy} onclick={() => confirmBrowserCleanup('data')}>Xóa cookie & dữ liệu duyệt web</button>
-    </div>
+    <ul class="browser-data-rows">
+      {#each browserRows as row (row.kind)}
+        <li>
+          <StudioIcon name={row.icon} size={17} />
+          <span><strong>{browserCleanup[row.kind].label}{#if row.count}{' · ' + row.count}{/if}</strong><small>{row.detail}</small></span>
+          <button class="button subtle" type="button" aria-label={`Xóa ${browserCleanup[row.kind].label}`}
+            disabled={busy || row.count === 0} onclick={() => { if (row.kind === 'cache') void cleanBrowser('cache'); else confirmBrowserCleanup(row.kind); }}>Xóa</button>
+        </li>
+      {/each}
+    </ul>
   </details>
 
   <div class="storage-controls">
@@ -577,7 +600,10 @@
   .browser-cleanup summary { cursor: pointer; font-size: .88rem; font-weight: 650; }
   .browser-title { display: inline-flex; align-items: center; vertical-align: middle; gap: 8px; }
   .browser-title :global(svg) { flex: 0 0 auto; }
-  .browser-cleanup[open] .storage-actions { margin-block-start: 9px; }
+  .browser-data-rows { list-style: none; padding: 0; margin: 9px 0 0; }
+  .browser-data-rows li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .browser-data-rows li > span { display: grid; gap: 2px; }
+  .browser-data-rows small { color: var(--muted); }
   .total-pill {
     display: grid; text-align: end; padding: 6px 12px;
     border-radius: var(--radius-md); background: var(--sheet); border: 1px solid var(--line);
