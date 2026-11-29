@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ensureMediaRuntime, mediaRuntimeConsent, mediaRuntimeProgress, respondMediaRuntimeConsent } from './media-runtime';
   import { checkAppUpdate, installAppUpdate, type AppUpdateStatus } from './studio';
+  import ReaderAccessDialog from './ReaderAccessDialog.svelte';
   import ReaderAccessSettings from './ReaderAccessSettings.svelte';
   import ReaderBehaviorSettings from './ReaderBehaviorSettings.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
@@ -1207,6 +1208,7 @@
   {/if}
 </main>
 
+<ReaderAccessDialog />
 <ToastHost />
 
 <dialog bind:this={mediaRuntimeDialog} aria-labelledby="ffmpeg-consent-title"

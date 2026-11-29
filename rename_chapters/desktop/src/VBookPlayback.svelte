@@ -46,6 +46,8 @@
   type CaptionSize = 'sm' | 'md' | 'lg' | 'xl';
   type Prefs = {
     volume: number;
+    narrationVolume: number;
+    narrationVideoGain: number;
     rate: number;
     preload: boolean;
     cacheCaptionData: boolean;
@@ -61,6 +63,8 @@
   };
   const defaults: Prefs = {
     volume: 0.85,
+    narrationVolume: 0.85,
+    narrationVideoGain: 0.32,
     rate: 1,
     preload: true,
     cacheCaptionData: false,
@@ -77,7 +81,13 @@
   function loadPrefs(): Prefs {
     try {
       const raw = JSON.parse(localStorage.getItem('novel-studio-playback') ?? '{}');
-      return { ...defaults, ...raw } as Prefs;
+      const gain = (value: unknown, fallback: number) =>
+        typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+      const volume = gain(raw?.volume, defaults.volume);
+      return { ...defaults, ...raw, volume,
+        narrationVolume: gain(raw?.narrationVolume, volume),
+        narrationVideoGain: gain(raw?.narrationVideoGain, defaults.narrationVideoGain),
+      } as Prefs;
     } catch {
       return defaults;
     }
@@ -617,7 +627,7 @@
     const element = media;
     const audio = dub;
     const volume = $prefs.volume;
-    const gain = narrationActive ? .32 : 1;
+    const gain = narrationActive && $prefs.narrationVolume > 0 ? $prefs.narrationVideoGain : 1;
     const from = duckGain;
     const start = performance.now();
     const duration = gain < from ? 130 : 560;
@@ -1681,9 +1691,22 @@
           {/if}
         </section>
         <section class="media-options" aria-label={t('media.settings_narration')} hidden={activeSettings !== 'narration'}>
+          <div class="media-settings-grid narration-mix">
+            <label>
+              {t('media.narration_volume')} · {Math.round($prefs.narrationVolume * 100)}%
+              <input type="range" min="0" max="1" step=".01" class="studio-range"
+                style:--range-fill={($prefs.narrationVolume * 100) + '%'} bind:value={$prefs.narrationVolume} />
+            </label>
+            <label>
+              {t('media.narration_video_volume')} · {Math.round($prefs.narrationVideoGain * 100)}%
+              <input type="range" min="0" max="1" step=".01" class="studio-range"
+                style:--range-fill={($prefs.narrationVideoGain * 100) + '%'} bind:value={$prefs.narrationVideoGain} />
+            </label>
+            <small class="field-help">{t('media.narration_video_help')}</small>
+          </div>
           {#if anyCaptions && caption}
             <VideoNarration {media} cues={timedCorpus} translations={subtitleTranslations} translationPending={translatingSubtitles}
-              volume={muted ? 0 : $prefs.volume} {locale} onActive={value => { narrationActive = value; }} />
+              volume={muted ? 0 : $prefs.narrationVolume} {locale} onActive={value => { narrationActive = value; }} />
           {:else}
             <p class="field-help">Chọn hoặc tạo phụ đề để bật thuyết minh.</p>
           {/if}
@@ -1725,6 +1748,7 @@
 <style>
   .caption-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .caption-tools input[hidden] { display: none; }
+  .narration-mix small { grid-column: 1 / -1; margin: 0; }
   .caption-tools small { color: var(--muted); inline-size: 100%; }
   .studio-player {
     position: relative;

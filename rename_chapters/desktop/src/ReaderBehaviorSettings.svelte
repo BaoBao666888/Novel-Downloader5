@@ -1,5 +1,7 @@
 <script lang="ts">
   import { changeReaderBehavior, readerBehavior } from './reader-behavior';
+  import ReaderDisplayFields from './ReaderDisplayFields.svelte';
+  import { defaultReaderPrefs, readerPrefs } from './reader-preferences';
   import QuickDictionarySettings from './QuickDictionarySettings.svelte';
 
   let { section }: { section: 'downloads' | 'reader' } = $props();
@@ -28,6 +30,13 @@
   </section>
 {:else}
   <section class="behavior-panel">
+    <header class="reader-display-heading">
+      <h2>Giao diện đọc</h2>
+      <button type="button" class="button subtle" onclick={() => readerPrefs.set({ ...defaultReaderPrefs })}>Mặc định</button>
+    </header>
+    <ReaderDisplayFields both />
+  </section>
+  <section class="behavior-panel">
     <h2>Đọc truyện</h2>
     <label>Tải trước chương
       <select value={$readerBehavior.neighbors}
@@ -48,6 +57,7 @@
 {/if}
 
 <style>
+  .reader-display-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .behavior-panel { display: grid; gap: 16px; padding: 20px; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); }
   h2, p { margin: 0; }
   p { color: var(--muted); }

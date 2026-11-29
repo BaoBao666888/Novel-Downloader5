@@ -445,7 +445,7 @@
               <div class="metric-item"><small>{folder.name}</small><strong>{bytes(folder.bytes)}</strong></div>
             {/each}
             {#if totals}
-              <div class="metric-item"><small>Định dạng</small><strong>{totals.txt_count} TXT · {totals.zip_count} ZIP · {totals.epub_count} EPUB</strong></div>
+              <div class="metric-item"><small>Định dạng</small><strong>{totals.txt_count} TXT · {totals.zip_count} ZIP · {totals.epub_count} EPUB{#if totals.document_count} · {totals.document_count} tài liệu{/if}</strong></div>
               <div class="metric-item"><small>Dung lượng nguồn đã đo</small><strong>{bytes(totals.total_source_bytes)}</strong></div>
               <div class="metric-item"><small>Ước tính khi nén</small><strong>{bytes(totals.total_compressed_bytes)} (-{totals.compression_ratio_percent}%)</strong></div>
             {/if}

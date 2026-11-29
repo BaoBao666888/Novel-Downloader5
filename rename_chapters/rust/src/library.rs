@@ -8,7 +8,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 
 use crate::text_encoding::{decode_txt_bytes, decode_zip_text};
-use crate::{CoreError, reader_epub, reader_zip};
+use crate::{CoreError, reader_document, reader_epub, reader_zip};
 
 const FORMAT_VERSION: u32 = 1;
 const PAGE_BYTES: usize = 16 * 1024;
@@ -23,6 +23,9 @@ pub enum SourceKind {
     Txt,
     Zip,
     Epub,
+    Docx,
+    Html,
+    Markdown,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -151,6 +154,7 @@ pub struct LibraryStats {
     pub txt_count: usize,
     pub zip_count: usize,
     pub epub_count: usize,
+    pub document_count: usize,
     pub measured_books: usize,
     pub total_chapters: usize,
     pub total_words: u64,
@@ -477,7 +481,7 @@ impl Library {
             .map(|file| {
                 if source_kind(&file).is_none() || !fs::symlink_metadata(&file)?.is_file() {
                     return Err(format!(
-                        "Hãy chọn tệp TXT, ZIP hoặc EPUB thường: {}",
+                        "Hãy chọn tệp TXT, ZIP, EPUB, DOCX, HTML hoặc Markdown: {}",
                         file.display()
                     )
                     .into());
@@ -876,6 +880,18 @@ impl Library {
                         }
                     }
                 }
+                Some(kind @ (SourceKind::Docx | SourceKind::Html | SourceKind::Markdown)) => {
+                    let (text, encoding, txt_spans) = document_content(&path, kind)?;
+                    CachedToc {
+                        stamp,
+                        kind,
+                        encoding,
+                        zip_entries: Vec::new(),
+                        epub_entries: Vec::new(),
+                        txt_text: Some(text),
+                        txt_spans,
+                    }
+                }
                 None => return Err("Định dạng tệp không được hỗ trợ.".into()),
             };
             cache.insert(id, built);
@@ -916,7 +932,7 @@ impl Library {
                     size: ch.size,
                 })
                 .collect(),
-            SourceKind::Txt => cached
+            SourceKind::Txt | SourceKind::Docx | SourceKind::Html | SourceKind::Markdown => cached
                 .txt_spans
                 .iter()
                 .enumerate()
@@ -1001,7 +1017,7 @@ impl Library {
                     truncated,
                 }
             }
-            SourceKind::Txt => {
+            SourceKind::Txt | SourceKind::Docx | SourceKind::Html | SourceKind::Markdown => {
                 let text = cached
                     .txt_text
                     .as_deref()
@@ -1010,7 +1026,7 @@ impl Library {
                 let span = cached
                     .txt_spans
                     .get(chapter_index)
-                    .ok_or("Chương yêu cầu không tồn tại trong tệp TXT.")?;
+                    .ok_or("Chương yêu cầu không tồn tại trong tài liệu.")?;
                 let slice = &text[span.start_byte..span.end_byte];
                 let (body, truncated) = if slice.len() > MAX_CHAPTER_BYTES {
                     let mut cut = MAX_CHAPTER_BYTES;
@@ -1033,6 +1049,35 @@ impl Library {
             }
         };
         Ok(content)
+    }
+
+    pub fn read_chapter_for_export(
+        &self,
+        id: u32,
+        chapter_index: usize,
+        cache: &mut ReadCache,
+    ) -> Result<ChapterContent, CoreError> {
+        let (path, cached) = self.ensure_cached_toc(id, cache)?;
+        if cached.kind == SourceKind::Txt
+            && chapter_index == 0
+            && cached.txt_spans.is_empty()
+            && let Some(text) = &cached.txt_text
+        {
+            return Ok(ChapterContent {
+                index: 0,
+                title: path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                text: text.clone(),
+                encoding: cached.encoding.clone(),
+                total_chapters: 1,
+                truncated: false,
+                edited: false,
+            });
+        }
+        self.read_chapter_without_progress(id, chapter_index, cache)
     }
 
     /// Trả về thống kê thư viện nhanh O(N_books) từ chỉ số cache; khi `refresh_stale = true`,
@@ -1079,6 +1124,7 @@ impl Library {
         let mut txt_count = 0usize;
         let mut zip_count = 0usize;
         let mut epub_count = 0usize;
+        let mut document_count = 0usize;
         let mut measured_books = 0usize;
         let mut total_chapters = 0usize;
         let mut total_words = 0u64;
@@ -1091,6 +1137,7 @@ impl Library {
                 SourceKind::Txt => txt_count += 1,
                 SourceKind::Zip => zip_count += 1,
                 SourceKind::Epub => epub_count += 1,
+                SourceKind::Docx | SourceKind::Html | SourceKind::Markdown => document_count += 1,
             }
             if let Some(m) = &entry.metrics {
                 measured_books += 1;
@@ -1114,6 +1161,7 @@ impl Library {
             txt_count,
             zip_count,
             epub_count,
+            document_count,
             measured_books,
             total_chapters,
             total_words,
@@ -1303,6 +1351,21 @@ fn measure_book_metrics(
                 stamp,
             })
         }
+        Some(kind @ (SourceKind::Docx | SourceKind::Html | SourceKind::Markdown)) => {
+            let (text, _, chapters) = document_content(path, kind)?;
+            Ok(BookMetrics {
+                stamp,
+                chapter_count: chapters.len(),
+                word_count: text.split_whitespace().count() as u64,
+                char_count: text.chars().count() as u64,
+                source_bytes: metadata.len(),
+                compressed_bytes: if kind == SourceKind::Docx {
+                    metadata.len()
+                } else {
+                    miniz_oxide::deflate::compress_to_vec_zlib(text.as_bytes(), 1).len() as u64
+                },
+            })
+        }
         Some(SourceKind::Zip) => {
             let mut txt_entries = reader_zip::list(path)?;
             txt_entries.sort_by(|a, b| natural_cmp(&a.name, &b.name));
@@ -1407,9 +1470,57 @@ fn source_kind(file: &Path) -> Option<SourceKind> {
         Some(SourceKind::Zip)
     } else if ext.eq_ignore_ascii_case("epub") {
         Some(SourceKind::Epub)
+    } else if ext.eq_ignore_ascii_case("docx") {
+        Some(SourceKind::Docx)
+    } else if ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm") {
+        Some(SourceKind::Html)
+    } else if ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown") {
+        Some(SourceKind::Markdown)
     } else {
         None
     }
+}
+
+fn document_content(
+    path: &Path,
+    kind: SourceKind,
+) -> Result<(String, String, Vec<TxtChapterSpan>), CoreError> {
+    let reader_document::Document {
+        text,
+        encoding,
+        mut headings,
+    } = reader_document::load(path, kind)?;
+    let title = || {
+        path.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    if text.trim().is_empty() {
+        return Ok((text, encoding, Vec::new()));
+    }
+    if headings.is_empty() {
+        let chapters = detect_txt_chapters(&text);
+        if !chapters.is_empty() {
+            return Ok((text, encoding, chapters));
+        }
+        headings.push((0, title()));
+    } else if headings[0].0 > 0 && !text[..headings[0].0].trim().is_empty() {
+        headings.insert(0, (0, "Mở đầu".to_owned()));
+    }
+    let mut chapters = Vec::with_capacity(headings.len());
+    for (start, title) in headings.into_iter().rev() {
+        let end = chapters
+            .last()
+            .map_or(text.len(), |next: &TxtChapterSpan| next.start_byte);
+        chapters.push(TxtChapterSpan {
+            start_byte: start,
+            end_byte: end,
+            title,
+        });
+    }
+    chapters.reverse();
+    Ok((text, encoding, chapters))
 }
 
 fn clean_zip_chapter_title(display_name: &str) -> String {

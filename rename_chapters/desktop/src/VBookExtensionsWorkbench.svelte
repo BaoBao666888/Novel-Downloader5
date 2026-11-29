@@ -3757,6 +3757,9 @@
     {@const canFullscreen = exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic'}
     <div class="online-reader reader-paper" class:reader-immersive={fullscreen.enabled} class:short-reader={shortMode}
           data-paper={$readerPrefs.paper} data-width={$readerPrefs.width} data-font={$readerPrefs.font}
+    data-fullscreen-scrollbar={$readerPrefs.fullscreenScrollbar}
+    style:--reader-weight={$readerPrefs.weight} style:--reader-letter-spacing={$readerPrefs.letterSpacing + 'px'}
+    style:--reader-page-gutter={$readerPrefs.gutter + 'px'}
       data-comic-width={$readerPrefs.comicWidth}
       style:--comic-gap={$readerPrefs.comicGap + 'px'}
       style:--reader-size={$readerPrefs.size + 'px'} style:--reader-spacing={$readerPrefs.line}
@@ -4667,7 +4670,7 @@
   .chapter-identity small { font-size: .74rem; opacity: .72; }
   .chapter-buttons { display: flex; align-items: center; gap: 2px; flex: none; }
   .chapter-prev :global(svg) { transform: rotate(180deg); }
-  .chapter-prose { max-width: var(--reader-width); box-sizing: content-box; margin-inline: auto; padding: clamp(20px, 3.5vh, 36px) clamp(14px, 3vw, 34px) 56px; }
+  .chapter-prose { max-width: var(--reader-width); box-sizing: content-box; margin-inline: auto; padding: clamp(20px, 3.5vh, 36px) min(var(--reader-page-gutter, 24px), 8vw) 56px; }
   .reader-immersive .chapter-prose { padding-block-start: max(54px, 6vh); }
   .chapter-unavailable {
     width: min(100%, 36rem); margin-inline: auto; min-height: 100%;

@@ -8,7 +8,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::Url;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 const DAILY_LIMIT: usize = 3;
 const DAY_SECONDS: u64 = 86_400;
@@ -167,12 +167,35 @@ pub fn is_vip(app: &AppHandle) -> bool {
     membership(app, false).is_ok_and(|member| member.vip)
 }
 
+#[derive(Clone, Serialize)]
+struct AccessBlock {
+    message: String,
+    action: &'static str,
+}
+
+fn explain_block(app: &AppHandle, message: &str, member: Result<Membership, String>) -> String {
+    let (action, message) = match member {
+        _ if base().is_none() => ("unavailable", message.to_owned()),
+        Ok(member) if member.username.is_empty() => ("login", message.to_owned()),
+        Ok(_) => ("upgrade", message.to_owned()),
+        Err(error) => ("unavailable", error),
+    };
+    let _ = app.emit(
+        "reader-access-blocked",
+        AccessBlock {
+            message: message.clone(),
+            action,
+        },
+    );
+    message
+}
+
 pub fn require_vip(app: &AppHandle) -> Result<(), String> {
-    if is_vip(app) {
-        Ok(())
-    } else {
-        Err("Xuất truyện dành cho tài khoản VIP. Xem tài khoản ở Cài đặt → Chung.".into())
+    let member = membership(app, false);
+    if member.as_ref().is_ok_and(|member| member.vip) {
+        return Ok(());
     }
+    Err(explain_block(app, "Xuất truyện cần tài khoản VIP.", member))
 }
 
 fn usage_key(extension: &str, identity: &str) -> Result<String, String> {
@@ -214,9 +237,18 @@ pub fn record(
         .lock()
         .map_err(|_| "Đang cập nhật giới hạn Reader.")?;
     let mut usage = load_usage(&path, day())?;
-    if claim(kind.entries(&mut usage), key, kind)? {
-        crate::app_storage::write_json(&path, &usage)
-            .map_err(|_| "Không lưu được giới hạn Reader hôm nay.")?;
+    match claim(kind.entries(&mut usage), key, kind) {
+        Ok(true) => crate::app_storage::write_json(&path, &usage)
+            .map_err(|_| "Không lưu được giới hạn Reader hôm nay.")?,
+        Ok(false) => {}
+        Err(error) => {
+            drop(_guard);
+            let member = membership(app, false);
+            if member.as_ref().is_ok_and(|member| member.vip) {
+                return Ok(());
+            }
+            return Err(explain_block(app, &error, member));
+        }
     }
     Ok(())
 }

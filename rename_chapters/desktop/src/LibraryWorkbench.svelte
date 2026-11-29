@@ -630,6 +630,9 @@
       } else if (list.kind === 'epub') {
         readMode = 'chapter';
         readError = 'Tệp EPUB không có chương văn bản hợp lệ nào để đọc.';
+      } else if (list.kind !== 'txt') {
+        readMode = 'chapter';
+        readError = 'Tài liệu không có văn bản để đọc.';
       } else {
         readMode = 'page';
         page = await readLibrary(id, null);
@@ -1367,6 +1370,9 @@
     class="proof reader reader-paper"
     class:reader-immersive={fullscreen.enabled}
     data-paper={$readerPrefs.paper} data-width={$readerPrefs.width} data-font={$readerPrefs.font}
+    data-fullscreen-scrollbar={$readerPrefs.fullscreenScrollbar}
+    style:--reader-weight={$readerPrefs.weight} style:--reader-letter-spacing={$readerPrefs.letterSpacing + 'px'}
+    style:--reader-page-gutter={$readerPrefs.gutter + 'px'}
     style:--reader-size={$readerPrefs.size + 'px'} style:--reader-spacing={$readerPrefs.line}
     style:--reader-align={$readerPrefs.align} style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'}
     style:--reader-indent={$readerPrefs.indent + 'em'}
@@ -2363,7 +2369,7 @@
   }
   .reading-page {
     box-sizing: content-box;
-    max-width: var(--reader-width); margin-inline: auto; padding: 20px clamp(16px, 3vw, 34px) 28px;
+    max-width: var(--reader-width); margin-inline: auto; padding: 20px min(var(--reader-page-gutter, 24px), 8vw) 28px;
   }
   .chapter-heading {
     font: 600 1.15em/1.36 var(--reader-font);

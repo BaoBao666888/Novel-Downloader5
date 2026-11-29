@@ -219,7 +219,7 @@ export const sampleCredit = (revision: number, name: string) => invoke<CreditSam
 export const saveCredit = (revision: number, selection: string[]) => invoke<CreditResult>('save_credit', { revision, selection });
 export const undoCredit = () => invoke<CreditResult>('undo_credit');
 
-export type SourceKind = 'txt' | 'zip' | 'epub';
+export type SourceKind = 'txt' | 'zip' | 'epub' | 'docx' | 'html' | 'markdown';
 export type BookProfile = { author: string; description: string; categories: string[]; shortcut: boolean };
 export const EMPTY_BOOK_PROFILE: BookProfile = { author: '', description: '', categories: [], shortcut: false };
 
@@ -1955,6 +1955,7 @@ export type LibraryStats = {
   txt_count: number;
   zip_count: number;
   epub_count: number;
+  document_count: number;
   measured_books: number;
   total_chapters: number;
   total_words: number;
@@ -2225,8 +2226,9 @@ export type EpubTranslation = { engine: 'original' | 'qt' | 'hanViet' | 'dichNga
 export type EpubProgress = { phase: 'preparing' | 'chapters' | 'saving'; completed: number; total: number; title: string };
 export type EpubReceipt = { path: string; bytes: number; chapters: number };
 export const chooseEpubCover = () => invoke<string | null>('choose_epub_cover');
-export function exportEpub(options: EpubOptions, source: EpubSource, cover: EpubCover, translation: EpubTranslation, onProgress: (progress: EpubProgress) => void) {
+export type BookDocumentFormat = 'epub' | 'docx' | 'html' | 'markdown';
+export function exportReaderBook(format: BookDocumentFormat, options: EpubOptions, source: EpubSource, cover: EpubCover, translation: EpubTranslation, onProgress: (progress: EpubProgress) => void) {
   const progress = new Channel<EpubProgress>();
   progress.onmessage = onProgress;
-  return invoke<EpubReceipt | null>('reader_export_epub', { plan: { options, source, cover, translation }, progress });
+  return invoke<EpubReceipt | null>('reader_export_book', { plan: { format, options, source, cover, translation }, progress });
 }

@@ -25,8 +25,8 @@
   import BookCover from './BookCover.svelte';
   import { toast } from './toasts';
   import {
-    chooseEpubCover, exportEpub, vbookCancelDownload, vbookGetSnapshot, vbookTranslateMeta,
-    type EpubOptions, type EpubProgress, type EpubTranslation,
+    chooseEpubCover, exportReaderBook, vbookCancelDownload, vbookGetSnapshot, vbookTranslateMeta,
+    type BookDocumentFormat, type EpubOptions, type EpubProgress, type EpubTranslation,
     type InstalledExtension, type VBookTranslateMeta,
   } from './studio';
   import { languageName, preferVietnamese } from './vbook-locale';
@@ -38,7 +38,7 @@
     includeIntro: true, includeTocPage: true, showChapterTitles: true,
   });
   let cover = $state<EpubCover>({ type: 'none' });
-  let format = $state<'epub' | 'zip' | 'txt'>('epub');
+  let format = $state<BookDocumentFormat | 'zip' | 'txt'>('epub');
   let scope = $state<'all' | 'downloaded' | 'current' | 'range'>('all');
   let fromChapter = $state<number>();
   let toChapter = $state<number>();
@@ -74,8 +74,8 @@
     ? rangeValid ? toChapter! - fromChapter! + 1 : 0
     : book.chapters.length - (scope === 'current' ? Math.max(0, currentPosition - 1) : 0)) - chosen.length : 0);
   const coverUrl = $derived(cover.type === 'custom' ? cover.data : cover.type === 'none' ? '' : book?.coverPreview || '');
-  const epub = $derived(format === 'epub');
-  const localZip = $derived(!epub && book?.extensionId === undefined);
+  const documentFormat = $derived(format !== 'zip' && format !== 'txt');
+  const localZip = $derived(!documentFormat && book?.extensionId === undefined);
   const fromLanguages = $derived(meta?.languages.filter(item => item.direction === 'from' || !item.direction) ?? []);
   const toLanguages = $derived(meta?.languages.filter(item => item.direction === 'to' || !item.direction) ?? []);
   const externalEngine = $derived(engines.find(item => item.id === engine));
@@ -158,7 +158,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (!book || busy || (!localZip && (!chosen.length || missing))) return;
-    if (epub && (metaBusy || (externalEngine && !meta))) return;
+    if (documentFormat && (metaBusy || (externalEngine && !meta))) return;
     busy = true;
     cancelling = false;
     error = '';
@@ -166,15 +166,15 @@
     progress = undefined;
     try {
       const indices = chosen.map(chapter => chapter.index);
-      if (format === 'epub') {
+      if (format !== 'zip' && format !== 'txt') {
         const translation: EpubTranslation = externalEngine
           ? { engine: 'extension', id: externalEngine.id, from: sourceLanguage, to: targetLanguage, model, style }
           : { engine: engine as 'original' | 'qt' | 'hanViet' | 'dichNgay' };
-        receipt = (await exportEpub(options, book.source(indices), cover, translation, value => { progress = value; })) ?? undefined;
+        receipt = (await exportReaderBook(format, options, book.source(indices), cover, translation, value => { progress = value; })) ?? undefined;
       } else {
         receipt = (await book.legacy?.(format, indices)) ?? undefined;
       }
-      if (receipt) toast('success', format === 'epub' ? 'Đã xuất sách EPUB.' : 'Đã xuất tệp truyện.');
+      if (receipt) toast('success', 'Đã xuất tệp truyện.');
     } catch (cause) {
       error = cancelling ? 'Đã hủy xuất sách.' : String(cause);
     } finally {
@@ -209,7 +209,7 @@
             <div class="preview-meta">
               <strong title={options.title}>{options.title}</strong>
               {#if options.author}<span title={options.author}>{options.author}</span>{/if}
-              <small>{format === 'zip' && book.comic ? 'CBZ' : format.toUpperCase()} · {chosen.length} chương</small>
+              <small>{format === 'zip' && book.comic ? 'CBZ' : format === 'markdown' ? 'MD' : format.toUpperCase()} · {chosen.length} chương</small>
             </div>
             {#if format === 'epub'}
               <div class="cover-tools">
@@ -230,20 +230,25 @@
             <div class="export-group">
               <label>Định dạng
                 <select bind:value={format}>
-                  <option value="epub">EPUB</option>
+                  <option value="epub">EPUB · Sách điện tử</option>
+                  {#if !book.comic}
+                    <option value="docx">DOCX · Word</option>
+                    <option value="html">HTML · Trang web</option>
+                    <option value="markdown">MD · Markdown</option>
+                  {/if}
                   {#if book.legacy}<option value="zip">{book.comic ? 'CBZ · Truyện tranh' : 'ZIP · Từng chương'}</option>{/if}
                   {#if book.txt}<option value="txt">TXT · Một tệp văn bản</option>{/if}
                 </select>
               </label>
               <label>Phạm vi
-                <select bind:value={scope} disabled={book.extensionId === undefined && format !== 'epub'}>
+                <select bind:value={scope} disabled={localZip}>
                   <option value="all">Tất cả chương</option>
                   {#if book.comic}<option value="downloaded">Các chương đã tải</option>{/if}
                   {#if currentPosition > 0}<option value="current">Từ chương đang đọc</option>{/if}
                   <option value="range">Chọn khoảng chương</option>
                 </select>
               </label>
-              {#if scope === 'range' && (format === 'epub' || book.extensionId)}
+              {#if scope === 'range' && !localZip}
                 <label>Từ chương<input type="number" min="1" max={book.chapters.length} bind:value={fromChapter} required /></label>
                 <label>Đến chương<input type="number" min="1" max={book.chapters.length} bind:value={toChapter} required /></label>
               {/if}
@@ -252,7 +257,7 @@
                   {book.comic ? ' Tải đủ chương hoặc chọn khoảng khác.' : ' Hãy chọn khoảng chương có thể đọc.'}</p>
               {/if}
             </div>
-            {#if format === 'epub'}
+            {#if documentFormat}
               <div class="export-group">
                 <label class="full">Tên sách<input required maxlength="500" bind:value={options.title} /></label>
                 <label>Tác giả<input maxlength="500" bind:value={options.author} /></label>
@@ -298,7 +303,7 @@
         {#if error}<p role="alert" class="export-warning">{error}</p>{/if}
         {#if busy}
           <div role="status" class="export-status">
-            <span>{cancelling ? 'Đang hủy…' : progress?.phase === 'saving' ? 'Đang lưu EPUB…'
+            <span>{cancelling ? 'Đang hủy…' : progress?.phase === 'saving' ? 'Đang lưu tệp…'
               : progress?.phase === 'chapters' ? `${progress.completed}/${progress.total} · ${progress.title}`
               : progress ? 'Đang chuẩn bị sách…' : 'Đang chờ nơi lưu…'}</span>
             <progress max={progress?.total || 1} value={progress?.phase === 'chapters' ? progress.completed : undefined} aria-label="Tiến độ xuất sách"></progress>
@@ -313,7 +318,7 @@
             <button type="button" class="button subtle" disabled={cancelling || !progress || progress.phase === 'saving'} onclick={stop}>Dừng xuất</button>
           {:else}
             <button type="button" class="button subtle" onclick={() => dialog.close()}>{receipt ? 'Xong' : 'Đóng'}</button>
-            <button type="submit" class="button primary icon-label" disabled={selectingCover || (!localZip && (!chosen.length || missing > 0)) || (epub && (!options.title.trim() || metaBusy || (!!externalEngine && !meta)))}>
+            <button type="submit" class="button primary icon-label" disabled={selectingCover || (!localZip && (!chosen.length || missing > 0)) || (documentFormat && (!options.title.trim() || metaBusy || (!!externalEngine && !meta)))}>
               <StudioIcon name="download" size={17} /> {receipt ? 'Xuất lại…' : format === 'epub' ? 'Lưu EPUB…' : 'Lưu tệp…'}
             </button>
           {/if}

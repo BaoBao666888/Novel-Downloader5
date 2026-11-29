@@ -90,8 +90,8 @@ pub async fn import_library(window: Window) -> Result<Option<library::ImportResu
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Thêm truyện TXT, ZIP hoặc EPUB vào thư viện")
-            .add_filter("Truyện TXT, ZIP & EPUB", &["txt", "zip", "epub"])
+            .set_title("Thêm tệp vào thư viện")
+            .add_filter("Sách và tài liệu", &["txt", "zip", "epub", "docx", "html", "htm", "md", "markdown"])
             .blocking_pick_files()
         else {
             return Ok(None);

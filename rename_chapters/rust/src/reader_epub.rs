@@ -561,9 +561,19 @@ fn extract_html_heading(html: &str) -> Option<String> {
 }
 
 pub(crate) fn html_to_plain_text(html: &str) -> String {
+    html_document(html, false).0
+}
+
+pub(crate) fn html_document_text(html: &str) -> (String, Vec<(usize, String)>) {
+    html_document(html, true)
+}
+
+fn html_document(html: &str, with_headings: bool) -> (String, Vec<(usize, String)>) {
     let body_slice = slice_body(html);
     let mut raw_out = String::with_capacity(body_slice.len() / 2);
     let mut skip_tag: Option<String> = None;
+    let mut heading = None;
+    let mut headings = Vec::new();
 
     for token in scan_xml_tags(body_slice) {
         match token {
@@ -574,9 +584,16 @@ pub(crate) fn html_to_plain_text(html: &str) -> String {
                 if skip_tag.is_some() {
                     continue;
                 }
-                if !self_closing && matches!(local.as_str(), "script" | "style" | "head" | "svg") {
+                if !self_closing
+                    && (matches!(local.as_str(), "script" | "style" | "head" | "svg")
+                        || with_headings && local == "nav")
+                {
                     skip_tag = Some(local);
                     continue;
+                }
+                if with_headings && !self_closing && matches!(local.as_str(), "h1" | "h2" | "h3") {
+                    raw_out.push('\n');
+                    heading = Some(raw_out.len());
                 }
                 if matches!(local.as_str(), "br" | "hr") {
                     raw_out.push('\n');
@@ -589,6 +606,17 @@ pub(crate) fn html_to_plain_text(html: &str) -> String {
                         skip_tag = None;
                     }
                     continue;
+                }
+                if matches!(local.as_str(), "h1" | "h2" | "h3")
+                    && let Some(start) = heading.take()
+                {
+                    let title = raw_out[start..]
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    if !title.is_empty() {
+                        headings.push((start, title));
+                    }
                 }
                 if matches!(
                     local.as_str(),
@@ -617,7 +645,23 @@ pub(crate) fn html_to_plain_text(html: &str) -> String {
         }
     }
 
-    normalize_plain_lines(&raw_out)
+    if headings.is_empty() {
+        return (normalize_plain_lines(&raw_out), headings);
+    }
+    let mut text = String::new();
+    let mut previous = 0;
+    for (start, _) in &mut headings {
+        let end = *start;
+        let segment = normalize_plain_lines(&raw_out[previous..end]);
+        if !segment.is_empty() {
+            text.push_str(&segment);
+            text.push_str("\n\n");
+        }
+        *start = text.len();
+        previous = end;
+    }
+    text.push_str(&normalize_plain_lines(&raw_out[previous..]));
+    (text, headings)
 }
 
 fn slice_body(html: &str) -> &str {
@@ -948,7 +992,7 @@ fn hex_val(b: u8) -> Option<u8> {
     }
 }
 
-fn decode_xml_entities(input: &str) -> String {
+pub(crate) fn decode_xml_entities(input: &str) -> String {
     if !input.contains('&') {
         return input.to_owned();
     }

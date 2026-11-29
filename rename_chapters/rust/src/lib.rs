@@ -1,5 +1,6 @@
 pub mod archive;
 pub mod credit;
+pub mod document_export;
 pub mod first_line;
 pub mod legacy_reader;
 pub mod library;
@@ -7,6 +8,7 @@ pub mod merge;
 mod names;
 mod python;
 mod reader_epub;
+mod reader_document;
 pub mod epub_export;
 mod reader_zip;
 pub mod rename;

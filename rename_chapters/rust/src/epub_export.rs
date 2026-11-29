@@ -320,7 +320,7 @@ fn paragraphs(text: &str) -> String {
         .collect()
 }
 
-fn xml(value: &str) -> String {
+pub(crate) fn xml(value: &str) -> String {
     let mut result = String::with_capacity(value.len());
     for ch in value.chars() {
         match ch {

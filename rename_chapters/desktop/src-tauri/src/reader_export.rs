@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use novel_studio_core::{
     CoreError,
+    document_export::{BookFormat, DocumentWriter},
     epub_export::{EpubOptions, EpubWriter},
     library,
     vbook::{
@@ -71,6 +72,8 @@ pub enum ExportCover {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportPlan {
+    #[serde(default)]
+    pub format: BookFormat,
     pub options: EpubOptions,
     pub source: ExportSource,
     pub cover: ExportCover,
@@ -132,7 +135,7 @@ pub async fn choose_epub_cover(window: Window) -> Result<Option<String>, String>
 
 fn check_cancel(cancel: &AtomicBool) -> Result<(), CoreError> {
     if cancel.load(Ordering::Acquire) {
-        Err("Đã hủy xuất EPUB.".into())
+        Err("Đã hủy xuất sách.".into())
     } else {
         Ok(())
     }
@@ -262,7 +265,7 @@ fn translate(
 }
 
 #[tauri::command]
-pub async fn reader_export_epub(
+pub async fn reader_export_book(
     window: Window,
     plan: ExportPlan,
     progress: Channel<ExportProgress>,
@@ -277,8 +280,9 @@ pub async fn reader_export_epub(
         if count == 0 {
             return Err("Chưa chọn chương nào để xuất.".into());
         }
+        let (extension, label) = plan.format.file_type();
         let name = format!(
-            "{}.epub",
+            "{}.{extension}",
             vbook::sanitize_filename_part(&plan.options.title, "Truyen")
         );
         let (state, _guard) = vbook::start_direct_transfer(&app)?;
@@ -286,21 +290,20 @@ pub async fn reader_export_epub(
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Lưu sách EPUB")
+            .set_title("Lưu tệp xuất")
             .set_file_name(name)
-            .add_filter("Sách EPUB", &["epub"])
+            .add_filter(label, &[extension])
             .blocking_save_file()
         else {
             return Ok(None);
         };
         let mut path = destination.into_path().map_err(|err| err.to_string())?;
-        // Keep the extension chosen by the user if it already identifies an EPUB.
         if !path
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("epub"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
         {
             let mut full = path.into_os_string();
-            full.push(".epub");
+            full.push(format!(".{extension}"));
             path = full.into();
         }
         let notify = |phase, completed, title| {
@@ -314,11 +317,19 @@ pub async fn reader_export_epub(
         notify("preparing", 0, String::new());
         let cancel = &state.cancel;
         check_cancel(cancel).map_err(|err| err.to_string())?;
-        let cover = export_cover(&app, plan.cover, &plan.source)?;
-        let mut writer = EpubWriter::new(&path, plan.options).map_err(|err| err.to_string())?;
-        if let Some(cover) = cover {
-            writer.cover(&cover).map_err(|err| err.to_string())?;
-        }
+        let mut writer = if plan.format == BookFormat::Epub {
+            let cover = export_cover(&app, plan.cover, &plan.source)?;
+            let mut writer = EpubWriter::new(&path, plan.options).map_err(|err| err.to_string())?;
+            if let Some(cover) = cover {
+                writer.cover(&cover).map_err(|err| err.to_string())?;
+            }
+            BookWriter::Epub(writer)
+        } else {
+            BookWriter::Document(
+                DocumentWriter::new(&path, plan.format, plan.options)
+                    .map_err(|err| err.to_string())?,
+            )
+        };
         write_chapters(
             &app,
             &mut writer,
@@ -331,16 +342,8 @@ pub async fn reader_export_epub(
         .map_err(|err| err.to_string())?;
         check_cancel(cancel).map_err(|err| err.to_string())?;
         notify("saving", count, String::new());
-        let now = time::OffsetDateTime::now_utc();
-        let modified = format!(
-            "{}T{:02}:{:02}:{:02}Z",
-            now.date(),
-            now.hour(),
-            now.minute(),
-            now.second()
-        );
         let bytes = writer
-            .finish(&path, &modified)
+            .finish(&path, cancel)
             .map_err(|err| err.to_string())?;
         Ok(Some(ExportReceipt {
             path: path.display().to_string(),
@@ -352,9 +355,46 @@ pub async fn reader_export_epub(
     .map_err(|err| err.to_string())?
 }
 
+enum BookWriter {
+    Epub(EpubWriter),
+    Document(DocumentWriter),
+}
+
+impl BookWriter {
+    fn text(
+        &mut self,
+        index: usize,
+        title: &str,
+        section: Option<&str>,
+        text: &str,
+    ) -> Result<(), CoreError> {
+        match self {
+            Self::Epub(writer) => writer.text(index, title, section, text),
+            Self::Document(writer) => writer.text(index, title, text),
+        }
+    }
+
+    fn finish(self, path: &Path, cancel: &AtomicBool) -> Result<u64, CoreError> {
+        match self {
+            Self::Epub(writer) => {
+                let now = time::OffsetDateTime::now_utc();
+                let modified = format!(
+                    "{}T{:02}:{:02}:{:02}Z",
+                    now.date(),
+                    now.hour(),
+                    now.minute(),
+                    now.second()
+                );
+                writer.finish(path, &modified)
+            }
+            Self::Document(writer) => writer.finish(path, cancel),
+        }
+    }
+}
+
 fn write_chapters(
     app: &AppHandle,
-    writer: &mut EpubWriter,
+    writer: &mut BookWriter,
     path: &Path,
     source: ExportSource,
     translation: &ExportTranslation,
@@ -379,8 +419,7 @@ fn write_chapters(
                 if !seen.insert(index) {
                     return Err("Mục lục có chương trùng.".into());
                 }
-                let mut chapter =
-                    library.read_chapter_without_progress(book_id, index, &mut cache)?;
+                let mut chapter = library.read_chapter_for_export(book_id, index, &mut cache)?;
                 let edit_path = crate::reader_edits::local_path(&root, book_id, &chapter);
                 if let Some(edit) = crate::reader_edits::load(&root, &edit_path)? {
                     chapter.title = edit.title;
@@ -412,6 +451,9 @@ fn write_chapters(
             }
             let folder = vbook::offline_folder(app, &extension, &book_url)?;
             if content_type == "comic" {
+                let BookWriter::Epub(writer) = writer else {
+                    return Err("Hãy chọn EPUB hoặc CBZ cho truyện tranh.".into());
+                };
                 for (position, item) in items.into_iter().enumerate() {
                     let mut images = Vec::new();
                     offline::visit_comic_pages(
@@ -437,7 +479,7 @@ fn write_chapters(
                 return Ok(());
             }
             if !matches!(content_type.as_str(), "novel" | "chinese_novel") {
-                return Err("EPUB hỗ trợ truyện chữ và truyện tranh đã tải.".into());
+                return Err("Chỉ có thể xuất truyện chữ và truyện tranh đã tải.".into());
             }
             let store = vbook::open_store(app)?;
             let source = store.get_installed(&extension)?;

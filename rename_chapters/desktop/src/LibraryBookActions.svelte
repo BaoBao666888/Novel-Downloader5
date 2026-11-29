@@ -160,7 +160,9 @@
           title: book.entry.title, author: book.entry.profile?.author ?? '',
           description: book.entry.profile?.description ?? '', language: 'und',
           cover: { type: image ? 'local' : 'none' }, coverPreview: image ?? undefined,
-          chapters: list.chapters, current: book.entry.last_chapter,
+          chapters: list.kind === 'txt' && !list.chapters.length
+            ? [{ index: 0, title: book.entry.title }] : list.chapters,
+          current: book.entry.last_chapter,
           source: indices => ({ type: 'local', bookId: id, indices }),
           legacy: async () => (await libraryExportFile(id, true)) ? {} : null,
         });

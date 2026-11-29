@@ -2351,6 +2351,7 @@ dependencies = [
  "libc",
  "lzma-rs",
  "miniz_oxide 0.8.9",
+ "quick-xml",
  "rusqlite",
  "rustix",
  "serde",

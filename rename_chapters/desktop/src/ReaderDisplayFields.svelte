@@ -1,11 +1,26 @@
 <script lang="ts">
   import { readerPrefs } from './reader-preferences';
 
-  let { comic = false }: { comic?: boolean } = $props();
+  let { comic = false, both = false }: { comic?: boolean; both?: boolean } = $props();
+  const papers = [
+    { id: 'app', label: 'Theo app' }, { id: 'white', label: 'Giấy trắng' }, { id: 'sepia', label: 'Giấy ấm' },
+    { id: 'night', label: 'Ban đêm' }, { id: 'oled', label: 'Đen' },
+  ] as const;
 </script>
 
+<div class="reader-paper reader-preview" data-paper={$readerPrefs.paper} data-font={$readerPrefs.font}
+  style:--reader-size={$readerPrefs.size + 'px'} style:--reader-spacing={$readerPrefs.line}
+  style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'} style:--reader-align={$readerPrefs.align}
+  style:--reader-indent={$readerPrefs.indent + 'em'} style:--reader-weight={$readerPrefs.weight}
+  style:--reader-letter-spacing={$readerPrefs.letterSpacing + 'px'}
+  style:--reader-page-gutter={$readerPrefs.gutter + 'px'}>
+  <div class="reader-prose">
+    <span class="reader-paragraph">Sương tan dần trên sông. Ánh sáng lên chậm sau hàng cây.</span>
+    <span class="reader-paragraph">Ở bờ bên kia, người đưa đò đã mở dây neo.</span>
+  </div>
+</div>
 <div class="settings-grid reader-display-fields">
-  {#if comic}
+  {#if comic || both}
     <h3>Trang tranh</h3>
     <label class="settings-field">Khổ ảnh
       <select bind:value={$readerPrefs.comicWidth}>
@@ -15,16 +30,17 @@
     <label class="settings-field">Khoảng cách ảnh · {$readerPrefs.comicGap} px
       <input type="range" min="0" max="20" class="studio-range" style:--range-fill={((($readerPrefs.comicGap - 0) / (20 - 0)) * 100) + '%'} bind:value={$readerPrefs.comicGap} />
     </label>
-  {:else}
+  {/if}
+  {#if !comic || both}
     <h3>Văn bản</h3>
     <label class="settings-field">Kiểu chữ
-      <select bind:value={$readerPrefs.font}><option value="serif">Có chân</option><option value="sans">Không chân</option></select>
+      <select bind:value={$readerPrefs.font}><option value="serif">Có chân</option><option value="sans">Không chân</option><option value="mono">Chữ đều</option></select>
     </label>
     <label class="settings-field">Canh chữ
-      <select bind:value={$readerPrefs.align}><option value="start">Trái</option><option value="justify">Đều hai bên</option><option value="center">Giữa</option></select>
+      <select bind:value={$readerPrefs.align}><option value="start">Trái</option><option value="justify">Đều hai bên</option><option value="center">Giữa</option><option value="end">Phải</option></select>
     </label>
     <label class="settings-field">Cỡ chữ · {$readerPrefs.size}
-      <input type="range" min="15" max="36" class="studio-range" style:--range-fill={((($readerPrefs.size - 15) / (36 - 15)) * 100) + '%'} bind:value={$readerPrefs.size} />
+      <input type="range" min="14" max="44" class="studio-range" style:--range-fill={((($readerPrefs.size - 14) / (44 - 14)) * 100) + '%'} bind:value={$readerPrefs.size} />
     </label>
     <label class="settings-field">Giãn dòng · {$readerPrefs.line}
       <input type="range" min="1.2" max="2.6" step=".05" class="studio-range" style:--range-fill={((($readerPrefs.line - 1.2) / (2.6 - 1.2)) * 100) + '%'} bind:value={$readerPrefs.line} />
@@ -35,21 +51,55 @@
     <label class="settings-field">Thụt đầu dòng · {$readerPrefs.indent}
       <input type="range" min="0" max="3" step=".1" class="studio-range" style:--range-fill={((($readerPrefs.indent - 0) / (3 - 0)) * 100) + '%'} bind:value={$readerPrefs.indent} />
     </label>
+    <label class="settings-field">Độ đậm
+      <select bind:value={$readerPrefs.weight}>
+        <option value={400}>Thường</option><option value={500}>Vừa</option><option value={600}>Đậm</option>
+      </select>
+    </label>
+    <label class="settings-field">Giãn chữ · {$readerPrefs.letterSpacing} px
+      <input type="range" min="0" max="2" step=".1" class="studio-range"
+        style:--range-fill={($readerPrefs.letterSpacing * 50) + '%'} bind:value={$readerPrefs.letterSpacing} />
+    </label>
+    <label class="settings-field">Lề hai bên · {$readerPrefs.gutter} px
+      <input type="range" min="8" max="48" class="studio-range"
+        style:--range-fill={(($readerPrefs.gutter - 8) * 2.5) + '%'} bind:value={$readerPrefs.gutter} />
+    </label>
     <label class="settings-field">Khổ đọc
       <select bind:value={$readerPrefs.width}><option value="narrow">Hẹp</option><option value="normal">Vừa</option><option value="wide">Rộng</option></select>
     </label>
   {/if}
   <h3>Giao diện đọc</h3>
-  <label class="settings-field">Màu trang
-    <select bind:value={$readerPrefs.paper}><option value="app">Theo ứng dụng</option><option value="sepia">Giấy ấm</option><option value="night">Đọc ban đêm</option></select>
-  </label>
+  <fieldset class="paper-options">
+    <legend>Màu trang</legend>
+    {#each papers as paper (paper.id)}
+      <label>
+        <input type="radio" bind:group={$readerPrefs.paper} value={paper.id} />
+        <span class="reader-paper paper-swatch" data-paper={paper.id} aria-hidden="true">Aa</span>
+        {paper.label}
+      </label>
+    {/each}
+  </fieldset>
   <label class="reader-display-toggle">
     <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.miniHeader} />
     Thanh thông tin khi đọc toàn màn hình
   </label>
+  <label class="reader-display-toggle">
+    <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.fullscreenScrollbar} />
+    Thanh cuộn khi đọc toàn màn hình
+  </label>
 </div>
 
 <style>
+  .reader-preview { padding: .95rem min(var(--reader-page-gutter), 8vw); border: 1px solid var(--reader-rule); border-radius: 10px; }
+  .reader-preview .reader-prose { max-block-size: 10rem; overflow: auto; }
+  .paper-options { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: .55rem; border: 0; padding: 0; margin: 0; }
+  .paper-options legend { margin-block-end: .4rem; }
+  .paper-options label { position: relative; flex: 1 0 4.5rem; max-inline-size: 7rem; display: grid; gap: .2rem; text-align: center; font-size: .85rem; cursor: pointer; }
+  .paper-options input { position: absolute; opacity: 0; inset-block-start: 1rem; }
+  .paper-swatch { display: grid; place-items: center; min-block-size: 41px; border: 1px solid var(--reader-rule); border-radius: 7px; font: 600 1.2rem Georgia, serif; }
+  .paper-options input:checked + .paper-swatch, .paper-options input:focus-visible + .paper-swatch {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
   h3 { grid-column: 1 / -1; font-size: .88rem; color: var(--muted); margin: 0; border-bottom: 1px solid var(--line); padding-bottom: 5px; }
   .reader-display-fields { margin-block: 14px; }
   .reader-display-toggle { display: flex; align-items: center; gap: 8px; align-self: end; min-height: 38px; font-size: .88rem; }

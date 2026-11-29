@@ -1064,7 +1064,7 @@ fn main() {
             vbook_commands::vbook_runner_status,
             vbook_commands::vbook_export_chapters,
             reader_export::choose_epub_cover,
-            reader_export::reader_export_epub,
+            reader_export::reader_export_book,
             vbook_commands::vbook_download_offline,
             vbook_queue::vbook_queue_add,
             vbook_queue::vbook_queue_list,
