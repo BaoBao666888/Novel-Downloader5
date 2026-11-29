@@ -4,7 +4,7 @@
   import { ensureMediaRuntime, mediaRuntimeProgress } from './media-runtime';
   import { onDestroy, tick, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { writable } from 'svelte/store';
+  import { audioPrefs, videoPrefs, type Prefs, type CaptionSize } from './video-preferences';
   import { activeDanmaku, loadDanmaku, type DanmakuLine, type DanmakuSource } from './vbook-danmaku';
   import { translate as localize, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
@@ -41,57 +41,6 @@
     type VBookTrackEntry,
   } from './studio';
   import { toast } from './toasts';
-
-  type Mode = 'off' | 'one' | 'all';
-  type CaptionSize = 'sm' | 'md' | 'lg' | 'xl';
-  type Prefs = {
-    volume: number;
-    narrationVolume: number;
-    narrationVideoGain: number;
-    rate: number;
-    preload: boolean;
-    cacheCaptionData: boolean;
-    autoplay: boolean;
-    next: boolean;
-    autoSkip: boolean;
-    shuffle: boolean;
-    repeat: Mode;
-    captionSize: CaptionSize;
-    captionColor: 'white' | 'gold';
-    captionBg: 'blur' | 'solid' | 'none';
-    bullets: boolean;
-  };
-  const defaults: Prefs = {
-    volume: 0.85,
-    narrationVolume: 0.85,
-    narrationVideoGain: 0.32,
-    rate: 1,
-    preload: true,
-    cacheCaptionData: false,
-    autoplay: true,
-    next: true,
-    autoSkip: false,
-    shuffle: false,
-    repeat: 'off',
-    captionSize: 'md',
-    captionColor: 'white',
-    captionBg: 'blur',
-    bullets: true,
-  };
-  function loadPrefs(): Prefs {
-    try {
-      const raw = JSON.parse(localStorage.getItem('novel-studio-playback') ?? '{}');
-      const gain = (value: unknown, fallback: number) =>
-        typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
-      const volume = gain(raw?.volume, defaults.volume);
-      return { ...defaults, ...raw, volume,
-        narrationVolume: gain(raw?.narrationVolume, volume),
-        narrationVideoGain: gain(raw?.narrationVideoGain, defaults.narrationVideoGain),
-      } as Prefs;
-    } catch {
-      return defaults;
-    }
-  }
 
   let {
     source, active = true, locale = 'vi', onAiSettings, onVoiceSettings,
@@ -176,19 +125,10 @@
   } = $props();
 
   const t = (key: I18nKey) => localize(locale, key);
-  const prefs = writable(loadPrefs());
-  $effect(() => {
-    const value = $prefs;
-    try {
-      localStorage.setItem('novel-studio-playback', JSON.stringify(value));
-    } catch {
-      // ignore storage quota errors
-    }
-  });
-
   const PREF_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const id = $props.id();
   const audioOnly = $derived(kind === 'audio');
+  const prefs = $derived(audioOnly ? audioPrefs : videoPrefs);
   let media = $state<HTMLMediaElement>();
   let dub = $state<HTMLAudioElement>();
   let expanded = $state(false);
@@ -288,7 +228,7 @@
   let captionEditGeneration = $state<number>();
   let transcript: ReturnType<typeof VideoTranscript>;
   const captionAppearance = $derived({
-    size: captionEdits.size ?? $prefs.captionSize, color: captionEdits.color ?? $prefs.captionColor,
+    size: captionEdits.size ?? $prefs.captionSize, color: captionEdits.color === 'white' || captionEdits.color === 'gold' ? captionEdits.color : $prefs.captionColor,
     background: captionEdits.background ?? $prefs.captionBg,
   });
 
@@ -329,7 +269,6 @@
   }
 
   function openTranscript() {
-    settings?.close();
     transcript.open();
   }
   const bulletWindow = $derived(Math.floor(current / 45) * 45);
@@ -1639,7 +1578,7 @@
                 {/if}
               </div>
               {#if caption}
-                <button type="button" class="button subtle icon-label" disabled={!timedCorpus.length && !transcriptTrack} onclick={openTranscript}>
+                <button type="button" class="button subtle icon-label transcript-open" disabled={!timedCorpus.length && !transcriptTrack} onclick={openTranscript}>
                   <StudioIcon name="reader" size={17} /> Lời phụ đề
                 </button>
               {/if}
@@ -1743,7 +1682,7 @@
 </section>
 
 <VideoTranscript bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits} book={subtitleBook} recognized={transcriptTrack}
-  onSave={storeCaptionEdits} onSeek={position => { if (media) media.currentTime = position; }} />
+  onClose={() => settings?.querySelector<HTMLButtonElement>('.transcript-open')?.focus()} onSave={storeCaptionEdits} onSeek={position => { if (media) media.currentTime = position; }} />
 
 <style>
   .caption-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -1815,12 +1754,12 @@
     transform: translateX(var(--bullet-travel)); color: var(--bullet-color); white-space: nowrap;
     text-shadow: 0 1px 3px #000, 0 0 5px #000; font-size: clamp(.78rem, 2.4cqw, 1.16rem); font-weight: 650; }
   .bullet-overlay .fixed-bullet { inset-inline-start: 50%; transform: translateX(-50%); }
-  .media-translation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .media-translation { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; min-block-size: 42px; }
   .media-translation small { flex-basis: 100%; }
   .captions-overlay {
     position: absolute; inset-inline: 5%; inset-block-end: 7%; z-index: 1; display: grid;
     justify-items: center; gap: 3px; text-align: center; pointer-events: none; white-space: pre-wrap;
-    font-size: clamp(1rem, 1.9vw, 1.22rem); line-height: 1.38; color: #fff;
+    font: clamp(1rem, 1.9vw, 1.22rem)/1.38 var(--studio-reading-font, system-ui, sans-serif); color: #fff;
   }
   .captions-overlay span { width: fit-content; max-width: 100%; padding: 1px 7px; border-radius: 4px; background: rgba(0, 0, 0, .72); overflow-wrap: anywhere; }
   .captions-overlay[data-caption-size='sm'] { font-size: .93rem; }
@@ -2212,7 +2151,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
     gap: 12px;
-    align-items: center;
+    align-items: start;
   }
   .media-settings-grid .wide { grid-column: 1 / -1; }
   .media-settings-grid h3 { grid-column: 1 / -1; margin: 0; padding-bottom: 5px; border-bottom: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
@@ -2223,6 +2162,7 @@
     margin: 0;
     font-size: 0.86rem;
   }
+  .media-settings-grid label > select { min-block-size: 40px; width: 100%; }
   .media-settings-grid .media-checkbox {
     display: flex;
   }

@@ -1,3 +1,8 @@
+@font-face { font-family: 'Studio Noto Sans'; src: url('/fonts/NotoSans.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Studio Noto Serif'; src: url('/fonts/NotoSerif.woff2') format('woff2'); font-display: swap; }
+.reader-paper[data-font='noto-sans'] { --reader-font: 'Studio Noto Sans', system-ui, sans-serif; }
+.reader-paper[data-font='noto-serif'] { --reader-font: 'Studio Noto Serif', Georgia, serif; }
+
 /*
  * Novel Studio Design Tokens & UI/Motion Architecture
  * ---------------------------------------------------
@@ -11,7 +16,7 @@
 
 :root {
   color-scheme: light;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--studio-app-font, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif);
 
   /* Surface & ink tokens (default: Ocean Blue editorial palette) */
   --paper: #f1f5fb;
@@ -1349,7 +1354,7 @@ main.reader-main {
   --reader-page: var(--sheet);
   --reader-ink: var(--ink);
   --reader-rule: var(--line);
-  --reader-font: Cambria, Georgia, serif;
+  --reader-font: var(--studio-reading-font, Cambria, Georgia, serif);
   --reader-width: 66ch;
   color: var(--reader-ink);
   background-color: var(--reader-page);

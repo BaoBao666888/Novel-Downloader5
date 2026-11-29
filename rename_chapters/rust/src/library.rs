@@ -126,6 +126,8 @@ impl BookProfile {
 struct Entry {
     id: u32,
     path: PathBuf,
+    #[serde(default)]
+    edit_on_open: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     profile: Option<BookProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -200,6 +202,7 @@ pub struct Item {
     pub(crate) cover_url: Option<String>,
     pub(crate) path: String,
     pub(crate) kind: SourceKind,
+    pub edit_on_open: bool,
     pub(crate) size: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) last_chapter: Option<usize>,
@@ -310,6 +313,21 @@ pub struct ImportResult {
     added: usize,
 }
 
+#[derive(Deserialize)]
+pub struct ReviewedBook {
+    pub path: PathBuf,
+    pub title: String,
+    pub profile: BookProfile,
+    #[serde(default)]
+    pub edit_on_open: bool,
+}
+
+#[derive(Serialize)]
+pub struct ReviewedImport {
+    pub entries: Vec<Item>,
+    pub ids: Vec<u32>,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Cursor {
     offset: u64,
@@ -369,6 +387,7 @@ impl Catalog {
                     path,
                     kind,
                     size,
+                    edit_on_open: entry.edit_on_open,
                     last_chapter: entry.last_chapter,
                     last_read_ratio: entry.last_read_ratio,
                     bookmark_count: entry.bookmarks.len(),
@@ -552,6 +571,7 @@ impl Library {
                     id,
                     source_size: fs::metadata(&path).ok().map(|meta| meta.len()),
                     path,
+                    edit_on_open: false,
                     profile: None,
                     title: None,
                     cover_url: cover_url.clone(),
@@ -578,6 +598,73 @@ impl Library {
             entries: catalog.items(),
             added,
         })
+    }
+
+    pub fn import_reviewed(
+        &self,
+        books: Vec<ReviewedBook>,
+        copy_to: Option<&Path>,
+    ) -> Result<ReviewedImport, CoreError> {
+        if books.is_empty() || books.len() > 500 {
+            return Err("Hãy chọn từ 1 đến 500 tệp.".into());
+        }
+        let mut staged = Vec::new();
+        let mut prepared = Vec::new();
+        for ReviewedBook { path, title, mut profile, edit_on_open } in books {
+            if !supports_book_path(&path) || !fs::symlink_metadata(&path)?.is_file() {
+                return Err(format!("Tệp sách không hợp lệ: {}", path.display()).into());
+            }
+            let title: String = title.trim().chars().take(500).collect();
+            if title.is_empty() {
+                return Err("Tên truyện không được để trống.".into());
+            }
+            profile.normalize();
+            let path = if let Some(directory) = copy_to {
+                let extension = path.extension().and_then(|ext| ext.to_str())
+                    .ok_or("Không xác định được định dạng sách.")?;
+                let mut copy = tempfile::Builder::new().prefix("sach-")
+                    .suffix(&format!(".{}", extension.to_ascii_lowercase()))
+                    .tempfile_in(directory)?;
+                let mut source = File::open(&path)?;
+                io::copy(&mut source, copy.as_file_mut())?;
+                copy.as_file().sync_all()?;
+                let path = copy.path().canonicalize()?;
+                staged.push(copy);
+                path
+            } else {
+                path.canonicalize()?
+            };
+            prepared.push((path, title, profile, edit_on_open));
+        }
+
+        let _lock = self.lock()?;
+        let mut catalog = self.load()?;
+        let mut ids = Vec::with_capacity(prepared.len());
+        for (path, title, profile, edit_on_open) in prepared {
+            let id = catalog.next_id;
+            catalog.next_id = id.checked_add(1).ok_or("Thư viện đã đạt giới hạn số tệp.")?;
+            catalog.entries.push(Entry {
+                id,
+                source_size: fs::metadata(&path).ok().map(|meta| meta.len()),
+                path,
+                edit_on_open,
+                profile: Some(profile),
+                title: Some(title),
+                cover_url: None,
+                last_chapter: None,
+                last_read_ratio: None,
+                notes: None,
+                bookmarks: Vec::new(),
+                next_bookmark_id: 1,
+                metrics: None,
+            });
+            ids.push(id);
+        }
+        self.save(&catalog)?;
+        for copy in &mut staged {
+            copy.disable_cleanup(true);
+        }
+        Ok(ReviewedImport { entries: catalog.items_with_sizes(false), ids })
     }
 
     pub fn remove(&self, id: u32) -> Result<Vec<Item>, CoreError> {
@@ -1278,6 +1365,7 @@ impl Library {
                 id,
                 source_size: fs::metadata(&canonical).ok().map(|meta| meta.len()),
                 path: canonical,
+                edit_on_open: false,
                 profile: (!item.author.trim().is_empty()).then(|| BookProfile {
                     author: item.author,
                     ..BookProfile::default()
@@ -1492,6 +1580,79 @@ fn measure_book_metrics(
         }
         None => Err("Định dạng tệp không được hỗ trợ.".into()),
     }
+}
+
+pub const BOOK_EXTENSIONS: &[&str] = &["txt", "zip", "epub", "docx", "html", "htm", "md", "markdown"];
+
+pub fn supports_book_path(path: &Path) -> bool {
+    source_kind(path).is_some()
+}
+
+pub(crate) fn split_document(path: &Path) -> Result<(String, Vec<usize>), CoreError> {
+    let kind = source_kind(path).ok_or("Định dạng sách không được hỗ trợ.")?;
+    if matches!(kind, SourceKind::Docx | SourceKind::Html | SourceKind::Markdown) {
+        let (text, _, chapters) = document_content(path, kind)?;
+        let points = character_points(&text, chapters.iter().map(|chapter| chapter.start_byte));
+        return Ok((text, points));
+    }
+    if kind == SourceKind::Txt {
+        use std::io::Read;
+        let mut raw = Vec::new();
+        File::open(path)?.take(MAX_TXT_SCAN_BYTES + 1).read_to_end(&mut raw)?;
+        if raw.len() as u64 > MAX_TXT_SCAN_BYTES {
+            return Err("Tệp quá lớn để chia tự động.".into());
+        }
+        let (text, _) = decode_txt_bytes(&raw)?;
+        let text = crate::translate::text::normalize_newlines(&text);
+        let points = character_points(&text, detect_txt_chapters(&text).iter().map(|chapter| chapter.start_byte));
+        return Ok((text, points));
+    }
+    let mut content = String::new();
+    let mut points = Vec::new();
+    let mut chars = 0;
+    let mut add = |title: &str, text: String, truncated: bool| {
+        if truncated || content.len() + title.len() + text.len() > MAX_TXT_SCAN_BYTES as usize {
+            return Err("Một chương hoặc toàn sách quá lớn để chia.".into());
+        }
+        points.push(chars);
+        let text = crate::translate::text::normalize_newlines(&text);
+        let text = text.trim();
+        let first_line = text.lines().next().unwrap_or_default();
+        if first_line != title {
+            content.push_str(title);
+            content.push_str("\n\n");
+            chars += title.chars().count() + 2;
+        }
+        content.push_str(text);
+        content.push_str("\n\n");
+        chars += text.chars().count() + 2;
+        Ok::<_, CoreError>(())
+    };
+    let mut archive = zip::ZipArchive::new(File::open(path)?)?;
+    if kind == SourceKind::Zip {
+        let mut entries = reader_zip::list(path)?;
+        entries.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+        for entry in entries {
+            let (bytes, truncated) = reader_zip::read_member(&mut archive, entry.index, MAX_CHAPTER_BYTES)?;
+            add(&clean_zip_chapter_title(&entry.name), decode_zip_text(&bytes, truncated).0, truncated)?;
+        }
+    } else {
+        for entry in reader_epub::list(path)? {
+            let (text, _, truncated) = reader_epub::read_archived_chapter(&mut archive, entry.zip_index, MAX_CHAPTER_BYTES)?;
+            add(&entry.title, text, truncated)?;
+        }
+    }
+    Ok((content, points))
+}
+
+fn character_points(text: &str, offsets: impl IntoIterator<Item = usize>) -> Vec<usize> {
+    let mut previous = 0;
+    let mut count = 0;
+    offsets.into_iter().map(|offset| {
+        count += text[previous..offset].chars().count();
+        previous = offset;
+        count
+    }).collect()
 }
 
 fn source_kind(file: &Path) -> Option<SourceKind> {

@@ -228,6 +228,7 @@ export type LibraryItem = {
   title: string;
   path: string;
   kind: SourceKind;
+  edit_on_open?: boolean;
   cover_url?: string;
   profile?: BookProfile;
   size: number;
@@ -292,7 +293,9 @@ export type LibraryChapterContent = {
 };
 
 export const listLibrary = () => invoke<LibraryItem[]>('list_library');
-export const importLibrary = () => invoke<{ entries: LibraryItem[]; added: number } | null>('import_library');
+export const pickLibraryImport = () => invoke<string[]>('pick_library_import');
+export const importLibraryReview = (books: { path: string; title: string; profile: BookProfile; edit_on_open: boolean }[]) =>
+  invoke<{ entries: LibraryItem[]; ids: number[] }>('import_library_review', { books });
 export const importLibraryPaths = (paths: string[]) =>
   invoke<{ entries: LibraryItem[]; added: number }>('import_library_paths', { paths });
 export const removeLibrary = (id: number) => invoke<LibraryItem[]>('remove_library', { id });
@@ -810,6 +813,9 @@ export const applyFirstLine = (revision: number) => invoke<LineResult>('apply_fi
 export const undoFirstLine = (revision: number) => invoke<LineResult>('undo_first_line', { revision });
 
 export const chooseSplitFile = () => invoke<SplitSelection | null>('choose_split_file');
+export const selectSplitBook = (id: number) => invoke<SplitSelection>('split_library_source', { id });
+export const addSplitToLibrary = (revision: number, prefaceMode: PrefaceMode, title: string, profile: BookProfile) =>
+  invoke<number>('add_split_to_library', { revision, prefaceMode, title, profile });
 export const chooseSplitOutputDir = () => invoke<string | null>('choose_split_output_dir');
 export const previewSplit = (options: SplitOptions) => invoke<SplitPreview>('preview_split', { options });
 export const refreshSplitView = (revision: number, prefaceMode: PrefaceMode, nameFormat: string) =>

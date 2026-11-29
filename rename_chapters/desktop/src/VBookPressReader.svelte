@@ -5,7 +5,7 @@
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import VBookComments from './VBookComments.svelte';
-  import { readerPrefs } from './reader-preferences';
+  import { newsPrefs, forumPrefs } from './reader-preferences';
   import { listeningPosition, listeningRequest } from './reader-listening';
   import { observeReadingTime } from './reading-time.svelte';
   import type { OnlineVisit } from './reader-history';
@@ -216,6 +216,7 @@
     const current = { title, text: speech.text, anchor: speechAnchor };
     listeningRequest.set({ title, cover, bookKey: JSON.stringify([extension.id, visit.url]), index: 0, total: 1, current, load: async () => current });
   }
+  const readerPrefs = $derived(forum ? forumPrefs : newsPrefs);
 </script>
 
 {#snippet richText(source: unknown, format: unknown, fallback: {html: string; inputs: string[]})}
@@ -230,6 +231,8 @@
 
 <section class="press-reader reader-paper" class:forum data-paper={$readerPrefs.paper}
   data-width={$readerPrefs.width} data-font={$readerPrefs.font}
+  style:--reader-weight={$readerPrefs.weight} style:--reader-letter-spacing={$readerPrefs.letterSpacing + 'px'}
+  style:--reader-gutter={$readerPrefs.gutter + 'px'}
   style:--reader-size={$readerPrefs.size + 'px'} style:--reader-spacing={$readerPrefs.line}
   style:--reader-align={$readerPrefs.align} style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'}>
   <header class="press-toolbar">
@@ -404,7 +407,7 @@
   .press-toolbar > span { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 620; }
   .press-toolbar small { opacity: .76; font-weight: 400; }
   .press-toolbar :global(button) { flex-shrink: 0; }
-  .press-content { inline-size: min(100%, calc(var(--reader-width) + 44px)); margin-inline: auto; padding: clamp(16px, 4vw, 32px); font-size: var(--reader-size); }
+  .press-content { inline-size: min(100%, calc(var(--reader-width) + 44px)); margin-inline: auto; padding: 1.25rem min(var(--reader-gutter), 8vw); font-size: var(--reader-size); }
   .forum .press-content { inline-size: min(100%, calc(var(--reader-width) + 78px)); }
   h1 { font: 680 clamp(1.55rem, 3.5vw, 2.65rem)/1.14 var(--reader-font); color: inherit; margin: 0 0 .65em; overflow-wrap: anywhere; }
   .press-byline, .press-edit, .press-reply, .forum-author small, .forum-post header > small { font: 400 .82rem/1.5 system-ui, sans-serif; }

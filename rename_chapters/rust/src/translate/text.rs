@@ -799,6 +799,10 @@ fn normalize_punctuation(text: &str, keep_numbers: bool) -> String {
 
 /// Viết hoa đầu câu tiếng Việt theo `reader_server.py::smart_capitalize_vi`.
 pub fn smart_capitalize_vi(text: &str) -> String {
+    smart_capitalize(text, true)
+}
+
+fn smart_capitalize(text: &str, first_capitalize: bool) -> String {
     if text.is_empty() {
         return String::new();
     }
@@ -869,7 +873,7 @@ pub fn smart_capitalize_vi(text: &str) -> String {
     };
 
     let mut out = String::with_capacity(value.len());
-    let mut cap_next = true;
+    let mut cap_next = first_capitalize;
     let mut cap_after_quote = false;
 
     for ch in value.chars() {
@@ -930,8 +934,8 @@ pub fn normalize_vi_display_text(text: &str) -> String {
     smart_capitalize_vi(&value)
 }
 
-pub(super) fn normalize_qt_display_text(text: &str) -> String {
-    smart_capitalize_vi(&normalize_punctuation(text, true))
+pub(super) fn normalize_qt_display_text(text: &str, first_capitalize: bool) -> String {
+    smart_capitalize(&normalize_punctuation(text, true), first_capitalize)
 }
 
 pub fn capitalize_word_vi(word: &str) -> String {
@@ -1588,19 +1592,19 @@ mod tests {
     #[test]
     fn qt_display_separates_quoted_sentences_from_narration() {
         assert_eq!(
-            normalize_qt_display_text("“Hổ cô nàng.”Sông bình an vô ý thức đáp lại."),
+            normalize_qt_display_text("“Hổ cô nàng.”Sông bình an vô ý thức đáp lại.", true),
             "“Hổ cô nàng.” Sông bình an vô ý thức đáp lại."
         );
         assert_eq!(
-            normalize_qt_display_text("“‘Sao?’”hắn nói."),
+            normalize_qt_display_text("“‘Sao?’”hắn nói.", true),
             "“‘Sao?’” Hắn nói."
         );
         assert_eq!(
-            normalize_qt_display_text("“Đúng.”\nHắn đáp."),
+            normalize_qt_display_text("“Đúng.”\nHắn đáp.", true),
             "“Đúng.”\nHắn đáp."
         );
         assert_eq!(
-            normalize_qt_display_text("“Từ”, chẳng hạn 1.25."),
+            normalize_qt_display_text("“Từ”, chẳng hạn 1.25.", true),
             "“Từ”, Chẳng hạn 1.25."
         );
     }

@@ -22,6 +22,11 @@
       ['get_reading_history', 'Xem lịch sử vBook'],
       ['get_reading_stats', 'Đếm sách trong thư viện'],
     ] },
+    { title: 'Dịch thuật', items: [
+      ['qt_translate', 'Dịch QT, VietPhrase và Hán Việt'],
+      ['get_qt_names', 'Đọc tên riêng của truyện'],
+      ['get_qt_viet_phrases', 'Đọc VietPhrase của truyện'],
+    ] },
     { title: 'Truyện đang đọc', items: [
       ['get_book_info', 'Xem thông tin truyện'],
       ['get_reading_position', 'Xem vị trí đọc'],

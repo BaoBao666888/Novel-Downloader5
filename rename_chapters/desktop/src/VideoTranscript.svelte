@@ -5,7 +5,7 @@
   import { exportRecognizedSubtitles, exportVideoSubtitles, type RecognizedSubtitleTrack, type SubtitleBookContext, type VideoCaptionEdits } from './studio';
   import { toast } from './toasts';
 
-  let { cues, current, display, edits, book, recognized, onSave, onSeek }: {
+  let { cues, current, display, edits, book, recognized, onSave, onSeek, onClose }: {
     cues: SubtitleCue[];
     current: number;
     display: (cue: SubtitleCue) => string;
@@ -14,6 +14,7 @@
     recognized?: { book: SubtitleBookContext; track: RecognizedSubtitleTrack };
     onSave: (value: VideoCaptionEdits) => Promise<void>;
     onSeek: (position: number) => void;
+    onClose?: () => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
@@ -104,7 +105,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="transcript" aria-label="Lời phụ đề">
+<dialog bind:this={dialog} class="transcript" onclose={onClose} aria-label="Lời phụ đề">
   <header>
     <h2>Lời phụ đề</h2>
     <button type="button" class="studio-icon-btn" aria-label="Xuất phụ đề" title="Xuất phụ đề (WebVTT)"

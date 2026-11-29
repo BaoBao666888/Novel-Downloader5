@@ -191,8 +191,8 @@ async fn choose_split_file(window: Window) -> Result<Option<SplitSelection>, Str
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Chọn tệp .txt cần chia chương")
-            .add_filter("Text file", &["txt"])
+            .set_title("Chọn sách để chia chương")
+            .add_filter("Sách và tài liệu", novel_studio_core::library::BOOK_EXTENSIONS)
             .blocking_pick_file()
         else {
             return Ok(None);
@@ -203,6 +203,39 @@ async fn choose_split_file(window: Window) -> Result<Option<SplitSelection>, Str
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn split_library_source(app: tauri::AppHandle, id: u32) -> Result<SplitSelection, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = translate_commands::library_workspace_dir(&app)?;
+        let source = novel_studio_core::library::Library::new(root).lookup_path(id).map_err(|err| err.to_string())?;
+        state(&app.state::<Mutex<Workspace>>())?.select_split_file(source)
+    }).await.map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn add_split_to_library(app: tauri::AppHandle, revision: u32, preface_mode: split::PrefaceMode, title: String,
+    profile: novel_studio_core::library::BookProfile) -> Result<u32, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if title.trim().is_empty() {
+            return Err("Tên sách không được để trống.".into());
+        }
+        let root = translate_commands::library_workspace_dir(&app)?;
+        let managed = root.join("vbook-saved");
+        if !reader_cache::safe_subdir(&root, &managed) {
+            return Err("Thư mục lưu sách không hợp lệ.".into());
+        }
+        let file = state(&app.state::<Mutex<Workspace>>())?.split_library_zip(revision, &managed, preface_mode)?;
+        let library = novel_studio_core::library::Library::new(root);
+        let result = library
+            .import_reviewed(vec![novel_studio_core::library::ReviewedBook { path: file.clone(), title, profile, edit_on_open: false }], None)
+            .map_err(|err| err.to_string());
+        match result {
+            Ok(import) => import.ids.first().copied().ok_or("Không tìm thấy sách vừa lưu.".into()),
+            Err(error) => { let _ = std::fs::remove_file(file); Err(error) }
+        }
+    }).await.map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
@@ -828,6 +861,8 @@ fn main() {
             apply_first_line,
             undo_first_line,
             choose_split_file,
+            split_library_source,
+            add_split_to_library,
             choose_split_output_dir,
             preview_split,
             refresh_split_view,
@@ -887,6 +922,8 @@ fn main() {
             library_commands::library_cover,
             library_commands::choose_library_cover,
             library_commands::import_library,
+            library_commands::pick_library_import,
+            library_commands::import_library_review,
             library_commands::import_library_paths,
             library_commands::remove_library,
             library_commands::library_delete_book,

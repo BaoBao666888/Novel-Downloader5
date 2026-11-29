@@ -1,7 +1,9 @@
 <script lang="ts">
   import { changeReaderBehavior, readerBehavior } from './reader-behavior';
   import ReaderDisplayFields from './ReaderDisplayFields.svelte';
-  import { defaultReaderPrefs, readerPrefs } from './reader-preferences';
+  import { defaultReaderPrefs, presentation, type ReaderDisplayKind } from './reader-preferences';
+  import { audioPrefs, videoPrefs } from './video-preferences';
+  let kind = $state<ReaderDisplayKind | 'video' | 'audio'>('novel');
   import QuickDictionarySettings from './QuickDictionarySettings.svelte';
 
   let { section }: { section: 'downloads' | 'reader' } = $props();
@@ -32,9 +34,27 @@
   <section class="behavior-panel">
     <header class="reader-display-heading">
       <h2>Giao diện đọc</h2>
-      <button type="button" class="button subtle" onclick={() => readerPrefs.set({ ...defaultReaderPrefs })}>Mặc định</button>
+      <select aria-label="Loại trình xem" bind:value={kind}><option value="novel">Truyện chữ</option><option value="comic">Truyện tranh</option><option value="news">Tin tức</option><option value="forum">Diễn đàn</option><option value="video">Video</option><option value="audio">Âm thanh</option></select>
     </header>
-    <ReaderDisplayFields both />
+    {#if kind === 'video'}
+      <div class="settings-grid">
+        <label>Cỡ phụ đề<select bind:value={$videoPrefs.captionSize}><option value="sm">Nhỏ</option><option value="md">Vừa</option><option value="lg">Lớn</option><option value="xl">Rất lớn</option></select></label>
+        <label>Màu phụ đề<select bind:value={$videoPrefs.captionColor}><option value="white">Trắng</option><option value="gold">Vàng nhạt</option></select></label>
+        <label>Nền phụ đề<select bind:value={$videoPrefs.captionBg}><option value="blur">Mờ tối</option><option value="solid">Đen đặc</option><option value="none">Trong suốt</option></select></label>
+        <label class="check"><input type="checkbox" role="switch" class="preference-switch" bind:checked={$videoPrefs.autoplay}/> Phát khi mở video</label>
+      </div>
+    {:else if kind === 'audio'}
+      <div class="settings-grid">
+        <label class="check"><input type="checkbox" role="switch" class="preference-switch" bind:checked={$audioPrefs.autoplay}/> Phát khi mở</label>
+        <label class="check"><input type="checkbox" role="switch" class="preference-switch" bind:checked={$audioPrefs.shuffle}/> Phát ngẫu nhiên</label>
+        <label>Lặp lại<select bind:value={$audioPrefs.repeat}><option value="off">Tắt</option><option value="one">Bản đang nghe</option><option value="all">Cả danh sách</option></select></label>
+      </div>
+    {:else}
+      <ReaderDisplayFields {kind} />
+      <div><button type="button" class="button subtle" onclick={() => {
+        if (kind !== 'video' && kind !== 'audio') presentation[kind].set({ ...defaultReaderPrefs, ...(kind === 'news' || kind === 'forum' ? { size: 18 } : {}), ...(kind === 'forum' ? { font: 'sans' as const } : {}) });
+      }}>Mặc định</button></div>
+    {/if}
   </section>
   <section class="behavior-panel">
     <h2>Đọc truyện</h2>

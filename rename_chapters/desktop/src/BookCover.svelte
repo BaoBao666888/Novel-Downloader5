@@ -93,16 +93,21 @@
   const image = $derived(asset || (fetchNative ? (native?.key === key ? native.data : '') : direct));
   const ready = $derived(Boolean(image && image === loaded && image !== failed));
   const pending = $derived(!ready && (awaitingAsset || (fetchNative && native?.key !== key) || Boolean(image && failed !== image)));
-  const mark = $derived([...title.trim()].slice(0, 1).join('').toLocaleUpperCase() || '·');
-  const hue = $derived((title.codePointAt(0) ?? 0) * 27 % 360);
-
+  const palettes = [
+    ['#37252e', '#b47c74', '#fde6d0'], ['#18332f', '#579584', '#e0edd4'],
+    ['#29384c', '#6e92bb', '#e8f2ff'], ['#49372b', '#c78d50', '#ffefd0'],
+    ['#312a48', '#9a81b9', '#f4e8ff'], ['#36402a', '#8b9e63', '#f5eccd'],
+  ];
+  const seed = $derived([...JSON.stringify([id, extensionId, referer, url || title])]
+    .reduce((hash, letter) => Math.imul(hash ^ (letter.codePointAt(0) ?? 0), 16777619) >>> 0, 2166136261));
+  const palette = $derived(palettes[seed % palettes.length]);
 </script>
 
-<div class="reader-cover" bind:this={node} style:--cover-hue={hue} aria-busy={pending ? true : undefined}>
+<div class="reader-cover" bind:this={node} style:--cover-base={palette[0]} style:--cover-accent={palette[1]} style:--cover-ink={palette[2]} aria-busy={pending ? true : undefined}>
   {#if !ready && pending}
     <div class="cover-loading skeleton-block" aria-hidden="true"></div>
   {:else if !ready}
-    <span aria-hidden="true">{mark}</span>
+    <div class="fallback-art" class:orbital={seed % 2 === 0} aria-hidden="true"><i></i><span>{title.trim() || 'Truyện'}</span></div>
   {/if}
   {#if image && failed !== image}
     {#key image}
@@ -116,14 +121,19 @@
   .reader-cover {
     position: relative; isolation: isolate; display: grid; place-items: center; width: 100%; aspect-ratio: var(--book-ratio, 2 / 3);
     border-radius: var(--radius-sm); overflow: hidden; container-type: inline-size;
-    background: color-mix(in srgb, hsl(var(--cover-hue) 46% 55%) 22%, var(--sheet));
+    background: var(--cover-base);
     border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
     box-shadow: inset 4px 0 color-mix(in srgb, var(--ink) 11%, transparent);
   }
-  span {
-    font-family: Georgia, serif; font-size: 49cqi; line-height: 1;
-    color: color-mix(in srgb, hsl(var(--cover-hue) 44% 48%) 44%, var(--ink));
-  }
+  .fallback-art { position: absolute; inset: 0; display: grid; place-items: end start; padding: 14cqi 10cqi 17cqi 15cqi; overflow: hidden;
+    background: radial-gradient(ellipse at 85% 6%, var(--cover-accent), transparent 70%), var(--cover-base); color: var(--cover-ink); }
+  .fallback-art::before { content: ''; position: absolute; inset: 7% 8% 7% 11%; border: 1px solid color-mix(in srgb, var(--cover-ink) 42%, transparent); }
+  .fallback-art i { position: absolute; inset: 7% -15% auto auto; inline-size: 90%; aspect-ratio: 1; border: 1px solid color-mix(in srgb, var(--cover-ink) 38%, transparent);
+    border-radius: 43% 57% 45% 55%; box-shadow: 0 0 0 6cqi #ffffff12, 0 0 0 12cqi #ffffff0e; transform: rotate(30deg); }
+  .fallback-art.orbital i { border-radius: 50%; inset: 16% 12% auto auto; inline-size: 46%; }
+  .fallback-art span { position: relative; display: -webkit-box; overflow: hidden; line-clamp: 4; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+    overflow-wrap: anywhere; font: 650 clamp(8px, 11cqi, 35px)/1.17 var(--studio-cover-font, Georgia, serif); text-shadow: 0 1px 10px #0006; }
+  @container (max-width: 48px) { .fallback-art span { display: none; } }
   .cover-loading { position: absolute; inset: 0; border-radius: 0; }
   img { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   img.ready { opacity: 1; }

@@ -28,7 +28,7 @@
   let loading = $state(false);
   let available = $derived(sources?.length || offline?.configured);
   let request = 0;
-  let synthQueue = Promise.resolve();
+  let synthQueue = [Promise.resolve(), Promise.resolve()];
   let output: HTMLAudioElement;
 
   async function refresh() {
@@ -82,7 +82,8 @@
     if (!video || !enabled || !selectedVoice || !selected || !output) return;
     const audio = output;
     const cache = new Map<string, { url?: string }>();
-    const preload = limits.preload ? 5 : 1;
+    const preload = selected === local ? 5 : limits.ahead + 1;
+    let lane = 0;
     let live = true;
     let frame = 0;
     let at = -1;
@@ -112,7 +113,8 @@
       if (cache.has(text)) return;
       const record: { url?: string } = {};
       cache.set(text, record);
-      const job = synthQueue.then(async () => {
+      const slot = limits.parallel ? lane++ % synthQueue.length : 0;
+      const job = synthQueue[slot].then(async () => {
         if (!live || cache.get(text) !== record) return;
         if (text.length > (selected === local ? 480 : limits.max)) {
           throw Error(t('media.narration_length'));
@@ -124,13 +126,13 @@
         if (!bytes.length) throw Error(t('media.narration_empty'));
         record.url = URL.createObjectURL(new Blob([bytes], { type: result.mime_type }));
       });
-      synthQueue = job.catch(cause => { if (live && cache.get(text) === record) issue = String(cause); });
+      synthQueue[slot] = job.catch(cause => { if (live && cache.get(text) === record) issue = String(cause); });
     }
 
     function update() {
       if (!video || !live) return;
       const time = video.currentTime;
-      const nearby = captionWindow(cues, time, limits.preload ? 35 : 1).slice(0, preload);
+      const nearby = captionWindow(cues, time, preload > 1 ? 35 : 1).slice(0, preload);
       const queue = nearby.map(cue => ({
         cue,
         text: translations.get(cue.text) ?? (translationPending ? '' : cue.text),
@@ -247,7 +249,7 @@
   .narration { grid-column: 1 / -1; display: grid; gap: 9px; padding-block: 9px; }
   .narration-toggle { display: flex; gap: 8px; align-items: center; font-weight: 650; }
   .narration-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 9px; }
-  .narration-fields label { display: grid; gap: 5px; }
+  .narration-fields label { display: grid; align-content: start; gap: 6px; }
   .narration-fields select { min-width: 0; }
   small { color: var(--muted); }
 </style>

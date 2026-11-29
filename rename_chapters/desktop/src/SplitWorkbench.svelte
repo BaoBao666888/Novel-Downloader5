@@ -1,5 +1,6 @@
 <script lang="ts">
   import BackButton from './BackButton.svelte';
+  import StudioIcon from './StudioIcon.svelte';
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { tick } from 'svelte';
@@ -7,6 +8,10 @@
   import { listSavedRegexes, recordRegexUsage, type SavedRegex } from './regex-presets';
   import {
     addSplitBoundary,
+    addSplitToLibrary,
+    selectSplitBook,
+    EMPTY_BOOK_PROFILE,
+    type LibraryItem,
     applySplit,
     chooseSplitFile,
     chooseSplitOutputDir,
@@ -29,9 +34,10 @@
     python: string;
     onPickPython: () => Promise<void>;
     parentBusy: boolean;
+    onReadBook: (id: number) => void;
   };
 
-  let { python, onPickPython, parentBusy }: Props = $props();
+  let { python, onPickPython, parentBusy, onReadBook }: Props = $props();
 
   const REGEX_PRESETS = [
     { label: '第N章', pattern: '^\\s*第[0-9零一二三四五六七八九十百千万两]+章.*$' },
@@ -44,6 +50,12 @@
 
   let sourceFile = $state('');
   let outputDir = $state('');
+  let sourceBook = $state<LibraryItem>();
+  let bookDialog: HTMLDialogElement;
+  let bookTitle = $state('');
+  let author = $state('');
+  let description = $state('');
+  let categories = $state('');
   let pattern = $state('^\\s*第[0-9零一二三四五六七八九十百千万两]+章.*$');
   let position = $state<'before' | 'after'>('before');
   let prefaceMode = $state<PrefaceMode>('separate');
@@ -121,6 +133,62 @@
     });
   }
 
+  function setSource(result: { file: string; output_dir: string }, book: LibraryItem | undefined) {
+    sourceFile = result.file;
+    outputDir = result.output_dir;
+    sourceBook = book;
+    preview = null;
+    outcome = null;
+    expandedContext = new Set();
+    needsPreview = false;
+    page = 0;
+  }
+
+  export async function openBook(book: LibraryItem) {
+    if (isBusy) return;
+    busy = 'file';
+    error = '';
+    try {
+      setSource(await selectSplitBook(book.id), book);
+      prefaceMode = 'merge';
+      pattern = '';
+    } catch (cause) {
+      error = String(cause);
+      return;
+    } finally {
+      busy = null;
+    }
+    await runPreview();
+  }
+
+  function reviewBook() {
+    const profile = sourceBook?.profile ?? EMPTY_BOOK_PROFILE;
+    bookTitle = sourceBook?.title ?? (sourceFile.split(/[\\/]/u).at(-1) ?? '').replace(/\.[^.]+$/u, '');
+    author = profile.author;
+    description = profile.description;
+    categories = profile.categories.join(', ');
+    bookDialog.showModal();
+  }
+
+  async function saveAndRead(event: SubmitEvent) {
+    event.preventDefault();
+    if (!preview || !bookTitle.trim() || isBusy) return;
+    busy = 'apply';
+    error = '';
+    try {
+      const id = await addSplitToLibrary(preview.revision, prefaceMode, bookTitle, {
+        author, description, categories: categories.split(/[,\n]+/u),
+        shortcut: sourceBook?.profile?.shortcut ?? false,
+      });
+      bookDialog.close();
+      onReadBook(id);
+    } catch (cause) {
+      error = String(cause);
+    } finally {
+      busy = null;
+    }
+  }
+
   async function pickSourceFile() {
     if (isBusy) return;
     busy = 'file';
@@ -128,13 +196,7 @@
     try {
       const result = await chooseSplitFile();
       if (result) {
-        sourceFile = result.file;
-        outputDir = result.output_dir;
-        preview = null;
-        outcome = null;
-        expandedContext = new Set();
-        needsPreview = false;
-        page = 0;
+        setSource(result, undefined);
       }
     } catch (cause) {
       error = String(cause);
@@ -176,7 +238,7 @@
         preface_mode: prefaceMode,
         name_format: nameFormat,
       });
-      savedRegexes = recordRegexUsage('split', pattern);
+      if (pattern.trim()) savedRegexes = recordRegexUsage('split', pattern);
       outputDir = preview.output_dir;
       needsPreview = false;
     } catch (cause) {
@@ -288,17 +350,17 @@
 <section class="heading">
   <div>
     <h1>Chia chương</h1>
-    <p>Phát hiện mốc chia bằng regex, tinh chỉnh ranh giới trực quan rồi xuất thành từng tệp chương.</p>
+    <p>{sourceBook?.title ?? 'Xem và chỉnh mốc chia trước khi đưa sách vào thư viện.'}</p>
   </div>
   <button class="button primary" type="button" onclick={pickSourceFile} disabled={isBusy}>
-    {busy === 'file' ? 'Đang mở…' : sourceFile ? 'Đổi tệp nguồn' : 'Chọn tệp .txt'}
+    {busy === 'file' ? 'Đang mở…' : sourceFile ? 'Đổi tệp nguồn' : 'Chọn tệp sách'}
   </button>
 </section>
 
 <div class="path-grid">
   <div class="folder-line">
     <span class="folder-label">Tệp nguồn</span>
-    <span class="folder-path" title={sourceFile}>{sourceFile || 'Chưa chọn tệp .txt'}</span>
+    <span class="folder-path" title={sourceFile}>{sourceFile || 'Chưa chọn tệp sách'}</span>
   </div>
   <div class="folder-line">
     <span class="folder-label">Thư mục xuất</span>
@@ -324,7 +386,7 @@
         class="format"
         bind:value={pattern}
         oninput={markStale}
-        placeholder="Ví dụ: ^第\d+章"
+        placeholder="Để trống để tự nhận diện"
       />
       <div class="tokens" aria-label="Mẫu regex gợi ý">
         {#each REGEX_PRESETS as preset (preset.label)}
@@ -376,7 +438,7 @@
       class="button preview-button"
       type="button"
       onclick={runPreview}
-      disabled={!sourceFile || !pattern.trim() || isBusy}
+      disabled={!sourceFile || isBusy}
     >
       {busy === 'preview' ? 'Đang phân tích…' : 'Xem trước chia chương'}
     </button>
@@ -592,13 +654,13 @@
           {:else if busy === 'apply'}
             <Skeleton />
           {:else if !sourceFile}
-            <h3>Chọn tệp .txt cần chia</h3>
+            <h3>Chọn tệp sách cần chia</h3>
             <p>Hỗ trợ xem trước mốc chia, chỉnh sửa ranh giới và xuất an toàn không ghi đè.</p>
           {:else if preview && !filteredParts.length}
             <h3>Không có mốc nào khớp bộ lọc</h3>
           {:else}
             <h3>{needsPreview ? 'Xem trước lại để cập nhật mốc chia' : 'Sẵn sàng phân tích'}</h3>
-            <p>Chọn mẫu regex bên trái rồi bấm Xem trước chia chương.</p>
+            <p>Bấm Xem trước để tự nhận diện, hoặc chọn quy tắc chia ở bên trái.</p>
           {/if}
         </div>
       {/if}
@@ -612,6 +674,9 @@
           Chưa có bản xem trước
         {/if}
       </span>
+      <button type="button" class="button" disabled={isBusy || !preview?.writable_count} onclick={reviewBook}>
+        <StudioIcon name="library" size={17} /> Lưu vào thư viện
+      </button>
       <button
         class="button primary"
         type="button"
@@ -623,6 +688,23 @@
     </footer>
   </section>
 </div>
+
+<dialog bind:this={bookDialog} aria-labelledby="split-book-title"
+  oncancel={(event) => { if (isBusy) event.preventDefault(); }}>
+  <h2 id="split-book-title">Lưu sách đã chia</h2>
+  {#if sourceBook}<p>Tạo bản đã chia riêng trong thư viện. Tệp nguồn vẫn có thể dùng để chia lại.</p>{/if}
+  <form class="split-book-form" onsubmit={saveAndRead}>
+    <label>Tên truyện <input bind:value={bookTitle} maxlength="500" required /></label>
+    <label>Tác giả <input bind:value={author} maxlength="300" /></label>
+    <label>Danh mục <input bind:value={categories} /></label>
+    <label>Mô tả <textarea bind:value={description} rows="3" maxlength="40000"></textarea></label>
+    {#if error}<p role="alert">{error}</p>{/if}
+    <div class="split-book-actions">
+      <button type="button" class="button" disabled={isBusy} onclick={() => bookDialog.close()}>Hủy</button>
+      <button type="submit" class="button primary" disabled={isBusy || !bookTitle.trim()}>{isBusy ? 'Đang lưu…' : 'Lưu và đọc'}</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog bind:this={confirmDialog} aria-labelledby="split-confirm-title">
   <h2 id="split-confirm-title">Xuất {preview?.writable_count ?? 0} tệp chương?</h2>
@@ -715,3 +797,9 @@
     <button type="button" class="button" onclick={() => addDialog.close()}>Đóng</button>
   </div>
 </dialog>
+
+<style>
+  .split-book-form, .split-book-form label { display: grid; gap: .5rem; }
+  .split-book-form { gap: .85rem; }
+  .split-book-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+</style>

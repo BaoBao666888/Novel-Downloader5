@@ -6,7 +6,7 @@
   import ReaderParagraphs from './ReaderParagraphs.svelte';
   import ReaderLoading from './ReaderLoading.svelte';
   import ChapterEditDialog from './ChapterEditDialog.svelte';
-  import { defaultReaderPrefs, readerPrefs } from './reader-preferences';
+  import { defaultReaderPrefs, readerPrefs, comicPrefs } from './reader-preferences';
   import { readerFullscreen, readingPercent } from './reader-fullscreen.svelte';
   import { observeToast } from './toast-effect.svelte';
   import BackButton from './BackButton.svelte';
@@ -449,6 +449,7 @@
     firstTitle >= 1 && firstTitle <= lastTitle && lastTitle <= titleRows.length
   );
   let exploreChap = $state<VBookChapterContent | null>(null);
+  const comicAppearance = $derived(exploreChap?.kind === 'comic' ? $comicPrefs : $readerPrefs);
   const chapterComments = $derived(exploreChap?.kind === 'novel' ? paragraphComments(exploreChap.html) : []);
   const savedOnline = $derived($vbookReading?.saved.some(saved =>
     saved.extension === exploreTarget?.id && saved.url === (savedBookUrl || exploreDetail?.url || bookAddress)) ?? false);
@@ -3333,7 +3334,7 @@
   <h2 id="online-reader-options-title">Tùy chọn đọc</h2>
   <ReaderDisplayFields comic={exploreChap?.kind === 'comic'} />
   <div class="dialog-actions">
-    <button class="button" type="button" onclick={() => readerPrefs.set({ ...defaultReaderPrefs })}>Mặc định</button>
+    <button class="button" type="button" onclick={() => (exploreChap?.kind === 'comic' ? comicPrefs : readerPrefs).set({ ...defaultReaderPrefs })}>Mặc định</button>
     <button class="button primary" type="button" onclick={() => chapterOptions.close()}>Xong</button>
   </div>
 </dialog>
@@ -3758,16 +3759,16 @@
   {:else}
     {@const canFullscreen = exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic'}
     <div class="online-reader reader-paper" class:reader-immersive={fullscreen.enabled} class:short-reader={shortMode}
-          data-paper={$readerPrefs.paper} data-width={$readerPrefs.width} data-font={$readerPrefs.font}
-    data-fullscreen-scrollbar={$readerPrefs.fullscreenScrollbar}
-    style:--reader-weight={$readerPrefs.weight} style:--reader-letter-spacing={$readerPrefs.letterSpacing + 'px'}
-    style:--reader-page-gutter={$readerPrefs.gutter + 'px'}
-      data-comic-width={$readerPrefs.comicWidth}
-      style:--comic-gap={$readerPrefs.comicGap + 'px'}
-      style:--reader-size={$readerPrefs.size + 'px'} style:--reader-spacing={$readerPrefs.line}
-      style:--reader-align={$readerPrefs.align} style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'}
-      style:--reader-indent={$readerPrefs.indent + 'em'}>
-      {#if fullscreen.enabled && !fullscreen.controls && $readerPrefs.miniHeader}
+          data-paper={comicAppearance.paper} data-width={comicAppearance.width} data-font={comicAppearance.font}
+    data-fullscreen-scrollbar={comicAppearance.fullscreenScrollbar}
+    style:--reader-weight={comicAppearance.weight} style:--reader-letter-spacing={comicAppearance.letterSpacing + 'px'}
+    style:--reader-page-gutter={comicAppearance.gutter + 'px'}
+      data-comic-width={comicAppearance.comicWidth}
+      style:--comic-gap={comicAppearance.comicGap + 'px'}
+      style:--reader-size={comicAppearance.size + 'px'} style:--reader-spacing={comicAppearance.line}
+      style:--reader-align={comicAppearance.align} style:--reader-paragraph-gap={comicAppearance.paragraph + 'em'}
+      style:--reader-indent={comicAppearance.indent + 'em'}>
+      {#if fullscreen.enabled && !fullscreen.controls && comicAppearance.miniHeader}
         <ReaderMiniHeader book={exploreDetail?.name && displayed(exploreDetail.name)} title={displayed(chapterTitle)} progress={readProgress + '%'} />
       {/if}
       <header class="chapter-toolbar" hidden={fullscreen.enabled && !fullscreen.controls}

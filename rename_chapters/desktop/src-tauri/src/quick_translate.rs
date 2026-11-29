@@ -812,6 +812,80 @@ pub async fn quick_term_meanings(
     .map_err(|error| error.to_string())?
 }
 
+pub(crate) fn runner_translate(
+    app: &AppHandle, book: Option<&str>, args: &serde_json::Value,
+) -> Result<serde_json::Value, novel_studio_core::CoreError> {
+    let Some(text) = args["text"].as_str().filter(|s| s.len() <= 256 * 1024) else {
+        return Ok(serde_json::Value::Null);
+    };
+    if text.is_empty() {
+        return Ok(serde_json::json!({"translateText": ""}));
+    }
+    let extras = &args["extras"];
+    let (dictionary, mut policy, overlay) = quick_context(app, book)?;
+    let person = extras["person_name"] == true;
+    // Immersive Translate uses ner:true to match names from the QT dictionary.
+    let legacy_ner = extras["ner"] == true && args["to"] == "hv";
+    let name_lookup = legacy_ner || extras["ner"].as_i64() == Some(0);
+    if extras["convert_simplified"] == true && !legacy_ner {
+        let converted = if policy.simplify {
+            novel_studio_core::translate::quick::simplified_chinese(text)
+        } else {
+            text.to_owned()
+        };
+        return Ok(serde_json::json!({"translateText": converted}));
+    }
+    if extras["convert_simplified"] == false {
+        policy.simplify = false;
+    }
+    if extras.get("ner").is_some() && !name_lookup {
+        return Ok(serde_json::Value::Null);
+    }
+    if name_lookup {
+        policy.names_first = true;
+    }
+    policy.han_viet_only = person || (!name_lookup && args["to"] == "hv");
+    if extras["chapter_name"] == true {
+        policy.by_sentence = false;
+    }
+    let first = extras["first_capitalize"].as_bool()
+        .unwrap_or(extras["chapter_name"] == true || extras["first_line_chapter_name"] == true);
+    let (translated, segments) = dictionary.translate_with_segments(
+        text, policy, (!overlay.is_empty()).then_some(&overlay), first, person,
+    )?;
+    Ok(serde_json::json!({"translateText": translated, "translated": translated, "segments": segments}))
+}
+
+pub(crate) fn runner_dictionary(
+    app: &AppHandle, book: Option<&str>, name: &str, args: &serde_json::Value,
+) -> Result<serde_json::Value, novel_studio_core::CoreError> {
+    if name == "qt_translate" {
+        return runner_translate(app, book, &serde_json::json!({
+            "text": args["text"], "to": args["to"], "extras": args
+        }));
+    }
+    let kind = match name {
+        "get_qt_names" => "names",
+        "get_qt_viet_phrases" => "phrases",
+        _ => return Ok(serde_json::json!({"error":"tool_unavailable"})),
+    };
+    let settings = prepared_settings(&settings_path(app)?)?;
+    let query = args["query"].as_str().or_else(|| args["keyword"].as_str()).unwrap_or_default();
+    let offset = args["offset"].as_u64().unwrap_or(0).min(100_000) as usize;
+    let limit = args["limit"].as_u64().unwrap_or(50).clamp(1, 100) as usize;
+    let rows = book.and_then(|key| settings.book_edits.get(key)).and_then(|entry| entry.get(kind));
+    let mut matches = rows.into_iter().flat_map(|entries| entries.iter())
+        .filter(|(word, trans)| word.contains(query) || trans.contains(query)).skip(offset);
+    let items: Vec<_> = matches.by_ref().take(limit).map(|(word, trans)| serde_json::json!({"word":word,"trans":trans})).collect();
+    let next = matches.next().map(|_| offset + items.len());
+    let entries: std::collections::BTreeMap<_, _> = items.iter()
+        .filter_map(|item| Some((item["word"].as_str()?, item["trans"].as_str()?)))
+        .collect();
+    let mut response = serde_json::json!({"items":items,"next_offset":next});
+    response[kind] = serde_json::to_value(entries)?;
+    Ok(response)
+}
+
 pub(crate) struct QuickExportContext {
     dictionary: Arc<QuickDictionary>,
     policy: QuickPolicy,

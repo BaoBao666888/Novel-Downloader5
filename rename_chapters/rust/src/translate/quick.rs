@@ -8,7 +8,7 @@ use crate::{CoreError, text_encoding::decode_txt_bytes};
 
 use super::{
     quick_rules::{BUILTIN_RULES, Rule, is_number_start},
-    simplified::{original_range, simplify},
+    simplified::{original_range, simplify, visit_conversion},
 };
 
 const MAX_DICTIONARY_BYTES: u64 = 384 * 1024 * 1024;
@@ -68,6 +68,10 @@ struct Words {
 }
 
 pub const MEANING_SEPARATORS: [char; 4] = ['/', '|', '\\', '¦'];
+
+pub fn simplified_chinese(text: &str) -> String {
+    simplify(text).into_owned()
+}
 
 pub fn first_meaning(value: &str) -> &str {
     value
@@ -393,7 +397,89 @@ impl QuickDictionary {
         policy: QuickPolicy,
         scope: Option<&Self>,
     ) -> Result<String, CoreError> {
-        self.render(text, policy, scope, None)
+        self.render(text, policy, scope, true, None)
+    }
+
+    pub fn translate_with_segments(
+        &self,
+        text: &str,
+        policy: QuickPolicy,
+        scope: Option<&Self>,
+        first_capitalize: bool,
+        person_name: bool,
+    ) -> Result<(String, Vec<QuickSegment>), CoreError> {
+        let mut trace = Vec::new();
+        let normalized = if text.contains('\r') {
+            std::borrow::Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+        } else {
+            std::borrow::Cow::Borrowed(text)
+        };
+        let translated = self.render(&normalized, policy, scope, first_capitalize, Some(&mut trace))?;
+        let translated = if person_name {
+            capitalize_name(&translated)
+        } else {
+            translated
+        };
+        let mut original = Vec::new();
+        let mut offset = 0;
+        let mut input = text.chars().peekable();
+        for (byte, _) in normalized.char_indices() {
+            original.push((byte, offset));
+            let Some(ch) = input.next() else { break; };
+            offset += ch.len_utf16();
+            if ch == '\r' && input.peek() == Some(&'\n') {
+                input.next();
+                offset += 1;
+            }
+        }
+        original.push((normalized.len(), offset));
+        let mut origins = Vec::new();
+        if policy.simplify {
+            let mut converted = 0;
+            visit_conversion(&normalized, |start, source, replacement| {
+                let end = converted + replacement.len();
+                if source.chars().count() == replacement.chars().count() {
+                    origins.extend(source.char_indices().zip(replacement.char_indices()).map(
+                        |((from, ch), (to, piece))| (converted + to, converted + to + piece.len_utf8(), start + from, start + from + ch.len_utf8()),
+                    ));
+                } else {
+                    origins.push((converted, end, start, start + source.len()));
+                }
+                converted = end;
+            });
+        }
+        let source_index = |byte| original.binary_search_by_key(&byte, |&(pos, _)| pos).ok().map(|i| original[i].1);
+        let mut target = Vec::new();
+        let mut offset = 0;
+        for ch in translated.chars() {
+            let end = offset + ch.len_utf16();
+            if significant(ch) {
+                target.push((offset, end));
+            }
+            offset = end;
+        }
+        if trace.last().map_or(0, |part| part.target.end) != target.len() {
+            return Ok((translated, Vec::new()));
+        }
+        let segments = trace.into_iter().filter_map(|part| {
+            let (from, to) = if policy.simplify {
+                let first = origins.partition_point(|&(_, end, _, _)| end <= part.source.start);
+                let end = origins.partition_point(|&(start, _, _, _)| start < part.source.end);
+                (origins.get(first)?.2, origins.get(end.checked_sub(1)?)?.3)
+            } else {
+                (part.source.start, part.source.end)
+            };
+            let src_start = source_index(from)?;
+            let trans_start = target[part.target.start].0;
+            Some(QuickSegment {
+                src_start,
+                src_len: source_index(to)? - src_start,
+                trans_start,
+                trans_len: target[part.target.end - 1].1 - trans_start,
+                kind: part.kind,
+            })
+        }).collect();
+        Ok((translated, segments))
     }
 
     pub fn selection_match(
@@ -431,7 +517,7 @@ impl QuickDictionary {
             end += 1;
         }
         let mut trace = Vec::new();
-        let translated = self.render(paragraph, policy, scope, Some(&mut trace))?;
+        let translated = self.render(paragraph, policy, scope, true, Some(&mut trace))?;
         if key(&translated) != key(displayed)
             || trace.last().map_or(0, |part| part.target.end) != marks.len()
         {
@@ -565,6 +651,7 @@ impl QuickDictionary {
         text: &str,
         policy: QuickPolicy,
         scope: Option<&Self>,
+        first_capitalize: bool,
         trace: Option<&mut Vec<TracePart>>,
     ) -> Result<String, CoreError> {
         let normalized = if text.contains('\r') {
@@ -600,6 +687,7 @@ impl QuickDictionary {
         };
         let matches = Matcher {
             tables,
+            kinds: if policy.names_first { [2, 1, 4, 3] } else { [1, 2, 4, 3] },
             max_phrase: policy.max_phrase.clamp(1, 80),
         };
         let rules = if policy.personal_first {
@@ -639,13 +727,14 @@ impl QuickDictionary {
                 matches.render(fragment, &mut render, use_rules.then_some(rules))?;
             }
         }
-        Ok(super::text::normalize_qt_display_text(&render.text))
+        Ok(super::text::normalize_qt_display_text(&render.text, first_capitalize))
     }
 }
 
 type WordTables<'a> = [[Option<&'a Words>; 2]; 4];
 
 struct Matcher<'a> {
+    kinds: [u8; 4],
     tables: WordTables<'a>,
     max_phrase: usize,
 }
@@ -681,7 +770,7 @@ impl Matcher<'_> {
                 found.map(|(len, value)| (start, start + len, value))
             }) {
                 self.words(&text[..start], output, &self.tables)?;
-                output.emit(&text[start..end], &value)?;
+                output.emit(&text[start..end], &value, 5)?;
                 text = &text[end..];
             }
         }
@@ -724,7 +813,7 @@ impl Matcher<'_> {
             best
         }) {
             self.words(&text[..start], output, next)?;
-            output.emit(&text[start..end], value)?;
+            output.emit(&text[start..end], value, self.kinds[self.tables.len() - tables.len()])?;
             text = &text[end..];
         }
         self.words(text, output, next)
@@ -741,7 +830,34 @@ pub struct QuickSelection {
     pub target_end: usize,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickSegment {
+    src_start: usize,
+    src_len: usize,
+    trans_start: usize,
+    trans_len: usize,
+    #[serde(rename = "type")]
+    kind: u8,
+}
+
+fn capitalize_name(text: &str) -> String {
+    let mut start = true;
+    let mut result = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if start && ch.is_alphabetic() {
+            result.extend(ch.to_uppercase());
+            start = false;
+        } else {
+            result.push(ch);
+            start = ch.is_whitespace() || ch == '-';
+        }
+    }
+    result
+}
+
 struct TracePart {
+    kind: u8,
     source: Range<usize>,
     target: Range<usize>,
 }
@@ -773,7 +889,7 @@ impl Output<'_> {
         Ok(())
     }
 
-    fn record(&mut self, original: &str, piece: &str) {
+    fn record(&mut self, original: &str, piece: &str, kind: u8) {
         if let Some(trace) = self.trace.as_mut() {
             let length = piece.chars().filter(|&ch| significant(ch)).count();
             if length == 0 {
@@ -783,14 +899,15 @@ impl Output<'_> {
             let start = self.significant_len;
             self.significant_len += length;
             trace.push(TracePart {
+                kind,
                 source: source..source + original.len(),
                 target: start..self.significant_len,
             });
         }
     }
 
-    fn emit(&mut self, original: &str, piece: &str) -> Result<(), CoreError> {
-        self.record(original, piece);
+    fn emit(&mut self, original: &str, piece: &str, kind: u8) -> Result<(), CoreError> {
+        self.record(original, piece, kind);
         if !piece.is_empty() {
             if self.translated || self.text.ends_with(|ch: char| ch.is_ascii_alphanumeric()) {
                 self.text.push(' ');
@@ -805,7 +922,7 @@ impl Output<'_> {
         if self.trace.is_some() {
             for (offset, ch) in piece.char_indices() {
                 let text = &piece[offset..offset + ch.len_utf8()];
-                self.record(text, text);
+                self.record(text, text, 0);
             }
         }
         if !piece.is_empty() {
@@ -822,6 +939,24 @@ impl Output<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qt_bridge_segments_follow_javascript_utf16_offsets() {
+        let mut dictionary = QuickDictionary::default();
+        dictionary.add_entry(WordKind::Name, "张三", "Trương Tam", false, false).unwrap();
+        dictionary.add_entry(WordKind::Phrase, "你好", "xin chào", false, false).unwrap();
+        let source = "  🌙\r\n張三，你好！";
+        let (translated, segments) = dictionary.translate_with_segments(
+            source, QuickPolicy::default(), None, false, false,
+        ).unwrap();
+        let name = segments.iter().find(|segment| segment.kind == 2).unwrap();
+        assert_eq!(name.src_start, 6);
+        assert_eq!(name.src_len, 2);
+        let result = translated.encode_utf16().collect::<Vec<_>>();
+        assert_eq!(String::from_utf16(&result[name.trans_start..name.trans_start + name.trans_len]).unwrap(), "Trương Tam");
+        assert!(segments.iter().any(|segment| segment.kind == 1));
+        assert!(dictionary.translate_with_segments("你好", QuickPolicy::default(), None, false, false).unwrap().0.starts_with("xin"));
+    }
 
     #[test]
     fn han_viet_only_uses_readings_and_keeps_qt_punctuation() {

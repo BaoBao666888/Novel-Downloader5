@@ -226,6 +226,14 @@ pub fn read_chapter(
     limit: usize,
 ) -> Result<(String, String, bool), CoreError> {
     let mut archive = ZipArchive::new(File::open(path)?)?;
+    read_archived_chapter(&mut archive, zip_index, limit)
+}
+
+pub(crate) fn read_archived_chapter(
+    archive: &mut ZipArchive<File>,
+    zip_index: usize,
+    limit: usize,
+) -> Result<(String, String, bool), CoreError> {
     {
         let file = archive.by_index_raw(zip_index)?;
         let norm = safe_member_name(&file)?;
@@ -233,7 +241,7 @@ pub fn read_chapter(
             return Err("Mục này không phải nội dung chương HTML/XHTML hợp lệ.".into());
         }
     }
-    let (bytes, truncated) = read_member(&mut archive, zip_index, limit)?;
+    let (bytes, truncated) = read_member(archive, zip_index, limit)?;
     let (raw_html, encoding) = decode_zip_text(&bytes, truncated);
     let plain = html_to_plain_text(&raw_html);
     Ok((plain, encoding, truncated))

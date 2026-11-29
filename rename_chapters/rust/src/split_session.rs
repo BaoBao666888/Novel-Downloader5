@@ -269,7 +269,21 @@ impl SplitSession {
         interpreter: Option<&Path>,
     ) -> Result<Self, CoreError> {
         let source_sha256 = sha256_file(file)?;
-        let (content, points) = match_file(file, pattern, position, interpreter)?;
+        let is_txt = file.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
+        let (content, points) = if pattern.is_empty() || !is_txt {
+            let (content, points) = crate::library::split_document(file)?;
+            if pattern.is_empty() {
+                let points = if points.is_empty() && !content.trim().is_empty() { vec![0] } else { points };
+                (content, points)
+            } else {
+                let mut stage = tempfile::NamedTempFile::new()?;
+                stage.write_all(content.as_bytes())?;
+                stage.flush()?;
+                match_file(stage.path(), pattern, position, interpreter)?
+            }
+        } else {
+            match_file(file, pattern, position, interpreter)?
+        };
         Self::from_text(file.to_path_buf(), source_sha256, content, &points).map_err(
             |err| match err {
                 SplitError::NoMatches => crate::split::NO_MATCHES.into(),
@@ -660,6 +674,31 @@ impl SplitSession {
         hits
     }
 
+    pub fn save_library_zip(&self, parent: &Path, mode: PrefaceMode) -> Result<PathBuf, CoreError> {
+        if sha256_file(&self.source_path)? != self.source_sha256 {
+            return Err("Tệp nguồn đã đổi. Hãy xem trước lại.".into());
+        }
+        fs::create_dir_all(parent)?;
+        let mut file = tempfile::Builder::new().prefix("chuong-").suffix(".zip").tempfile_in(parent)?;
+        {
+            let mut zip = zip::ZipWriter::new(file.as_file_mut());
+            let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let mut index = 0;
+            for (_, boundary, end) in self.effective_ranges(mode) {
+                let text = self.content[boundary.start_byte..end].trim();
+                if text.is_empty() { continue; }
+                index += 1;
+                zip.start_file(format!("{index:05}/{}.txt",
+                    crate::vbook::download::sanitize_entry_title(&boundary.title, index)), options)?;
+                zip.write_all(text.as_bytes())?;
+            }
+            if index == 0 { return Err("Chưa có nội dung chương để lưu.".into()); }
+            zip.finish()?;
+        }
+        file.as_file().sync_all()?;
+        Ok(file.keep().map_err(|error| error.error)?.1)
+    }
+
     pub fn execute(
         &self,
         output_dir: &Path,
@@ -754,6 +793,35 @@ impl SplitSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reviewed_markdown_stays_available_and_splits_into_readable_chapters() {
+        use crate::library::{BookProfile, Library, ReadCache, ReviewedBook};
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("test.md");
+        let directory = root.path().join("vbook-saved");
+        fs::create_dir(&directory).unwrap();
+        fs::write(&source, "# Chương 1 🚀\n\nMột nội dung.\n\n# Chương 2\n\nHai nội dung.").unwrap();
+        let library = Library::new(root.path().to_owned());
+        let imported = library.import_reviewed(vec![ReviewedBook {
+            path: source.clone(), title: "Hai chương".into(), profile: BookProfile::default(), edit_on_open: true,
+        }], Some(&directory)).unwrap();
+        assert!(imported.entries[0].edit_on_open);
+        let copy = library.lookup_path(imported.ids[0]).unwrap();
+        fs::remove_file(source).unwrap();
+        let session = SplitSession::from_regex(&copy, OsStr::new(""), None, None).unwrap();
+        let archive = session.save_library_zip(&directory, PrefaceMode::Merge).unwrap();
+        let saved = library.import_reviewed(vec![ReviewedBook {
+            path: archive, title: "Bản đã chia".into(), profile: BookProfile::default(), edit_on_open: false,
+        }], None).unwrap();
+        let mut cache = ReadCache::default();
+        let first = library.read_chapter_cached(saved.ids[0], 0, &mut cache, None).unwrap();
+        assert_eq!(first.title, "Chương 1 🚀");
+        assert!(first.text.contains("Một nội dung."));
+        assert_eq!(first.total_chapters, 2);
+        library.remove_storage_book(imported.ids[0]).unwrap();
+        assert!(!copy.exists());
+    }
 
     #[test]
     fn renders_split_filename_with_python_parity() {

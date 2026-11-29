@@ -205,18 +205,18 @@ static PERMISSIONS_LOCK: Mutex<()> = Mutex::new(());
 type Permissions = std::collections::BTreeSet<String>;
 
 fn read_permissions(path: &std::path::Path) -> Result<Permissions, CoreError> {
-    use vbook::ai_tools::{BOOK_TOOLS, LIBRARY_TOOLS};
+    use vbook::ai_tools::{BOOK_TOOLS, LIBRARY_TOOLS, TRANSLATION_TOOLS};
     let mut permissions = match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice::<Permissions>(&bytes)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => BOOK_TOOLS
             .iter()
-            .chain(LIBRARY_TOOLS)
+            .chain(LIBRARY_TOOLS).chain(TRANSLATION_TOOLS)
             .map(|tool| (*tool).to_owned())
             .collect(),
         Err(error) => return Err(error.into()),
     };
     permissions.retain(|tool| {
-        BOOK_TOOLS.contains(&tool.as_str()) || LIBRARY_TOOLS.contains(&tool.as_str())
+        BOOK_TOOLS.contains(&tool.as_str()) || LIBRARY_TOOLS.contains(&tool.as_str()) || TRANSLATION_TOOLS.contains(&tool.as_str())
     });
     Ok(permissions)
 }
@@ -233,8 +233,8 @@ pub fn set_ai_tool_permission(
     tool: String,
     enabled: bool,
 ) -> Result<Permissions, String> {
-    use vbook::ai_tools::{BOOK_TOOLS, LIBRARY_TOOLS};
-    if !BOOK_TOOLS.contains(&tool.as_str()) && !LIBRARY_TOOLS.contains(&tool.as_str()) {
+    use vbook::ai_tools::{BOOK_TOOLS, LIBRARY_TOOLS, TRANSLATION_TOOLS};
+    if !BOOK_TOOLS.contains(&tool.as_str()) && !LIBRARY_TOOLS.contains(&tool.as_str()) && !TRANSLATION_TOOLS.contains(&tool.as_str()) {
         return Err("Công cụ AI này chưa có.".into());
     }
     let _lock = PERMISSIONS_LOCK
@@ -256,15 +256,20 @@ pub(crate) fn tool_set(
     context: Option<ReaderAiContext>,
     allow_library: bool,
 ) -> Result<Option<vbook::ai_tools::AiToolSet>, CoreError> {
-    use vbook::ai_tools::{AiToolSet, BOOK_TOOLS, LIBRARY_TOOLS};
+    use vbook::ai_tools::{AiToolSet, BOOK_TOOLS, LIBRARY_TOOLS, TRANSLATION_TOOLS};
     let permissions = read_permissions(&crate::app_storage::root(&app)?.join(PERMISSIONS_FILE))?;
     let have_book = context.is_some() && BOOK_TOOLS.iter().any(|tool| permissions.contains(*tool));
     let have_library =
         allow_library && LIBRARY_TOOLS.iter().any(|tool| permissions.contains(*tool));
-    if !have_book && !have_library {
+    let have_translation = TRANSLATION_TOOLS.iter().any(|tool| permissions.contains(*tool));
+    let book_key = context.as_ref().map(|context| match &context.book {
+        ReaderBook::Local { id, .. } => format!("local:{id}"),
+        ReaderBook::Online { extension, book, .. } => json!([extension, book]).to_string(),
+    });
+    if !have_book && !have_library && !have_translation {
         return Ok(None);
     }
-    let book = if have_book {
+    let book = if have_book || (have_translation && book_key.is_some()) {
         context
             .map(|context| context.tools(app.clone()))
             .transpose()?
@@ -272,6 +277,12 @@ pub(crate) fn tool_set(
         None
     };
     let mut tools = AiToolSet::new(book, permissions);
+    if have_translation {
+        let app = app.clone();
+        tools = tools.with_translation(move |name, args| {
+            crate::quick_translate::runner_dictionary(&app, book_key.as_deref(), name, args)
+        });
+    }
     if have_library {
         tools = tools.with_library(move |name, args| library_tool(&app, name, args));
     }

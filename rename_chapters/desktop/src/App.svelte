@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StudioFontSettings from './StudioFontSettings.svelte';
   import { ensureMediaRuntime, mediaRuntimeConsent, mediaRuntimeProgress, respondMediaRuntimeConsent } from './media-runtime';
   import { checkAppUpdate, installAppUpdate, type AppUpdateStatus } from './studio';
   import ReaderAccessDialog from './ReaderAccessDialog.svelte';
@@ -28,6 +29,7 @@
   import StorageLocationSettings from './StorageLocationSettings.svelte';
   import ReaderWebSettings from './ReaderWebSettings.svelte';
   import SettingsServices from './SettingsServices.svelte';
+  import type { LibraryItem } from './studio';
   import SplitWorkbench from './SplitWorkbench.svelte';
   import TextToolsWorkbench from './TextToolsWorkbench.svelte';
   import TranslateWorkbench from './TranslateWorkbench.svelte';
@@ -80,6 +82,7 @@
   let storageBack: { area: Area; tool: LibraryTool } = { area: 'library', tool: 'library' };
   let recovery: ReturnType<typeof LegacyRecoveryDialog>;
   let library = $state<ReturnType<typeof LibraryWorkbench>>();
+  let splitWorkbench = $state<ReturnType<typeof SplitWorkbench>>();
   let recoveredWiki = $state<{ account: string }>();
   let online = $state<ReturnType<typeof VBookExtensionsWorkbench>>();
 
@@ -322,6 +325,21 @@
       visited = new Set(visited).add(next);
     }
     window.scrollTo(0, 0);
+  }
+
+  async function splitImportedBook(book: LibraryItem) {
+    if (busy) return;
+    changeArea('edit');
+    changeEditTool('split');
+    await tick();
+    await splitWorkbench?.openBook(book);
+  }
+
+  async function readSplitBook(id: number) {
+    changeArea('library');
+    changeLibraryTool('library');
+    await tick();
+    await library?.readNewBook(id);
   }
 
   function changedRules() {
@@ -680,7 +698,7 @@
     </nav>
   {/if}
   {#if visited.has('library')}
-    <div hidden={mode !== 'library'}><LibraryWorkbench bind:this={library} onRecover={() => recovery.open()} onOpenOnline={resumeReading} onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
+    <div hidden={mode !== 'library'}><LibraryWorkbench onSplit={splitImportedBook} bind:this={library} onRecover={() => recovery.open()} onOpenOnline={resumeReading} onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
       onFullscreenChange={(enabled) => (readerFullscreen = enabled)} onTranslationSettings={() => showSettings('translation')} /></div>
   {/if}
   {#if visited.has('vbook')}
@@ -692,7 +710,7 @@
     <ReaderStorageWorkbench onBack={backFromStorage} />
   {/if}
   {#if visited.has('split')}
-    <div hidden={mode !== 'split'}><SplitWorkbench {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
+    <div hidden={mode !== 'split'}><SplitWorkbench bind:this={splitWorkbench} onReadBook={readSplitBook} {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
   {/if}
   {#if visited.has('text')}
     <div hidden={mode !== 'text'}><TextToolsWorkbench bind:this={textWorkbench} active={mode === 'text'} {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
@@ -788,6 +806,7 @@
   {/if}
 
   {:else if settingsGroup === 'appearance'}
+  <StudioFontSettings />
   <section class="settings-section">
     <h2>{t('settings.section_appearance')}</h2>
     <div class="settings-grid">

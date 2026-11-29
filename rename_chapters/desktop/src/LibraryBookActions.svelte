@@ -19,12 +19,14 @@
   } from './studio';
   import { toast } from './toasts';
 
-  let { active, onUpdate, onCover, onOnline, displayTitle, displayAuthor }: {
+  let { active, onUpdate, onCover, onOnline, onSplit, onRead, displayTitle, displayAuthor }: {
     active: boolean;
     displayTitle: (value: string) => string;
     displayAuthor: (value: string) => string;
     onUpdate: (books: LibraryItem[]) => void;
     onCover: () => void;
+    onSplit: (book: LibraryItem) => void;
+    onRead: (id: number) => void;
     onOnline: (visit: OnlineVisit, action: ShelfAction) => void;
   } = $props();
   let menu = $state<HTMLDivElement>();
@@ -222,7 +224,17 @@
   {/if}
   <button role="menuitem" type="button" onclick={() => openDialog('categories')}>Thiết lập danh mục</button>
   <button role="menuitem" type="button" onclick={() => openDialog('edit')}>Chỉnh sửa thông tin</button>
-  {#if selected?.type === 'file'}<button role="menuitem" type="button" onclick={cover}>Đổi ảnh bìa</button>{/if}
+  {#if selected?.type === 'file'}
+    {#if selected.entry.edit_on_open}
+      <button role="menuitem" type="button" onclick={() => withBook(async book => {
+        if (book.type === 'file') onRead(book.entry.id);
+      })}>Đọc tệp gốc</button>
+    {/if}
+    <button role="menuitem" type="button" onclick={() => withBook(async book => {
+      if (book.type === 'file') onSplit(book.entry);
+    })}>Chia chương</button>
+    <button role="menuitem" type="button" onclick={cover}>Đổi ảnh bìa</button>
+  {/if}
   <button role="menuitem" type="button" onclick={shortcut}>{selected?.entry.profile?.shortcut ? 'Bỏ lối tắt' : 'Thêm lối tắt'}</button>
   {#if selected?.type === 'file' || !['audio', 'video'].includes(selected?.entry.contentType ?? '')}
     <button role="menuitem" type="button" onclick={() => transfer('download')}>Tải xuống</button>

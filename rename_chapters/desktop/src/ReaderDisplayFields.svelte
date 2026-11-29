@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { readerPrefs } from './reader-preferences';
+  import { presentation, type ReaderDisplayKind } from './reader-preferences';
 
-  let { comic = false, both = false }: { comic?: boolean; both?: boolean } = $props();
+  const { kind = 'novel', comic = false }: { kind?: ReaderDisplayKind; comic?: boolean } = $props();
+  const selected = $derived(comic ? 'comic' : kind);
+  const readerPrefs = $derived(presentation[selected]);
   const papers = [
     { id: 'app', label: 'Theo app' }, { id: 'white', label: 'Giấy trắng' }, { id: 'sepia', label: 'Giấy ấm' },
     { id: 'night', label: 'Ban đêm' }, { id: 'oled', label: 'Đen' },
   ] as const;
 </script>
 
+{#if selected !== 'comic'}
 <div class="reader-paper reader-preview" data-paper={$readerPrefs.paper} data-font={$readerPrefs.font}
   style:--reader-size={$readerPrefs.size + 'px'} style:--reader-spacing={$readerPrefs.line}
   style:--reader-paragraph-gap={$readerPrefs.paragraph + 'em'} style:--reader-align={$readerPrefs.align}
@@ -19,8 +22,9 @@
     <span class="reader-paragraph">Ở bờ bên kia, người đưa đò đã mở dây neo.</span>
   </div>
 </div>
+{/if}
 <div class="settings-grid reader-display-fields">
-  {#if comic || both}
+  {#if selected === 'comic'}
     <h3>Trang tranh</h3>
     <label class="settings-field">Khổ ảnh
       <select bind:value={$readerPrefs.comicWidth}>
@@ -31,10 +35,10 @@
       <input type="range" min="0" max="20" class="studio-range" style:--range-fill={((($readerPrefs.comicGap - 0) / (20 - 0)) * 100) + '%'} bind:value={$readerPrefs.comicGap} />
     </label>
   {/if}
-  {#if !comic || both}
+  {#if selected !== 'comic'}
     <h3>Văn bản</h3>
     <label class="settings-field">Kiểu chữ
-      <select bind:value={$readerPrefs.font}><option value="serif">Có chân</option><option value="sans">Không chân</option><option value="mono">Chữ đều</option></select>
+      <select bind:value={$readerPrefs.font}><option value="serif">Có chân</option><option value="sans">Không chân</option><option value="mono">Chữ đều</option><option value="noto-serif">Noto Serif</option><option value="noto-sans">Noto Sans</option></select>
     </label>
     <label class="settings-field">Canh chữ
       <select bind:value={$readerPrefs.align}><option value="start">Trái</option><option value="justify">Đều hai bên</option><option value="center">Giữa</option><option value="end">Phải</option></select>
@@ -79,6 +83,7 @@
       </label>
     {/each}
   </fieldset>
+  {#if selected === 'comic' || selected === 'novel'}
   <label class="reader-display-toggle">
     <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.miniHeader} />
     Thanh thông tin khi đọc toàn màn hình
@@ -87,6 +92,7 @@
     <input type="checkbox" role="switch" class="preference-switch" bind:checked={$readerPrefs.fullscreenScrollbar} />
     Thanh cuộn khi đọc toàn màn hình
   </label>
+  {/if}
 </div>
 
 <style>

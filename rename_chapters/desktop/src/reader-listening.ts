@@ -113,14 +113,25 @@ export function extensionSpeechMode(extension: { config_schema: Record<string, u
 export function extensionSpeechLimits(extension?: {
   config_schema: Record<string, unknown>; user_config: Record<string, unknown>;
 }) {
-  const configured = (key: string) => {
+  const setting = (key: string) => {
     const declared = extension?.config_schema[key];
-    const value = extension?.user_config[key] ??
+    return extension?.user_config[key] ??
       (declared && typeof declared === 'object' && 'default' in declared ? declared.default : declared);
+  };
+  const configured = (key: string) => {
+    const value = setting(key);
     return typeof value === 'number' || typeof value === 'string' && value.trim() ? Number(value) : NaN;
   };
   const max = configured('max_length');
-  return { max: Number.isFinite(max) && max > 0 ? Math.floor(max) : 1000, preload: configured('preload_size') !== 0 };
+  const preload = configured('preload_size');
+  const ahead = Number.isFinite(preload) ? Math.max(0, Math.min(8, Math.floor(preload))) : 1;
+  const parallel = setting('preload_parallel');
+  return {
+    max: Number.isFinite(max) && max > 0 ? Math.floor(max) : 1000,
+    preload: ahead > 0,
+    ahead,
+    parallel: parallel === true || parallel === 'true',
+  };
 }
 
 export function forgetListeningBook(book: string) {

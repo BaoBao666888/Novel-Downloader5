@@ -106,6 +106,42 @@ pub async fn import_library(window: Window) -> Result<Option<library::ImportResu
 }
 
 #[tauri::command]
+pub async fn pick_library_import(window: Window) -> Result<Vec<PathBuf>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Chọn sách để nhập")
+            .add_filter("Sách và tài liệu", library::BOOK_EXTENSIONS)
+            .blocking_pick_files()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|file| file.into_path().map_err(|err| err.to_string()))
+            .collect()
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn import_library_review(
+    app: AppHandle,
+    books: Vec<library::ReviewedBook>,
+) -> Result<library::ReviewedImport, String> {
+    run(app.clone(), move |library, _| {
+        let root = library_workspace_dir(&app)?;
+        let folder = root.join("vbook-saved");
+        if !crate::reader_cache::safe_subdir(&root, &folder) {
+            return Err("Thư mục lưu sách không hợp lệ.".into());
+        }
+        fs::create_dir_all(&folder)?;
+        library.import_reviewed(books, Some(&folder))
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn import_library_paths(
     app: AppHandle,
     paths: Vec<String>,

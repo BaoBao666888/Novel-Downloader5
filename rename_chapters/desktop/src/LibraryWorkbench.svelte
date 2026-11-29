@@ -24,6 +24,7 @@
   import BookCover from './BookCover.svelte';
   import { longPress } from './long-press';
   import LibraryBookActions, { type ShelfAction, type ShelfBook } from './LibraryBookActions.svelte';
+  import LibraryImportReview from './LibraryImportReview.svelte';
   import Skeleton from './Skeleton.svelte';
   import { historyKey, vbookReading, type OnlineVisit } from './reader-history';
   import { toast } from './toasts';
@@ -37,7 +38,7 @@
     getReaderGlobalDicts,
     getReaderNameSets,
     getReaderTranslationCacheStats,
-    importLibrary,
+    pickLibraryImport,
     importReaderNameSetText,
     libraryOverview,
     listLibraryBookmarks,
@@ -79,15 +80,17 @@
   import { translate, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
 
-  let { locale = 'vi', active, onFullscreenChange, onTranslationSettings, onStorage, onOpenOnline, onRecover }: {
+  let { locale = 'vi', active, onFullscreenChange, onTranslationSettings, onStorage, onOpenOnline, onRecover, onSplit }: {
     locale?: AppLocale; active: boolean; onFullscreenChange: (enabled: boolean) => void;
     onTranslationSettings: () => void;
     onStorage: () => void;
     onRecover: () => void;
+    onSplit: (book: LibraryItem) => void;
     onOpenOnline: (visit: OnlineVisit, action?: ShelfAction) => void;
   } = $props();
   const t = (key: I18nKey, params?: Record<string, string | number>) => translate(locale, key, params);
 
+  let importReview: ReturnType<typeof LibraryImportReview>;
   let books = $state<LibraryItem[]>([]);
   let coverRevision = $state(0);
   let readerAiChat: ReturnType<typeof ReaderAiChat>;
@@ -270,8 +273,9 @@
   }
 
   function openShelfBook(book: ShelfBook) {
-    if (book.type === 'file') void openBook(book.entry.id);
-    else onOpenOnline(book.entry);
+    if (book.type === 'online') onOpenOnline(book.entry);
+    else if (book.entry.edit_on_open) onSplit(book.entry);
+    else void openBook(book.entry.id);
   }
   const filteredChapters = $derived.by(() => {
     const list = toc?.chapters ?? [];
@@ -550,17 +554,26 @@
     catalogError = '';
     message = '';
     try {
-      const result = await importLibrary();
-      if (result) {
-        books = result.entries;
-        if (result.added) query = '';
-        message = result.added ? `Đã thêm ${result.added} tệp.` : 'Các tệp đã có trong thư viện.';
-      }
+      const paths = await pickLibraryImport();
+      if (paths.length) importReview.open(paths);
     } catch (cause) {
       catalogError = String(cause);
     } finally {
       pending = null;
     }
+  }
+
+  function finishImport(entries: LibraryItem[], count: number, split?: LibraryItem) {
+    updateShelf(entries);
+    query = '';
+    shelfPage = 0;
+    message = `Đã thêm ${count} sách.`;
+    if (split) onSplit(split);
+  }
+
+  export async function readNewBook(id: number) {
+    await reload();
+    await openBook(id, true);
   }
 
   async function refreshBookDictionaries(bookId: number | null) {
@@ -589,7 +602,7 @@
     }
   }
 
-  async function openBook(id: number) {
+  async function openBook(id: number, fromStart = false) {
     if (pending) return;
     selected = id;
     toc = null;
@@ -611,7 +624,7 @@
       if (list.chapters.length > 0) {
         readMode = 'chapter';
         const savedBook = books.find((b) => b.id === id);
-        const target = Math.min(savedChapterIndex(id), list.chapters.length - 1);
+        const target = fromStart ? 0 : Math.min(savedChapterIndex(id), list.chapters.length - 1);
         const savedRatio =
           savedBook && savedBook.last_chapter === target ? (savedBook.last_read_ratio ?? 0) : 0;
         chapter = await readLibraryChapter(id, target);
@@ -2098,7 +2111,9 @@
   {/if}
 </dialog>
 
-<LibraryBookActions bind:this={bookActions} {active} onUpdate={updateShelf}
+<LibraryImportReview bind:this={importReview} onSaved={finishImport} />
+
+<LibraryBookActions {onSplit} onRead={(id) => void openBook(id)} bind:this={bookActions} {active} onUpdate={updateShelf}
   displayTitle={readerLabel} displayAuthor={readerAuthor} onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />
 
 <dialog id="library-bookmarks-dialog" class="modal-box modal-wide" bind:this={bookmarksDialog} aria-labelledby="library-bookmarks-title">

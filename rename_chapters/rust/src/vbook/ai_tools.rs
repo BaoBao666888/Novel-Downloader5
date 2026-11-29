@@ -312,12 +312,15 @@ pub const LIBRARY_TOOLS: &[&str] = &[
     "get_reading_stats",
 ];
 
+pub const TRANSLATION_TOOLS: &[&str] = &["qt_translate", "get_qt_names", "get_qt_viet_phrases"];
+
 type LibraryTool = Box<dyn Fn(&str, &Value) -> Result<Value, CoreError> + Send + Sync>;
 
 /// The same allowlist gates tool discovery, direct execution, and the localBook aliases.
 pub struct AiToolSet {
     book: Option<ReaderAiTools>,
     library: Option<LibraryTool>,
+    translation: Option<LibraryTool>,
     enabled: std::collections::BTreeSet<String>,
 }
 
@@ -326,6 +329,7 @@ impl AiToolSet {
         Self {
             book,
             library: None,
+            translation: None,
             enabled,
         }
     }
@@ -335,6 +339,13 @@ impl AiToolSet {
         execute: impl Fn(&str, &Value) -> Result<Value, CoreError> + Send + Sync + 'static,
     ) -> Self {
         self.library = Some(Box::new(execute));
+        self
+    }
+
+    pub fn with_translation(
+        mut self, execute: impl Fn(&str, &Value) -> Result<Value, CoreError> + Send + Sync + 'static,
+    ) -> Self {
+        self.translation = Some(Box::new(execute));
         self
     }
 
@@ -385,6 +396,16 @@ impl AiToolSet {
                 ),
             ]);
         }
+        if self.translation.is_some() {
+            tools.push(spec("qt_translate", "Translate Chinese offline using VietPhrase or Hán Việt.",
+                json!({"text":{"type":"STRING"},"to":{"type":"STRING","enum":["vp","hv"]},
+                    "person_name":{"type":"BOOLEAN"},"chapter_name":{"type":"BOOLEAN"}}), &["text"]));
+            if self.book.is_some() {
+                let fields = json!({"query":{"type":"STRING"},"offset":{"type":"INTEGER"},"limit":{"type":"INTEGER"}});
+                tools.push(spec("get_qt_names", "Read the current book's QT name entries.", fields.clone(), &[]));
+                tools.push(spec("get_qt_viet_phrases", "Read the current book's VietPhrase entries.", fields, &[]));
+            }
+        }
         tools.retain(|tool| {
             tool["name"]
                 .as_str()
@@ -395,6 +416,15 @@ impl AiToolSet {
 
     pub fn execute(&self, name: &str, args: &Value) -> Value {
         if self.enabled.contains(name) {
+            if TRANSLATION_TOOLS.contains(&name)
+                && (name == "qt_translate" || self.book.is_some())
+                && let Some(translate) = &self.translation
+            {
+                return match translate(name, args) {
+                    Ok(value) if !value.is_null() => value,
+                    _ => json!({"error":"translation_unavailable"}),
+                };
+            }
             if BOOK_TOOLS.contains(&name)
                 && let Some(book) = &self.book
             {

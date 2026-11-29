@@ -361,7 +361,7 @@ impl Workspace {
     pub fn select_text_file(&mut self, file: PathBuf) -> Result<String, String> {
         let metadata = fs::symlink_metadata(&file).map_err(|err| err.to_string())?;
         if !metadata.is_file() {
-            return Err("Hãy chọn một tệp văn bản .txt hợp lệ.".into());
+            return Err("Hãy chọn một tệp sách hợp lệ.".into());
         }
         let is_txt = file
             .extension()
@@ -591,12 +591,8 @@ impl Workspace {
         if !metadata.is_file() {
             return Err("Hãy chọn một tệp văn bản .txt hợp lệ.".into());
         }
-        let is_txt = file
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
-        if !is_txt {
-            return Err("Chỉ hỗ trợ chia tệp .txt.".into());
+        if !novel_studio_core::library::supports_book_path(&file) {
+            return Err("Hãy chọn tệp TXT, ZIP, EPUB, DOCX, HTML hoặc Markdown.".into());
         }
         let canonical = file.canonicalize().map_err(|err| err.to_string())?;
         let stem = canonical
@@ -653,13 +649,10 @@ impl Workspace {
         let file = self
             .split_file
             .as_ref()
-            .ok_or("Hãy chọn tệp .txt cần chia trước.")?;
-        if options.pattern.trim().is_empty() {
-            return Err("Hãy nhập biểu thức regex để tìm điểm chia.".into());
-        }
+            .ok_or("Hãy chọn tệp sách cần chia trước.")?;
         let session = split::SplitSession::from_regex(
             file,
-            OsStr::new(&options.pattern),
+            OsStr::new(options.pattern.trim()),
             Some(OsStr::new(&options.position)),
             self.interpreter.as_deref(),
         )
@@ -863,6 +856,12 @@ impl Workspace {
             .filter(|(id, _)| *id == revision)
             .ok_or("Phiên chia chương đã hết hiệu lực. Hãy xem trước lại.")?;
         Ok(session.search_lines(&query, 40))
+    }
+
+    pub fn split_library_zip(&self, revision: u32, parent: &Path, mode: split::PrefaceMode) -> Result<PathBuf, String> {
+        let (_, session) = self.split_session.as_ref().filter(|(id, _)| *id == revision)
+            .ok_or("Phiên chia chương đã hết hiệu lực. Hãy xem trước lại.")?;
+        session.save_library_zip(parent, mode).map_err(|error| error.to_string())
     }
 
     pub fn apply_split(
@@ -1318,7 +1317,7 @@ mod tests {
         let mut workspace = Workspace::default();
         assert!(workspace.select_split_file(fake_txt_dir).is_err());
 
-        let non_txt = dir.path().join("note.md");
+        let non_txt = dir.path().join("note.bin");
         fs::write(&non_txt, "hello").unwrap();
         assert!(workspace.select_split_file(non_txt).is_err());
 

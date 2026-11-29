@@ -355,10 +355,13 @@ pub enum VBookChatEvent {
 
 type ChatEventHandler = dyn Fn(VBookChatEvent) + Send + Sync;
 
+type ScriptQuickTranslate = dyn Fn(&Value) -> Result<Value, CoreError> + Send + Sync;
+
 pub struct SidecarVBookRunnerExecutor {
     binary: Option<PathBuf>,
     chat_events: Option<Box<ChatEventHandler>>,
     ai_tools: Option<Arc<super::ai_tools::AiToolSet>>,
+    quick_translate: Option<Arc<ScriptQuickTranslate>>,
     cancelled: Option<Arc<AtomicBool>>,
     web: ProcessWebContext,
     open_browser_scope: Box<dyn Fn() -> Result<Option<VBookBrowserScope>, CoreError> + Send + Sync>,
@@ -535,6 +538,10 @@ impl VBookScriptExecutor for SidecarVBookRunnerExecutor {
         let mut request = self
             .web
             .request(plugin, script_key, args, &config, scope.as_ref())?;
+        if let (Some(scope), Some(translate)) = (&scope, &self.quick_translate) {
+            scope.bind_translation(Arc::clone(translate))?;
+            request["config"]["quick_translate"] = json!(true);
+        }
         if matches!(script_key, "chat" | "chatStream")
             && let (Some(scope), Some(tools)) = (&scope, &self.ai_tools)
         {
@@ -1768,6 +1775,7 @@ impl CoreVBookExecutor {
             binary,
             chat_events: None,
             ai_tools: None,
+            quick_translate: None,
             cancelled: None,
             web: Default::default(),
             open_browser_scope: Box::new(open_browser_scope),
@@ -1777,6 +1785,13 @@ impl CoreVBookExecutor {
     pub fn with_cancellation(mut self, cancelled: Option<Arc<AtomicBool>>) -> Self {
         if let Self::Sidecar(runner) = &mut self {
             runner.cancelled = cancelled;
+        }
+        self
+    }
+
+    pub fn with_quick_translate(mut self, handler: impl Fn(&Value) -> Result<Value, CoreError> + Send + Sync + 'static) -> Self {
+        if let Self::Sidecar(runner) = &mut self {
+            runner.quick_translate = Some(Arc::new(handler));
         }
         self
     }

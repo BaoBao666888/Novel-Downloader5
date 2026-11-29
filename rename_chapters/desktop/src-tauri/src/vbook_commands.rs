@@ -175,6 +175,7 @@ pub(crate) fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
     let rust_runner = trusted_rust_runner(app);
     let bridge_app = app.clone();
     let cookie_app = app.clone();
+    let qt_app = app.clone();
     CoreVBookExecutor::open_sidecar(!crate::release_trust::required() && is_mock_runner_enabled(), rust_runner, move || {
         bridge_app
             .try_state::<VBookBrowserBridgeState>()
@@ -182,6 +183,7 @@ pub(crate) fn open_executor(app: &AppHandle) -> CoreVBookExecutor {
             .transpose()
             .map(Option::flatten)
     })
+    .with_quick_translate(move |args| crate::quick_translate::runner_translate(&qt_app, None, args))
     .with_source_web(move |storage, source| {
         Some(SourceWebContext {
             origin: source_origin(source)?,

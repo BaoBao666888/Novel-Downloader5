@@ -63,11 +63,14 @@ pub trait VBookBrowserBackend: Send + Sync {
 
 const MAX_SCOPED_SESSIONS: usize = 8;
 
+type TranslateText = Arc<dyn Fn(&Value) -> Result<Value, CoreError> + Send + Sync>;
+
 #[derive(Default)]
 struct RunnerScope {
     sessions: HashSet<String>,
     source: Option<url::Url>,
     ai_tools: Option<Arc<super::ai_tools::AiToolSet>>,
+    translate_text: Option<TranslateText>,
 }
 
 struct BridgeSessions {
@@ -101,6 +104,13 @@ impl VBookBrowserScope {
             .get_mut(&self.token)
             .ok_or("Runner scope has ended")?
             .ai_tools = Some(tools);
+        Ok(())
+    }
+
+    pub(crate) fn bind_translation(&self, translate: TranslateText) -> Result<(), CoreError> {
+        self.sessions.owners.lock().map_err(|_| "Runner scope unavailable")?
+            .get_mut(&self.token).ok_or("Runner scope has ended")?
+            .translate_text = Some(translate);
         Ok(())
     }
 
@@ -158,6 +168,12 @@ impl BridgeSessions {
             let Some(owned) = owners.get_mut(token) else {
                 return json!({"ok": false, "error": "WebView runner has ended"});
             };
+            if op == "QT_TRANSLATE" {
+                let translate = owned.translate_text.clone();
+                drop(owners);
+                let value = translate.and_then(|handler| handler(&payload["args"]).ok());
+                return json!({"ok":true, "value":value});
+            }
             if matches!(
                 op,
                 "GET_AI_TOOL_LIST" | "EXECUTE_AI_TOOL" | "READ_LOCAL_BOOK"

@@ -40,6 +40,10 @@ pub(super) fn simplify(text: &str) -> Cow<'_, str> {
     convert(text, |_, _, _| {})
 }
 
+pub(super) fn visit_conversion(text: &str, visitor: impl FnMut(usize, &str, &str)) {
+    let _ = convert(text, visitor);
+}
+
 pub(super) fn original_range(
     text: &str,
     converted: std::ops::Range<usize>,
