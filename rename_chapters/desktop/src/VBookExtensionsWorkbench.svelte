@@ -132,6 +132,21 @@
 
   type TabId = 'updates' | 'installed' | 'catalog';
 
+  const installedGroups = [
+    ['explore', 'Khám phá'], ['tts', 'Nghe truyện (TTS)'], ['translate', 'Dịch'],
+    ['video', 'Video'], ['ai', 'AI'], ['other', 'Khác'], ['all', 'Tất cả'],
+  ] as const;
+  type InstalledGroup = typeof installedGroups[number][0];
+  const discoverable = new Set(['novel', 'chinese_novel', 'comic', 'video', 'audio', 'news', 'forum']);
+  const knownTypes = new Set([...discoverable, 'tts', 'translate', 'ai']);
+
+  function matchesInstalledGroup(type: string, group: InstalledGroup) {
+    if (group === 'all') return true;
+    if (group === 'explore') return discoverable.has(type);
+    if (group === 'other') return !knownTypes.has(type);
+    return type === group;
+  }
+
   const CATALOG_PAGE_SIZE = 40;
 
   let {
@@ -172,6 +187,7 @@
   let notice = $state('');
 
   let installedSearch = $state('');
+  let installedGroup = $state<InstalledGroup>('explore');
   let catalogSearch = $state('');
   let filterType = $state('all');
   let filterLang = $state('all');
@@ -528,8 +544,10 @@
 
   let filteredInstalled = $derived.by(() => {
     const q = installedSearch.trim().toLowerCase();
-    return installed.filter(item => !q || [item.name, item.author, item.host, item.description]
-      .some(value => value.toLowerCase().includes(q))).sort((a, b) => {
+    return installed
+      .filter(item => matchesInstalledGroup(item.ext_type, installedGroup)
+        && (!q || [item.name, item.author, item.host, item.description].some(value => value.toLowerCase().includes(q))))
+      .sort((a, b) => {
         const devOrder = Number(installOrigin(b) === 'dev') - Number(installOrigin(a) === 'dev');
         if (devOrder) return devOrder;
         const pinOrder = Number(b.pinned) - Number(a.pinned);
@@ -2645,6 +2663,9 @@
   {:else if activeTab === 'installed'}
     {#if installed.length > 0}
       <div class="vbook-filters">
+        <select bind:value={installedGroup} aria-label="Loại nguồn đã cài">
+          {#each installedGroups as [id, label] (id)}<option value={id}>{label}</option>{/each}
+        </select>
         <input
           type="search"
           bind:value={installedSearch}
@@ -2657,11 +2678,11 @@
     {#if filteredInstalled.length === 0}
       <div class="empty">
         <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
-        <h3>{installed.length === 0 ? 'Chưa có nguồn mở rộng nào được cài' : 'Không khớp từ khóa tìm kiếm'}</h3>
+        <h3>{installed.length === 0 ? 'Chưa có nguồn mở rộng nào được cài' : 'Chưa có nguồn phù hợp'}</h3>
         <p>
           {installed.length === 0
             ? 'Bấm Làm mới kho và chọn nguồn trong Kho nguồn, hoặc cài trực tiếp từ gói ZIP.'
-            : 'Thử xóa bộ lọc tìm kiếm để xem lại danh sách đã cài.'}
+            : 'Đổi loại nguồn hoặc thử từ khóa khác.'}
         </p>
         {#if installed.length === 0}
           <div class="empty-actions">

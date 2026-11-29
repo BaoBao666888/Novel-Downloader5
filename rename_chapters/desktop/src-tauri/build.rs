@@ -16,7 +16,7 @@ fn bundle_qt_dictionaries() -> io::Result<()> {
     println!("cargo:rerun-if-env-changed=NOVEL_STUDIO_QT_PACKS");
     let source = env::var_os("NOVEL_STUDIO_QT_PACKS").map(PathBuf::from);
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
-    for kind in ["hanviet", "phrases", "names", "pronouns", "rules"] {
+    for kind in ["hanviet", "phrases", "pronouns", "rules"] {
         let name = format!("{kind}.qtd");
         let dest = output.join(&name);
         if let Some(input) = &source {

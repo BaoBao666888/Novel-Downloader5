@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ensureMediaRuntime, mediaRuntimeConsent, mediaRuntimeProgress, respondMediaRuntimeConsent } from './media-runtime';
+  import { checkAlphaUpdate, installAlphaUpdate, type AlphaUpdateStatus } from './studio';
   import ReaderAccessSettings from './ReaderAccessSettings.svelte';
   import ReaderBehaviorSettings from './ReaderBehaviorSettings.svelte';
   import StudioIcon, { type IconName } from './StudioIcon.svelte';
@@ -81,13 +82,42 @@
   let recoveredWiki = $state<{ account: string }>();
   let online = $state<ReturnType<typeof VBookExtensionsWorkbench>>();
 
+  let alphaUpdate = $state<AlphaUpdateStatus>();
+  let alphaChecking = $state(false);
+  let alphaInstalling = $state(false);
+  let alphaNotice = $state('');
+
+  async function checkUpdate(manual = false) {
+    if (alphaChecking || alphaInstalling) return;
+    alphaChecking = true;
+    alphaNotice = '';
+    try {
+      alphaUpdate = await checkAlphaUpdate();
+      if (manual && alphaUpdate.enabled && !alphaUpdate.ready) alphaNotice = 'Chưa có bản Alpha mới hơn.';
+    } catch (cause) {
+      if (manual) alphaNotice = String(cause);
+    } finally {
+      alphaChecking = false;
+    }
+  }
+
+  async function applyUpdate() {
+    if (!alphaUpdate?.ready || alphaChecking || alphaInstalling || busy) return;
+    alphaInstalling = true;
+    try { await installAlphaUpdate(); }
+    catch (cause) { toast('error', String(cause)); }
+    finally { alphaInstalling = false; }
+  }
+
   onMount(() => {
+    const checkOnStart = setTimeout(() => { void checkUpdate(); }, 1200);
     void migrateVBookHistory().catch(cause => toast('error', String(cause)));
     const expiry = setInterval(() => { void refreshVBookReading().catch(() => {}); }, 60 * 60 * 1000);
     const unlisten = listen('shared-browser-show', () => changeArea('browser'));
     const forget = listen<string>('novel-studio-book-purged', ({ payload }) => forgetListeningBook(payload));
     return () => {
       clearInterval(expiry);
+      clearTimeout(checkOnStart);
       void unlisten.then(stop => stop());
       void forget.then(stop => stop());
     };
@@ -596,6 +626,12 @@
         <span class="rail-glyph"><StudioIcon name={item.id} /></span><span class="rail-label">{t(item.labelKey)}</span>
       </button>
     {/each}
+    {#if alphaUpdate?.ready}
+      <button type="button" aria-label="Khởi động lại để cập nhật" title={`Cập nhật ${alphaUpdate.ready}`}
+        disabled={busy !== null || alphaInstalling || alphaChecking} onclick={applyUpdate}>
+        <span class="rail-glyph"><StudioIcon name="download" /></span><span class="rail-label">Cập nhật</span>
+      </button>
+    {/if}
   </nav>
   <button type="button" class="rail-theme" aria-label={railHidden ? 'Ghim thanh điều hướng' : 'Thu gọn thanh điều hướng'} title={railHidden ? 'Ghim thanh điều hướng' : 'Thu gọn thanh điều hướng'} onclick={toggleRail}>
     <span class="rail-glyph"><StudioIcon name={railHidden ? 'pin' : 'panel'} /></span>
@@ -733,6 +769,22 @@
   </section>
 
   <ReaderAccessSettings />
+  {#if alphaUpdate?.enabled}
+    <section class="settings-section" aria-labelledby="alpha-update-heading">
+      <h2 id="alpha-update-heading">Cập nhật Alpha</h2>
+      <p class="field-help">Phiên bản {alphaUpdate.current}{alphaUpdate.ready ? ` · ${alphaUpdate.ready} đã sẵn sàng` : ''}</p>
+      {#if alphaNotice}<p class="field-help" role="status">{alphaNotice}</p>{/if}
+      {#if alphaUpdate.ready}
+        <button type="button" class="button primary icon-label" disabled={alphaInstalling || alphaChecking || !!busy} onclick={applyUpdate}>
+          <StudioIcon name="refresh" size={17} /> Khởi động lại để cập nhật
+        </button>
+      {:else}
+        <button type="button" class="button icon-label" disabled={alphaChecking} onclick={() => checkUpdate(true)}>
+          <StudioIcon name="download" size={17} /> {alphaChecking ? 'Đang kiểm tra…' : 'Kiểm tra cập nhật'}
+        </button>
+      {/if}
+    </section>
+  {/if}
 
   {:else if settingsGroup === 'appearance'}
   <section class="settings-section">

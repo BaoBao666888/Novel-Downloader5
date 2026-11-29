@@ -55,7 +55,7 @@ if __name__ == "__main__":
     args.output.mkdir(parents=True, exist_ok=True)
     for name, data in [
         ("phrases", chain(rows(args.input/"VietPhrase-1.txt"), rows(args.input/"VP_trasua_Tu_dien_2.txt"))),
-        ("names", rows(args.input/"Names.txt")), ("pronouns", rows(args.input/"Pronouns.txt")),
+        ("pronouns", rows(args.input/"Pronouns.txt")),
         ("rules", rows(rule)), ("hanviet", json.loads(args.hanviet.read_text(encoding="utf-8-sig")).items()),
     ]:
         pack(args.output/(name + ".qtd"), data)

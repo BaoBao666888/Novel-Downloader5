@@ -156,6 +156,11 @@ impl ReleaseTrust {
         self.checked(PYTHON_PREFIX, check().unwrap_or(false))
     }
 
+    pub(crate) fn accepts_updates(&self) -> bool {
+        matches!(self.mode, Mode::Signed(_))
+            && self.problem.lock().is_ok_and(|detail| detail.is_none())
+    }
+
     fn status(&self) -> IntegrityStatus {
         let detail = self.problem.lock().ok().and_then(|value| value.clone());
         let state = match self.mode {
@@ -177,15 +182,20 @@ fn read_small(path: &Path, limit: u64) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= limit).then_some(bytes)
 }
 
+pub(crate) fn verify_release_signature(payload: &[u8], signature: &[u8]) -> bool {
+    Signature::try_from(signature).is_ok_and(|signature| {
+        VerifyingKey::from_bytes(KEY)
+            .is_ok_and(|key| key.verify_strict(payload, &signature).is_ok())
+    })
+}
+
 fn load_manifest(app: &AppHandle) -> Result<Manifest, String> {
     let read = |path, limit| resource(app, path).and_then(|file| read_small(&file, limit));
     let bytes = read(MANIFEST, MANIFEST_LIMIT).ok_or("Thiếu danh mục xác minh của bộ cài.")?;
-    let signature = read(SIGNATURE, 64)
-        .and_then(|value| Signature::try_from(value.as_slice()).ok())
-        .ok_or("Thiếu chữ ký của bộ cài.")?;
-    VerifyingKey::from_bytes(KEY)
-        .and_then(|key| key.verify_strict(&bytes, &signature))
-        .map_err(|_| "Chữ ký bộ cài không hợp lệ.")?;
+    let signature = read(SIGNATURE, 64).ok_or("Thiếu chữ ký của bộ cài.")?;
+    if !verify_release_signature(&bytes, &signature) {
+        return Err("Chữ ký bộ cài không hợp lệ.".into());
+    }
     let manifest: Manifest =
         serde_json::from_slice(&bytes).map_err(|_| "Danh mục bộ cài không hợp lệ.")?;
     if manifest.format != FORMAT

@@ -2,6 +2,10 @@ import type { DownloadPreferences } from './reader-behavior';
 import type { OnlineVisit } from './reader-history';
 import { Channel, invoke } from '@tauri-apps/api/core';
 
+export type AlphaUpdateStatus = { enabled: boolean; current: string; ready: string | null };
+export const checkAlphaUpdate = () => invoke<AlphaUpdateStatus>('alpha_update_check');
+export const installAlphaUpdate = () => invoke<void>('alpha_update_install');
+
 export type ReaderWebStatus = { url: string | null; lan: boolean };
 export const getReaderWebStatus = () => invoke<ReaderWebStatus>('reader_web_status');
 export const startReaderWeb = (lan: boolean, port: number) => invoke<ReaderWebStatus>('start_reader_web', { lan, port });

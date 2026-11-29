@@ -133,7 +133,6 @@ fn bundled_bytes(kind: &str) -> &'static [u8] {
     match kind {
         "hanviet" => include_bytes!(concat!(env!("OUT_DIR"), "/hanviet.qtd")),
         "phrases" => include_bytes!(concat!(env!("OUT_DIR"), "/phrases.qtd")),
-        "names" => include_bytes!(concat!(env!("OUT_DIR"), "/names.qtd")),
         "pronouns" => include_bytes!(concat!(env!("OUT_DIR"), "/pronouns.qtd")),
         "rules" => include_bytes!(concat!(env!("OUT_DIR"), "/rules.qtd")),
         _ => &[],

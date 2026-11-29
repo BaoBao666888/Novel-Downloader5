@@ -1108,6 +1108,12 @@ pub fn schedule_cookie_checkpoint(app: &AppHandle) {
     });
 }
 
+#[cfg(windows)]
+pub(crate) fn checkpoint_before_update(app: &AppHandle) -> Result<(), String> {
+    sync_live_browser_urls(app);
+    save_session_cookies(app)
+}
+
 #[tauri::command]
 pub async fn shared_browser_checkpoint(app: AppHandle) {
     let _ = tauri::async_runtime::spawn_blocking(move || {
