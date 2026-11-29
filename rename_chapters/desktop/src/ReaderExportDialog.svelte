@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { EpubCover, EpubSource } from './studio';
+  import type { EpubCover, EpubProgress, EpubSource } from './studio';
 
   export type ExportBook = {
     title: string;
@@ -13,8 +13,8 @@
     chapters: { index: number; title: string; available?: boolean }[];
     comic?: boolean;
     current?: number;
-    source: (indices: number[]) => EpubSource;
-    legacy?: (format: 'zip' | 'txt', indices: number[]) => Promise<{ path?: string; chapters?: number } | null>;
+    source: (indices: number[], reuseReadCache: boolean) => EpubSource;
+    legacy?: (format: 'zip' | 'txt', indices: number[], reuseReadCache: boolean, onProgress: (progress: EpubProgress) => void) => Promise<{ path?: string; chapters?: number } | null>;
     txt?: boolean;
   };
 </script>
@@ -26,7 +26,7 @@
   import { toast } from './toasts';
   import {
     chooseEpubCover, exportReaderBook, vbookCancelDownload, vbookGetSnapshot, vbookTranslateMeta,
-    type BookDocumentFormat, type EpubOptions, type EpubProgress, type EpubTranslation,
+    type BookDocumentFormat, type EpubOptions, type EpubTranslation,
     type InstalledExtension, type VBookTranslateMeta,
   } from './studio';
   import { languageName, preferVietnamese } from './vbook-locale';
@@ -39,6 +39,7 @@
   });
   let cover = $state<EpubCover>({ type: 'none' });
   let format = $state<BookDocumentFormat | 'zip' | 'txt'>('epub');
+  let reuseReadCache = $state(true);
   let scope = $state<'all' | 'downloaded' | 'current' | 'range'>('all');
   let fromChapter = $state<number>();
   let toChapter = $state<number>();
@@ -92,6 +93,7 @@
       includeTocPage: true, showChapterTitles: true,
     };
     format = 'epub';
+    reuseReadCache = true;
     scope = value.comic ? 'downloaded' : 'all';
     fromChapter = 1;
     toChapter = value.chapters.length;
@@ -166,13 +168,14 @@
     progress = undefined;
     try {
       const indices = chosen.map(chapter => chapter.index);
+      const report = (value: EpubProgress) => { progress = value; };
       if (format !== 'zip' && format !== 'txt') {
         const translation: EpubTranslation = externalEngine
           ? { engine: 'extension', id: externalEngine.id, from: sourceLanguage, to: targetLanguage, model, style }
           : { engine: engine as 'original' | 'qt' | 'hanViet' | 'dichNgay' };
-        receipt = (await exportReaderBook(format, options, book.source(indices), cover, translation, value => { progress = value; })) ?? undefined;
+        receipt = (await exportReaderBook(format, options, book.source(indices, reuseReadCache), cover, translation, report)) ?? undefined;
       } else {
-        receipt = (await book.legacy?.(format, indices)) ?? undefined;
+        receipt = (await book.legacy?.(format, indices, reuseReadCache, report)) ?? undefined;
       }
       if (receipt) toast('success', 'Đã xuất tệp truyện.');
     } catch (cause) {
@@ -252,6 +255,11 @@
                 <label>Từ chương<input type="number" min="1" max={book.chapters.length} bind:value={fromChapter} required /></label>
                 <label>Đến chương<input type="number" min="1" max={book.chapters.length} bind:value={toChapter} required /></label>
               {/if}
+              {#if book.extensionId && !book.comic}
+                <label class="switch-line full"><span>Dùng lại chương đã xem</span>
+                  <input type="checkbox" class="preference-switch" role="switch" bind:checked={reuseReadCache} />
+                </label>
+              {/if}
               {#if missing && !localZip}
                 <p class="export-warning">{missing} chương {book.comic ? 'chưa tải hoặc chưa mở được.' : 'chưa thể đọc từ nguồn.'}
                   {book.comic ? ' Tải đủ chương hoặc chọn khoảng khác.' : ' Hãy chọn khoảng chương có thể đọc.'}</p>
@@ -304,8 +312,11 @@
         {#if busy}
           <div role="status" class="export-status">
             <span>{cancelling ? 'Đang hủy…' : progress?.phase === 'saving' ? 'Đang lưu tệp…'
-              : progress?.phase === 'chapters' ? `${progress.completed}/${progress.total} · ${progress.title}`
+              : progress?.phase === 'chapters' ? `${progress.completed}/${progress.total} chương${progress.title ? ' · ' + progress.title : ''}`
               : progress ? 'Đang chuẩn bị sách…' : 'Đang chờ nơi lưu…'}</span>
+            {#if progress?.phase === 'chapters' && book.extensionId}
+              <small class="muted">{progress.reused} chương dùng lại{#if progress.completed < progress.total} · Chương thiếu sẽ lấy từ nguồn{/if}</small>
+            {/if}
             <progress max={progress?.total || 1} value={progress?.phase === 'chapters' ? progress.completed : undefined} aria-label="Tiến độ xuất sách"></progress>
           </div>
         {:else if receipt}

@@ -247,6 +247,50 @@ struct CachedToc {
     txt_spans: Vec<TxtChapterSpan>,
 }
 
+pub struct BookExportReader<'a> {
+    path: PathBuf,
+    cached: &'a CachedToc,
+}
+
+impl BookExportReader<'_> {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn chapter(&self, index: usize) -> Result<ChapterContent, CoreError> {
+        let cached = self.cached;
+        if cached.kind == SourceKind::Txt
+            && index == 0
+            && cached.txt_spans.is_empty()
+            && let Some(text) = &cached.txt_text
+        {
+            return Ok(ChapterContent {
+                index: 0,
+                title: self
+                    .path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                text: text.clone(),
+                encoding: cached.encoding.clone(),
+                total_chapters: 1,
+                truncated: false,
+                edited: false,
+            });
+        }
+        Library::read_cached_chapter(&self.path, cached, index)
+    }
+
+    pub fn verify_source(&self) -> Result<(), CoreError> {
+        let metadata = fs::symlink_metadata(&self.path)?;
+        if !metadata.is_file() || file_stamp(&metadata)? != self.cached.stamp {
+            return Err("Tệp gốc đã thay đổi trong lúc xuất. Hãy thử lại.".into());
+        }
+        Ok(())
+    }
+}
+
 impl ReadCache {
     pub fn invalidate(&mut self, id: u32) {
         self.books.remove(&id);
@@ -980,6 +1024,14 @@ impl Library {
         cache: &mut ReadCache,
     ) -> Result<ChapterContent, CoreError> {
         let (path, cached) = self.ensure_cached_toc(id, cache)?;
+        Self::read_cached_chapter(&path, cached, chapter_index)
+    }
+
+    fn read_cached_chapter(
+        path: &Path,
+        cached: &CachedToc,
+        chapter_index: usize,
+    ) -> Result<ChapterContent, CoreError> {
         let content = match cached.kind {
             SourceKind::Zip => {
                 let total_chapters = cached.zip_entries.len();
@@ -987,7 +1039,7 @@ impl Library {
                     .zip_entries
                     .get(chapter_index)
                     .ok_or("Chương yêu cầu không tồn tại trong tệp ZIP.")?;
-                let (bytes, truncated) = reader_zip::read(&path, *entry_index, MAX_CHAPTER_BYTES)?;
+                let (bytes, truncated) = reader_zip::read(path, *entry_index, MAX_CHAPTER_BYTES)?;
                 let (text, encoding) = decode_zip_text(&bytes, truncated);
                 ChapterContent {
                     edited: false,
@@ -1006,7 +1058,7 @@ impl Library {
                     .get(chapter_index)
                     .ok_or("Chương yêu cầu không tồn tại trong tệp EPUB.")?;
                 let (text, encoding, truncated) =
-                    reader_epub::read_chapter(&path, entry.zip_index, MAX_CHAPTER_BYTES)?;
+                    reader_epub::read_chapter(path, entry.zip_index, MAX_CHAPTER_BYTES)?;
                 ChapterContent {
                     edited: false,
                     index: chapter_index,
@@ -1051,33 +1103,13 @@ impl Library {
         Ok(content)
     }
 
-    pub fn read_chapter_for_export(
+    pub fn open_book_for_export<'a>(
         &self,
         id: u32,
-        chapter_index: usize,
-        cache: &mut ReadCache,
-    ) -> Result<ChapterContent, CoreError> {
+        cache: &'a mut ReadCache,
+    ) -> Result<BookExportReader<'a>, CoreError> {
         let (path, cached) = self.ensure_cached_toc(id, cache)?;
-        if cached.kind == SourceKind::Txt
-            && chapter_index == 0
-            && cached.txt_spans.is_empty()
-            && let Some(text) = &cached.txt_text
-        {
-            return Ok(ChapterContent {
-                index: 0,
-                title: path
-                    .file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned(),
-                text: text.clone(),
-                encoding: cached.encoding.clone(),
-                total_chapters: 1,
-                truncated: false,
-                edited: false,
-            });
-        }
-        self.read_chapter_without_progress(id, chapter_index, cache)
+        Ok(BookExportReader { path, cached })
     }
 
     /// Trả về thống kê thư viện nhanh O(N_books) từ chỉ số cache; khi `refresh_stale = true`,

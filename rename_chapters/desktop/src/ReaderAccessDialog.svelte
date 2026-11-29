@@ -9,11 +9,11 @@
   let details = $state<AccessBlock>();
   let busy = $state(false);
   let error = $state('');
-  let fromDialog: HTMLDialogElement | null = null;
+  let previousModals: HTMLDialogElement[] = [];
 
   onMount(() => {
     const subscription = listen<AccessBlock>('reader-access-blocked', ({ payload }) => {
-      if (!dialog.open) fromDialog = document.activeElement?.closest<HTMLDialogElement>('dialog[open]') ?? null;
+      if (!dialog.open) previousModals = [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')];
       details = payload;
       error = '';
       void tick().then(() => { if (dialog?.isConnected && !dialog.open) dialog.showModal(); });
@@ -25,12 +25,17 @@
     if (busy) return;
     busy = true;
     error = '';
+    dialog.close();
+    for (const modal of previousModals.reverse()) {
+      if (modal.open) modal.close();
+    }
+    previousModals = [];
     try {
+      await tick();
       await readerAccessLogin();
-      dialog.close();
-      fromDialog?.close();
     } catch (cause) {
       error = String(cause);
+      if (dialog.isConnected && !dialog.open) dialog.showModal();
     } finally { busy = false; }
   }
 </script>

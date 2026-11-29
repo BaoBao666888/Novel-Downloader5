@@ -2,12 +2,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use novel_studio_core::library;
 use novel_studio_core::vbook::customize::ExtensionActions;
 use novel_studio_core::vbook::download::{
-    DownloadPreferences, VBookBatchDownloadResult, VBookChapterFailure, VBookDownloadItem,
+    ChapterRequestWindow, DownloadPreferences, VBookBatchDownloadResult, VBookChapterFailure, VBookDownloadItem,
     VBookExportFormat, collect_chapters_configured, download_chapters_to_file_configured,
     next_request_delay, reuse_read_cache,
 };
@@ -52,37 +52,28 @@ pub(crate) struct SourceDownloadCooldown<'a> {
     queue: tauri::State<'a, crate::vbook_queue::VBookQueue>,
     extension: &'a InstalledExtension,
     preferences: DownloadPreferences,
+    pub(crate) window: ChapterRequestWindow,
 }
 
 impl Drop for SourceDownloadCooldown<'_> {
     fn drop(&mut self) {
-        self.queue.set_source_cooldown(
+        if self.window.started() {
+            self.queue.set_source_cooldown(
             &self.extension.id,
-            Duration::from_millis(next_request_delay(self.extension, self.preferences)),
-        );
+                Duration::from_millis(next_request_delay(self.extension, self.preferences)),
+            );
+        }
     }
 }
 
-pub(crate) fn wait_for_direct_download<'a>(
+pub(crate) fn direct_download_window<'a>(
     app: &'a AppHandle,
     extension: &'a InstalledExtension,
     preferences: DownloadPreferences,
-    cancel: &AtomicBool,
 ) -> Result<SourceDownloadCooldown<'a>, String> {
     let queue = app.state::<crate::vbook_queue::VBookQueue>();
-    if let Some(until) = queue.next_source_download(&extension.id)? {
-        while let Some(remaining) = until.checked_duration_since(Instant::now()) {
-            if cancel.load(Ordering::Relaxed) {
-                return Err("Đã hủy tải.".into());
-            }
-            std::thread::sleep(remaining.min(Duration::from_millis(50)));
-        }
-    }
-    Ok(SourceDownloadCooldown {
-        queue,
-        extension,
-        preferences,
-    })
+    let window = ChapterRequestWindow::new(queue.next_source_download(&extension.id)?);
+    Ok(SourceDownloadCooldown { queue, extension, preferences, window })
 }
 
 use crate::vbook_browser::VBookBrowserBridgeState;
@@ -980,23 +971,23 @@ pub(crate) fn cached_text_chapter(
     item: &VBookDownloadItem,
     hint: &Option<String>,
 ) -> Option<(String, String)> {
-    let slot = crate::reader_cache::cache_slot(
-        app,
-        crate::reader_cache::CHAPTERS,
-        extension,
-        &(&item.url, hint),
-    );
-    match crate::reader_cache::load(slot.as_deref())? {
-        VBookChapterContent::Novel { title, text, .. } if !text.trim().is_empty() => Some((
-            if title.is_empty() {
-                item.title.clone()
-            } else {
-                title
-            },
-            text,
-        )),
-        _ => None,
+    let candidates = [hint.as_deref(), Some("novel"), Some("chinese_novel"), None];
+    for index in 0..candidates.len() {
+        let hint = candidates[index];
+        if index > 0 && candidates[..index].contains(&hint) {
+            continue;
+        }
+        let slot = crate::reader_cache::cache_slot(
+            app, crate::reader_cache::CHAPTERS, extension, &(&item.url, hint),
+        );
+        if let Some(VBookChapterContent::Novel { title, text, .. }) =
+            crate::reader_cache::load(slot.as_deref())
+            && !text.trim().is_empty()
+        {
+            return Some((if title.is_empty() { item.title.clone() } else { title }, text));
+        }
     }
+    None
 }
 
 pub(crate) fn download_turn(
@@ -1082,6 +1073,7 @@ pub(crate) fn download_turn(
             })
         },
         prefs,
+        None,
         |item, title, text| {
             offline::save_chapter(&crate::offline_codec::RunnerCodec(&app), &folder, &item.url, title, text)?;
             Ok(VBookDownloadItem {
@@ -1133,7 +1125,7 @@ pub async fn vbook_download_offline(
         )?;
         let prefs = preferences.unwrap_or_default();
         items.sort_by_key(|item| item.index);
-        let _cooldown = wait_for_direct_download(&app, &extension, prefs, &state.cancel)?;
+        let cooldown = direct_download_window(&app, &extension, prefs)?;
         let use_cache = reuse_read_cache(&extension.config_schema, &extension.user_config, prefs);
         let hint = Some(book.content_type.clone());
         let result = collect_chapters_configured(
@@ -1154,6 +1146,7 @@ pub async fn vbook_download_offline(
                 })
             },
             prefs,
+            Some(&cooldown.window),
             |item, title, text| {
                 offline::save_chapter(&crate::offline_codec::RunnerCodec(&app), &folder, &item.url, title, text)?;
                 Ok(VBookDownloadItem {
@@ -1189,6 +1182,7 @@ pub async fn vbook_export_chapters(
     format: VBookExportFormat,
     book_url: Option<String>,
     preferences: Option<DownloadPreferences>,
+    export_progress: tauri::ipc::Channel<novel_studio_core::vbook::download::VBookDownloadProgress>,
 ) -> Result<Option<VBookBatchDownloadResult>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if items.is_empty() {
@@ -1220,6 +1214,14 @@ pub async fn vbook_export_chapters(
         }
 
         let (dl_state, _guard) = start_direct_transfer(&app)?;
+        let notify = |progress: &novel_studio_core::vbook::download::VBookDownloadProgress| {
+            let _ = app.emit("vbook-download-progress", progress);
+            let _ = export_progress.send(progress.clone());
+        };
+        notify(&novel_studio_core::vbook::download::VBookDownloadProgress {
+            total: items.len(), completed: 0, succeeded: 0, reused: 0, failed: 0,
+            current_title: String::new(), cancelled: false,
+        });
 
         let store = open_store(&app)?;
         let svc = VBookRunnerService::new(&store);
@@ -1252,8 +1254,8 @@ pub async fn vbook_export_chapters(
             .get_installed(&installed_id)
             .map_err(|err| err.to_string())?;
         let prefs = preferences.unwrap_or_default();
-        let _cooldown = wait_for_direct_download(&app, &extension, prefs, &dl_state.cancel)?;
-        let use_cache = reuse_read_cache(&extension.config_schema, &extension.user_config, prefs);
+        let cooldown = direct_download_window(&app, &extension, prefs)?;
+        let use_cache = prefs.use_read_cache && reuse_read_cache(&extension.config_schema, &extension.user_config, prefs);
         let res = download_chapters_to_file_configured(
             &svc,
             &installed_id,
@@ -1264,9 +1266,7 @@ pub async fn vbook_export_chapters(
             format,
             || open_executor(&app),
             &dl_state.cancel,
-            |progress| {
-                let _ = app.emit("vbook-download-progress", progress);
-            },
+            notify,
             |item| {
                 folder
                     .as_ref()
@@ -1280,6 +1280,7 @@ pub async fn vbook_export_chapters(
                     })
             },
             prefs,
+            Some(&cooldown.window),
         )
         .map_err(|err| err.to_string())?;
 

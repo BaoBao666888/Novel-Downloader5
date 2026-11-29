@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Window, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::vbook_commands as vbook;
+use crate::{quick_translate::QuickExportContext, vbook_commands as vbook};
 
 #[derive(Deserialize)]
 #[serde(
@@ -86,6 +86,7 @@ pub struct ExportProgress {
     phase: &'static str,
     completed: usize,
     total: usize,
+    reused: usize,
     title: String,
 }
 
@@ -190,78 +191,94 @@ fn export_cover(
     image_bytes(bytes).map(Some)
 }
 
-fn translate(
-    app: &AppHandle,
-    translation: &ExportTranslation,
-    book: &str,
-    text: String,
-) -> Result<String, CoreError> {
-    if text.trim().is_empty() {
-        return Ok(text);
+struct ExportTranslator<'a> {
+    app: &'a AppHandle,
+    translation: &'a ExportTranslation,
+    book: &'a str,
+    quick: Option<QuickExportContext>,
+}
+
+impl<'a> ExportTranslator<'a> {
+    fn new(app: &'a AppHandle, translation: &'a ExportTranslation, book: &'a str) -> Self {
+        Self {
+            app,
+            translation,
+            book,
+            quick: None,
+        }
     }
-    let result = match translation {
-        ExportTranslation::Original => return Ok(text),
-        ExportTranslation::Qt | ExportTranslation::HanViet => {
-            let mode = matches!(translation, ExportTranslation::HanViet).then(|| "qt".to_owned());
-            tauri::async_runtime::block_on(crate::quick_translate::quick_translate_batch(
-                app.clone(),
-                vec![text],
-                Some(book.to_owned()),
-                mode,
-            ))?
-            .pop()
-            .unwrap_or_default()
+
+    fn text(&mut self, text: String) -> Result<String, CoreError> {
+        let (app, translation, book) = (self.app, self.translation, self.book);
+        if text.trim().is_empty() {
+            return Ok(text);
         }
-        ExportTranslation::DichNgay => {
-            use crate::translate_commands::{FreeTextTranslateRequest, translate_free_text};
-            tauri::async_runtime::block_on(translate_free_text(
-                app.clone(),
-                FreeTextTranslateRequest {
-                    text,
-                    translation_mode: "server".into(),
-                    target_lang: "vi".into(),
-                    set_name: None,
-                    reader_book: Some(book.to_owned()),
-                },
-                None,
-            ))?
-            .translated_text
-        }
-        ExportTranslation::Extension {
-            id,
-            from,
-            to,
-            model,
-            style,
-        } => {
-            let response = tauri::async_runtime::block_on(vbook::vbook_translate_text(
-                app.clone(),
-                id.clone(),
-                text,
-                from.clone(),
-                to.clone(),
-                "chapter".into(),
-                model.clone(),
-                style.clone(),
-                None,
-            ))?;
-            if response.text.is_empty() {
-                response
-                    .segments
-                    .iter()
-                    .filter_map(|part| {
-                        part.get("translated")
-                            .or_else(|| part.get("text"))
-                            .and_then(serde_json::Value::as_str)
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            } else {
-                response.text
+        let result = match translation {
+            ExportTranslation::Original => return Ok(text),
+            ExportTranslation::Qt | ExportTranslation::HanViet => {
+                if self.quick.is_none() {
+                    self.quick = Some(QuickExportContext::load(
+                        app,
+                        book,
+                        matches!(translation, ExportTranslation::HanViet),
+                    )?);
+                }
+                self.quick
+                    .as_ref()
+                    .expect("QT context loaded")
+                    .translate(&text)?
             }
-        }
-    };
-    Ok(result)
+            ExportTranslation::DichNgay => {
+                use crate::translate_commands::{FreeTextTranslateRequest, translate_free_text};
+                tauri::async_runtime::block_on(translate_free_text(
+                    app.clone(),
+                    FreeTextTranslateRequest {
+                        text,
+                        translation_mode: "server".into(),
+                        target_lang: "vi".into(),
+                        set_name: None,
+                        reader_book: Some(book.to_owned()),
+                    },
+                    None,
+                ))?
+                .translated_text
+            }
+            ExportTranslation::Extension {
+                id,
+                from,
+                to,
+                model,
+                style,
+            } => {
+                let response = tauri::async_runtime::block_on(vbook::vbook_translate_text(
+                    app.clone(),
+                    id.clone(),
+                    text,
+                    from.clone(),
+                    to.clone(),
+                    "chapter".into(),
+                    model.clone(),
+                    style.clone(),
+                    None,
+                ))?;
+                if response.text.is_empty() {
+                    response
+                        .segments
+                        .iter()
+                        .filter_map(|part| {
+                            part.get("translated")
+                                .or_else(|| part.get("text"))
+                                .and_then(serde_json::Value::as_str)
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                } else {
+                    response.text
+                }
+            }
+        };
+        Ok(result)
+    }
 }
 
 #[tauri::command]
@@ -306,15 +323,16 @@ pub async fn reader_export_book(
             full.push(format!(".{extension}"));
             path = full.into();
         }
-        let notify = |phase, completed, title| {
+        let notify = |phase, completed, title, reused| {
             let _ = progress.send(ExportProgress {
                 phase,
                 completed,
                 total: count,
+                reused,
                 title,
             });
         };
-        notify("preparing", 0, String::new());
+        notify("preparing", 0, String::new(), 0);
         let cancel = &state.cancel;
         check_cancel(cancel).map_err(|err| err.to_string())?;
         let mut writer = if plan.format == BookFormat::Epub {
@@ -337,11 +355,11 @@ pub async fn reader_export_book(
             plan.source,
             &plan.translation,
             cancel,
-            |n, title| notify("chapters", n, title),
+            |n, title, reused| notify("chapters", n, title, reused),
         )
         .map_err(|err| err.to_string())?;
         check_cancel(cancel).map_err(|err| err.to_string())?;
-        notify("saving", count, String::new());
+        notify("saving", count, String::new(), 0);
         let bytes = writer
             .finish(&path, cancel)
             .map_err(|err| err.to_string())?;
@@ -399,27 +417,26 @@ fn write_chapters(
     source: ExportSource,
     translation: &ExportTranslation,
     cancel: &AtomicBool,
-    mut progress: impl FnMut(usize, String),
+    mut progress: impl FnMut(usize, String, usize),
 ) -> Result<(), CoreError> {
     match source {
         ExportSource::Local { book_id, indices } => {
             let root = crate::translate_commands::library_workspace_dir(app)?;
             let library = library::Library::new(root.clone());
-            if path
-                .canonicalize()
-                .is_ok_and(|out| library.lookup_path(book_id).is_ok_and(|p| out == p))
-            {
+            let mut cache = library::ReadCache::default();
+            let source = library.open_book_for_export(book_id, &mut cache)?;
+            if path.canonicalize().is_ok_and(|out| out == source.path()) {
                 return Err("Hãy chọn vị trí khác với tệp gốc.".into());
             }
             let key = format!("local:{book_id}");
-            let mut cache = library::ReadCache::default();
+            let mut translator = ExportTranslator::new(app, translation, &key);
             let mut seen = BTreeSet::new();
             for (position, index) in indices.into_iter().enumerate() {
                 check_cancel(cancel)?;
                 if !seen.insert(index) {
                     return Err("Mục lục có chương trùng.".into());
                 }
-                let mut chapter = library.read_chapter_for_export(book_id, index, &mut cache)?;
+                let mut chapter = source.chapter(index)?;
                 let edit_path = crate::reader_edits::local_path(&root, book_id, &chapter);
                 if let Some(edit) = crate::reader_edits::load(&root, &edit_path)? {
                     chapter.title = edit.title;
@@ -431,11 +448,12 @@ fn write_chapters(
                         format!("Chương quá dài để xuất nguyên vẹn: {}", chapter.title).into(),
                     );
                 }
-                let title = translate(app, translation, &key, chapter.title)?;
-                let text = translate(app, translation, &key, chapter.text)?;
+                let title = translator.text(chapter.title)?;
+                let text = translator.text(chapter.text)?;
                 writer.text(index, &title, None, &text)?;
-                progress(position + 1, title);
+                progress(position + 1, title, 0);
             }
+            source.verify_source()?;
         }
         ExportSource::Online {
             extension,
@@ -474,7 +492,7 @@ fn write_chapters(
                         sections.get(&item.index).map(String::as_str),
                         &images,
                     )?;
-                    progress(position + 1, item.title);
+                    progress(position + 1, item.title, position + 1);
                 }
                 return Ok(());
             }
@@ -483,12 +501,13 @@ fn write_chapters(
             }
             let store = vbook::open_store(app)?;
             let source = store.get_installed(&extension)?;
-            let _cooldown = vbook::wait_for_direct_download(app, &source, preferences, cancel)?;
-            let use_cache =
-                reuse_read_cache(&source.config_schema, &source.user_config, preferences);
+            let cooldown = vbook::direct_download_window(app, &source, preferences)?;
+            let use_cache = preferences.use_read_cache
+                && reuse_read_cache(&source.config_schema, &source.user_config, preferences);
             let hint = Some(content_type);
             let root = crate::app_storage::root(app)?;
             let key = serde_json::to_string(&[&extension, &book_url])?;
+            let mut translator = ExportTranslator::new(app, translation, &key);
             let result = collect_chapters_configured(
                 &VBookRunnerService::new(&store),
                 &extension,
@@ -496,7 +515,7 @@ fn write_chapters(
                 &items,
                 || vbook::open_executor(app),
                 cancel,
-                |step| progress(step.completed, step.current_title.clone()),
+                |step| progress(step.completed, step.current_title.clone(), step.reused),
                 |item| {
                     offline::read(&crate::offline_codec::RunnerCodec(&app), &folder, &item.url)
                         .or_else(|| {
@@ -506,14 +525,15 @@ fn write_chapters(
                         })
                 },
                 preferences,
+                Some(&cooldown.window),
                 |item, title, text| {
                     check_cancel(cancel)?;
                     let edit_path =
                         crate::reader_edits::online_path(&root, &extension, &book_url, &item.url)?;
                     let (title, text) = crate::reader_edits::load(&root, &edit_path)?
                         .map_or_else(|| (title.to_owned(), text), |edit| (edit.title, edit.text));
-                    let title = translate(app, translation, &key, title)?;
-                    let text = translate(app, translation, &key, text)?;
+                    let title = translator.text(title)?;
+                    let text = translator.text(text)?;
                     writer.text(
                         item.index,
                         &title,

@@ -812,6 +812,33 @@ pub async fn quick_term_meanings(
     .map_err(|error| error.to_string())?
 }
 
+pub(crate) struct QuickExportContext {
+    dictionary: Arc<QuickDictionary>,
+    policy: QuickPolicy,
+    overlay: QuickDictionary,
+}
+
+impl QuickExportContext {
+    pub(crate) fn load(app: &AppHandle, book: &str, han_viet: bool) -> Result<Self, String> {
+        let (dictionary, mut policy, overlay) = quick_context(app, Some(book))?;
+        policy.han_viet_only = han_viet;
+        Ok(Self { dictionary, policy, overlay })
+    }
+
+    pub(crate) fn translate(&self, text: &str) -> Result<String, String> {
+        if text.len() > 8 * 1024 * 1024 {
+            return Err("Đoạn văn quá dài để dịch một lần.".into());
+        }
+        let result = self.dictionary
+            .translate_scoped(text, self.policy, (!self.overlay.is_empty()).then_some(&self.overlay))
+            .map_err(|err| err.to_string())?;
+        if result.len() > 32 * 1024 * 1024 {
+            return Err("Bản dịch QT vượt quá dung lượng cho phép.".into());
+        }
+        Ok(result)
+    }
+}
+
 #[tauri::command]
 pub async fn quick_translate_text(
     app: AppHandle,

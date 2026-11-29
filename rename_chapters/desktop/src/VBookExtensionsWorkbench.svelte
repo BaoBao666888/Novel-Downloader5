@@ -1958,15 +1958,17 @@
         : cover.startsWith('data:image/') ? { type: 'custom', data: cover } : { type: 'none' },
       coverPreview: cover, coverReferer: url, extensionId: target.id,
       comic, chapters, current: currentDownloadChapter, txt: !comic,
-      source: indices => ({
+      source: (indices, reuseReadCache) => ({
         type: 'online', extension: target.id, bookUrl: url, contentType,
-        items: select(indices), sections, preferences: $readerBehavior,
+        items: select(indices), sections, preferences: { ...$readerBehavior, reuseReadCache },
       }),
-      legacy: async (format, indices) => {
+      legacy: async (format, indices, reuseReadCache, onProgress) => {
         batchBusy = true;
         batchResult = null;
         try {
-          const result = await vbookExportChapters(target.id, title, contentType, select(indices), format, url, $readerBehavior);
+          const result = await vbookExportChapters(target.id, title, contentType, select(indices), format, url,
+            { ...$readerBehavior, reuseReadCache },
+            progress => onProgress({ phase: 'chapters', completed: progress.completed, total: progress.total, reused: progress.reused, title: progress.current_title }));
           if (!result) return null;
           batchResult = result;
           if (result.failed || result.cancelled) toast('warning', `Đã lưu ${result.succeeded}/${result.total} chương.`);

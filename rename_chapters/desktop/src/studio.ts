@@ -2072,6 +2072,7 @@ export type VBookDownloadProgress = {
   completed: number;
   total: number;
   succeeded: number;
+  reused: number;
   failed: number;
   current_title: string;
   cancelled: boolean;
@@ -2143,8 +2144,11 @@ export const vbookExportChapters = (
   format: VBookExportFormat,
   bookUrl?: string,
   preferences?: DownloadPreferences,
-) =>
-  invoke<VBookBatchDownloadResult | null>('vbook_export_chapters', {
+  onProgress?: (progress: VBookDownloadProgress) => void,
+) => {
+  const exportProgress = new Channel<VBookDownloadProgress>();
+  if (onProgress) exportProgress.onmessage = onProgress;
+  return invoke<VBookBatchDownloadResult | null>('vbook_export_chapters', {
     installedId,
     bookTitle,
     contentTypeHint,
@@ -2152,7 +2156,9 @@ export const vbookExportChapters = (
     format,
     bookUrl,
     preferences,
+    exportProgress,
   });
+};
 
 export const vbookCancelDownload = () => invoke<void>('vbook_cancel_download');
 
@@ -2223,7 +2229,7 @@ export type EpubSource =
 export type EpubCover = { type: 'none' } | { type: 'local' } | { type: 'source'; url: string } | { type: 'custom'; data: string };
 export type EpubTranslation = { engine: 'original' | 'qt' | 'hanViet' | 'dichNgay' }
   | { engine: 'extension'; id: string; from: string; to: string; model: string; style: string };
-export type EpubProgress = { phase: 'preparing' | 'chapters' | 'saving'; completed: number; total: number; title: string };
+export type EpubProgress = { phase: 'preparing' | 'chapters' | 'saving'; completed: number; total: number; reused: number; title: string };
 export type EpubReceipt = { path: string; bytes: number; chapters: number };
 export const chooseEpubCover = () => invoke<string | null>('choose_epub_cover');
 export type BookDocumentFormat = 'epub' | 'docx' | 'html' | 'markdown';

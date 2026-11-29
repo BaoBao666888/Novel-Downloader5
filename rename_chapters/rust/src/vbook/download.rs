@@ -1,6 +1,6 @@
 use std::io::Write;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{collections::BTreeMap, fs};
@@ -32,6 +32,7 @@ pub struct VBookDownloadProgress {
     pub completed: usize,
     pub total: usize,
     pub succeeded: usize,
+    pub reused: usize,
     pub failed: usize,
     pub current_title: String,
     pub cancelled: bool,
@@ -307,6 +308,30 @@ fn download_chapter(
     }
 }
 
+/// Carries the source cooldown from an earlier queued or direct request.
+pub struct ChapterRequestWindow {
+    earliest: Option<Instant>,
+    started: AtomicBool,
+}
+
+impl ChapterRequestWindow {
+    pub fn new(earliest: Option<Instant>) -> Self {
+        Self {
+            earliest,
+            started: AtomicBool::new(false),
+        }
+    }
+
+    pub fn started(&self) -> bool {
+        self.started.load(Ordering::Relaxed)
+    }
+}
+
+struct ChapterBatch<'a> {
+    ready: Vec<(usize, ChapterResult, bool)>,
+    missing: Vec<(usize, &'a VBookDownloadItem)>,
+}
+
 pub struct ChapterDownload<T> {
     pub downloaded: Vec<T>,
     pub failures: Vec<VBookChapterFailure>,
@@ -335,6 +360,7 @@ pub fn collect_chapters<E: VBookScriptExecutor, T>(
         on_progress,
         cached,
         DownloadPreferences::default(),
+        None,
         save,
     )
 }
@@ -350,6 +376,7 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
     mut on_progress: impl FnMut(&VBookDownloadProgress),
     cached: impl Fn(&VBookDownloadItem) -> Option<(String, String)> + Sync,
     prefs: DownloadPreferences,
+    window: Option<&ChapterRequestWindow>,
     mut save: impl FnMut(&VBookDownloadItem, &str, String) -> Result<T, CoreError>,
 ) -> Result<ChapterDownload<T>, CoreError> {
     if items.is_empty() {
@@ -363,6 +390,7 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
         policy.workers = 1;
     }
     let mut completed = 0;
+    let mut reused = 0;
     let mut successes = Vec::with_capacity(total);
     let mut failures = Vec::new();
     let failure = |pos: usize, title: String, error: CoreError| VBookChapterFailure {
@@ -371,7 +399,7 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
         title,
         error: error.to_string(),
     };
-    let mut record = |pos: usize, result: ChapterResult| {
+    let mut record = |pos: usize, result: ChapterResult, cached: bool| {
         let result = result.and_then(|(title, text)| {
             let value = save(&items[pos], &title, text)
                 .map_err(|error| failure(pos, title.clone(), error))?;
@@ -380,6 +408,7 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
         completed += 1;
         let current_title = match result {
             Ok((title, data)) => {
+                reused += usize::from(cached);
                 successes.push((pos, data));
                 title
             }
@@ -393,33 +422,63 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
             completed,
             total,
             succeeded: successes.len(),
+            reused,
             failed: failures.len(),
             current_title,
             cancelled: false,
         });
     };
 
-    let fetch = |start: usize, executor: &mut dyn VBookScriptExecutor| {
-        let end = (start + policy.batch_size).min(total);
-        let chunk = &items[start..end];
-        let mut results = Vec::with_capacity(chunk.len());
-        let mut missing = Vec::new();
-        for (offset, item) in chunk.iter().enumerate() {
-            let position = start + offset;
+    let prepare = |cursor: &mut (usize, Instant), executor: &mut Option<E>| {
+        let (start, next_request) = cursor;
+        if *start >= total || cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        let end = (*start + policy.batch_size).min(total);
+        let mut batch = ChapterBatch {
+            ready: Vec::with_capacity(end - *start),
+            missing: Vec::new(),
+        };
+        for position in *start..end {
+            let item = &items[position];
             if let Some(value) = cached(item) {
-                results.push((position, Ok(value)));
+                batch.ready.push((position, Ok(value), true));
             } else {
-                missing.push((position, item));
+                batch.missing.push((position, item));
             }
         }
+        *start = end;
+        if !batch.missing.is_empty() {
+            if !wait_until(*next_request, cancel) {
+                return None;
+            }
+            executor.get_or_insert_with(&make_executor);
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            *next_request = Instant::now() + policy.delay();
+        }
+        Some(batch)
+    };
+
+    let fetch = |batch: ChapterBatch<'_>, executor: &mut Option<E>| {
+        let ChapterBatch { mut ready, missing } = batch;
+        if missing.is_empty() {
+            return ready;
+        }
+        if let Some(window) = window {
+            window.started.store(true, Ordering::Relaxed);
+        }
+        let executor = executor.as_mut().expect("network batch has an executor");
         if policy.batch_size == 1 {
             for (pos, item) in missing {
-                results.push((
+                ready.push((
                     pos,
                     download_chapter(service, installed_id, content_type_hint, item, executor),
+                    false,
                 ));
             }
-        } else if !missing.is_empty() {
+        } else {
             let request: Vec<_> = missing
                 .iter()
                 .map(|(pos, item)| {
@@ -444,53 +503,41 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
                 let result = result
                     .map(|text| (title.clone(), text))
                     .map_err(|error| failure(pos, title, error.into()));
-                results.push((pos, result));
+                ready.push((pos, result, false));
             }
         }
-        results
+        ready
     };
 
+    let mut cursor = (
+        0,
+        window
+            .and_then(|window| window.earliest)
+            .unwrap_or_else(Instant::now),
+    );
     if policy.workers == 1 || total <= policy.batch_size {
-        let mut executor = make_executor();
-        let mut next_start = Instant::now();
-        for start in (0..total).step_by(policy.batch_size) {
-            if !wait_until(next_start, cancel) {
-                break;
-            }
-            next_start = Instant::now()
-                .checked_add(policy.delay())
-                .unwrap_or_else(Instant::now);
-            for (pos, result) in fetch(start, &mut executor) {
-                record(pos, result);
+        let mut executor = None;
+        while let Some(batch) = prepare(&mut cursor, &mut executor) {
+            for (pos, result, cached) in fetch(batch, &mut executor) {
+                record(pos, result, cached);
             }
         }
     } else {
-        let next_start = Mutex::new(Instant::now());
-        let next_index = AtomicUsize::new(0);
+        let cursor = Mutex::new(cursor);
         std::thread::scope(|scope| {
             let (sender, results) = mpsc::sync_channel(policy.workers);
             for _ in 0..policy.workers.min(total.div_ceil(policy.batch_size)) {
                 let sender = sender.clone();
-                let next_index = &next_index;
-                let next_start = &next_start;
-                let policy = &policy;
-                let make_executor = &make_executor;
+                let cursor = &cursor;
+                let prepare = &prepare;
                 let fetch = &fetch;
                 scope.spawn(move || {
-                    let mut executor = make_executor();
+                    let mut executor = None;
                     loop {
-                        let pos = {
-                            let mut start = next_start.lock().expect("download timing");
-                            let pos = next_index.fetch_add(policy.batch_size, Ordering::Relaxed);
-                            if pos >= total || !wait_until(*start, cancel) {
-                                break;
-                            }
-                            *start = Instant::now()
-                                .checked_add(policy.delay())
-                                .unwrap_or_else(Instant::now);
-                            pos
-                        };
-                        if sender.send(fetch(pos, &mut executor)).is_err() {
+                        let batch =
+                            prepare(&mut cursor.lock().expect("download timing"), &mut executor);
+                        let Some(batch) = batch else { break };
+                        if sender.send(fetch(batch, &mut executor)).is_err() {
                             break;
                         }
                     }
@@ -498,8 +545,8 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
             }
             drop(sender);
             for batch in results {
-                for (pos, result) in batch {
-                    record(pos, result);
+                for (pos, result, cached) in batch {
+                    record(pos, result, cached);
                 }
             }
         });
@@ -510,6 +557,7 @@ pub fn collect_chapters_configured<E: VBookScriptExecutor, T>(
             completed,
             total,
             succeeded: successes.len(),
+            reused,
             failed: failures.len(),
             current_title: String::new(),
             cancelled: true,
@@ -591,6 +639,7 @@ pub fn download_chapters_to_file_cached<E: VBookScriptExecutor>(
         on_progress,
         cached,
         DownloadPreferences::default(),
+        None,
     )
 }
 
@@ -608,6 +657,7 @@ pub fn download_chapters_to_file_configured<E: VBookScriptExecutor>(
     on_progress: impl FnMut(&VBookDownloadProgress),
     cached: impl Fn(&VBookDownloadItem) -> Option<(String, String)> + Sync,
     prefs: DownloadPreferences,
+    window: Option<&ChapterRequestWindow>,
 ) -> Result<VBookBatchDownloadResult, CoreError> {
     let total = items.len();
     let ChapterDownload {
@@ -624,6 +674,7 @@ pub fn download_chapters_to_file_configured<E: VBookScriptExecutor>(
         on_progress,
         cached,
         prefs,
+        window,
         |_, title, text| Ok((title.to_owned(), text)),
     )?;
     let succeeded = downloaded.len();
@@ -826,6 +877,7 @@ mod tests {
             |_| {},
             |item| (item.index == 2).then(|| (item.title.clone(), "Bản lưu".into())),
             DownloadPreferences::default(),
+            None,
             |item, _, text| Ok((item.index, text)),
         )
         .unwrap();
@@ -861,6 +913,137 @@ mod tests {
         );
         let installed = store.install_from_local_zip("novel.zip", &zip).unwrap();
         installed.id
+    }
+
+    #[test]
+    fn exports_one_hundred_cached_chapters_without_network_delay() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = VBookExtensionStore::new(dir.path().join("vbook")).unwrap();
+        let ext_id = seed_mock_novel_extension(&store);
+        let svc = VBookRunnerService::new(&store);
+        let items: Vec<_> = (0..100)
+            .map(|index| VBookDownloadItem {
+                index,
+                title: format!("Chương {}", index + 1),
+                url: format!("https://mock.novel/ch/{}", index + 1),
+            })
+            .collect();
+        let ext = svc.extension(&ext_id).unwrap();
+        store
+            .save_extension_config(
+                &ext.id,
+                std::collections::BTreeMap::from([("delay".to_owned(), serde_json::json!(30))]),
+            )
+            .unwrap();
+        let started = Instant::now();
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let output = dir.path().join("test.txt");
+        let window = ChapterRequestWindow::new(Some(Instant::now() + Duration::from_secs(5)));
+        let result = download_chapters_to_file_configured(
+            &svc,
+            &ext_id,
+            "Bản thử",
+            Some("novel"),
+            &items,
+            &output,
+            VBookExportFormat::Txt,
+            || {
+                calls.fetch_add(1, Ordering::Relaxed);
+                MockVBookRunnerExecutor
+            },
+            &AtomicBool::new(false),
+            |_| {},
+            |item| {
+                Some((
+                    item.title.clone(),
+                    format!("Đã có thân chương {}", item.index + 1),
+                ))
+            },
+            DownloadPreferences {
+                workers: 1,
+                ..DownloadPreferences::default()
+            },
+            Some(&window),
+        )
+        .unwrap();
+        let elapsed = started.elapsed();
+        eprintln!(
+            "100 cached chapters: {:.0?}; runner starts: {}",
+            elapsed,
+            calls.load(Ordering::Relaxed)
+        );
+        assert_eq!(result.succeeded, 100);
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        assert!(!window.started());
+        assert!(elapsed < Duration::from_millis(4500));
+        let text = fs::read_to_string(output).unwrap();
+        assert!(text.contains("Đã có thân chương 100"));
+    }
+
+    #[test]
+    fn mixed_chapters_reuse_cache_and_respect_request_window() {
+        use crate::vbook::runner::RunnerExecConfig;
+        use serde_json::Value;
+
+        struct TimedMock<'a>(&'a Mutex<Vec<Instant>>);
+        impl VBookScriptExecutor for TimedMock<'_> {
+            fn run_script(
+                &mut self,
+                plugin_dir: &Path,
+                key: &str,
+                args: &[Value],
+                config: &RunnerExecConfig,
+            ) -> Result<Value, CoreError> {
+                self.0.lock().unwrap().push(Instant::now());
+                MockVBookRunnerExecutor.run_script(plugin_dir, key, args, config)
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = VBookExtensionStore::new(dir.path().join("vbook")).unwrap();
+        let id = seed_mock_novel_extension(&store);
+        store
+            .save_extension_config(
+                &id,
+                BTreeMap::from([("delay".to_owned(), serde_json::json!(40))]),
+            )
+            .unwrap();
+        let items: Vec<_> = (0..6)
+            .map(|index| VBookDownloadItem {
+                index,
+                title: format!("Chương {index}"),
+                url: format!("https://mock.novel/ch/{index}"),
+            })
+            .collect();
+        let earliest = Instant::now() + Duration::from_millis(60);
+        let window = ChapterRequestWindow::new(Some(earliest));
+        let calls = Mutex::new(Vec::new());
+        let mut reused = 0;
+        let result = collect_chapters_configured(
+            &VBookRunnerService::new(&store),
+            &id,
+            Some("novel"),
+            &items,
+            || TimedMock(&calls),
+            &AtomicBool::new(false),
+            |progress| reused = progress.reused,
+            |item| {
+                (item.index != 1 && item.index != 4)
+                    .then(|| (item.title.clone(), "Chương dùng lại".to_owned()))
+            },
+            DownloadPreferences::default(),
+            Some(&window),
+            |item, _, _| Ok(item.index),
+        )
+        .unwrap();
+        let calls = calls.into_inner().unwrap();
+        assert!(window.started());
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0] >= earliest);
+        assert!(calls[1].duration_since(calls[0]) >= Duration::from_millis(38));
+        assert_eq!(reused, 4);
+        assert!(result.failures.is_empty());
+        assert_eq!(result.downloaded, (0..6).collect::<Vec<_>>());
     }
 
     #[test]
