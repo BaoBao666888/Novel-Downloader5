@@ -877,7 +877,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             ocr::ocr_models,
             ocr::ocr_model_change,
-            ocr::ocr_model_read,
+            ocr::native::ocr_job_start,
+            ocr::native::ocr_recognize_strip,
+            ocr::native::ocr_job_stop,
             studio_fonts::studio_system_fonts,
             app_storage::storage_location,
             storage_inventory::reader_storage_inventory,

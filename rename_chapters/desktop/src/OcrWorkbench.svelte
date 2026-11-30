@@ -2,9 +2,9 @@
   import { onMount } from 'svelte';
   import { ocrLanguage, translateComicText, type ComicSettings } from './comic-translation';
   import { listen } from '@tauri-apps/api/event';
-  import { recognizeImages, changeOcrModel, listOcrModels, clearPaddleWorker, type OcrModel } from './ocr-runtime';
+  import { recognizeImages, changeOcrModel, listOcrModels, type OcrModel } from './ocr-runtime';
   import { pagePatches, type ComicPatch, type OcrRegion } from './ocr-layout';
-  import { defaultTranslation, sourceLocale, type ReaderTranslation } from './reader-translation';
+  import { defaultTranslation, languageCode, sourceLocale, type ReaderTranslation } from './reader-translation';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
 
@@ -49,12 +49,12 @@
     if (prior && items.some(item => item.id === prior)) return prior;
     const locale = sourceLocale(comic?.locale).toLowerCase();
     const languages: Record<string, string> = {
-      zh: 'chi_sim', ja: 'jpn', ko: 'kor', en: 'eng', vi: 'vie', th: 'tha', el: 'ell',
+      zh: 'chi_sim', ja: 'jpn', ko: 'kor', en: 'eng', vi: 'vie', vie: 'vie', th: 'tha', el: 'ell',
       ru: 'eslav', be: 'eslav', uk: 'eslav', bg: 'cyrillic', sr: 'cyrillic',
       ar: 'ara', hi: 'hin', ta: 'tam', te: 'tel',
       fr: 'latin', de: 'latin', es: 'latin', it: 'latin', pt: 'latin',
     };
-    const suggested = locale.startsWith('zh-hant') ? 'chi_tra' : languages[locale.split('-')[0]] ?? 'chi_sim';
+    const suggested = locale.startsWith('zh-hant') ? 'chi_tra' : languages[languageCode(locale)] ?? 'chi_sim';
     return preferredModel(items, suggested)?.id ?? items[0]?.id ?? '';
   }
 
@@ -95,7 +95,6 @@
     bytes = 0;
     message = '';
     try {
-      if (!install && id.startsWith("paddle-")) clearPaddleWorker();
       await changeOcrModel(id, install);
       models = await listOcrModels();
     } catch (err) { message = String(err); }

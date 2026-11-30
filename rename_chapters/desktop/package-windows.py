@@ -25,6 +25,7 @@ SEALED_RUNNER_RESOURCE = "runtime/vbook-runner.sealed"
 SEAL_CONTEXT = b"novel-studio/windows-runner/v1"
 SEALED_RUNNER_LIMIT = 64 * 1024 * 1024
 FANQIE_RESOURCE = "runtime/fanqie-bridge.zip"
+TESSERACT_RESOURCE = "runtime/ocr/tesseract.dll"
 
 
 def verified_archive(cache):
@@ -134,6 +135,7 @@ def write_release_manifest(signer, work, version, executable, runner, sealed):
         "novel-studio-desktop.exe": executable,
         RUST_RUNNER_RESOURCE: runner,
         "extensions/fanqie-bridge.zip": TAURI / FANQIE_RESOURCE,
+        TESSERACT_RESOURCE: TAURI / TESSERACT_RESOURCE,
     }
     files[SEALED_RUNNER_RESOURCE] = sealed
     for path in (TAURI / f"runtime/python-{VERSION}").iterdir():
@@ -177,6 +179,7 @@ def build_installer(release):
         ):
             raise RuntimeError("The packaged Fanqie extension must declare detail, toc and chap.")
     stage_runtime()
+    subprocess.run(["python3", str(TAURI.parent / "build-ocr-windows.py")], check=True)
 
     app = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
     base_name = f'{app["productName"]}_{app["version"]}_x64'
@@ -197,6 +200,7 @@ def build_installer(release):
         signed = write_release_manifest(signer, work, app["version"], executable, runner, sealed)
         overlay = {"bundle": {"resources": {
             FANQIE_RESOURCE: "extensions/fanqie-bridge.zip",
+            TESSERACT_RESOURCE: TESSERACT_RESOURCE,
             str(sealed.relative_to(TAURI)): SEALED_RUNNER_RESOURCE,
             **signed,
         }}}

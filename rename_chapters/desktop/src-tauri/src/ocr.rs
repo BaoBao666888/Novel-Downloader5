@@ -9,6 +9,10 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
+pub(crate) mod native;
+mod paddle;
+mod tesseract;
+
 pub const DIRECTORY: &str = "ocr-models";
 const FAST_REVISION: &str = "87416418657359cb625c412a48b6e1d6d41c29bd";
 const BEST_REVISION: &str = "e12c65a915945e4c28e237a9b52bc4a8f39a0cec";
@@ -620,29 +624,16 @@ pub async fn ocr_model_change(app: AppHandle, id: String, install: bool) -> Resu
     }).await.map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn ocr_model_read(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let dir = folder(&app)?;
-        let (file, size, hash) =
-            if let Some((name, size, hash, _)) = PADDLE.iter().find(|asset| asset.0 == id) {
-                (dir.join(format!("{name}.onnx")), *size, *hash)
-            } else {
-                let model = model(&id)?;
-                (path(&dir, model), model.size, model.hash)
-            };
-        if !verified_file(&file, size) {
-            return Err("Hãy tải gói ngôn ngữ trước khi nhận chữ.".into());
-        }
-        let mut bytes = Vec::with_capacity(size);
-        fs::File::open(file)
-            .and_then(|f| f.take(size as u64 + 1).read_to_end(&mut bytes))
-            .map_err(|e| e.to_string())?;
-        if bytes.len() != size || format!("{:x}", Sha256::digest(&bytes)) != hash {
-            return Err("Gói ngôn ngữ bị hỏng. Hãy gỡ rồi tải lại.".into());
-        }
-        Ok(tauri::ipc::Response::new(bytes))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+fn verified_bytes(file: &Path, size: usize, hash: &str) -> Result<Vec<u8>, String> {
+    if !verified_file(file, size) {
+        return Err("Hãy tải gói ngôn ngữ trước khi nhận chữ.".into());
+    }
+    let mut bytes = Vec::with_capacity(size);
+    fs::File::open(file)
+        .and_then(|file| file.take(size as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|err| err.to_string())?;
+    if bytes.len() != size || format!("{:x}", Sha256::digest(&bytes)) != hash {
+        return Err("Gói ngôn ngữ bị hỏng. Hãy gỡ rồi tải lại.".into());
+    }
+    Ok(bytes)
 }

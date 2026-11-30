@@ -16,6 +16,7 @@ const SIGNATURE: &str = "runtime/release-manifest.sig";
 pub const RUNNER: &str = "runtime/vbook-runner-private.exe";
 pub const SEALED_RUNNER: &str = "runtime/vbook-runner.sealed";
 pub const FANQIE: &str = "extensions/fanqie-bridge.zip";
+pub const RESOURCE_TESSERACT: &str = "runtime/ocr/tesseract.dll";
 pub const PYTHON: &str = "runtime/python/python.exe";
 const APP: &str = "novel-studio-desktop.exe";
 const PYTHON_PREFIX: &str = "runtime/python/";
@@ -220,11 +221,11 @@ fn load_manifest(app: &AppHandle) -> Result<Manifest, String> {
         serde_json::from_slice(&bytes).map_err(|_| "Danh mục bộ cài không hợp lệ.")?;
     if manifest.format != FORMAT
         || manifest.version != app.package_info().version.to_string()
-        || ![APP, RUNNER, FANQIE, PYTHON]
+        || ![APP, RUNNER, FANQIE, PYTHON, RESOURCE_TESSERACT]
             .iter()
             .all(|name| manifest.files.contains_key(*name))
         || manifest.files.keys().any(|name| {
-            ![APP, RUNNER, SEALED_RUNNER, FANQIE].contains(&name.as_str())
+            ![APP, RUNNER, SEALED_RUNNER, FANQIE, RESOURCE_TESSERACT].contains(&name.as_str())
                 && !name.strip_prefix(PYTHON_PREFIX).is_some_and(safe_filename)
         })
     {

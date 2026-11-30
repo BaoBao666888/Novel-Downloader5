@@ -1,7 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
-import workerUrl from './ocr-worker.js?url&no-inline';
-import loaderUrl from 'tesseract.js-core/tesseract-core-lstm.js?url';
-import wasmUrl from 'tesseract.js-core/tesseract-core-lstm.wasm?url';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { layoutOcr, type OcrLine, type PageBounds } from './ocr-layout';
 
 export type OcrModel = {
@@ -15,25 +12,17 @@ export const changeOcrModel = (id: string, install: boolean) => invoke<void>('oc
 type OcrImage = { page: number; image: HTMLImageElement };
 type StripResult = { text?: string; lines?: OcrLine[] };
 let occupied = false;
-let paddle: Worker | undefined;
-let paddleAssets = '';
-let releasePaddle: ReturnType<typeof setTimeout> | undefined;
-
-export function clearPaddleWorker() {
-  clearTimeout(releasePaddle);
-  paddle?.terminate();
-  paddle = undefined;
-  paddleAssets = '';
-}
-
 export async function recognizeImages(images: OcrImage[], anchor: number, model: OcrModel, comic: boolean,
   merge: boolean, signal: AbortSignal, progress: (fraction: number) => void) {
+  signal.throwIfAborted();
   if (occupied) throw Error('Đang nhận chữ ở ảnh khác.');
   if (!images.length || images.some(({ image }) => !image.naturalWidth || !image.naturalHeight
     || image.naturalWidth * image.naturalHeight > 64_000_000)) {
     throw Error('Có ảnh quá lớn hoặc chưa đọc được. Hãy cắt ảnh rồi thử lại.');
   }
-  const width = Math.min(1800, images.find(item => item.page === anchor)!.image.naturalWidth);
+  const main = images.find(item => item.page === anchor);
+  if (!main) throw Error('Không tìm thấy trang cần nhận chữ.');
+  const width = Math.min(1800, main.image.naturalWidth);
   let height = 0;
   const pages = images.map(({ page, image }) => {
     const top = height;
@@ -50,92 +39,61 @@ export async function recognizeImages(images: OcrImage[], anchor: number, model:
   const lines: OcrLine[] = [];
   const pieces: string[] = [];
   occupied = true;
-  let worker: Worker | undefined;
-  let rejectPending: ((reason: unknown) => void) | undefined;
-  const abort = () => { worker?.terminate(); rejectPending?.(new DOMException('Đã dừng', 'AbortError')); };
-  signal.addEventListener('abort', abort, { once: true });
+  let number: number | undefined;
+  let stop: Promise<void> | undefined;
+  let pendingProgress: ((fraction: number) => void) | undefined;
+  const channel = new Channel<number>();
+  channel.onmessage = fraction => pendingProgress?.(fraction);
+  const stopJob = () => {
+    if (number !== undefined) stop ??= invoke<void>('ocr_job_stop', { number }).catch(() => {});
+  };
+  signal.addEventListener('abort', stopJob, { once: true });
   try {
     signal.throwIfAborted();
-    const usePaddle = model.quality === 'paddle';
-    const detectorId = model.detector || 'paddle-detection';
-    const recognizerId = model.recognizer || 'paddle-recognition';
-    const assetKey = detectorId + '/' + recognizerId;
-    const alreadyLoaded = usePaddle && !!paddle && paddleAssets === assetKey;
-    if (usePaddle) {
-      clearTimeout(releasePaddle);
-      if (!alreadyLoaded) clearPaddleWorker();
-      worker = paddle ?? new Worker(new URL('./paddle-worker.ts', import.meta.url), { type: 'module' });
-    } else worker = new Worker(workerUrl);
-    function exchange(data: object, transfer: Transferable[], report?: (fraction: number) => void): Promise<StripResult> {
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => fail(Error('Bộ nhận chữ quá thời gian xử lý ảnh.')), 90_000);
-        function fail(cause: unknown) {
-          clearTimeout(timer);
-          rejectPending = undefined;
-          reject(cause);
-        }
-        rejectPending = fail;
-        worker!.onerror = e => fail(Error(e.message || 'Không khởi động được bộ nhận chữ.'));
-        worker!.onmessageerror = () => fail(Error('Không đọc được kết quả nhận chữ.'));
-        worker!.onmessage = ({ data: reply }) => {
-          if (typeof reply.progress === 'number') report?.(reply.progress);
-          else if (reply.error) fail(Error(reply.error));
-          else {
-            clearTimeout(timer);
-            rejectPending = undefined;
-            resolve(reply);
-          }
-        };
-        worker!.postMessage(data, transfer);
-      });
-    }
-    if (usePaddle && !alreadyLoaded) {
-      const detector = await invoke<ArrayBuffer>('ocr_model_read', { id: detectorId });
-      signal.throwIfAborted();
-      const recognizer = await invoke<ArrayBuffer>('ocr_model_read', { id: recognizerId });
-      signal.throwIfAborted();
-      await exchange({ type: 'init', detector, recognizer, recognizerId }, [detector, recognizer]);
-      paddle = worker;
-      paddleAssets = assetKey;
-    }
-    if (!usePaddle) {
-      const bytes = await invoke<ArrayBuffer>('ocr_model_read', { id: model.id });
-      signal.throwIfAborted();
-      await exchange({
-        type: 'init', loader: new URL(loaderUrl, location.href).href, wasm: new URL(wasmUrl, location.href).href,
-        lang: model.language, model: bytes, comic,
-      }, [bytes]);
-    }
+    number = await invoke<number>('ocr_job_start', { id: model.id, comic, progress: channel });
+    signal.throwIfAborted();
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    if (!context) throw Error('Không mở được ảnh để nhận chữ.');
+    canvas.width = width;
     for (let from = start; from < end; from += stripHeight) {
       const to = Math.min(end, from + stripHeight);
       const stripTop = Math.max(start, from - overlap);
       const stripEnd = Math.min(end, to + overlap);
-      const parts: { image: ImageBitmap; y: number }[] = [];
-      try {
-        for (const page of pages) {
-          const top = Math.max(page.top, stripTop);
-          const bottom = Math.min(page.top + page.height, stripEnd);
-          if (bottom <= top) continue;
-          const scale = page.image.naturalHeight / page.height;
-          const srcTop = Math.round((top - page.top) * scale);
-          const srcEnd = Math.round((bottom - page.top) * scale);
-          const bitmap = await createImageBitmap(page.image, 0, srcTop, page.image.naturalWidth,
-            Math.max(1, Math.min(page.image.naturalHeight - srcTop, srcEnd - srcTop)), {
-              resizeWidth: width, resizeHeight: bottom - top, resizeQuality: 'high',
-            });
-          parts.push({ image: bitmap, y: top - stripTop });
-          signal.throwIfAborted();
-        }
-        const reply = await exchange({ parts, width, height: stripEnd - stripTop }, parts.map(part => part.image),
-          fraction => progress((from - start + (to - from) * fraction) / (end - start)));
-        if (reply.text) pieces.push(reply.text);
-        for (const line of reply.lines ?? []) {
-          const y = stripTop + line.y;
-          const center = y + line.height / 2;
-          if (center >= from && center < to) lines.push({ ...line, y, block: from + ':' + line.block });
-        }
-      } finally {
-        for (const part of parts) part.image.close();
+      canvas.height = stripEnd - stripTop;
+      context.fillStyle = 'white';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      for (const page of pages) {
+        const top = Math.max(page.top, stripTop);
+        const bottom = Math.min(page.top + page.height, stripEnd);
+        if (bottom <= top) continue;
+        const scale = page.image.naturalHeight / page.height;
+        const srcTop = Math.round((top - page.top) * scale);
+        const srcEnd = Math.round((bottom - page.top) * scale);
+        const bitmap = await createImageBitmap(page.image, 0, srcTop, page.image.naturalWidth,
+          Math.max(1, Math.min(page.image.naturalHeight - srcTop, srcEnd - srcTop)), {
+            resizeWidth: width, resizeHeight: bottom - top, resizeQuality: 'high',
+          });
+        try { context.drawImage(bitmap, 0, top - stripTop); } finally { bitmap.close(); }
+        signal.throwIfAborted();
+      }
+      const pixels = context.getImageData(0, 0, width, canvas.height).data;
+      const input = new Uint8Array(8 + pixels.length);
+      const header = new DataView(input.buffer);
+      header.setUint32(0, width, true);
+      header.setUint32(4, canvas.height, true);
+      input.set(pixels, 8);
+      pendingProgress = fraction => progress((from - start + (to - from) * fraction) / (end - start));
+      const reply = await invoke<StripResult>('ocr_recognize_strip', input, {
+        headers: { 'x-studio-ocr-job': String(number) },
+      });
+      signal.throwIfAborted();
+      pendingProgress = undefined;
+      if (reply.text) pieces.push(reply.text);
+      for (const line of reply.lines ?? []) {
+        const y = stripTop + line.y;
+        const center = y + line.height / 2;
+        if (center >= from && center < to) lines.push({ ...line, y, block: from + ':' + (line.block ?? '') });
       }
       progress((to - start) / (end - start));
     }
@@ -145,13 +103,11 @@ export async function recognizeImages(images: OcrImage[], anchor: number, model:
       regions, lines, width, pages: pages.map(({ page, top, height }): PageBounds => ({ page, top, height })),
       text: regions.length ? regions.map(region => region.text).join(merge ? '\n\n' : '\n') : comic ? '' : pieces.join('\n\n'),
     };
-  } catch (error) {
-    if (worker && worker === paddle) clearPaddleWorker();
-    throw error;
   } finally {
-    if (worker && worker === paddle) releasePaddle = setTimeout(clearPaddleWorker, 25_000);
-    else worker?.terminate();
-    signal.removeEventListener('abort', abort);
+    pendingProgress = undefined;
+    signal.removeEventListener('abort', stopJob);
+    stopJob();
+    await stop;
     occupied = false;
   }
 }
