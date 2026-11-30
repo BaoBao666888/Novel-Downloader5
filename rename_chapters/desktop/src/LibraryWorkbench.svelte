@@ -26,6 +26,7 @@
   import BookCover from './BookCover.svelte';
   import { longPress } from './long-press';
   import LibraryBookActions, { type ShelfAction, type ShelfBook } from './LibraryBookActions.svelte';
+  import type { ImportSplitDraft } from './split-preferences';
   import LibraryImportReview from './LibraryImportReview.svelte';
   import Skeleton from './Skeleton.svelte';
   import { historyKey, onlineBookLanguage, vbookReading, type OnlineVisit } from './reader-history';
@@ -78,12 +79,13 @@
   import { translate, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
 
-  let { locale = 'vi', active, onFullscreenChange, onTranslationSettings, onStorage, onOpenOnline, onRecover, onSplit }: {
+  let { locale = 'vi', active, onFullscreenChange, onTranslationSettings, onStorage, onOpenOnline, onRecover, onSplit, onSplitDraft }: {
     locale?: AppLocale; active: boolean; onFullscreenChange: (enabled: boolean) => void;
     onTranslationSettings: () => void;
     onStorage: () => void;
     onRecover: () => void;
     onSplit: (book: LibraryItem) => void;
+    onSplitDraft: (draft: ImportSplitDraft, finish: (replaced: boolean) => boolean, cancel: () => void) => void;
     onOpenOnline: (visit: OnlineVisit, action?: ShelfAction) => void;
   } = $props();
   const t = (key: I18nKey, params?: Record<string, string | number>) => translate(locale, key, params);
@@ -562,12 +564,11 @@
     }
   }
 
-  function finishImport(entries: LibraryItem[], count: number, split?: LibraryItem) {
+  function finishImport(entries: LibraryItem[], count: number) {
     updateShelf(entries);
     query = '';
     shelfPage = 0;
     message = `Đã thêm ${count} sách.`;
-    if (split) onSplit(split);
   }
 
   export async function readNewBook(id: number) {
@@ -1169,7 +1170,7 @@
 <svelte:document onselectionchange={captureChapterSelection} />
 
 {#snippet libraryTranslate()}
-    <ReaderTranslateButton {active} sourceLanguage={bookLanguage} showControl={!fullscreen.enabled || fullscreen.controls}
+    <ReaderTranslateButton {active} sourceLanguage={bookLanguage}
       scopeBook={selected !== null ? 'local:' + selected : ''}
       chapterIdentity={selected !== null && chapter ? JSON.stringify([selected, chapter.index]) : ''} authors={authorInputs}
       text={readerTranslationInputs} tocText={readerTocText} titles={readerBookTitles} fallbackQT={selected !== null && chineseBook && $readerBehavior.quickTranslation} kind={selected === null ? 'discovery' : 'chapterContent'}
@@ -1334,6 +1335,7 @@
           {/if}
           <button class="studio-icon-btn" type="button" title="Dấu trang & Ghi chú" aria-label="Dấu trang"
             disabled={pending !== null} onclick={() => void openBookmarksModal()}><StudioIcon name="bookmark" size={18} /></button>
+          {@render libraryTranslate()}
           <button class="studio-icon-btn" type="button" title="Tùy chọn đọc" aria-label="Tùy chọn đọc" onclick={() => readingOptions.showModal()}>
             <StudioIcon name="sliders" size={18} />
           </button>
@@ -1356,9 +1358,6 @@
         onTools={tool => openReaderTextTools(tool, true)} external={externalTranslation} engine={nameEngine === 'qt' ? 'QT' : 'Dịch Ngay'} />
     {/if}
 
-    {#if current}
-      <div class="reader-translation-tools" hidden={fullscreen.enabled && !fullscreen.controls}>{@render libraryTranslate()}</div>
-    {/if}
     {#if readError}
       <div class="reader-file-error notice error" hidden={fullscreen.enabled && !fullscreen.controls}>
         <span>{readError}</span>
@@ -1945,11 +1944,6 @@
 
 <dialog bind:this={readerTools} class="modal-box reader-tools" aria-labelledby="library-reader-tools-title">
   <h2 id="library-reader-tools-title">Thao tác chương</h2>
-  {#if chapter && (chineseBook || isBuiltinTranslation(selectedEngine))}
-    <button class="button icon-label" type="button" onclick={() => { readerTools.close(); openQuickTerm(); }}>
-      <StudioIcon name="edit" size={17} /> Sửa tên và từ khóa QT
-    </button>
-  {/if}
   <button class="button icon-label" type="button" id="library-bookmarks-btn" onclick={() => {
     readerTools.close(); void openBookmarksModal();
   }}><StudioIcon name="bookmark" size={17} /> Dấu trang{current?.bookmark_count ? ` (${current.bookmark_count})` : ''}</button>
@@ -1997,7 +1991,7 @@
   {/if}
 </dialog>
 
-<LibraryImportReview bind:this={importReview} onSaved={finishImport} />
+<LibraryImportReview bind:this={importReview} onSaved={finishImport} onAdvanced={onSplitDraft} />
 
 <LibraryBookActions {onSplit} onRead={(id) => void openBook(id)} bind:this={bookActions} {active} onUpdate={updateShelf}
   displayTitle={(value, book) => shelfLabels.get(cardKey(book))?.title ?? value}
@@ -2104,7 +2098,6 @@
 </dialog>
 
 <style>
-  .reader-translation-tools { display: flex; justify-content: flex-end; }
   .heading[hidden], .shelf[hidden] { display: none; }
   .heading-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
   .workspace.reading-view { grid-template-columns: minmax(0, 1fr); }
@@ -2218,7 +2211,7 @@
   .reader-header .proof-actions { margin-left: auto; display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; }
   .reader-title-group h2, .reader-title-group small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .reader-title-group small { opacity: .73; font-size: .73rem; }
-  .reader-header[hidden], .reader-footer[hidden], .reader-file-error[hidden], .reader-translation-tools[hidden] { display: none; }
+  .reader-header[hidden], .reader-footer[hidden], .reader-file-error[hidden] { display: none; }
   .reader-footer {
     min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 8px clamp(10px, 2.5vw, 24px); background: var(--reader-page); border-top: 1px solid var(--reader-rule);

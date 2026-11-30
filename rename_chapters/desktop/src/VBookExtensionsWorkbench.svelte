@@ -323,7 +323,7 @@
   const downloadChoices = $derived.by(() => {
     const volume = downloadVolume === undefined ? undefined : volumes.find(group => group.section?.index === downloadVolume);
     const within = volume?.chapters ?? exploreToc;
-    return within.filter(chapter => chapter.item_type !== 'section' && !chapter.pay && chapter.url.trim());
+    return within.filter(chapter => chapter.item_type !== 'section' && chapter.url.trim());
   });
   const hasCurrentDownloadChapter = $derived(downloadChoices.some(chapter => chapter.index === currentDownloadChapter));
   const pickedDownloads = $derived.by((): VBookDownloadItem[] => {
@@ -350,7 +350,7 @@
   let pendingRelated = $state(false);
   const relatedValues = $derived(relatedDisplay?.id === browseId ? relatedDisplay?.values : undefined);
   const downloadedUrls = $derived(new Set(offlineBook?.chapters.map(chapter => chapter.url)));
-  const canDownloadChapter = (chapter: VBookTocItem) => !chapter.pay && Boolean(chapter.url) && !downloadedUrls.has(chapter.url);
+  const canDownloadChapter = (chapter: VBookTocItem) => Boolean(chapter.url) && !downloadedUrls.has(chapter.url);
   let exploreTarget = $state<InstalledExtension | null>(null);
   let exploreDirectUrl = $state('');
   let commentSource = $state<VBookListSource | null>(null);
@@ -396,7 +396,7 @@
   let lastTitle = $state<number | undefined>(undefined);
   const titleRows = $derived(
     exploreToc.filter((item) => item.item_type !== 'section')
-      .map((item) => ({ index: item.index, title: item.name.replace(/\s+/g, ' ').trim(), url: item.url, pay: item.pay }))
+      .map((item) => ({ index: item.index, title: item.name.replace(/\s+/g, ' ').trim(), url: item.url }))
       .filter((item) => item.title)
   );
   const titlePositions = $derived(new Map(titleRows.map((item, index) => [item.index, index + 1])));
@@ -502,7 +502,7 @@
     || (exploreChap?.kind === 'raw' ? 'Định dạng chương này chưa được hỗ trợ.' : '')
     || (exploreChap?.kind === 'media_tracks' && exploreChap.media_kind !== 'audio' && !exploreChap.tracks.length ? 'Chương này chưa có nguồn phát.' : '')
     || (exploreChap?.kind === 'comic' && !exploreChap.images.length ? 'Chương này chưa có ảnh.' : ''));
-  const readable = $derived(exploreToc.filter(chapter => chapter.url && !chapter.pay && chapter.item_type !== 'section'));
+  const readable = $derived(exploreToc.filter(chapter => chapter.url && chapter.item_type !== 'section'));
   const chapterPosition = $derived(readable.findIndex(chapter => chapter.index === openedChapter));
   const paging = readerPaging(() => comicAppearance,
     () => ({ ready: active && readerPage === 'chapter' && !exploreBusy && !chapterIssue
@@ -1500,7 +1500,7 @@
       const toc = ext.scripts.toc ? await vbookToc(ext.id, item.url) : [];
       if (shortFeed !== feed) return;
       exploreToc = toc;
-      const first = toc.find(chapter => chapter.url && !chapter.pay && chapter.item_type !== 'section');
+      const first = toc.find(chapter => chapter.url && chapter.item_type !== 'section');
       if (ext.scripts.toc && !first) throw Error('Nguồn chưa có video có thể phát.');
       exploreBusy = false;
       await openExploreChap(first ? { ...first, name: item.title || first.name } : {
@@ -1971,8 +1971,8 @@
     const cover = rawCover.startsWith('//') ? 'https:' + rawCover : rawCover;
     const contentType = detail?.detail_type || target.ext_type || 'novel';
     const comic = contentType === 'comic';
-    const chapters = titleRows.map(({ index, title, url, pay }) => ({
-      index, title, url, available: !pay && Boolean(url) && (!comic || downloadedUrls.has(url)),
+    const chapters = titleRows.map(({ index, title, url }) => ({
+      index, title, url, available: Boolean(url) && (!comic || downloadedUrls.has(url)),
     }));
     if (!chapters.length) return;
     const byIndex = new Map(chapters.map(item => [item.index, item]));
@@ -2204,7 +2204,7 @@
       if (!keys.has(key)) prefetched.delete(key);
     }
     for (const neighbor of neighbors) {
-      if (!neighbor || neighbor.pay || !neighbor.url) continue;
+      if (!neighbor || !neighbor.url) continue;
       const key = chapterCacheKey(neighbor.url, hint);
       prefetchQueue.push(async () => {
         if (signal.aborted || prefetched.has(key)) return;
@@ -2268,7 +2268,7 @@
   }
 
   async function openExploreChap(entry: VBookTocItem, contentType?: string, refresh = false, scroll = 0, autoplay = false, resuming = false) {
-    if (!exploreTarget || exploreBusy || batchBusy || !entry.url || entry.item_type === 'section' || entry.pay) return;
+    if (!exploreTarget || exploreBusy || batchBusy || !entry.url || entry.item_type === 'section') return;
     const previous = !refresh && frame?.key === frameKey(exploreTarget.id, currentBookUrl(), entry.url) && frame.props.source ? frame : undefined;
     if (previous) {
       useMediaEpisode(previous, entry);
@@ -2450,6 +2450,7 @@
   let parking = $state<HTMLDivElement>();
   let mediaSlot = $state<HTMLDivElement>();
   let pip = $state(false);
+  let returningPip = $state(false);
   let audioReduced = $state(false);
   let backgroundBusy = $state(false);
   const backgroundPlayed = new Set<string>();
@@ -2535,7 +2536,7 @@
   });
   $effect(() => {
     if (attached) movePlayer(mediaSlot);
-    else if (frame?.props.kind === 'video' && !pip) untrack(() => playback?.pausePlayback());
+    else if (frame?.props.kind === 'video' && !pip && !returningPip) untrack(() => playback?.pausePlayback());
   });
 
   function mediaError(message: string) {
@@ -2608,14 +2609,22 @@
     }
   }
 
-  function restorePlayer() {
+  async function restorePlayer() {
     const current = frame;
     if (!current) return;
     onRestoreMedia();
     if (currentMediaKey === current.key) audioReduced = false;
-    else void resumeOnline({ ...current.visit, scrollPermille: playback?.mediaRatio() }).then(() => {
+    else {
+      await resumeOnline({ ...current.visit, scrollPermille: playback?.mediaRatio() });
       if (currentMediaKey === current.key) audioReduced = false;
-    });
+    }
+  }
+
+  function pipChanged(open: boolean) {
+    const restore = pip && !open && !attached && playback?.isPlaying();
+    returningPip = Boolean(restore);
+    pip = open;
+    if (restore) void restorePlayer().finally(() => { returningPip = false; });
   }
 
   function stopBackgroundAudio() {
@@ -2805,9 +2814,9 @@
 
 <div hidden bind:this={parking}>
   {#if frame}
-    <div class="online-media-mount" bind:this={mount}>
+    <div class="online-media-mount" class:fill-video={frame.props.kind !== 'audio'} bind:this={mount}>
       <VBookPlayback {...frame.props} bind:this={playback} active={attached}
-        onPlayingChange={value => { mediaPlaying = value; }} onPipChange={value => { pip = value; }}
+        onPlayingChange={value => { mediaPlaying = value; }} onPipChange={pipChanged}
         onMinimizeAudio={() => { audioReduced = true; }} onProgress={frameProgress} />
     </div>
   {/if}
@@ -2844,7 +2853,6 @@
   </div>
 </section>
 
-{#if busy === 'load' && !snapshot}<Skeleton variant="covers" />{/if}
 <div class="vbook-tabbar">
   <div class="vbook-tabs" role="tablist" aria-label="Danh mục nguồn vBook">
     <button
@@ -2893,8 +2901,24 @@
   </div>
 </div>
 
+{#snippet loadingExtensions(compact: boolean)}
+  <div class="ext-grid" aria-busy="true" aria-label="Đang tải nguồn">
+    {#each Array.from({ length: 9 }) as _, index}
+      <article class="ext-card" class:compact-ext={compact} aria-hidden="true">
+        <div class="ext-head ext-placeholder">
+          <div class="ext-skeleton-icon skeleton-block"></div>
+          <div class="ext-title-wrap"><div class="ext-skeleton-line skeleton-block" style:width={(45 + index % 3 * 13) + '%'}></div>
+            <div class="ext-skeleton-line skeleton-block" style:width="88%"></div></div>
+        </div>
+        {#if !compact}<div class="ext-foot"><div class="ext-skeleton-action skeleton-block"></div></div>{/if}
+      </article>
+    {/each}
+  </div>
+{/snippet}
 <section class="vbook-panel">
-  {#if activeTab === 'updates'}
+  {#if busy === 'load' && !snapshot}
+    {@render loadingExtensions(true)}
+  {:else if activeTab === 'updates'}
     {#if updates.length === 0}
       <div class="empty">
         <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -3060,7 +3084,7 @@
       </div>
     {/if}
     {#if catalogRefreshing && catalog.length === 0}
-      <Skeleton variant="covers" />
+      {@render loadingExtensions(false)}
     {:else if pagedCatalog.length === 0 && !snapshot?.bundled_available}
       <div class="empty">
         <div class="paper" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -3510,6 +3534,10 @@
 <dialog class="reader-toc-dialog" bind:this={chapterToc} onclose={() => { chapterTocOpen = false; }} aria-labelledby="online-toc-title">
   <header class="toc-title">
     <h2 id="online-toc-title">Mục lục <span class="num">{chapterChoices.length}</span></h2>
+    {#if canDownload && readable.some(canDownloadChapter)}
+      <button class="studio-icon-btn" type="button" aria-label="Tải chương" title="Tải chương"
+        disabled={exploreBusy || batchBusy} onclick={() => { chapterToc.close(); openDownload(); }}><StudioIcon name="download" size={18} /></button>
+    {/if}
     <button class="studio-icon-btn" type="button" aria-label="Đóng mục lục" title="Đóng mục lục"
       onclick={() => chapterToc.close()}><StudioIcon name="close" size={19} /></button>
   </header>
@@ -3529,14 +3557,14 @@
       {/if}
       <li class="downloadable-toc-row">
         <button type="button" class="explore-item-btn" aria-current={openedChapter === chapter.index ? 'true' : undefined}
-          disabled={chapter.pay || !chapter.url}
+          disabled={!chapter.url}
           onclick={() => { chapterToc.close(); if (exploreChap?.kind === 'media_tracks') playEpisode(chapter); else void openExploreChap(chapter); }}>
           {#if titlePositions.has(chapter.index)}<small>{titlePositions.get(chapter.index)}</small>{/if}
           <span class="toc-chapter-text">
             <strong title={displayed(chapter.name)}>{displayed(chapter.name)}</strong>
             {#if chapter.description}<small class="toc-description" title={displayed(chapter.description)}>{displayed(chapter.description)}</small>{/if}
           </span>
-          {#if chapter.pay}<small>Cần quyền truy cập</small>{/if}
+          {#if chapter.pay}<small class="chapter-vip" aria-label="Chương VIP" title="Chương VIP"><StudioIcon name="crown" size={15} /></small>{/if}
         </button>
         {@render chapterDownload(chapter)}
       </li>
@@ -3754,7 +3782,7 @@
                 type="button"
                 class="explore-item-btn"
                 onclick={() => openExploreChap(ch)}
-                disabled={exploreBusy || batchBusy || ch.pay || !ch.url}
+                disabled={exploreBusy || batchBusy || !ch.url}
               >
                 <span class="toc-chapter-text">
                 <strong title={ch.name}>
@@ -3765,7 +3793,7 @@
                 </strong>
                 {#if ch.description}<small class="toc-description" title={ch.description}>{displayed(ch.description)}</small>{/if}
                 </span>
-                {#if ch.pay}<span>Cần quyền truy cập</span>{/if}
+                {#if ch.pay}<span class="chapter-vip" aria-label="Chương VIP" title="Chương VIP"><StudioIcon name="crown" size={15} /></span>{/if}
               </button>
               {@render chapterDownload(ch)}
             </li>
@@ -4030,7 +4058,7 @@
     </div>
   {:else}
     {@const canFullscreen = exploreChap?.kind === 'novel' || exploreChap?.kind === 'comic'}
-    <div class="online-reader reader-paper" class:reader-immersive={fullscreen.enabled} class:short-reader={shortMode}
+    <div class="online-reader reader-paper" class:reader-immersive={fullscreen.enabled} class:short-reader={shortMode} class:media-reader={exploreChap?.kind === 'media_tracks'} class:video-reader={exploreChap?.kind === 'media_tracks' && exploreChap.media_kind !== 'audio'}
           data-paper={comicAppearance.paper} data-width={comicAppearance.width} data-font={comicAppearance.font}
     data-fullscreen-scrollbar={comicAppearance.fullscreenScrollbar}
     style:--reader-weight={comicAppearance.weight} style:--reader-letter-spacing={comicAppearance.letterSpacing + 'px'}
@@ -4325,6 +4353,12 @@
 {/if}
 
 <style>
+  .ext-placeholder { align-items: center; min-width: 0; }
+  .ext-placeholder .ext-title-wrap { flex: 1; }
+  .ext-skeleton-icon { width: 42px; height: 42px; border-radius: 10px; flex: none; }
+  .ext-skeleton-line { height: 10px; margin-block: 5px; border-radius: 4px; }
+  .ext-skeleton-action { height: 27px; width: 68px; border-radius: 6px; }
+
 
   .num {
     font-variant-numeric: tabular-nums;
@@ -4911,6 +4945,10 @@
   .short-reader .chapter-buttons .chapter-prev, .short-reader .chapter-buttons .chapter-next { display: none; }
   .online-reading-body { min-height: 0; flex: 1 1 auto; overflow: auto; }
   .online-media-slot { display: contents; }
+  .online-reader.media-reader:not(.video-reader) { height: auto; min-height: 0; }
+  .video-reader .online-reading-body, .online-media-mount.fill-video { height: 100%; min-height: 0; }
+  .online-reader.video-reader .online-reading-body { overflow: hidden; }
+  .chapter-vip { color: var(--warning); display: inline-flex; align-items: center; flex: none; }
   .online-media-mount { min-width: 0; }
   .online-reading-body:has(:global(.studio-player)) { padding: 0; overflow-y: auto; }
   .online-reading-body:focus { outline: none; }

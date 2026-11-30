@@ -627,6 +627,15 @@ impl Library {
         books: Vec<ReviewedBook>,
         copy_to: Option<&Path>,
     ) -> Result<ReviewedImport, CoreError> {
+        self.import_with_rules(books, copy_to, None)
+    }
+
+    pub fn import_with_rules(
+        &self,
+        books: Vec<ReviewedBook>,
+        copy_to: Option<&Path>,
+        rules: Option<&crate::reader_txt::Rules>,
+    ) -> Result<ReviewedImport, CoreError> {
         if books.is_empty() || books.len() > 500 {
             return Err("Hãy chọn từ 1 đến 500 tệp.".into());
         }
@@ -642,6 +651,14 @@ impl Library {
             }
             profile.normalize();
             let path = if let Some(directory) = copy_to {
+                if let Some(rules) = rules && source_kind(&path) == Some(SourceKind::Txt) && !edit_on_open {
+                    let session = crate::split::SplitSession::from_reader(&path, rules, "", false)?;
+                    let copy = session.library_zip(directory, crate::split::PrefaceMode::Separate)?;
+                    let path = copy.path().canonicalize()?;
+                    staged.push(copy);
+                    prepared.push((path, title, profile, false));
+                    continue;
+                }
                 let extension = path.extension().and_then(|ext| ext.to_str())
                     .ok_or("Không xác định được định dạng sách.")?;
                 let mut copy = tempfile::Builder::new().prefix("sach-")
@@ -687,6 +704,28 @@ impl Library {
             copy.disable_cleanup(true);
         }
         Ok(ReviewedImport { entries: catalog.items_with_sizes(false), ids })
+    }
+
+    pub fn replace_split_book(
+        &self, id: u32, expected: &Path, path: &Path, title: String, mut profile: BookProfile,
+    ) -> Result<PathBuf, CoreError> {
+        let _lock = self.lock()?;
+        let mut catalog = self.load()?;
+        let entry = catalog.entries.iter_mut().find(|entry| entry.id == id)
+            .ok_or("Sách này đã được gỡ khỏi thư viện.")?;
+        if entry.path.canonicalize()? != expected { return Err("Sách đã đổi. Hãy mở lại màn chia chương.".into()); }
+        let previous = std::mem::replace(&mut entry.path, path.canonicalize()?);
+        entry.title = Some(title.trim().chars().take(500).collect());
+        profile.normalize();
+        entry.profile = Some(profile);
+        entry.source_size = Some(fs::metadata(path)?.len());
+        entry.metrics = None;
+        entry.edit_on_open = false;
+        entry.last_chapter = None;
+        entry.last_read_ratio = None;
+        entry.bookmarks.clear();
+        self.save(&catalog)?;
+        Ok(previous)
     }
 
     pub fn remove(&self, id: u32) -> Result<Vec<Item>, CoreError> {
@@ -1666,6 +1705,30 @@ fn read_import_archive(path: &Path, kind: SourceKind) -> Result<Option<BookMetad
     Ok(Some(serde_json::from_value(json)?))
 }
 
+pub fn inspect_import(path: &Path, rules: &crate::reader_txt::Rules) -> Result<(BookMetadata, usize), CoreError> {
+    if source_kind(path) == Some(SourceKind::Txt) {
+        let text = read_txt_for_split(path)?;
+        let (points, _) = crate::reader_txt::points(&text, rules, "", false)?;
+        let preface = points.first().is_some_and(|start| *start > 0 && !text[..*start].trim().is_empty());
+        return Ok((crate::reader_txt::metadata(&path.file_stem().unwrap_or_default().to_string_lossy(), &text), points.len() + usize::from(preface)));
+    }
+    let count = match source_kind(path) {
+        Some(SourceKind::Zip) => reader_zip::list(path)?.len(),
+        Some(SourceKind::Epub) => reader_epub::list(path)?.len(),
+        Some(kind @ (SourceKind::Docx | SourceKind::Html | SourceKind::Markdown)) => document_content(path, kind)?.2.len(),
+        _ => return Err("Định dạng tệp không được hỗ trợ.".into()),
+    };
+    Ok((import_metadata(path), count))
+}
+
+pub(crate) fn read_txt_for_split(path: &Path) -> Result<String, CoreError> {
+    use std::io::Read;
+    let mut raw = Vec::new();
+    File::open(path)?.take(MAX_TXT_SCAN_BYTES + 1).read_to_end(&mut raw)?;
+    if raw.len() as u64 > MAX_TXT_SCAN_BYTES { return Err("Tệp quá lớn để chia tự động.".into()); }
+    Ok(crate::translate::text::normalize_newlines(&decode_txt_bytes(&raw)?.0))
+}
+
 pub(crate) fn split_document(path: &Path) -> Result<(String, Vec<usize>), CoreError> {
     let kind = source_kind(path).ok_or("Định dạng sách không được hỗ trợ.")?;
     if matches!(kind, SourceKind::Docx | SourceKind::Html | SourceKind::Markdown) {
@@ -1723,7 +1786,7 @@ pub(crate) fn split_document(path: &Path) -> Result<(String, Vec<usize>), CoreEr
     Ok((content, points))
 }
 
-fn character_points(text: &str, offsets: impl IntoIterator<Item = usize>) -> Vec<usize> {
+pub(crate) fn character_points(text: &str, offsets: impl IntoIterator<Item = usize>) -> Vec<usize> {
     let mut previous = 0;
     let mut count = 0;
     offsets.into_iter().map(|offset| {
@@ -1814,61 +1877,12 @@ struct TxtChapterSpan {
     end_byte: usize,
 }
 
-fn is_chapter_heading(line: &str) -> bool {
-    let trimmed = line.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > 100 {
-        return false;
-    }
-    if let Some(rest) = trimmed.strip_prefix('第') {
-        let mut count = 0usize;
-        for ch in rest.chars() {
-            if matches!(
-                ch,
-                '0'..='9'
-                    | '零'
-                    | '〇'
-                    | '一'
-                    | '二'
-                    | '两'
-                    | '三'
-                    | '四'
-                    | '五'
-                    | '六'
-                    | '七'
-                    | '八'
-                    | '九'
-                    | '十'
-                    | '百'
-                    | '千'
-                    | '万'
-            ) {
-                count += 1;
-                continue;
-            }
-            return count > 0 && matches!(ch, '章' | '回' | '节' | '卷' | '集');
-        }
-        return false;
-    }
-    let lower = trimmed.to_lowercase();
-    for prefix in ["chương ", "chuong ", "chapter ", "hồi ", "hoi "] {
-        if let Some(rest) = lower.strip_prefix(prefix) {
-            let first = rest.trim_start().chars().next();
-            if first.is_some_and(|c| {
-                c.is_ascii_digit() || matches!(c, 'i' | 'v' | 'x' | 'l' | 'c' | 'd' | 'm')
-            }) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 fn detect_txt_chapters(text: &str) -> Vec<TxtChapterSpan> {
     let mut hits: Vec<(usize, String)> = Vec::new();
     let mut offset = 0usize;
     for raw_line in text.split_inclusive('\n') {
         let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
-        if is_chapter_heading(line) {
+        if crate::reader_txt::heading(line) {
             hits.push((offset, line.trim().chars().take(100).collect()));
         }
         offset += raw_line.len();
@@ -2123,6 +2137,43 @@ mod tests {
         let ch2 = library.read_chapter(id, 2, None).unwrap();
         assert!(ch2.text.contains("Đoạn 2"));
         assert!(!ch2.truncated);
+    }
+
+    #[test]
+    fn reviewed_txt_uses_reader_patterns_and_can_replace_in_place() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let source = root.join("Story.txt");
+        fs::write(&source, "十二
+作者：某人
+简介：介绍
+Chương1: Mở cửa
+Một đoạn.
+002｜2. Trời mưa
+Một câu.
+第三章 结束
+末尾").unwrap();
+        let managed = root.join("managed");
+        fs::create_dir(&managed).unwrap();
+        let library = Library::new(root.to_path_buf());
+        let rules = crate::reader_txt::Rules::default();
+        let (metadata, count) = inspect_import(&source, &rules).unwrap();
+        assert_eq!((metadata.title.as_str(), metadata.author.as_str()), ("十二", "某人"));
+        let result = library.import_with_rules(vec![ReviewedBook {
+            path: source.clone(), title: metadata.title.clone(), profile: BookProfile::default(), edit_on_open: false,
+        }], Some(&managed), Some(&rules)).unwrap();
+        let id = result.ids[0];
+        let prior = library.lookup_path(id).unwrap();
+        assert_ne!(prior, source);
+        let toc = library.chapters(id, None).unwrap();
+        assert_eq!(toc.chapters.len(), count);
+        assert!(toc.chapters[2].title.contains("Trời mưa"));
+        assert!(library.read_chapter(id, 2, None).unwrap().text.contains("Một câu."));
+        let revised = managed.join("revised.zip");
+        fs::copy(&prior, &revised).unwrap();
+        assert_eq!(library.replace_split_book(id, &prior, &revised, "Edited".to_owned(), BookProfile::default()).unwrap(), prior);
+        assert_eq!(library.lookup_path(id).unwrap(), revised.canonicalize().unwrap());
+        assert!(source.is_file());
     }
 
     #[test]

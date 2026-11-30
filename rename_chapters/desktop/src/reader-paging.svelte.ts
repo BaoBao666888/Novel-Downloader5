@@ -21,6 +21,8 @@ export function readerPaging(
   let lastTurn = 0;
   let touch: [number, number] | undefined;
   let swipeUntil = 0;
+  let touchEdge: number = 0;
+  let chapterTurnAt = 0;
 
   const items = () => body?.getElementsByClassName('comic-page');
   const height = () => Math.max(1, body?.clientHeight ?? 1);
@@ -51,6 +53,18 @@ export function readerPaging(
     page = range <= 1 ? 1 : fraction >= .999 ? pages : Math.min(pages, 1 + Math.floor((position + 2) / step()));
   }
 
+  function scrollEdge() {
+    if (!body) return { top: false, bottom: false };
+    return { top: body.scrollTop <= 2, bottom: body.scrollTop + body.clientHeight >= body.scrollHeight - 2 };
+  }
+
+  function scrollToChapter(direction: 1 | -1) {
+    const now = performance.now();
+    if (now - chapterTurnAt < 620) return;
+    chapterTurnAt = now;
+    chapterStep(direction);
+  }
+
   function observe(element: HTMLElement) {
     body = element;
     const resize = new ResizeObserver(schedule);
@@ -71,16 +85,26 @@ export function readerPaging(
     let wheelAt = 0;
     let gesture = 0;
     const wheel = (event: WheelEvent) => {
-      if (!state().ready || preferences().pageMode !== 'paged' || event.ctrlKey || !event.deltaY
-        || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-      event.preventDefault();
+      if (!state().ready || event.ctrlKey || !event.deltaY
+        || Math.abs(event.deltaX) > Math.abs(event.deltaY) || document.querySelector('dialog[open]')) return;
+      const continuous = preferences().pageMode !== 'paged';
+      const at = scrollEdge();
+      if (continuous && !(event.deltaY > 0 ? at.bottom : at.top)) {
+        gesture = 0;
+        return;
+      }
+      if (!continuous) event.preventDefault();
       const now = performance.now();
-      if (now - wheelAt > 140) gesture = 0;
+      if (now - wheelAt > 170) gesture = 0;
       wheelAt = now;
       if (gesture === Infinity) return;
-      gesture += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height() : 1);
-      if (Math.abs(gesture) >= 22) {
-        turn(gesture > 0 ? 1 : -1);
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height() : 1);
+      if (Math.sign(delta) !== Math.sign(gesture)) gesture = 0;
+      gesture += delta;
+      if (Math.abs(gesture) >= (continuous ? 38 : 22)) {
+        const direction = gesture > 0 ? 1 : -1;
+        if (continuous) scrollToChapter(direction);
+        else turn(direction);
         gesture = Infinity;
       }
     };
@@ -149,10 +173,12 @@ export function readerPaging(
 
   function swipe(event: TouchEvent) {
     const options = preferences();
-    if (!state().ready || !targetIsContent(event) || !options.swipePage && options.pageMode !== 'paged') { touch = undefined; return; }
+    if (!state().ready || !targetIsContent(event)) { touch = undefined; return; }
     if (event.type === 'touchstart') {
       const point = event.touches.length === 1 ? event.touches[0] : undefined;
       touch = point ? [point.clientX, point.clientY] : undefined;
+      const edge = scrollEdge();
+      touchEdge = Number(edge.top) | (Number(edge.bottom) << 1);
     } else if (event.type === 'touchend' && touch) {
       const point = event.changedTouches[0];
       const dx = point.clientX - touch[0], dy = point.clientY - touch[1];
@@ -163,6 +189,10 @@ export function readerPaging(
       } else if (options.pageMode === 'paged' && Math.abs(dy) >= 48 && Math.abs(dy) > Math.abs(dx) * 1.65) {
         swipeUntil = performance.now() + 400;
         turn(dy < 0 ? 1 : -1);
+      } else if (options.pageMode !== 'paged' && Math.abs(dy) >= 48 && Math.abs(dy) > Math.abs(dx) * 1.65
+        && (touchEdge & (dy < 0 ? 2 : 1))) {
+        swipeUntil = performance.now() + 400;
+        scrollToChapter(dy < 0 ? 1 : -1);
       }
     } else touch = undefined;
   }

@@ -32,6 +32,7 @@
   import SettingsServices from './SettingsServices.svelte';
   import type { LibraryItem } from './studio';
   import SplitWorkbench from './SplitWorkbench.svelte';
+  import type { ImportSplitDraft } from './split-preferences';
   import TextToolsWorkbench from './TextToolsWorkbench.svelte';
   import TranslateWorkbench from './TranslateWorkbench.svelte';
   import VBookDownloadQueue from './VBookDownloadQueue.svelte';
@@ -334,6 +335,19 @@
     changeEditTool('split');
     await tick();
     await splitWorkbench?.openBook(book);
+  }
+
+  async function splitImportDraft(draft: ImportSplitDraft, finish: (replaced: boolean) => boolean, cancel: () => void) {
+    changeArea('edit');
+    changeEditTool('split');
+    await tick();
+    await splitWorkbench?.openDraft(draft, finish, async () => {
+      changeArea('library');
+      changeLibraryTool('library');
+      await tick();
+      await library?.reload();
+      cancel();
+    });
   }
 
   async function readSplitBook(id: number) {
@@ -701,7 +715,7 @@
     </nav>
   {/if}
   {#if visited.has('library')}
-    <div hidden={mode !== 'library'}><LibraryWorkbench onSplit={splitImportedBook} bind:this={library} onRecover={() => recovery.open()} onOpenOnline={resumeReading} onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
+    <div hidden={mode !== 'library'}><LibraryWorkbench onSplit={splitImportedBook} onSplitDraft={splitImportDraft} bind:this={library} onRecover={() => recovery.open()} onOpenOnline={resumeReading} onStorage={showReaderStorage} locale={uiPrefs.locale} active={mode === 'library'}
       onFullscreenChange={(enabled) => (readerFullscreen = enabled)} onTranslationSettings={() => showSettings('translation')} /></div>
   {/if}
   {#if visited.has('vbook')}
@@ -713,7 +727,7 @@
     <ReaderStorageWorkbench onBack={backFromStorage} />
   {/if}
   {#if visited.has('split')}
-    <div hidden={mode !== 'split'}><SplitWorkbench bind:this={splitWorkbench} onReadBook={readSplitBook} {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
+    <div hidden={mode !== 'split'}><SplitWorkbench bind:this={splitWorkbench} onReadBook={readSplitBook} parentBusy={busy !== null} /></div>
   {/if}
   {#if visited.has('text')}
     <div hidden={mode !== 'text'}><TextToolsWorkbench bind:this={textWorkbench} active={mode === 'text'} {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>

@@ -2352,6 +2352,7 @@ dependencies = [
  "lzma-rs",
  "miniz_oxide 0.8.9",
  "quick-xml",
+ "regex",
  "rusqlite",
  "rustix",
  "serde",

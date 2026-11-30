@@ -5,12 +5,13 @@
   import Skeleton from './Skeleton.svelte';
   import { observeToast } from './toast-effect.svelte';
   import { tick } from 'svelte';
+  import { chapterRules, chapterRulesDefaults, readChapterRules, saveChapterRules, type ImportSplitDraft } from './split-preferences';
   import RegexHistory from './RegexHistory.svelte';
   import { listSavedRegexes, recordRegexUsage, type SavedRegex } from './regex-presets';
   import {
     addSplitBoundary,
     addSplitToLibrary,
-    selectSplitBook,
+    selectSplitBook, selectSplitSource, inspectLibraryImport,
     EMPTY_BOOK_PROFILE,
     type LibraryItem,
     applySplit,
@@ -32,33 +33,45 @@
   } from './studio';
 
   type Props = {
-    python: string;
-    onPickPython: () => Promise<void>;
     parentBusy: boolean;
     onReadBook: (id: number) => void;
   };
 
-  let { python, onPickPython, parentBusy, onReadBook }: Props = $props();
-
-  const REGEX_PRESETS = [
-    { label: '第N章', pattern: '^\\s*第[0-9零一二三四五六七八九十百千万两]+章.*$' },
-    { label: 'Chương N', pattern: '^\\s*Chương\\s+\\d+.*$' },
-    { label: 'Ch. N', pattern: '^\\s*Chapter\\s+[0-9IVXLCDM]+.*$' },
-    { label: '---', pattern: '^\\s*-{3,}\\s*$' },
-  ];
+  let { parentBusy, onReadBook }: Props = $props();
 
   const PAGE_SIZE = 30;
 
   let sourceFile = $state('');
   let outputDir = $state('');
   let sourceBook = $state<LibraryItem>();
+  let draft = $state<ImportSplitDraft>();
+  let onDraftSaved: ((replaced: boolean) => boolean) | undefined;
+  let onCancelDraft: (() => void) | undefined;
+  let bookInfo = $state<ImportSplitDraft>();
+  let rules = $state(readChapterRules());
+  let config: HTMLDialogElement;
+  let saveDestination = $state<'new' | 'replace'>('new');
+
+  function useRules() {
+    try { saveChapterRules({ ...rules, size: Math.max(800, Math.min(40000, rules.size || 4500)) }); } catch {}
+    config.close();
+    if (sourceFile) void runPreview();
+  }
+
+  function leaveDraft() {
+    const cancel = onCancelDraft;
+    draft = undefined;
+    onDraftSaved = onCancelDraft = undefined;
+    cancel?.();
+  }
+
   let bookDialog: HTMLDialogElement;
   let bookTitle = $state('');
   let author = $state('');
   let language = $state('');
   let description = $state('');
   let categories = $state('');
-  let pattern = $state('^\\s*第[0-9零一二三四五六七八九十百千万两]+章.*$');
+  let pattern = $state('');
   let position = $state<'before' | 'after'>('before');
   let prefaceMode = $state<PrefaceMode>('separate');
   let nameFormat = $state('part_{num}.txt');
@@ -139,6 +152,8 @@
     sourceFile = result.file;
     outputDir = result.output_dir;
     sourceBook = book;
+    bookInfo = undefined;
+    pattern = '';
     preview = null;
     outcome = null;
     expandedContext = new Set();
@@ -148,6 +163,8 @@
 
   export async function openBook(book: LibraryItem) {
     if (isBusy) return;
+    draft = undefined;
+    onDraftSaved = onCancelDraft = undefined;
     busy = 'file';
     error = '';
     try {
@@ -163,13 +180,31 @@
     await runPreview();
   }
 
+  export async function openDraft(item: ImportSplitDraft, finish: (replaced: boolean) => boolean, cancel: () => void) {
+    if (isBusy) { cancel(); return; }
+    draft = item;
+    onDraftSaved = finish;
+    onCancelDraft = cancel;
+    error = '';
+    busy = 'file';
+    try {
+      setSource(await selectSplitSource(item.path), undefined);
+      prefaceMode = 'separate';
+    } catch (cause) {
+      error = String(cause);
+      return;
+    } finally { busy = null; }
+    await runPreview();
+  }
+
   function reviewBook() {
-    const profile = sourceBook?.profile ?? EMPTY_BOOK_PROFILE;
-    bookTitle = sourceBook?.title ?? (sourceFile.split(/[\\/]/u).at(-1) ?? '').replace(/\.[^.]+$/u, '');
+    const profile = draft?.profile ?? sourceBook?.profile ?? bookInfo?.profile ?? EMPTY_BOOK_PROFILE;
+    bookTitle = draft?.title ?? sourceBook?.title ?? bookInfo?.title ?? (sourceFile.split(/[\\/]/u).at(-1) ?? '').replace(/\.[^.]+$/u, '');
     author = profile.author;
     language = profile.language ?? '';
     description = profile.description;
     categories = profile.categories.join(', ');
+    saveDestination = draft ? 'replace' : 'new';
     bookDialog.showModal();
   }
 
@@ -181,10 +216,20 @@
     try {
       const id = await addSplitToLibrary(preview.revision, prefaceMode, bookTitle, {
         author, language, description, categories: categories.split(/[,\n]+/u),
-        shortcut: sourceBook?.profile?.shortcut ?? false,
-      });
+        shortcut: draft?.profile.shortcut ?? sourceBook?.profile?.shortcut ?? false,
+      }, saveDestination === 'replace' ? sourceBook?.id : undefined);
       bookDialog.close();
-      onReadBook(id);
+      const wasDraft = draft !== undefined;
+      const replaced = saveDestination === 'replace';
+      const hasMore = wasDraft && onDraftSaved?.(replaced);
+      if (hasMore) leaveDraft();
+      else {
+        if (wasDraft && replaced) {
+          draft = undefined;
+          onDraftSaved = onCancelDraft = undefined;
+        }
+        onReadBook(id);
+      }
     } catch (cause) {
       error = String(cause);
     } finally {
@@ -196,16 +241,23 @@
     if (isBusy) return;
     busy = 'file';
     error = '';
+    let opened = false;
     try {
       const result = await chooseSplitFile();
       if (result) {
+        draft = undefined;
+        onDraftSaved = onCancelDraft = undefined;
         setSource(result, undefined);
+        const data = (await inspectLibraryImport([result.file], rules))[0]?.metadata;
+        if (data?.title) bookInfo = { path: result.file, title: data.title, profile: { ...EMPTY_BOOK_PROFILE, ...data } };
+        opened = true;
       }
     } catch (cause) {
       error = String(cause);
     } finally {
       busy = null;
     }
+    if (opened) await runPreview();
   }
 
   async function pickOutputDir() {
@@ -237,6 +289,7 @@
     try {
       preview = await previewSplit({
         pattern,
+        rules,
         position,
         preface_mode: prefaceMode,
         name_format: nameFormat,
@@ -352,108 +405,29 @@
 
 <section class="heading">
   <div>
+    {#if draft}<BackButton label="Quay lại nhập sách" onclick={leaveDraft} disabled={isBusy} />{/if}
     <h1>Chia chương</h1>
-    <p>{sourceBook?.title ?? 'Xem và chỉnh mốc chia trước khi đưa sách vào thư viện.'}</p>
+    <p title={sourceFile}>{draft?.title || sourceBook?.title || bookInfo?.title || sourceFile.split(/[\\/]/u).at(-1) || 'Chọn một tệp sách để xem các mốc chương.'}</p>
   </div>
-  <button class="button primary" type="button" onclick={pickSourceFile} disabled={isBusy}>
-    {busy === 'file' ? 'Đang mở…' : sourceFile ? 'Đổi tệp nguồn' : 'Chọn tệp sách'}
-  </button>
+  <div class="split-top-actions">
+    <button class="studio-icon-btn" type="button" title="Cài đặt chia chương" aria-label="Cài đặt chia chương"
+      onclick={() => config.showModal()} disabled={isBusy}><StudioIcon name="settings" /></button>
+    {#if !draft}<button class="button icon-label" type="button" onclick={pickSourceFile} disabled={isBusy}>
+      <StudioIcon name="files" size={17} />{sourceFile ? 'Đổi tệp' : 'Chọn tệp'}
+    </button>{/if}
+  </div>
 </section>
-
-<div class="path-grid">
-  <div class="folder-line">
-    <span class="folder-label">Tệp nguồn</span>
-    <span class="folder-path" title={sourceFile}>{sourceFile || 'Chưa chọn tệp sách'}</span>
-  </div>
-  <div class="folder-line">
-    <span class="folder-label">Thư mục xuất</span>
-    <span class="folder-path" title={outputDir}>{outputDir || 'Tự động tạo <tên_file>_split'}</span>
-    <button
-      type="button"
-      class="inline-action"
-      onclick={pickOutputDir}
-      disabled={!sourceFile || isBusy}
-    >
-      {busy === 'outdir' ? 'Đang mở…' : 'Đổi đích…'}
+{#if sourceFile}
+  <form class="split-add-rule" onsubmit={event => { event.preventDefault(); void runPreview(); }}>
+    <input id="split-regex" bind:value={pattern} oninput={markStale} aria-label="Mẫu tiêu đề bổ sung"
+      placeholder="Mẫu tiêu đề bổ sung (tùy chọn)" />
+    <button class="button subtle icon-label" type="submit" disabled={isBusy}>
+      <StudioIcon name="refresh" size={16} />{busy === 'preview' ? 'Đang tìm mốc…' : 'Tìm lại mốc'}
     </button>
-  </div>
-</div>
+  </form>
+{/if}
 
 <div class="workspace">
-  <aside aria-label="Quy tắc chia chương">
-    <h2>Quy tắc chia chương</h2>
-    <fieldset disabled={isBusy}>
-      <label for="split-regex">Regex điểm chia</label>
-      <input
-        id="split-regex"
-        class="format"
-        bind:value={pattern}
-        oninput={markStale}
-        placeholder="Để trống để tự nhận diện"
-      />
-      <div class="tokens" aria-label="Mẫu regex gợi ý">
-        {#each REGEX_PRESETS as preset (preset.label)}
-          <button type="button" onclick={() => applyPreset(preset.pattern)}>{preset.label}</button>
-        {/each}
-      </div>
-
-      <label for="split-position">Vị trí cắt</label>
-      <select id="split-position" bind:value={position} onchange={markStale}>
-        <option value="before">Trước dòng khớp (giữ tiêu đề)</option>
-        <option value="after">Sau chuỗi khớp</option>
-      </select>
-
-      <label for="split-preface">Xử lý phần mở đầu</label>
-      <select id="split-preface" bind:value={prefaceMode} onchange={syncViewOptions}>
-        <option value="separate">Tách thành tệp riêng</option>
-        <option value="merge">Gộp vào chương đầu tiên</option>
-        <option value="remove">Bỏ qua phần mở đầu</option>
-      </select>
-
-      <label for="split-format">Mẫu tên tệp xuất</label>
-      <input
-        id="split-format"
-        class="format"
-        bind:this={nameFormatInput}
-        bind:value={nameFormat}
-        oninput={syncViewOptions}
-      />
-      <div class="tokens" aria-label="Chèn biến số thứ tự">
-        <button type="button" onclick={() => insertToken('{num}')}>{'{num}'}</button>
-        <button type="button" onclick={() => insertToken('{num+1}')}>{'{num+1}'}</button>
-      </div>
-
-      <label class="checkbox-field">
-        <input type="checkbox" bind:checked={overwrite} />
-        <span>Cho phép ghi đè tệp đã có trong thư mục xuất</span>
-      </label>
-
-      <RegexHistory
-        scope="split"
-        items={savedRegexes}
-        disabled={isBusy}
-        onApply={(item) => applyPreset(item.pattern)}
-        onChange={(next) => (savedRegexes = next)}
-      />
-    </fieldset>
-
-    <button
-      class="button preview-button"
-      type="button"
-      onclick={runPreview}
-      disabled={!sourceFile || isBusy}
-    >
-      {busy === 'preview' ? 'Đang phân tích…' : 'Xem trước chia chương'}
-    </button>
-
-    <div class="runtime">
-      <span>Python · {python || 'Mặc định'}</span>
-      <button type="button" class="runtime-button" onclick={onPickPython} disabled={isBusy}>
-        Chọn Python…
-      </button>
-    </div>
-  </aside>
-
   <section class="proof" aria-label="Danh sách mốc chia" aria-busy={isBusy}>
     <div class="proof-head">
       <div>
@@ -670,23 +644,16 @@
     </div>
 
     <footer class="proof-footer">
-      <span aria-live="polite">
-        {#if preview}
-          Sẽ xuất {preview.writable_count} tệp{overwrite ? ' (cho phép ghi đè)' : ' (không ghi đè)'}
-        {:else}
-          Chưa có bản xem trước
-        {/if}
-      </span>
-      <button type="button" class="button" disabled={isBusy || !preview?.writable_count} onclick={reviewBook}>
-        <StudioIcon name="library" size={17} /> Lưu vào thư viện
+      <button type="button" class="button primary" disabled={isBusy || !preview?.writable_count} onclick={reviewBook}>
+        <StudioIcon name="library" size={17} /> Lưu truyện…
       </button>
       <button
-        class="button primary"
+        class="button subtle"
         type="button"
         disabled={isBusy || !preview || preview.writable_count === 0}
         onclick={() => confirmDialog.showModal()}
       >
-        Chia thành {preview?.writable_count ?? 0} tệp
+        Xuất tệp…
       </button>
     </footer>
   </section>
@@ -695,8 +662,16 @@
 <dialog bind:this={bookDialog} aria-labelledby="split-book-title"
   oncancel={(event) => { if (isBusy) event.preventDefault(); }}>
   <h2 id="split-book-title">Lưu sách đã chia</h2>
-  {#if sourceBook}<p>Tạo bản đã chia riêng trong thư viện. Tệp nguồn vẫn có thể dùng để chia lại.</p>{/if}
   <form class="split-book-form" onsubmit={saveAndRead}>
+    {#if sourceBook || draft}
+      <label>Lưu kết quả
+        <select bind:value={saveDestination}>
+          <option value="new">Lưu truyện mới</option>
+          <option value="replace">{draft ? 'Lưu vào truyện đang nhập' : 'Ghi đè truyện hiện tại'}</option>
+        </select>
+      </label>
+      {#if sourceBook && saveDestination === 'replace'}<small>Việc chia lại sẽ đặt lại vị trí đọc và dấu trang theo chương.</small>{/if}
+    {/if}
     <label>Tên truyện <input bind:value={bookTitle} maxlength="500" required /></label>
     <label>Tác giả <input bind:value={author} maxlength="300" /></label>
     <BookLanguageField bind:value={language} />
@@ -705,9 +680,46 @@
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="split-book-actions">
       <button type="button" class="button" disabled={isBusy} onclick={() => bookDialog.close()}>Hủy</button>
-      <button type="submit" class="button primary" disabled={isBusy || !bookTitle.trim()}>{isBusy ? 'Đang lưu…' : 'Lưu và đọc'}</button>
+      <button type="submit" class="button primary" disabled={isBusy || !bookTitle.trim()}>{isBusy ? 'Đang lưu…' : saveDestination === 'replace' && sourceBook ? 'Ghi đè và đọc' : 'Lưu và đọc'}</button>
     </div>
   </form>
+</dialog>
+
+<dialog bind:this={config} class="split-config" aria-labelledby="split-config-title">
+  <header class="split-top-actions">
+    <h2 id="split-config-title">Cài đặt chia chương</h2>
+    <button class="studio-icon-btn" type="button" aria-label="Đóng cài đặt" onclick={() => { rules = readChapterRules(); config.close(); }}><StudioIcon name="close" /></button>
+  </header>
+  <fieldset>
+    <legend>Nhận diện tiêu đề TXT</legend>
+    {#each chapterRules as [id, label, sample] (id)}
+      <label class="chapter-rule"><span>{label}<small>{sample}</small></span>
+        <input type="checkbox" role="switch" class="preference-switch" checked={!rules.disabled.includes(id)}
+          onchange={event => { rules.disabled = event.currentTarget.checked ? rules.disabled.filter(value => value !== id) : [...rules.disabled, id]; }} />
+      </label>
+    {/each}
+    <label class="chapter-rule"><span>Chia theo độ dài khi thiếu tiêu đề</span>
+      <input type="checkbox" role="switch" class="preference-switch" bind:checked={rules.fallback} />
+    </label>
+    {#if rules.fallback}<label>Ký tự mỗi chương <input type="number" min="800" max="40000" step="100" bind:value={rules.size} /></label>{/if}
+  </fieldset>
+  <details><summary>Tùy chỉnh mốc và tệp xuất</summary>
+    <label>Vị trí cắt
+      <select bind:value={position}><option value="before">Trước dòng khớp</option><option value="after">Sau chuỗi khớp</option></select>
+    </label>
+    <label>Phần mở đầu
+      <select bind:value={prefaceMode} onchange={syncViewOptions}><option value="separate">Tách riêng</option><option value="merge">Gộp vào chương đầu</option><option value="remove">Bỏ qua</option></select>
+    </label>
+    <label>Mẫu tên tệp <input bind:this={nameFormatInput} bind:value={nameFormat} oninput={syncViewOptions} /></label>
+    <div class="tokens"><button type="button" onclick={() => insertToken('{num}')}>{'{num}'}</button><button type="button" onclick={() => insertToken('{num+1}')}>{'{num+1}'}</button></div>
+    <button class="button subtle" type="button" onclick={pickOutputDir} disabled={!sourceFile || isBusy}>Thư mục xuất…</button>
+    <label class="checkbox-field"><input type="checkbox" bind:checked={overwrite} /> Ghi đè tệp đã có</label>
+    <RegexHistory scope="split" items={savedRegexes} disabled={isBusy} onApply={item => applyPreset(item.pattern)} onChange={next => { savedRegexes = next; }} />
+  </details>
+  <footer class="dialog-actions">
+    <button class="button subtle" type="button" onclick={() => { rules = chapterRulesDefaults(); }}>Khôi phục mặc định</button>
+    <button class="button primary" type="button" onclick={useRules}>Áp dụng</button>
+  </footer>
 </dialog>
 
 <dialog bind:this={confirmDialog} aria-labelledby="split-confirm-title">
@@ -803,6 +815,17 @@
 </dialog>
 
 <style>
+  .split-top-actions, .split-add-rule { display: flex; align-items: center; gap: 8px; }
+  .split-add-rule { margin-bottom: 12px; }
+  .split-add-rule input { flex: 1; min-width: 0; }
+  .split-config { width: min(520px, calc(100% - 24px)); }
+  .split-config header { justify-content: space-between; }
+  .split-config fieldset { border: 0; padding: 0; }
+  .chapter-rule { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 7px 0; }
+  .chapter-rule small { display: block; color: var(--muted); }
+  .split-config details { padding: 8px 0; }
+  .split-config details label { display: grid; gap: 5px; margin-block-start: 8px; }
+
   .split-book-form, .split-book-form label { display: grid; gap: .5rem; }
   .split-book-form { gap: .85rem; }
   .split-book-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }

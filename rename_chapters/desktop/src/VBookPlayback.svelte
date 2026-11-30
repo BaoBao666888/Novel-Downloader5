@@ -852,6 +852,7 @@
   export function togglePlayback() { toggle(); }
   export function pausePlayback() { media?.pause(); }
   export function restartPlayback() { if (media) { seek(0); void media.play().catch(() => {}); } }
+  export function isPlaying() { return Boolean(media && !media.paused); }
   export function mediaRatio() { return duration > 0 ? Math.round(current * 1000 / duration) : 0; }
 
   function seek(position: number) {
@@ -1754,7 +1755,7 @@
   .media-stage {
     position: relative;
     flex: 1 1 auto;
-    min-height: 220px;
+    min-height: 0;
     display: grid;
     place-items: center;
     background: #06090f;
@@ -1764,7 +1765,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    max-height: min(68dvh, 760px);
+    min-height: 0;
     object-fit: contain;
   }
   .expanded .media-stage { min-height: 0; height: 100%; }

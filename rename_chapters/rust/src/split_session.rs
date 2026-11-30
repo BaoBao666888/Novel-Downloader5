@@ -292,6 +292,38 @@ impl SplitSession {
         )
     }
 
+    pub fn from_reader(file: &Path, rules: &crate::reader_txt::Rules, pattern: &str, after: bool) -> Result<Self, CoreError> {
+        let source_sha = sha256_file(file)?;
+        let (content, points, synthetic) = if file.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt")) {
+            let text = crate::library::read_txt_for_split(file)?;
+            let (offsets, synthetic) = crate::reader_txt::points(&text, rules, pattern, after)?;
+            let points = crate::library::character_points(&text, offsets);
+            (text, points, synthetic)
+        } else {
+            let (text, mut points) = crate::library::split_document(file)?;
+            if !pattern.trim().is_empty() {
+                let options = crate::reader_txt::Rules { disabled: vec!["cn","vi","en","pipe","number","space"].into_iter().map(str::to_owned).collect(), fallback: false, ..Default::default() };
+                let (extra, _) = crate::reader_txt::points(&text, &options, pattern, after)?;
+                points.extend(crate::library::character_points(&text, extra));
+                points.sort_unstable();
+                points.dedup();
+            }
+            if points.is_empty() && !text.trim().is_empty() { points.push(0); }
+            (text, points, false)
+        };
+        let mut result = Self::from_text(file.to_path_buf(), source_sha, content, &points)
+            .map_err(|err| match err {
+                SplitError::NoMatches => crate::split::NO_MATCHES,
+                SplitError::InvalidOffsets => "Sách có quá nhiều mốc hoặc mốc không hợp lệ.",
+            })?;
+        if synthetic {
+            for (index, boundary) in result.boundaries.iter_mut().enumerate() {
+                boundary.title = format!("Chương {}",index + 1);
+            }
+        }
+        Ok(result)
+    }
+
     /// Build a session directly from a UTF-8 file and precomputed Unicode code-point offsets.
     pub fn from_file_points(file: &Path, split_points: &[usize]) -> Result<Self, CoreError> {
         let raw = fs::read(file).map_err(|err| format!("Không thể đọc file nguồn: {err}"))?;
@@ -675,6 +707,10 @@ impl SplitSession {
     }
 
     pub fn save_library_zip(&self, parent: &Path, mode: PrefaceMode) -> Result<PathBuf, CoreError> {
+        Ok(self.library_zip(parent, mode)?.keep().map_err(|error| error.error)?.1)
+    }
+
+    pub(crate) fn library_zip(&self, parent: &Path, mode: PrefaceMode) -> Result<tempfile::NamedTempFile, CoreError> {
         if sha256_file(&self.source_path)? != self.source_sha256 {
             return Err("Tệp nguồn đã đổi. Hãy xem trước lại.".into());
         }
@@ -693,10 +729,22 @@ impl SplitSession {
                 zip.write_all(text.as_bytes())?;
             }
             if index == 0 { return Err("Chưa có nội dung chương để lưu.".into()); }
+            if self.source_path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("epub") || ext.eq_ignore_ascii_case("zip"))
+                && let Ok(Some(cover)) = crate::reader_epub::cover(&self.source_path, 12 << 20)
+            {
+                let name = if cover.starts_with(b"\x89PNG\r\n\x1a\n") { "cover.png" }
+                    else if cover.starts_with(&[0xff, 0xd8, 0xff]) { "cover.jpg" }
+                    else if cover.starts_with(b"RIFF") && cover.get(8..12) == Some(b"WEBP") { "cover.webp" }
+                    else { "" };
+                if !name.is_empty() {
+                    zip.start_file(name, options)?;
+                    zip.write_all(&cover)?;
+                }
+            }
             zip.finish()?;
         }
         file.as_file().sync_all()?;
-        Ok(file.keep().map_err(|error| error.error)?.1)
+        Ok(file)
     }
 
     pub fn execute(

@@ -8,6 +8,7 @@ pub mod merge;
 mod names;
 mod python;
 mod reader_epub;
+pub mod reader_txt;
 mod reader_document;
 pub mod epub_export;
 mod reader_zip;

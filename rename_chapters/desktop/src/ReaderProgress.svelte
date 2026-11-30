@@ -6,7 +6,7 @@
 
 <div class="reader-progress" class:immersive aria-label="Tiến độ đọc">
   {#if chapter > 0 && total > 0}
-    <span class="book-chapter" title="Chương đang đọc / Tổng số chương">Chương <b>{chapter}/{total}</b></span>
+    <span class="book-chapter" title="Chương đang đọc / Tổng số chương"><b>{chapter}/{total}</b></span>
   {/if}
   <span class="book-location">
     <span title="Trang đang xem">{pages ? page + '/' + pages : 'Trang ' + page}</span>

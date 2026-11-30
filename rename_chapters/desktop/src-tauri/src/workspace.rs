@@ -86,6 +86,8 @@ pub struct SplitOptions {
     pub position: String,
     pub preface_mode: split::PrefaceMode,
     pub name_format: String,
+    #[serde(default)]
+    pub rules: Option<novel_studio_core::reader_txt::Rules>,
 }
 
 #[derive(Serialize)]
@@ -650,13 +652,11 @@ impl Workspace {
             .split_file
             .as_ref()
             .ok_or("Hãy chọn tệp sách cần chia trước.")?;
-        let session = split::SplitSession::from_regex(
-            file,
-            OsStr::new(options.pattern.trim()),
-            Some(OsStr::new(&options.position)),
-            self.interpreter.as_deref(),
-        )
-        .map_err(|err| err.to_string())?;
+        let session = if let Some(rules) = &options.rules {
+            split::SplitSession::from_reader(file, rules, &options.pattern, options.position == "after")
+        } else {
+            split::SplitSession::from_regex(file, OsStr::new(options.pattern.trim()), Some(OsStr::new(&options.position)), self.interpreter.as_deref())
+        }.map_err(|err| err.to_string())?;
         let output_dir = self
             .split_output_dir
             .clone()
@@ -858,10 +858,11 @@ impl Workspace {
         Ok(session.search_lines(&query, 40))
     }
 
-    pub fn split_library_zip(&self, revision: u32, parent: &Path, mode: split::PrefaceMode) -> Result<PathBuf, String> {
+    pub fn split_library_zip(&self, revision: u32, parent: &Path, mode: split::PrefaceMode) -> Result<(PathBuf, PathBuf), String> {
         let (_, session) = self.split_session.as_ref().filter(|(id, _)| *id == revision)
             .ok_or("Phiên chia chương đã hết hiệu lực. Hãy xem trước lại.")?;
-        session.save_library_zip(parent, mode).map_err(|error| error.to_string())
+        let path = session.save_library_zip(parent, mode).map_err(|error| error.to_string())?;
+        Ok((path, session.source_path().to_path_buf()))
     }
 
     pub fn apply_split(

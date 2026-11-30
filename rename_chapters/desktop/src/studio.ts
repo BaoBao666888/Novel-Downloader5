@@ -1,3 +1,4 @@
+import type { ChapterRules } from './split-preferences';
 import type { DownloadPreferences } from './reader-behavior';
 import type { OnlineVisit } from './reader-history';
 import { Channel, invoke } from '@tauri-apps/api/core';
@@ -312,10 +313,12 @@ export type LibraryChapterContent = {
 export const listLibrary = () => invoke<LibraryItem[]>('list_library');
 export const pickLibraryImport = () => invoke<string[]>('pick_library_import');
 export type BookMetadata = { title: string; author: string; description: string; language: string };
+export const inspectLibraryImport = (paths: string[], rules: ChapterRules) =>
+  invoke<{ metadata: BookMetadata; chapters: number; error?: string }[]>('inspect_library_import', { paths, rules });
 export const libraryImportMetadata = (paths: string[]) => invoke<BookMetadata[]>('library_import_metadata', { paths });
 export const libraryBookLanguage = (id: number, embeddedOnly = false) => invoke<string>('library_book_language', { id, embeddedOnly });
-export const importLibraryReview = (books: { path: string; title: string; profile: BookProfile; edit_on_open: boolean }[]) =>
-  invoke<{ entries: LibraryItem[]; ids: number[] }>('import_library_review', { books });
+export const importLibraryReview = (books: { path: string; title: string; profile: BookProfile; edit_on_open: boolean }[], rules?: ChapterRules) =>
+  invoke<{ entries: LibraryItem[]; ids: number[] }>('import_library_review', { books, rules });
 export const importLibraryPaths = (paths: string[]) =>
   invoke<{ entries: LibraryItem[]; added: number }>('import_library_paths', { paths });
 export const removeLibrary = (id: number) => invoke<LibraryItem[]>('remove_library', { id });
@@ -669,6 +672,7 @@ export type SplitSelection = {
 export type SplitOptions = {
   pattern: string;
   position: 'before' | 'after';
+  rules?: ChapterRules;
   preface_mode: PrefaceMode;
   name_format: string;
 };
@@ -834,8 +838,9 @@ export const undoFirstLine = (revision: number) => invoke<LineResult>('undo_firs
 
 export const chooseSplitFile = () => invoke<SplitSelection | null>('choose_split_file');
 export const selectSplitBook = (id: number) => invoke<SplitSelection>('split_library_source', { id });
-export const addSplitToLibrary = (revision: number, prefaceMode: PrefaceMode, title: string, profile: BookProfile) =>
-  invoke<number>('add_split_to_library', { revision, prefaceMode, title, profile });
+export const selectSplitSource = (path: string) => invoke<SplitSelection>('select_split_source', { path });
+export const addSplitToLibrary = (revision: number, prefaceMode: PrefaceMode, title: string, profile: BookProfile, replaceId?: number) =>
+  invoke<number>('add_split_to_library', { revision, prefaceMode, title, profile, replaceId });
 export const chooseSplitOutputDir = () => invoke<string | null>('choose_split_output_dir');
 export const previewSplit = (options: SplitOptions) => invoke<SplitPreview>('preview_split', { options });
 export const refreshSplitView = (revision: number, prefaceMode: PrefaceMode, nameFormat: string) =>

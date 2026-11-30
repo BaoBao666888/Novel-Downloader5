@@ -216,8 +216,14 @@ async fn split_library_source(app: tauri::AppHandle, id: u32) -> Result<SplitSel
 }
 
 #[tauri::command]
+async fn select_split_source(app: tauri::AppHandle, path: std::path::PathBuf) -> Result<SplitSelection, String> {
+    tauri::async_runtime::spawn_blocking(move || state(&app.state::<Mutex<Workspace>>())?.select_split_file(path))
+        .await.map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
 async fn add_split_to_library(app: tauri::AppHandle, revision: u32, preface_mode: split::PrefaceMode, title: String,
-    profile: novel_studio_core::library::BookProfile) -> Result<u32, String> {
+    profile: novel_studio_core::library::BookProfile, replace_id: Option<u32>) -> Result<u32, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if title.trim().is_empty() {
             return Err("Tên sách không được để trống.".into());
@@ -227,8 +233,24 @@ async fn add_split_to_library(app: tauri::AppHandle, revision: u32, preface_mode
         if !reader_cache::safe_subdir(&root, &managed) {
             return Err("Thư mục lưu sách không hợp lệ.".into());
         }
-        let file = state(&app.state::<Mutex<Workspace>>())?.split_library_zip(revision, &managed, preface_mode)?;
-        let library = novel_studio_core::library::Library::new(root);
+        let (file, source) = state(&app.state::<Mutex<Workspace>>())?.split_library_zip(revision, &managed, preface_mode)?;
+        let library = novel_studio_core::library::Library::new(root.clone());
+        if let Some(id) = replace_id {
+            let previous = match library.replace_split_book(id, &source, &file, title, profile) {
+                Ok(path) => path,
+                Err(error) => { let _ = std::fs::remove_file(file); return Err(error.to_string()); }
+            };
+            if std::fs::symlink_metadata(&previous).is_ok_and(|info| info.is_file() && app_storage::regular(&info))
+                && let Ok(paths) = library.storage_paths()
+                && !paths.iter().any(|path| path == &previous)
+                && managed.canonicalize().ok().as_deref() == previous.parent()
+            {
+                let _ = std::fs::remove_file(previous);
+            }
+            let _ = reader_edits::purge(&root, &reader_edits::local_folder(&root, id));
+            if let Ok(mut cache) = app.state::<Mutex<novel_studio_core::library::ReadCache>>().lock() { cache.invalidate(id); }
+            return Ok(id);
+        }
         let result = library
             .import_reviewed(vec![novel_studio_core::library::ReviewedBook { path: file.clone(), title, profile, edit_on_open: false }], None)
             .map_err(|err| err.to_string());
@@ -864,6 +886,7 @@ fn main() {
             undo_first_line,
             choose_split_file,
             split_library_source,
+            select_split_source,
             add_split_to_library,
             choose_split_output_dir,
             preview_split,
@@ -927,6 +950,7 @@ fn main() {
             library_commands::pick_library_import,
             library_commands::import_library_review,
             library_commands::library_import_metadata,
+            library_commands::inspect_library_import,
             library_commands::library_book_language,
             library_commands::import_library_paths,
             library_commands::remove_library,

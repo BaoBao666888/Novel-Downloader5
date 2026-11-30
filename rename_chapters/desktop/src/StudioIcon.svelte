@@ -48,6 +48,7 @@
     forward_nav: 'M4 12h16 M13 5l7 7-7 7',
     chevron: 'm9 6 6 6-6 6',
     refresh: 'M20 5v5h-5 M4 19v-5h5 M4.8 8a8 8 0 0 1 13.4-1.5L20 10 M19.2 16a8 8 0 0 1-13.4 1.5L4 14',
+    crown: 'm3 7 5 4 4-6 4 6 5-4-2 11H5z',
     bookmark: 'M6 3h12v18l-6-4-6 4z',
     pause: 'M9 5H6v14h3z M18 5h-3v14h3z',
     volume: 'M3 9v6h4l5 4V5L7 9z M15 8a5 5 0 0 1 0 8 M18 5a9 9 0 0 1 0 14',

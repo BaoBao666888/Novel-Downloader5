@@ -133,6 +133,27 @@ pub async fn library_import_metadata(
         .await.map_err(|err| err.to_string())
 }
 
+#[derive(serde::Serialize)]
+pub struct ImportInspection {
+    metadata: library::BookMetadata,
+    chapters: usize,
+    error: Option<String>,
+}
+
+#[tauri::command]
+pub async fn inspect_library_import(paths: Vec<PathBuf>, rules: novel_studio_core::reader_txt::Rules) -> Result<Vec<ImportInspection>, String> {
+    if paths.len() > 500 { return Err("Mỗi lượt nhập tối đa 500 tệp.".into()); }
+    tauri::async_runtime::spawn_blocking(move || paths.iter().map(|path| {
+        if !fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file()) {
+            return ImportInspection { metadata: Default::default(), chapters: 0, error: Some("Tệp không hợp lệ.".into()) };
+        }
+        match library::inspect_import(path, &rules) {
+            Ok((metadata, chapters)) => ImportInspection { metadata, chapters, error: (chapters == 0).then(|| "Tệp không có nội dung đọc được.".into()) },
+            Err(error) => ImportInspection { metadata: Default::default(), chapters: 0, error: Some(error.to_string()) },
+        }
+    }).collect()).await.map_err(|err| err.to_string())
+}
+
 #[tauri::command]
 pub async fn library_book_language(app: AppHandle, id: u32, embedded_only: Option<bool>) -> Result<String, String> {
     run(app, move |library, _| {
@@ -148,6 +169,7 @@ pub async fn library_book_language(app: AppHandle, id: u32, embedded_only: Optio
 pub async fn import_library_review(
     app: AppHandle,
     books: Vec<library::ReviewedBook>,
+    rules: Option<novel_studio_core::reader_txt::Rules>,
 ) -> Result<library::ReviewedImport, String> {
     run(app.clone(), move |library, _| {
         let root = library_workspace_dir(&app)?;
@@ -156,7 +178,7 @@ pub async fn import_library_review(
             return Err("Thư mục lưu sách không hợp lệ.".into());
         }
         fs::create_dir_all(&folder)?;
-        library.import_reviewed(books, Some(&folder))
+        library.import_with_rules(books, Some(&folder), rules.as_ref())
     })
     .await
 }
