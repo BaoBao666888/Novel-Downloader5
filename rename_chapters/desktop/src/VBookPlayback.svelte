@@ -9,6 +9,7 @@
   import { translate as localize, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
   import VideoNarration from './VideoNarration.svelte';
+  import { collectHlsCaptionAudio, type HlsCaptionAudio } from './hls-caption-audio';
   import VideoSpeechCaptions from './VideoSpeechCaptions.svelte';
   import VideoTranscript from './VideoTranscript.svelte';
   import { languageCode } from './reader-translation';
@@ -139,6 +140,8 @@
   let changingFullscreen = false;
   let destroyed = false;
   let mainHls = $state<Hls>();
+  let mainCaptionAudio = $state.raw<HlsCaptionAudio>();
+  let dubCaptionAudio = $state.raw<HlsCaptionAudio>();
   let hlsCaptionTrack = $state(-1);
   let hlsLevels = $state<{ index: number; label: string }[]>([]);
   let selectedHlsLevel = $state(-1);
@@ -407,6 +410,7 @@
       if (element === media) preparingCompat = true;
       player?.destroy();
       player = undefined;
+      if (element === media) mainCaptionAudio = undefined;
       void ensureMediaRuntime(signal.signal).then(runtime => {
         signal.signal.throwIfAborted();
         if (!runtime) throw Error(t('runtime.ffmpeg_missing'));
@@ -509,6 +513,7 @@
     selectedHlsLevel = -1;
     const dispose = attach(element, input, handleMediaError, (hls, events) => {
       mainHls = hls;
+      mainCaptionAudio = collectHlsCaptionAudio(hls, events);
       hlsCaptionTrack = hls.audioTrack;
       hls.on(events.AUDIO_TRACK_SWITCHED, (_, track) => { hlsCaptionTrack = track.id; });
       const readTracks = () => {
@@ -525,6 +530,7 @@
     });
     return () => {
       mainHls = undefined;
+      mainCaptionAudio = undefined;
       hlsCaptionTrack = -1;
       dispose?.();
     };
@@ -544,7 +550,9 @@
     dubAudible = false;
     lastDubSeek = 0;
     if (!element || !input) return;
-    return attach(element, input, () => { if (external) resetDub(); });
+    const dispose = attach(element, input, () => { if (external) resetDub(); },
+      (hls, events) => { dubCaptionAudio = collectHlsCaptionAudio(hls, events); });
+    return () => { dispose(); dubCaptionAudio = undefined; };
   });
 
   $effect(() => {
@@ -1651,7 +1659,7 @@
                 <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media}
                   active={active && (Boolean(external) || !preparingCompat)}
                   conversionKey={external ? undefined : convertedMedia} trackIdentity={selected?.title}
-                  hlsTrack={external ? -1 : hlsCaptionTrack}
+                  hlsTrack={external ? -1 : hlsCaptionTrack} captionAudio={external ? dubCaptionAudio : mainCaptionAudio}
                   bind:cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={(cues, track) => { recognized = cues; recognizedTrack = track; }} />
               {/key}
             </div>

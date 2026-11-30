@@ -8,13 +8,14 @@
     type OfflineAsrModel, type OfflineAsrStatus, type RecognizedSubtitleTrack, type SubtitleBookContext } from './studio';
   import { isDash, isHls, type Playable } from './vbook-playback';
   import type { SubtitleCue } from './video-subtitles';
-  import { readHlsCaptionWindow } from './hls-caption-audio';
+  import { readHlsCaptionWindow, type HlsCaptionAudio } from './hls-caption-audio';
 
-  let { source, book, media, conversionKey, trackIdentity = '', hlsTrack = -1, active = true, cache = $bindable(false), locale, manager = false, onEnable, onCues }: {
+  let { source, book, media, conversionKey, captionAudio, trackIdentity = '', hlsTrack = -1, active = true, cache = $bindable(false), locale, manager = false, onEnable, onCues }: {
     source?: Playable | null;
     book?: SubtitleBookContext;
     media?: HTMLMediaElement;
     hlsTrack?: number;
+    captionAudio?: HlsCaptionAudio;
     conversionKey?: string;
     trackIdentity?: string;
     active?: boolean;
@@ -26,12 +27,14 @@
   } = $props();
 
   const t = (key: I18nKey, params?: Record<string, string | number>) => translate(locale, key, params);
-  const span = 18;
   const direct = $derived(source && !source.playlist && /^https?:/i.test(source.url)
     && !isDash(source.url, source.mimeType, source.type) && !isHls(source.url, source.mimeType, source.type));
   const hls = $derived(!!source && (!!source.playlist || isHls(source.url, source.mimeType, source.type)));
   const available = $derived(!!direct || hls);
   let fetchingAudio = $state(false);
+  let waitingAudio = $state(false);
+  let startMode = $state<'beginning' | 'current'>('current');
+  let requestedStart = $state(0);
   let status = $state<OfflineAsrStatus>();
   let chosen = $state<OfflineAsrModel>();
   const activeModel = $derived(status?.models.find(model => model.id === status?.selected));
@@ -89,6 +92,7 @@
   }
 
   function switchOn(checked: boolean) {
+    if (checked) requestedStart = startMode === 'current' ? Math.max(0, media?.currentTime || 0) : 0;
     enabled = checked;
     onEnable?.(checked);
   }
@@ -103,11 +107,16 @@
     const stream = hls && !converted;
     const identityHint = trackIdentity;
     const audioTrack = hlsTrack;
+    const tapped = captionAudio;
+    const chosenStart = requestedStart;
     if (!active || !enabled || !cache || !video || !available || !track || !context || !selected?.ready) return;
     const model = selected.id;
-    let live = true;
+    let open = true;
     const fetches = new AbortController();
-    let forward = 0;
+    let next = 0;
+    let origin: number | undefined;
+    let streaming = false;
+    let trackKey = '';
     let generation: number | undefined;
     let running = false;
     let failed = false;
@@ -115,89 +124,124 @@
     const parsed = new URL(track.url);
     const address = track.playlist ? [parsed.origin, identityHint].join('|') : parsed.origin + parsed.pathname;
     const identity = [address, parsed.searchParams.get('itag') || '', track.mimeType].join('|');
-    const trackKey = converted ? `${identity}|converted` : stream ? `${identity}|hls:${audioTrack}` : identity;
+    const streamKey = converted ? `${identity}|converted` : stream ? `${identity}|hls:${audioTrack}` : identity;
     const windows = new Map<number, SubtitleCue[]>();
     const completed = new Set<number>();
 
     async function prepare() {
-      if (!video || !track || !context || !session || !live || !Number.isFinite(video.duration) || video.duration <= 0 || running || failed) return;
-      const totalWindows = Math.min(Math.ceil(video.duration / span), 65536);
-      const current = Math.min(totalWindows - 1, Math.floor(video.currentTime / span));
-      const maximum = Math.min(totalWindows - 1, current + 3);
-      total = totalWindows;
-      const nearby = Array.from({ length: maximum - current + 1 }, (_, index) => index + current)
-        .find(index => !windows.has(index));
-      forward = Math.max(current, forward);
-      while (completed.has(forward)) forward++;
-      const window = nearby ?? forward;
-      if (window >= totalWindows) return;
+      if (!video || !track || !context || !session || !open || running || failed) return;
+      if (origin === undefined) {
+        if (stream && tapped && tapped.live === undefined) return;
+        const liveManifest = stream && tapped?.live === true;
+        if (!liveManifest && (!Number.isFinite(video.duration) || video.duration <= 0)) {
+          waitingAudio = stream;
+          return;
+        }
+        streaming = liveManifest;
+        const availableStart = liveManifest ? tapped?.earliest : 0;
+        if (availableStart === undefined) { waitingAudio = true; return; }
+        const start = Math.max(availableStart, chosenStart);
+        origin = Math.min(4_294_967_295, Math.round(start * 1000));
+        trackKey = streaming ? `${streamKey}|live:${session}` : streamKey;
+      }
+      const span = streaming ? 6 : 18;
+      const base = origin / 1000;
+      const count = streaming ? 65536 : Math.min(Math.ceil((video.duration - base) / span), 65536);
+      if (count <= 0 || !Number.isFinite(count)) return;
+      total = streaming ? 0 : count;
+      const current = Math.min(count - 1, Math.floor((video.currentTime - base) / span));
+      // Seeking back can restore a cached window without moving the recognition cursor.
+      const revisit = current >= 0 && completed.has(current) && !windows.has(current) ? current : undefined;
+      if (streaming && revisit === undefined && tapped?.earliest !== undefined) {
+        next = Math.max(next, Math.ceil((tapped.earliest - base - .20) / span));
+      }
+      const window = revisit ?? next;
+      if (window >= count) return;
+      const start = base + span * window;
+      const end = streaming ? start + span : Math.min(video.duration, start + span);
+      let pcm: Promise<string> | undefined;
+      if (streaming && revisit === undefined) {
+        if (window > current + 3) { waitingAudio = true; return; }
+        pcm = tapped?.read(start, end, fetches.signal);
+        if (!pcm) { waitingAudio = true; return; }
+      }
+      waitingAudio = false;
       running = true;
       preparing = true;
       currentWindow = window + 1;
-      const clip = { track: trackKey, language: from, window, model };
-      const start = span * window;
+      const clip = { track: trackKey, language: from, window, model, origin_ms: origin, live: streaming };
       startedAt = seconds = performance.now();
       const begin = startedAt;
       try {
+        // A live window reserves captured audio before touching the cache. Always observe its promise.
+        if (pcm) void pcm.catch(() => {});
         const cached = await offlineAsrCached(context, clip);
-        if (!live) return;
+        if (!open) return;
         generation ??= cached.generation;
         if (generation !== cached.generation) throw Error(t('media.asr_cache_changed'));
         let cues = cached.cues;
+        if (!cues && revisit !== undefined) {
+          windows.set(window, []);
+          return;
+        }
         if (!cues && stream) {
           fetchingAudio = true;
-          const pcm = await readHlsCaptionWindow(track, start, Math.min(video.duration, start + span), audioTrack, fetches.signal);
-          if (!live) return;
+          const audio = await (pcm ?? tapped?.read(start, end, fetches.signal)
+            ?? readHlsCaptionWindow(track, start, end, audioTrack, fetches.signal));
+          if (!open) return;
           fetchingAudio = false;
-          cues = await offlineAsrDecode(context, clip, generation, pcm, session);
+          cues = await offlineAsrDecode(context, clip, generation, audio, session);
         } else if (!cues) {
           cues = await offlineAsrWindow(context, clip, track.url, session, generation, track.headers, converted);
         }
-        if (!live) return;
+        if (!open) return;
         if (!cached.cues) {
           const took = performance.now() - begin;
           typical = typical ? typical * .65 + took * .35 : took;
         }
+        if (revisit === undefined) next = window + 1;
         completed.add(window);
         finished = completed.size;
-        const now = Math.min(totalWindows - 1, Math.floor(video.currentTime / span));
-        if (window >= now - 2 && window <= now + 4) {
+        const now = Math.floor((video.currentTime - base) / span);
+        if (window >= now - 3 && window <= now + 4) {
           windows.set(window, cues.map(cue => ({ ...cue, start: start + cue.start, end: start + cue.end })));
-          for (const index of windows.keys()) if (index < now - 2 || index > now + 4) windows.delete(index);
-          onCues?.([...windows.values()].flat().sort((a, b) => a.start - b.start),
-            { track: trackKey, language: from, windows: totalWindows, model });
+          for (const index of windows.keys()) if (index < now - 3 || index > now + 4) windows.delete(index);
         }
+        onCues?.([...windows.values()].flat().sort((a, b) => a.start - b.start),
+          { track: trackKey, language: from, windows: next, model, origin_ms: origin, live: streaming });
       } catch (cause) {
-        if (live) {
+        if (open) {
           failed = true;
           issue = t('media.asr_failed') + ' ' + String(cause);
         }
       } finally {
-        if (live) { running = false; preparing = false; fetchingAudio = false; startedAt = 0; }
+        if (open) { running = false; preparing = false; fetchingAudio = false; startedAt = 0; }
       }
-      if (live && !failed) void prepare();
+      if (open && !failed) void prepare();
     }
 
     untrack(() => {
       issue = '';
-      fetchingAudio = false;
+      fetchingAudio = waitingAudio = false;
       finished = total = typical = 0;
       void offlineAsrStart().then(id => {
-        if (!live) { void offlineAsrStop(id).catch(() => {}); return; }
+        if (!open) { void offlineAsrStop(id).catch(() => {}); return; }
         session = id;
         void prepare();
-      }).catch(cause => { if (live) issue = String(cause); });
+      }).catch(cause => { if (open) issue = String(cause); });
     });
     const interval = setInterval(() => { seconds = performance.now(); void prepare(); }, 350);
-    function seeked() { forward = Math.floor(video!.currentTime / span); void prepare(); }
-    video.addEventListener('seeked', seeked);
+    const refresh = () => { void prepare(); };
+    video.addEventListener('seeked', refresh);
+    video.addEventListener('progress', refresh);
     return () => {
-      live = false;
+      open = false;
       fetches.abort();
       if (session) void offlineAsrStop(session).catch(() => {});
       clearInterval(interval);
-      video.removeEventListener('seeked', seeked);
-      preparing = false;
+      video.removeEventListener('seeked', refresh);
+      video.removeEventListener('progress', refresh);
+      preparing = waitingAudio = false;
       onCues?.([]);
     };
   });
@@ -229,6 +273,12 @@
       </div>
     {/if}
     {#if !manager}
+      <label>{t('media.asr_start')}
+        <select bind:value={startMode} disabled={enabled}>
+          <option value="current">{t('media.asr_start_current')}</option>
+          <option value="beginning">{t('media.asr_start_beginning')}</option>
+        </select>
+      </label>
       <label class="speech-toggle"><input type="checkbox" class="preference-switch" role="switch" bind:checked={cache} /> {t('media.asr_cache')}</label>
       <label class="speech-toggle">
         <input type="checkbox" class="preference-switch" role="switch" checked={enabled} disabled={!cache || !activeModel?.ready}
@@ -264,7 +314,9 @@
           <progress value={finished} max={total} aria-label={t('media.asr_title')}></progress>
         </div>
       {/if}
-      {#if preparing && !fetchingAudio}
+      {#if waitingAudio}
+        <small role="status">{t('media.asr_waiting_buffer')}</small>
+      {:else if preparing && !fetchingAudio}
         <small role="status">{estimated ? t('media.asr_eta', { window: currentWindow, seconds: estimated }) : t('media.asr_preparing')}</small>
       {:else if fetchingAudio}
         <small role="status">{t('media.asr_fetching_audio')}</small>

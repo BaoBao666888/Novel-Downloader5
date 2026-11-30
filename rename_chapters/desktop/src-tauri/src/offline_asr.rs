@@ -15,6 +15,7 @@ use crate::reader_cache;
 use crate::vbook_commands::SubtitleBookContext;
 
 const WINDOW_SECONDS: u32 = 18;
+const LIVE_WINDOW_SECONDS: u32 = 6;
 const MAX_WINDOWS: u32 = u16::MAX as u32 + 1;
 
 #[derive(Default)]
@@ -72,7 +73,7 @@ pub async fn offline_asr_window(
                 return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
             }
             let (slot, label) = cache_slot(&app, &book, &clip)?;
-            if let Some(cues) = crate::reader_cache::load(Some(&slot)) {
+            if let Some(cues) = reader_cache::load_caption(&app, &slot, generation)? {
                 return Ok(cues);
             }
             let data = if let Some(key) = conversion_key.as_deref() {
@@ -80,13 +81,13 @@ pub async fn offline_asr_window(
                 let conversion =
                     crate::media_compat::lookup(&app, key).ok_or("Phiên phát video đã đóng.")?;
                 let path = conversion.output().ok_or("Video chưa chuẩn bị xong.")?;
-                crate::caption_audio::read_local_window(&path, clip.window, &token)?
+                crate::caption_audio::read_local_window(&path, clip.offset_ms(), &token)?
             } else {
                 let url = crate::shared_browser::parse_web_url(&url)?;
                 crate::caption_audio::read_window(
                     url.as_str(),
                     headers.unwrap_or_default(),
-                    clip.window,
+                    clip.offset_ms(),
                     &token,
                 )?
             };
@@ -101,7 +102,7 @@ pub async fn offline_asr_window(
             if token.load(Ordering::Acquire) {
                 return Err("Lượt nhận dạng đã dừng.".into());
             }
-            crate::reader_cache::save_checked(&slot, &label, &cues, generation)?;
+            reader_cache::save_caption(&app, &slot, &label, &cues, generation)?;
             Ok(cues)
         })
         .await
@@ -176,7 +177,26 @@ pub struct Clip {
     language: String,
     window: u16,
     #[serde(default)]
+    origin_ms: u32,
+    #[serde(default)]
+    live: bool,
+    #[serde(default)]
     model: AsrModel,
+}
+
+impl Clip {
+    fn span_seconds(&self) -> u32 {
+        if self.live {
+            LIVE_WINDOW_SECONDS
+        } else {
+            WINDOW_SECONDS
+        }
+    }
+
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    fn offset_ms(&self) -> u64 {
+        u64::from(self.origin_ms) + u64::from(self.window) * u64::from(self.span_seconds()) * 1000
+    }
 }
 
 #[derive(Serialize)]
@@ -234,8 +254,8 @@ fn cache_slot(
         .get_installed(&book.extension)
         .map_err(|err| err.to_string())?;
     let root = crate::app_storage::root(app)?;
-    let slot = window_slot(&root, &ext, book, clip)
-        .ok_or("Nguồn này chưa cho phép lưu đệm phụ đề.")?;
+    let slot =
+        window_slot(&root, &ext, book, clip).ok_or("Nguồn này chưa cho phép lưu đệm phụ đề.")?;
     Ok((
         slot,
         CacheLabel {
@@ -272,19 +292,24 @@ fn window_slot(
     book: &SubtitleBookContext,
     clip: &Clip,
 ) -> Option<std::path::PathBuf> {
-    reader_cache::cache_slot_at(
-        root,
-        reader_cache::CHAPTERS,
-        ext,
-        &(
-            clip.model.cache_version(),
-            &book.book_url,
-            &book.chapter_url,
-            &clip.track,
-            &clip.language,
-            clip.window,
-        ),
-    )
+    let base = (
+        clip.model.cache_version(),
+        &book.book_url,
+        &book.chapter_url,
+        &clip.track,
+        &clip.language,
+        clip.window,
+    );
+    if clip.origin_ms == 0 && !clip.live {
+        reader_cache::cache_slot_at(root, reader_cache::CHAPTERS, ext, &base)
+    } else {
+        reader_cache::cache_slot_at(
+            root,
+            reader_cache::CHAPTERS,
+            ext,
+            &(base, clip.origin_ms, clip.live),
+        )
+    }
 }
 
 fn vtt_timestamp(ms: u64) -> String {
@@ -298,6 +323,8 @@ fn vtt_timestamp(ms: u64) -> String {
 fn write_cached_vtt(
     writer: &mut impl Write,
     windows: u32,
+    origin_ms: u32,
+    span_seconds: u32,
     mut read: impl FnMut(u16) -> Result<Vec<Cue>, String>,
 ) -> Result<usize, String> {
     writer
@@ -305,7 +332,7 @@ fn write_cached_vtt(
         .map_err(|err| err.to_string())?;
     let mut count = 0;
     for index in 0..windows {
-        let offset = f64::from(index * WINDOW_SECONDS);
+        let offset = f64::from(origin_ms) / 1000.0 + f64::from(index * span_seconds);
         let mut cues = read(index as u16)?;
         cues.sort_by(|a, b| a.start.total_cmp(&b.start));
         for cue in cues {
@@ -347,6 +374,10 @@ pub struct RecognizedTrack {
     language: String,
     windows: u32,
     #[serde(default)]
+    origin_ms: u32,
+    #[serde(default)]
+    live: bool,
+    #[serde(default)]
     model: AsrModel,
 }
 
@@ -382,15 +413,33 @@ pub async fn offline_asr_export(
         let parent = path.parent().ok_or("Không tìm được thư mục lưu phụ đề.")?;
         let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|err| err.to_string())?;
         let mut writer = BufWriter::new(tmp.as_file_mut());
-        let mut clip = Clip { track: track.track, language: track.language, window: 0, model: track.model };
-        let count = write_cached_vtt(&mut writer, track.windows, |index| {
-            if reader_cache::generation() != generation {
-                return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
-            }
-            clip.window = index;
-            let slot = window_slot(&root, &ext, &book, &clip);
-            Ok(reader_cache::load(slot.as_deref()).unwrap_or_default())
-        })?;
+        let mut clip = Clip {
+            track: track.track,
+            language: track.language,
+            window: 0,
+            origin_ms: track.origin_ms,
+            live: track.live,
+            model: track.model,
+        };
+        let count = write_cached_vtt(
+            &mut writer,
+            track.windows,
+            clip.origin_ms,
+            clip.span_seconds(),
+            |index| {
+                if reader_cache::generation() != generation {
+                    return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
+                }
+                clip.window = index;
+                let slot = window_slot(&root, &ext, &book, &clip);
+                match slot {
+                    Some(slot) => Ok(
+                        reader_cache::load_caption(&app, &slot, generation)?.unwrap_or_default()
+                    ),
+                    None => Ok(Vec::new()),
+                }
+            },
+        )?;
         writer.flush().map_err(|err| err.to_string())?;
         drop(writer);
         if count == 0 {
@@ -401,7 +450,10 @@ pub async fn offline_asr_export(
             return Err("Bộ nhớ đệm phụ đề vừa thay đổi.".into());
         }
         crate::reader_access::record(
-            &app, crate::reader_access::Allowance::Subtitle, &book.extension, &book.chapter_url,
+            &app,
+            crate::reader_access::Allowance::Subtitle,
+            &book.extension,
+            &book.chapter_url,
             crate::reader_access::is_vip(&app),
         )?;
         tmp.persist(&path).map_err(|err| err.error.to_string())?;
@@ -412,17 +464,21 @@ pub async fn offline_asr_export(
 }
 
 #[tauri::command]
-pub fn offline_asr_cached(
+pub async fn offline_asr_cached(
     app: AppHandle,
     book: SubtitleBookContext,
     clip: Clip,
 ) -> Result<CachedClip, String> {
-    let generation = crate::reader_cache::generation();
-    let (slot, _) = cache_slot(&app, &book, &clip)?;
-    Ok(CachedClip {
-        generation,
-        cues: crate::reader_cache::load(Some(&slot)),
+    tauri::async_runtime::spawn_blocking(move || {
+        let generation = reader_cache::generation();
+        let (slot, _) = cache_slot(&app, &book, &clip)?;
+        Ok(CachedClip {
+            generation,
+            cues: reader_cache::load_caption(&app, &slot, generation)?,
+        })
     })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
@@ -455,7 +511,7 @@ pub async fn offline_asr_decode(
             if cancelled.load(Ordering::Acquire) {
                 return Err("Lượt nhận dạng đã dừng.".into());
             }
-            crate::reader_cache::save_checked(&slot, &label, &cues, generation)?;
+            reader_cache::save_caption(&app, &slot, &label, &cues, generation)?;
             Ok(cues)
         })
         .await
@@ -475,7 +531,7 @@ mod tests {
     #[test]
     fn exports_cached_windows_in_time_order_across_gaps() {
         let mut out = Vec::new();
-        let count = write_cached_vtt(&mut out, 10, |index| {
+        let count = write_cached_vtt(&mut out, 10, 0, WINDOW_SECONDS, |index| {
             Ok(match index {
                 0 => vec![Cue {
                     start: 1.5,

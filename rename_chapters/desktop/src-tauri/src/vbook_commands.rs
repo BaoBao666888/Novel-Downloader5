@@ -858,7 +858,7 @@ pub async fn vbook_fetch_subtitle(
             Some((slot, label))
         });
         if let Some((path, _)) = &slot
-            && let Some(text) = reader_cache::load(Some(path))
+            && let Ok(Some(text)) = reader_cache::load_caption(&app, path, token)
         {
             return Ok(text);
         }
@@ -867,7 +867,7 @@ pub async fn vbook_fetch_subtitle(
         if let Some((path, label)) = &slot
             && (text.contains("-->") || text.contains("[Events]") && text.contains("Dialogue:"))
         {
-            reader_cache::save(Some(path), label, &text, token);
+            let _ = reader_cache::save_caption(&app, path, label, &text, token);
         }
         Ok(text)
     })

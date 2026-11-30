@@ -2,7 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
+use novel_studio_core::vbook::offline::Codec;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sha2::{Digest, Sha256};
 use tauri::AppHandle;
 
 use novel_studio_core::vbook::model::InstalledExtension;
@@ -171,4 +174,81 @@ pub fn save_checked(
     fs::create_dir_all(slot).map_err(|err| err.to_string())?;
     write_json(&slot.join("label.json"), label).map_err(|err| err.to_string())?;
     write_json(&slot.join("value.json"), value).map_err(|err| err.to_string())
+}
+
+#[derive(Serialize, Deserialize)]
+struct ProtectedCaption {
+    subtitle_protected: String,
+}
+
+fn caption_identity(slot: &Path) -> Result<[u8; 32], String> {
+    let name = slot
+        .file_name()
+        .and_then(|part| part.to_str())
+        .ok_or("Đường dẫn phụ đề không hợp lệ.")?;
+    let mut digest = Sha256::new();
+    digest.update(b"Novel Studio caption cache v1\0");
+    digest.update(name.as_bytes());
+    Ok(digest.finalize().into())
+}
+
+pub fn save_caption(
+    app: &AppHandle,
+    slot: &Path,
+    label: &CacheLabel,
+    value: &impl Serialize,
+    token: u64,
+) -> Result<(), String> {
+    let bytes = serde_json::to_vec(value).map_err(|err| err.to_string())?;
+    let codec = crate::offline_codec::RunnerCodec(app);
+    let sealed = codec
+        .transform(true, &caption_identity(slot)?, &bytes)
+        .map_err(|err| err.to_string())?;
+    save_checked(
+        slot,
+        label,
+        &ProtectedCaption {
+            subtitle_protected: STANDARD.encode(sealed),
+        },
+        token,
+    )
+}
+
+pub fn load_caption<T: DeserializeOwned + Serialize>(
+    app: &AppHandle,
+    slot: &Path,
+    token: u64,
+) -> Result<Option<T>, String> {
+    let file = slot.join("value.json");
+    let Some(data) = crate::release_trust::read_small(&file, 32 << 20) else {
+        return Ok(None);
+    };
+    let value: serde_json::Value = serde_json::from_slice(&data).map_err(|err| err.to_string())?;
+    if value.get("subtitle_protected").is_some() {
+        let value: ProtectedCaption =
+            serde_json::from_value(value).map_err(|err| err.to_string())?;
+        let bytes = STANDARD
+            .decode(value.subtitle_protected)
+            .map_err(|err| err.to_string())?;
+        let codec = crate::offline_codec::RunnerCodec(app);
+        let plain = codec
+            .transform(false, &caption_identity(slot)?, &bytes)
+            .map_err(|err| err.to_string())?;
+        return serde_json::from_slice(&plain)
+            .map(Some)
+            .map_err(|err| err.to_string());
+    }
+    let Ok(value) = serde_json::from_value::<T>(value) else {
+        return Ok(None);
+    };
+    let label_path = slot.join("label.json");
+    let meta = fs::symlink_metadata(&label_path).map_err(|err| err.to_string())?;
+    if !regular(&meta) || !meta.is_file() || meta.len() > 64 << 10 {
+        return Err("Nhãn bộ nhớ đệm phụ đề không hợp lệ.".into());
+    }
+    let label: CacheLabel =
+        serde_json::from_reader(fs::File::open(label_path).map_err(|err| err.to_string())?)
+            .map_err(|err| err.to_string())?;
+    save_caption(app, slot, &label, &value, token)?;
+    Ok(Some(value))
 }

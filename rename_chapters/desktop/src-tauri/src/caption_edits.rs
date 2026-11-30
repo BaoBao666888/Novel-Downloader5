@@ -68,20 +68,22 @@ fn slot(app: &AppHandle, book: &SubtitleBookContext) -> Result<(PathBuf, CacheLa
 }
 
 #[tauri::command]
-pub fn video_caption_edits(
+pub async fn video_caption_edits(
     app: AppHandle,
     book: SubtitleBookContext,
 ) -> Result<(CaptionEdits, u64), String> {
-    let generation = reader_cache::generation();
-    let (path, _) = slot(&app, &book)?;
-    Ok((
-        reader_cache::load(Some(&path)).unwrap_or_default(),
-        generation,
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let generation = reader_cache::generation();
+        let (path, _) = slot(&app, &book)?;
+        let edits = reader_cache::load_caption(&app, &path, generation)?.unwrap_or_default();
+        Ok((edits, generation))
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
-pub fn save_video_caption_edits(
+pub async fn save_video_caption_edits(
     app: AppHandle,
     book: SubtitleBookContext,
     edits: CaptionEdits,
@@ -120,6 +122,10 @@ pub fn save_video_caption_edits(
     {
         return Err("Chỉnh sửa phụ đề vượt giới hạn hoặc không hợp lệ.".into());
     }
-    let (path, label) = slot(&app, &book)?;
-    reader_cache::save_checked(&path, &label, &edits, generation)
+    tauri::async_runtime::spawn_blocking(move || {
+        let (path, label) = slot(&app, &book)?;
+        reader_cache::save_caption(&app, &path, &label, &edits, generation)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }

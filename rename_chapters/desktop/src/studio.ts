@@ -1714,7 +1714,7 @@ export type OfflineAsrOption = {
 export type OfflineAsrStatus = {
   supported: boolean; selected: OfflineAsrModel; recommended: OfflineAsrModel; models: OfflineAsrOption[];
 };
-type OfflineAsrClip = { track: string; language: string; window: number; model: OfflineAsrModel };
+type OfflineAsrClip = { track: string; language: string; window: number; model: OfflineAsrModel; origin_ms?: number; live?: boolean };
 export type RecognizedSubtitleTrack = Omit<OfflineAsrClip, 'window'> & { windows: number };
 type OfflineAsrCue = { start: number; end: number; text: string };
 export const offlineAsrStatus = () => invoke<OfflineAsrStatus>('offline_asr_status');

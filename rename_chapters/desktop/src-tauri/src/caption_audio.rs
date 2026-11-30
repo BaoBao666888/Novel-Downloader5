@@ -25,7 +25,7 @@ const STOPPED: &str = "Đã dừng tạo phụ đề.";
 pub fn read_window(
     url: &str,
     headers: BTreeMap<String, String>,
-    window: u16,
+    offset_ms: u64,
     cancelled: &Arc<AtomicBool>,
 ) -> Result<Vec<u8>, String> {
     if cancelled.load(Ordering::Acquire) {
@@ -37,20 +37,20 @@ pub fn read_window(
         Some(RangeProxy::start(url, headers, cancelled.clone())?)
     };
     let url = proxy.as_ref().map_or(url, |proxy| proxy.local.as_str());
-    read_worker(url.as_ref(), window, cancelled, false)
+    read_worker(url.as_ref(), offset_ms, cancelled, false)
 }
 
 pub fn read_local_window(
     path: &Path,
-    window: u16,
+    offset_ms: u64,
     cancelled: &Arc<AtomicBool>,
 ) -> Result<Vec<u8>, String> {
-    read_worker(path.as_os_str(), window, cancelled, true)
+    read_worker(path.as_os_str(), offset_ms, cancelled, true)
 }
 
 fn read_worker(
     source: &std::ffi::OsStr,
-    window: u16,
+    offset_ms: u64,
     cancelled: &Arc<AtomicBool>,
     local: bool,
 ) -> Result<Vec<u8>, String> {
@@ -60,7 +60,7 @@ fn read_worker(
     let dir = tempfile::tempdir().map_err(|err| err.to_string())?;
     let pcm = dir.path().join("clip.pcm");
     let mut command = Command::new(std::env::current_exe().map_err(|err| err.to_string())?);
-    command.arg(WORKER).arg(&pcm).arg(window.to_string());
+    command.arg(WORKER).arg(&pcm).arg(offset_ms.to_string());
     if local {
         command.arg(source);
     }
@@ -306,7 +306,7 @@ pub fn worker() -> Option<i32> {
     }
     let result = (|| {
         let output = args.next()?;
-        let window: u16 = args.next()?.to_str()?.parse().ok()?;
+        let offset_ms: u64 = args.next()?.to_str()?.parse().ok()?;
         if let Some(local) = args.next() {
             let local = Path::new(&local);
             if args.next().is_some() || !local.is_absolute() || !local.is_file() {
@@ -314,7 +314,7 @@ pub fn worker() -> Option<i32> {
             }
             return decode(
                 &HSTRING::from(local.as_os_str()),
-                window,
+                offset_ms,
                 Path::new(&output),
             )
             .ok();
@@ -325,7 +325,7 @@ pub fn worker() -> Option<i32> {
             return None;
         }
         let url = crate::shared_browser::parse_web_url(&url).ok()?;
-        decode(&HSTRING::from(url.as_str()), window, Path::new(&output)).ok()
+        decode(&HSTRING::from(url.as_str()), offset_ms, Path::new(&output)).ok()
     })();
     Some(if result.is_some() { 0 } else { 1 })
 }
@@ -352,12 +352,20 @@ impl Drop for MediaFoundation {
     }
 }
 
-fn decode(source: &HSTRING, window: u16, output: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn decode(
+    source: &HSTRING,
+    offset_ms: u64,
+    output: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
     let _platform = MediaFoundation::open()?;
     let reader = unsafe { mf::MFCreateSourceReaderFromURL(source, None::<&mf::IMFAttributes>)? };
     let stream = mf::MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
-    let start = i64::from(window) * SPAN * TICKS;
-    let end = start + SPAN * TICKS;
+    let start = i64::try_from(offset_ms)?
+        .checked_mul(TICKS / 1000)
+        .ok_or("invalid caption offset")?;
+    let end = start
+        .checked_add(SPAN * TICKS)
+        .ok_or("invalid caption end")?;
     let mut buffer = vec![0i16; CAPACITY];
     let mut written = 0u32;
     unsafe {

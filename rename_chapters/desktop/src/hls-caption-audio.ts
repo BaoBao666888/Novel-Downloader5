@@ -116,3 +116,60 @@ export async function readHlsCaptionWindow(source: Playable, start: number, end:
   } finally { dispose(); }
   return encodeWindow(fragments, start, end, signal);
 }
+
+// Reuse the fragments already requested by the active player. Keep only a short tail per track.
+export function collectHlsCaptionAudio(player: import('hls.js').default, events: typeof import('hls.js').default.Events) {
+  const init = new Map<AudioBufferType, Uint8Array>();
+  const fragments: Fragment[] = [];
+  let live: boolean | undefined;
+  let audioTrack = player.audioTrack;
+  let bytes = 0;
+  const copyLimit = 12 * 1024 * 1024;
+  player.on(events.LEVEL_UPDATED, (_, { details }) => { live = details.live; });
+  player.on(events.DESTROYING, () => { init.clear(); fragments.length = 0; bytes = 0; });
+  player.on(events.AUDIO_TRACK_SWITCHED, (_, { id }) => {
+    if (audioTrack !== id) { audioTrack = id; fragments.length = 0; bytes = 0; }
+  });
+  player.on(events.BUFFER_CODECS, (_, tracks) => {
+    for (const type of ['audio', 'audiovideo'] as const) {
+      const segment = tracks[type]?.initSegment;
+      if (segment?.length && segment.length <= 1024 * 1024) init.set(type, segment);
+    }
+  });
+  player.on(events.BUFFER_APPENDING, (_, { type, parent, frag, part, data }: BufferAppendingData) => {
+    if (type !== 'audio' && type !== 'audiovideo' || frag.sn === 'initSegment') return;
+    const selected = player.audioTrack;
+    if (selected >= 0 ? parent !== 'audio' || frag.level !== selected : parent !== 'main') return;
+    const header = init.get(type);
+    if (!header || !data.length || data === header || header.length + data.length > copyLimit) return;
+    const segment = part ?? frag;
+    const timing = segment.elementaryStreams.audio ?? segment.elementaryStreams.audiovideo;
+    const start = timing?.startPTS ?? segment.start;
+    const end = timing?.endPTS ?? segment.start + segment.duration;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+    if (selected !== audioTrack) { audioTrack = selected; fragments.length = 0; bytes = 0; }
+    if (fragments.some(item => Math.abs(item.start - start) < .05 && Math.abs(item.end - end) < .05)) return;
+    fragments.push({ start, end, init: header, data });
+    bytes += data.length + header.length;
+    while (fragments.length > 48 || bytes > copyLimit || end - fragments[0].end > 45) {
+      const removed = fragments.shift()!;
+      bytes -= removed.data.length + removed.init.length;
+    }
+  });
+  return {
+    get live() { return live; },
+    get earliest() { return fragments.length ? Math.min(...fragments.map(item => item.start)) : undefined; },
+    read(start: number, end: number, signal: AbortSignal) {
+      const queue = fragments.filter(item => item.end > start && item.start < end).sort((a,b) => a.start - b.start);
+      let position = start;
+      for (const item of queue) {
+        if (item.start > position + .35) return undefined;
+        position = Math.max(position, item.end);
+        if (position >= end - .15) return encodeWindow(queue, start, end, signal);
+      }
+      return undefined;
+    },
+  };
+}
+
+export type HlsCaptionAudio = ReturnType<typeof collectHlsCaptionAudio>;
