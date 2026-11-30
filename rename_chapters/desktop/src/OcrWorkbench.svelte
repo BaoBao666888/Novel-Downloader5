@@ -1,16 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { ocrLanguage, translateComicText, type ComicSettings } from './comic-translation';
   import { listen } from '@tauri-apps/api/event';
-  import { recognizeImages, changeOcrModel, listOcrModels, type OcrModel } from './ocr-runtime';
+  import { recognizeImages, changeOcrModel, listOcrModels, clearPaddleWorker, type OcrModel } from './ocr-runtime';
   import { pagePatches, type ComicPatch, type OcrRegion } from './ocr-layout';
-  import { defaultTranslation, isBuiltinTranslation, sourceLocale, translateReaderValues, type ReaderTranslation } from './reader-translation';
+  import { defaultTranslation, sourceLocale, type ReaderTranslation } from './reader-translation';
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
 
   type ComicContext = {
     anchor: number; locale: string; book: string;
     readContext: (page: number, signal: AbortSignal) => Promise<{ page: number; image: HTMLImageElement }[]>;
-    overlay: (patches: ComicPatch[]) => void;
+    overlay: (patches: ComicPatch[], translation: ReaderTranslation, model: OcrModel) => void;
+    settings?: ComicSettings;
+    saveSettings: (settings: ComicSettings) => void;
   };
   let { comic }: { comic?: ComicContext } = $props();
   let models = $state<OcrModel[]>([]);
@@ -18,6 +21,11 @@
   let model = $derived(models.find(item => item.id === selected));
   let family = $derived(models.filter(item => item.language === model?.language));
   let file = $state<File>();
+  let fileInput = $state<HTMLInputElement>();
+  let preview = $state('');
+  let highlight = $state(true);
+  let auto = $state(false);
+  const settingsOnly = $derived(comic?.anchor === 0);
   let raw = $state<Awaited<ReturnType<typeof recognizeImages>>>();
   let regions = $state<(OcrRegion & { translation: string; include: boolean })[]>([]);
   let result = $state('');
@@ -34,27 +42,29 @@
   const storageKey = $derived(comic ? 'novel-studio-comic-ocr-language' : 'novel-studio-ocr-language');
   const mergeKey = $derived(comic ? 'novel-studio-comic-ocr-merge' : 'novel-studio-ocr-merge');
   const languageLabels = $derived(Array.from(new Map(models.map(item => [item.language, item.label]))));
-  const source = $derived(({ vie: 'vi', eng: 'en', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', jpn: 'ja', kor: 'ko' } as Record<string,string>)[
-    (model?.language ?? '').replace(/_vert$/, '')] ?? '');
+  const source = $derived(ocrLanguage(model));
 
   function initialModel(items: OcrModel[]) {
-    const prior = localStorage.getItem(storageKey);
+    const prior = comic?.settings?.model.id ?? localStorage.getItem(storageKey);
     if (prior && items.some(item => item.id === prior)) return prior;
     const locale = sourceLocale(comic?.locale).toLowerCase();
     const suggested = locale.startsWith('zh-hant') ? 'chi_tra'
       : locale.startsWith('zh') ? 'chi_sim' : locale.startsWith('ja') ? 'jpn'
       : locale.startsWith('ko') ? 'kor' : locale.startsWith('en') ? 'eng' : 'vie';
-    return items.find(item => item.id === suggested)?.id ?? items[0]?.id ?? '';
+    return items.find(item => item.id === 'paddle-' + suggested && item.installed)?.id
+      ?? items.find(item => item.id === suggested)?.id ?? items[0]?.id ?? '';
   }
 
   onMount(() => {
-    merge = localStorage.getItem(mergeKey) !== 'false';
+    merge = comic?.settings?.merge ?? (localStorage.getItem(mergeKey) !== 'false');
+    auto = !!comic?.settings?.auto;
+    if (comic?.settings?.translation) translation = { ...comic.settings.translation };
     void listOcrModels().then(items => { models = items; selected = initialModel(items); })
       .catch(err => message = String(err));
     const stop = listen<[string, number]>('ocr-model-progress', ({ payload }) => {
       if (payload[0] === downloadId) bytes = payload[1];
     });
-    return () => { controller?.abort(); void stop.then(done => done()).catch(() => {}); };
+    return () => { if (preview) URL.revokeObjectURL(preview); controller?.abort(); void stop.then(done => done()).catch(() => {}); };
   });
 
   function resetResult() {
@@ -76,10 +86,23 @@
     bytes = 0;
     message = '';
     try {
+      if (!install && id.startsWith("paddle-")) clearPaddleWorker();
       await changeOcrModel(id, install);
       models = await listOcrModels();
     } catch (err) { message = String(err); }
     finally { busy = ''; downloadId = ''; }
+  }
+
+  function setFile(chosen?: File) {
+    if (preview) URL.revokeObjectURL(preview);
+    file = chosen;
+    preview = chosen && chosen.size <= 24 * 1024 * 1024 ? URL.createObjectURL(chosen) : '';
+    resetResult();
+    if (chosen && !preview) message = 'Ảnh vượt 24 MB. Hãy cắt ảnh rồi thử lại.';
+  }
+
+  function saveSettings() {
+    if (comic && model) comic.saveSettings({ model: { ...model }, translation: { ...translation }, merge, auto });
   }
 
   async function read() {
@@ -107,8 +130,8 @@
       job.signal.throwIfAborted();
       const output = await recognizeImages(context, anchor, chosenModel, !!comic, merge, job.signal,
         fraction => { percent = Math.floor(fraction * 100); });
+      raw = output;
       if (comic) {
-        raw = output;
         regions = output.regions.map(region => ({ ...region, translation: '', include: true }));
       } else result = output.text;
       if (!output.text) message = 'Không tìm thấy chữ trong ảnh.';
@@ -124,18 +147,13 @@
     if (!comic || busy || translation.enabled === false) return;
     const inputs = regions.filter(region => region.include && region.text.trim());
     if (!inputs.length) return;
-    if (isBuiltinTranslation(translation.engine) && !source.startsWith('zh')) {
-      message = 'QT và Dịch Ngay dùng cho tiếng Trung. Hãy chọn tiện ích dịch cho ngôn ngữ này.';
-      return;
-    }
     const job = new AbortController();
     controller = job;
     busy = 'translate';
     percent = 0;
     message = '';
     try {
-      const output = await translateReaderValues(inputs.map(region => region.text), translation, 'chapterContent',
-        source, !translation.from, () => !job.signal.aborted, comic.book, undefined,
+      const output = await translateComicText(inputs, translation, source, comic.book, () => !job.signal.aborted,
         count => { percent = Math.min(100, Math.floor(count * 100 / inputs.length)); });
       job.signal.throwIfAborted();
       for (const region of inputs) region.translation = output.get(region.text) ?? '';
@@ -145,28 +163,31 @@
   }
 
   function apply() {
-    if (!comic || !raw) return;
+    if (!comic || !raw || !model) return;
     const { pages, width } = raw;
     comic.overlay(regions.flatMap(region => region.include && region.translation.trim()
-      ? pagePatches(region, region.translation.trim(), pages, width) : []));
+      ? pagePatches(region, region.translation.trim(), pages, width) : []), { ...translation }, { ...model });
   }
 
   const size = (value: number) => (value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' MB';
-  const packageLabel = (item: OcrModel) => (item.quality === 'best' ? 'Chính xác' : 'Nhanh') + ' · ' + size(item.bytes) + (item.installed ? ' · Đã tải' : '');
+  const packageLabel = (item: OcrModel) => (item.quality === 'paddle' ? 'PaddleOCR · Phát hiện vùng chữ' : item.quality === 'best' ? 'Chính xác' : 'Nhanh') + ' · ' + size(item.bytes) + (item.installed ? ' · Đã tải' : '');
 </script>
 
 <section class="ocr-tool" aria-label={comic ? 'Dịch ảnh truyện tranh' : 'Nhận chữ từ ảnh'}>
   <header>
-    <h2>{comic ? 'Dịch ảnh · Trang ' + comic.anchor : 'Nhận chữ từ ảnh'}</h2>
+    <h2>{settingsOnly ? 'Dịch ảnh truyện tranh' : comic ? 'Dịch ảnh · Trang ' + comic.anchor : 'Nhận chữ từ ảnh'}</h2>
     <button type="button" class="studio-icon-btn" aria-expanded={modelOpen} title="Quản lý model OCR"
       aria-label="Quản lý model OCR" onclick={() => modelOpen = !modelOpen}><StudioIcon name="settings" /></button>
   </header>
 
   {#if !comic}
-    <label>Ảnh cần đọc <input type="file" accept="image/png,image/jpeg,image/webp,image/bmp" disabled={!!busy} onchange={e => {
-      file = e.currentTarget.files?.[0];
-      resetResult();
-    }} /></label>
+    <div class="ocr-file">
+      <input type="file" hidden bind:this={fileInput} accept="image/png,image/jpeg,image/webp,image/bmp" onchange={e => setFile(e.currentTarget.files?.[0])} />
+      <button type="button" class="button icon-label" disabled={!!busy} onclick={() => fileInput?.click()}>
+        <StudioIcon name="files" size={17} />{file ? 'Đổi ảnh' : 'Chọn ảnh'}
+      </button>
+      {#if file}<span title={file.name}>{file.name}</span>{/if}
+    </div>
   {/if}
   <div class="ocr-options">
     <label>Ngôn ngữ trong ảnh
@@ -208,6 +229,10 @@
       <button class="button primary icon-label" disabled={!!busy} onclick={() => update(selected, true)}>
         <StudioIcon name="download" size={16} />Tải model · {size(model.bytes)}
       </button>
+    {:else if settingsOnly}
+      <button class="button primary icon-label" disabled={!!busy || !model} onclick={saveSettings}>
+        <StudioIcon name="save" size={17} />Lưu cài đặt
+      </button>
     {:else}
       <button class="button primary icon-label" disabled={!!busy || !model || !(comic || file)} onclick={read}>
         <StudioIcon name="ocr" size={17} />{comic ? 'Nhận diện vùng chữ' : 'Nhận chữ'}
@@ -222,6 +247,15 @@
     {/if}
   </div>
   {#if message}<p role="status">{message}</p>{/if}
+  {#if settingsOnly}
+    <div class="merge">
+      <label class="auto-label"><span>Tự dịch khi cuộn</span>
+        <input type="checkbox" role="switch" class="preference-switch" bind:checked={auto} />
+      </label>
+      <ReaderTranslateButton kind="chapterContent" scopeBook={comic?.book} sourceLanguage={source} configureOnly
+        controlLabel="Công cụ dịch ảnh" mediaSelection={translation} active={!busy} onApply={choice => translation = choice} />
+    </div>
+  {/if}
   {#if regions.length}
     <div class="actions">
       <ReaderTranslateButton kind="chapterContent" scopeBook={comic?.book} sourceLanguage={source} configureOnly
@@ -244,17 +278,56 @@
         </li>
       {/each}
     </ol>
-  {:else if result}
-    <label>Văn bản <textarea rows="8" bind:value={result}></textarea></label>
-    <button type="button" class="button subtle icon-label" onclick={async () => {
-      try { await navigator.clipboard.writeText(result); message = 'Đã sao chép.'; }
-      catch { message = 'Hãy chọn văn bản rồi sao chép.'; }
-    }}><StudioIcon name="copy" size={16} />Sao chép</button>
+  {/if}
+  {#if !comic && preview}
+    <div class="comparison">
+      <div class="preview-panel">
+        <div class="merge">
+          <strong>Ảnh gốc</strong>
+          {#if raw?.lines.length}
+            <label class="auto-label"><span>Vùng chữ</span><input class="preference-switch" type="checkbox" role="switch" bind:checked={highlight} /></label>
+          {/if}
+        </div>
+        <div class="preview-scroll">
+          <div class="ocr-preview">
+            <img src={preview} alt="Ảnh chọn để nhận dạng" />
+            {#if highlight && raw}
+              {#each raw.lines as region}
+                <span class="recognized-box" aria-hidden="true" style:left={(100 * region.x / raw.width) + '%'}
+                  style:top={(100 * region.y / raw.pages[0].height) + '%'} style:width={(100 * region.width / raw.width) + '%'}
+                  style:height={(100 * region.height / raw.pages[0].height) + '%'}></span>
+              {/each}
+            {/if}
+          </div>
+        </div>
+      </div>
+      <div class="preview-panel">
+        <label class="result-label"><strong>Văn bản</strong>
+          <textarea rows="16" bind:value={result} placeholder="Chữ nhận diện được sẽ hiện ở đây"></textarea>
+        </label>
+        {#if result}<button type="button" class="button subtle icon-label" onclick={async () => {
+          try { await navigator.clipboard.writeText(result); message = 'Đã sao chép.'; }
+          catch { message = 'Hãy chọn văn bản rồi sao chép.'; }
+        }}><StudioIcon name="copy" size={16} />Sao chép</button>{/if}
+      </div>
+    </div>
   {/if}
 </section>
 
 <style>
-  .ocr-tool { display: grid; gap: 14px; max-width: 42rem; }
+  .ocr-tool { display: grid; gap: 14px; }
+  .ocr-tool:not(:has(.comparison)) { max-width: 42rem; }
+  .comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 14px; }
+  .ocr-file { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .ocr-file button { flex: none; }
+  .ocr-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .preview-panel { display: grid; align-content: start; gap: 7px; min-width: 0; }
+  .preview-scroll { max-height: 63vh; overflow: auto; background: var(--inset); border-radius: var(--radius-sm); }
+  .ocr-preview { position: relative; color: var(--accent); }
+  .ocr-preview img { width: 100%; height: auto; display: block; }
+  .recognized-box { position: absolute; border: 1px solid currentColor; background: color-mix(in srgb, currentColor 11%, transparent); pointer-events: none; }
+  .auto-label { display: flex; align-items: center; gap: 8px; }
+  .result-label textarea { resize: vertical; }
   header, ul li, .merge, .actions { display: flex; gap: 8px; align-items: center; }
   header, ul li, .merge { justify-content: space-between; }
   .actions { flex-wrap: wrap; }

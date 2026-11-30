@@ -6,7 +6,7 @@ import { layoutOcr, type OcrLine, type PageBounds } from './ocr-layout';
 
 export type OcrModel = {
   id: string; label: string; bytes: number; installed: boolean;
-  quality: 'fast' | 'best'; language: string;
+  quality: 'fast' | 'best' | 'paddle'; language: string;
 };
 export const listOcrModels = () => invoke<OcrModel[]>('ocr_models');
 export const changeOcrModel = (id: string, install: boolean) => invoke<void>('ocr_model_change', { id, install });
@@ -14,6 +14,14 @@ export const changeOcrModel = (id: string, install: boolean) => invoke<void>('oc
 type OcrImage = { page: number; image: HTMLImageElement };
 type StripResult = { text?: string; lines?: OcrLine[] };
 let occupied = false;
+let paddle: Worker | undefined;
+let releasePaddle: ReturnType<typeof setTimeout> | undefined;
+
+export function clearPaddleWorker() {
+  clearTimeout(releasePaddle);
+  paddle?.terminate();
+  paddle = undefined;
+}
 
 export async function recognizeImages(images: OcrImage[], anchor: number, model: OcrModel, comic: boolean,
   merge: boolean, signal: AbortSignal, progress: (fraction: number) => void) {
@@ -45,9 +53,12 @@ export async function recognizeImages(images: OcrImage[], anchor: number, model:
   signal.addEventListener('abort', abort, { once: true });
   try {
     signal.throwIfAborted();
-    const bytes = await invoke<ArrayBuffer>('ocr_model_read', { id: model.id });
-    signal.throwIfAborted();
-    worker = new Worker(workerUrl);
+    const usePaddle = model.quality === 'paddle';
+    const alreadyLoaded = usePaddle && !!paddle;
+    if (usePaddle) {
+      clearTimeout(releasePaddle);
+      worker = paddle ?? new Worker(new URL('./paddle-worker.ts', import.meta.url), { type: 'module' });
+    } else worker = new Worker(workerUrl);
     function exchange(data: object, transfer: Transferable[], report?: (fraction: number) => void): Promise<StripResult> {
       return new Promise((resolve, reject) => {
         rejectPending = reject;
@@ -60,10 +71,22 @@ export async function recognizeImages(images: OcrImage[], anchor: number, model:
         worker!.postMessage(data, transfer);
       });
     }
-    await exchange({
-      type: 'init', loader: new URL(loaderUrl, location.href).href, wasm: new URL(wasmUrl, location.href).href,
-      lang: model.language, model: bytes, comic,
-    }, [bytes]);
+    if (usePaddle && !alreadyLoaded) {
+      const detector = await invoke<ArrayBuffer>('ocr_model_read', { id: 'paddle-detection' });
+      signal.throwIfAborted();
+      const recognizer = await invoke<ArrayBuffer>('ocr_model_read', { id: 'paddle-recognition' });
+      signal.throwIfAborted();
+      await exchange({ type: 'init', detector, recognizer }, [detector, recognizer]);
+      paddle = worker;
+    }
+    if (!usePaddle) {
+      const bytes = await invoke<ArrayBuffer>('ocr_model_read', { id: model.id });
+      signal.throwIfAborted();
+      await exchange({
+        type: 'init', loader: new URL(loaderUrl, location.href).href, wasm: new URL(wasmUrl, location.href).href,
+        lang: model.language, model: bytes, comic,
+      }, [bytes]);
+    }
     for (let from = start; from < end; from += stripHeight) {
       const to = Math.min(end, from + stripHeight);
       const stripTop = Math.max(start, from - overlap);
@@ -100,11 +123,15 @@ export async function recognizeImages(images: OcrImage[], anchor: number, model:
     const regions = layoutOcr(lines, merge, comic, model.language.endsWith('_vert')).filter(region =>
       !comic || region.y < focus.top + focus.height && region.y + region.height > focus.top);
     return {
-      regions, width, pages: pages.map(({ page, top, height }): PageBounds => ({ page, top, height })),
+      regions, lines, width, pages: pages.map(({ page, top, height }): PageBounds => ({ page, top, height })),
       text: regions.length ? regions.map(region => region.text).join(merge ? '\n\n' : '\n') : comic ? '' : pieces.join('\n\n'),
     };
+  } catch (error) {
+    if (worker && worker === paddle) clearPaddleWorker();
+    throw error;
   } finally {
-    worker?.terminate();
+    if (worker && worker === paddle) releasePaddle = setTimeout(clearPaddleWorker, 25_000);
+    else worker?.terminate();
     signal.removeEventListener('abort', abort);
     occupied = false;
   }

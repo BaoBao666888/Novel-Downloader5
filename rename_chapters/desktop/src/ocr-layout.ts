@@ -81,13 +81,18 @@ export function layoutOcr(lines: OcrLine[], merge: boolean, comic: boolean, vert
     if (combined) rows.push(combined);
   }
   rows.sort((a, b) => a.y - b.y || a.x - b.x);
+  const leftEdge = median(rows.map(row => row.x).sort((a, b) => a - b).slice(0, Math.max(1, Math.ceil(rows.length / 3))));
+  const hasIndent = !comic && rows.some(row => row.x < leftEdge + typicalHeight * .45)
+    && rows.some(row => row.x >= leftEdge + typicalHeight * .9 && row.x <= leftEdge + typicalHeight * 4);
   const threshold = comic ? typicalHeight * 1.15 : paragraphGap(rows, typicalHeight);
   const regions: { box: OcrRegion; tail: OcrLine }[] = [];
   for (const row of rows) {
-    const region = regions.slice(-8).reverse().find(({ tail }) => {
+    const indented = hasIndent && row.x >= leftEdge + typicalHeight * .9 && row.x <= leftEdge + typicalHeight * 4;
+    const region = !indented && regions.slice(-8).reverse().find(({ tail }) => {
       const gap = row.y - tail.y - tail.height;
       if (gap < -Math.min(row.height, tail.height) * .28 || gap > threshold) return false;
-      if (horizontalOverlap(tail, row) < Math.min(tail.width, row.width) * (comic ? .45 : .2)) return false;
+      const wrap = hasIndent && row.x < leftEdge + typicalHeight * .6 && tail.x <= leftEdge + typicalHeight * 4;
+      if (!wrap && horizontalOverlap(tail, row) < Math.min(tail.width, row.width) * (comic ? .45 : .2)) return false;
       if (comic && tail.block !== row.block && gap > typicalHeight * .8) return false;
       return !comic || Math.max(row.height, tail.height) <= Math.min(row.height, tail.height) * 1.65;
     });
@@ -100,7 +105,7 @@ export function layoutOcr(lines: OcrLine[], merge: boolean, comic: boolean, vert
 }
 
 export type PageBounds = { page: number; top: number; height: number };
-export type ComicPatch = OcrRegion & { page: number; hasText: boolean };
+export type ComicPatch = OcrRegion & { page: number; hasText: boolean; sourceText: string; anchor?: number };
 
 export function pagePatches(region: OcrRegion, translated: string, pages: PageBounds[], width: number): ComicPatch[] {
   const pad = Math.min(12, Math.max(3, Math.min(region.height, region.width) * .12));
@@ -115,7 +120,7 @@ export function pagePatches(region: OcrRegion, translated: string, pages: PageBo
     return [{
       page: page.page, x: left / width, y: (top - page.top) / page.height,
       width: (right - left) / width, height: (bottom - top) / page.height,
-      text: translated, background: region.background, hasText: false, pixels: bottom - top,
+      text: translated, sourceText: region.text, background: region.background, hasText: false, pixels: bottom - top,
     }];
   });
   const biggest = pieces.reduce<typeof pieces[number] | undefined>((best, patch) =>

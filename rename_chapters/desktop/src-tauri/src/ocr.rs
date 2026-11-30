@@ -136,6 +136,83 @@ static MODELS: &[Model] = &[
     },
 ];
 
+const PADDLE: [(&str, usize, &str, &str); 2] = [
+    (
+        "paddle-detection",
+        4826518,
+        "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+        "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx",
+    ),
+    (
+        "paddle-recognition",
+        16534782,
+        "da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092",
+        "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx/resolve/ed152b8b495f84de93cda5709d768548a9127622/inference.onnx",
+    ),
+];
+
+fn verified_file(path: &Path, size: usize) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| {
+        crate::app_storage::regular(&meta) && meta.is_file() && meta.len() == size as u64
+    })
+}
+
+fn download(
+    app: &AppHandle,
+    dir: &Path,
+    id: &str,
+    base: usize,
+    size: usize,
+    hash: &str,
+    url: &str,
+) -> Result<tempfile::NamedTempFile, String> {
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|err| err.to_string())?;
+    let mut received = 0;
+    let mut digest = Sha256::new();
+    let mut report_at = 0;
+    crate::winhttp_transport::download_ocr_model(url, size, |chunk| {
+        tmp.write_all(chunk)?;
+        digest.update(chunk);
+        received += chunk.len();
+        if received >= report_at || received == size {
+            let _ = app.emit("ocr-model-progress", (id, base + received));
+            report_at = received + (128 << 10);
+        }
+        Ok(())
+    })
+    .map_err(|err| err.to_string())?;
+    if received != size || format!("{:x}", digest.finalize()) != hash {
+        return Err("Gói tải về không khớp mã kiểm tra.".into());
+    }
+    tmp.as_file().sync_all().map_err(|err| err.to_string())?;
+    Ok(tmp)
+}
+
+fn change_paddle(app: &AppHandle, dir: &Path, id: &str, install: bool) -> Result<(), String> {
+    let files = PADDLE.map(|(name, _, _, _)| dir.join(format!("{name}.onnx")));
+    if !install {
+        for file in files {
+            match fs::remove_file(file) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err.to_string()),
+            }
+        }
+        return Ok(());
+    }
+    fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    let mut staged = Vec::new();
+    let mut base = 0;
+    for ((_, size, hash, url), file) in PADDLE.into_iter().zip(files) {
+        staged.push((download(app, dir, id, base, size, hash, url)?, file));
+        base += size;
+    }
+    for (temp, file) in staged {
+        temp.persist(file).map_err(|err| err.to_string())?;
+    }
+    Ok(())
+}
+
 fn model(id: &str) -> Result<&'static Model, String> {
     MODELS
         .iter()
@@ -162,14 +239,6 @@ fn valid_size(file: &Path, model: &Model) -> bool {
     })
 }
 
-fn verify(bytes: &[u8], model: &Model) -> Result<(), String> {
-    if bytes.len() == model.size && format!("{:x}", Sha256::digest(bytes)) == model.hash {
-        Ok(())
-    } else {
-        Err("Gói ngôn ngữ bị hỏng. Hãy gỡ rồi tải lại.".into())
-    }
-}
-
 #[derive(Serialize)]
 pub struct ModelStatus {
     id: &'static str,
@@ -183,7 +252,7 @@ pub struct ModelStatus {
 #[tauri::command]
 pub fn ocr_models(app: AppHandle) -> Result<Vec<ModelStatus>, String> {
     let dir = folder(&app)?;
-    Ok(MODELS
+    let mut result: Vec<_> = MODELS
         .iter()
         .map(|m| ModelStatus {
             id: m.id,
@@ -193,15 +262,36 @@ pub fn ocr_models(app: AppHandle) -> Result<Vec<ModelStatus>, String> {
             language: m.id.trim_start_matches("best-"),
             installed: valid_size(&path(&dir, m), m),
         })
-        .collect())
+        .collect();
+    for (id, language, label) in [
+        ("paddle-chi_sim", "chi_sim", "Tiếng Trung giản thể"),
+        ("paddle-chi_tra", "chi_tra", "Tiếng Trung phồn thể"),
+        ("paddle-jpn", "jpn", "Tiếng Nhật"),
+        ("paddle-eng", "eng", "Tiếng Anh"),
+    ] {
+        result.push(ModelStatus {
+            id,
+            label,
+            quality: "paddle",
+            language,
+            bytes: PADDLE.iter().map(|(_, size, _, _)| size).sum(),
+            installed: PADDLE
+                .iter()
+                .all(|(name, size, _, _)| verified_file(&dir.join(format!("{name}.onnx")), *size)),
+        });
+    }
+    Ok(result)
 }
 
 #[tauri::command]
 pub async fn ocr_model_change(app: AppHandle, id: String, install: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = MUTATION.try_lock().map_err(|_| "Đang thay đổi gói ngôn ngữ khác.")?;
-        let model = model(&id)?;
         let dir = folder(&app)?;
+        if matches!(id.as_str(), "paddle-chi_sim" | "paddle-chi_tra" | "paddle-jpn" | "paddle-eng") {
+            return change_paddle(&app, &dir, &id, install);
+        }
+        let model = model(&id)?;
         let file = path(&dir, model);
         if !install {
             return match fs::remove_file(file) {
@@ -218,25 +308,8 @@ pub async fn ocr_model_change(app: AppHandle, id: String, install: bool) -> Resu
         let language = model.id.trim_start_matches("best-");
         let url = format!("https://raw.githubusercontent.com/tesseract-ocr/tessdata_{edition}/{revision}/{language}.traineddata");
         fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
-        let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(|err| err.to_string())?;
-        let mut received = 0;
-        let mut digest = Sha256::new();
-        let mut report_at = 0;
-        crate::winhttp_transport::download_ocr_model(&url, model.size, |chunk| {
-            tmp.write_all(chunk)?;
-            digest.update(chunk);
-            received += chunk.len();
-            if received >= report_at || received == model.size {
-                let _ = app.emit("ocr-model-progress", (&id, received));
-                report_at = received + (128 << 10);
-            }
-            Ok(())
-        }).map_err(|err| err.to_string())?;
-        if received != model.size || format!("{:x}", digest.finalize()) != model.hash {
-            return Err("Gói tải về không khớp mã kiểm tra.".into());
-        }
-        tmp.as_file().sync_all().map_err(|err| err.to_string())?;
-        tmp.persist(file).map_err(|err| err.to_string())?;
+        download(&app, &dir, &id, 0, model.size, model.hash, &url)?
+            .persist(file).map_err(|err| err.to_string())?;
         Ok(())
     }).await.map_err(|e| e.to_string())?
 }
@@ -244,16 +317,24 @@ pub async fn ocr_model_change(app: AppHandle, id: String, install: bool) -> Resu
 #[tauri::command]
 pub async fn ocr_model_read(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let model = model(&id)?;
-        let file = path(&folder(&app)?, model);
-        if !valid_size(&file, model) {
+        let dir = folder(&app)?;
+        let (file, size, hash) =
+            if let Some((name, size, hash, _)) = PADDLE.iter().find(|asset| asset.0 == id) {
+                (dir.join(format!("{name}.onnx")), *size, *hash)
+            } else {
+                let model = model(&id)?;
+                (path(&dir, model), model.size, model.hash)
+            };
+        if !verified_file(&file, size) {
             return Err("Hãy tải gói ngôn ngữ trước khi nhận chữ.".into());
         }
-        let mut bytes = Vec::with_capacity(model.size);
+        let mut bytes = Vec::with_capacity(size);
         fs::File::open(file)
-            .and_then(|f| f.take(model.size as u64 + 1).read_to_end(&mut bytes))
+            .and_then(|f| f.take(size as u64 + 1).read_to_end(&mut bytes))
             .map_err(|e| e.to_string())?;
-        verify(&bytes, model)?;
+        if bytes.len() != size || format!("{:x}", Sha256::digest(&bytes)) != hash {
+            return Err("Gói ngôn ngữ bị hỏng. Hãy gỡ rồi tải lại.".into());
+        }
         Ok(tauri::ipc::Response::new(bytes))
     })
     .await

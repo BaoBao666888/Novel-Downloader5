@@ -19,13 +19,14 @@
 
 <script lang="ts">
   import ComicTranslationPatch from './ComicTranslationPatch.svelte';
+  import type { ReaderSelection } from "./selection";
   import type { ComicPatch } from './ocr-layout';
   import StudioIcon from './StudioIcon.svelte';
   import { readerBehavior } from './reader-behavior';
   import { onMount, tick } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
-  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true, patches = [], onTranslate }: {
+  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true, patches = [], onTranslate, onEdit }: {
     extensionId: string;
     chapterUrl: string;
     chapterTitle: string;
@@ -35,6 +36,7 @@
     controls?: boolean;
     patches?: ComicPatch[];
     onTranslate: () => void;
+    onEdit: (patch: ComicPatch, selection: ReaderSelection | null) => void;
   } = $props();
 
   let container = $state<HTMLDivElement>();
@@ -137,13 +139,13 @@
   }
 </script>
 
-<div class="comic-page" bind:this={container} class:page-ready={shown} style:--page-ratio={ratio}>
+<div class="comic-page" data-comic-page={page} bind:this={container} class:page-ready={shown} style:--page-ratio={ratio}>
   {#if src}
     <div class="comic-art" style:--image-aspect={ratio}>
       <div class="comic-surface">
         <img {src} bind:this={picture} alt={`Trang ${page}`} decoding="async" />
         {#each patches as patch}
-          <ComicTranslationPatch {patch} />
+          <ComicTranslationPatch {patch} onEdit={selection => onEdit(patch, selection)} />
         {/each}
       </div>
     </div>

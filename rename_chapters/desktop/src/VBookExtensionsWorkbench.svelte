@@ -297,6 +297,7 @@
   let selectedTranslation = $state<ReaderTranslation>();
   let translationEditRatio: number | null = null;
   let quickTermEditor: QuickTermEditor;
+  let comicReader = $state<ReturnType<typeof VBookComicReader>>();
   let quickVisible = $state(false);
   let quickPending = $state(false);
   let prefetchEpoch = 0;
@@ -4110,7 +4111,12 @@
               <StudioIcon name={fullscreen.enabled ? 'shrink' : 'fullscreen'} size={18} />
             </button>
           {/if}
-          {@render readerTranslate()}
+          {#if exploreChap?.kind === 'comic'}
+            <button class="studio-icon-btn" type="button" title="Dịch ảnh truyện tranh" aria-label="Dịch ảnh truyện tranh"
+              onclick={() => comicReader?.openSettings()}><StudioIcon name="translate" size={20} /></button>
+          {:else}
+            {@render readerTranslate()}
+          {/if}
           <button class="studio-icon-btn" type="button" title="Thao tác chương" aria-label="Thao tác chương" disabled={exploreBusy} onclick={() => chapterTools.showModal()}>
             <StudioIcon name="more" size={18} />
           </button>
@@ -4187,7 +4193,7 @@
             </article>
           {:else if exploreChap.kind === 'comic'}
             {#key chapterUrl}
-              <VBookComicReader extensionId={exploreTarget.id} {chapterUrl} {chapterTitle} bookTitle={exploreDetail?.name}
+              <VBookComicReader bind:this={comicReader} {active} extensionId={exploreTarget.id} {chapterUrl} {chapterTitle} bookTitle={exploreDetail?.name}
                 bookUrl={currentBookUrl()} bookKey={quickBookKey()} locale={exploreTarget.locale} images={exploreChap.images}
                 controls={!fullscreen.enabled || fullscreen.controls} />
             {/key}
