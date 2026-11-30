@@ -7,6 +7,7 @@ import { layoutOcr, type OcrLine, type PageBounds } from './ocr-layout';
 export type OcrModel = {
   id: string; label: string; bytes: number; installed: boolean;
   quality: 'fast' | 'best' | 'paddle'; language: string;
+  name: string; download_bytes: number; detector?: string; recognizer?: string;
 };
 export const listOcrModels = () => invoke<OcrModel[]>('ocr_models');
 export const changeOcrModel = (id: string, install: boolean) => invoke<void>('ocr_model_change', { id, install });
@@ -15,12 +16,14 @@ type OcrImage = { page: number; image: HTMLImageElement };
 type StripResult = { text?: string; lines?: OcrLine[] };
 let occupied = false;
 let paddle: Worker | undefined;
+let paddleAssets = '';
 let releasePaddle: ReturnType<typeof setTimeout> | undefined;
 
 export function clearPaddleWorker() {
   clearTimeout(releasePaddle);
   paddle?.terminate();
   paddle = undefined;
+  paddleAssets = '';
 }
 
 export async function recognizeImages(images: OcrImage[], anchor: number, model: OcrModel, comic: boolean,
@@ -54,30 +57,46 @@ export async function recognizeImages(images: OcrImage[], anchor: number, model:
   try {
     signal.throwIfAborted();
     const usePaddle = model.quality === 'paddle';
-    const alreadyLoaded = usePaddle && !!paddle;
+    const detectorId = model.detector || 'paddle-detection';
+    const recognizerId = model.recognizer || 'paddle-recognition';
+    const assetKey = detectorId + '/' + recognizerId;
+    const alreadyLoaded = usePaddle && !!paddle && paddleAssets === assetKey;
     if (usePaddle) {
       clearTimeout(releasePaddle);
+      if (!alreadyLoaded) clearPaddleWorker();
       worker = paddle ?? new Worker(new URL('./paddle-worker.ts', import.meta.url), { type: 'module' });
     } else worker = new Worker(workerUrl);
     function exchange(data: object, transfer: Transferable[], report?: (fraction: number) => void): Promise<StripResult> {
       return new Promise((resolve, reject) => {
-        rejectPending = reject;
-        worker!.onerror = e => reject(Error(e.message || 'Không khởi động được bộ nhận chữ.'));
+        const timer = setTimeout(() => fail(Error('Bộ nhận chữ quá thời gian xử lý ảnh.')), 90_000);
+        function fail(cause: unknown) {
+          clearTimeout(timer);
+          rejectPending = undefined;
+          reject(cause);
+        }
+        rejectPending = fail;
+        worker!.onerror = e => fail(Error(e.message || 'Không khởi động được bộ nhận chữ.'));
+        worker!.onmessageerror = () => fail(Error('Không đọc được kết quả nhận chữ.'));
         worker!.onmessage = ({ data: reply }) => {
           if (typeof reply.progress === 'number') report?.(reply.progress);
-          else if (reply.error) reject(Error(reply.error));
-          else resolve(reply);
+          else if (reply.error) fail(Error(reply.error));
+          else {
+            clearTimeout(timer);
+            rejectPending = undefined;
+            resolve(reply);
+          }
         };
         worker!.postMessage(data, transfer);
       });
     }
     if (usePaddle && !alreadyLoaded) {
-      const detector = await invoke<ArrayBuffer>('ocr_model_read', { id: 'paddle-detection' });
+      const detector = await invoke<ArrayBuffer>('ocr_model_read', { id: detectorId });
       signal.throwIfAborted();
-      const recognizer = await invoke<ArrayBuffer>('ocr_model_read', { id: 'paddle-recognition' });
+      const recognizer = await invoke<ArrayBuffer>('ocr_model_read', { id: recognizerId });
       signal.throwIfAborted();
-      await exchange({ type: 'init', detector, recognizer }, [detector, recognizer]);
+      await exchange({ type: 'init', detector, recognizer, recognizerId }, [detector, recognizer]);
       paddle = worker;
+      paddleAssets = assetKey;
     }
     if (!usePaddle) {
       const bytes = await invoke<ArrayBuffer>('ocr_model_read', { id: model.id });

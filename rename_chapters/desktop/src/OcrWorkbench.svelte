@@ -48,11 +48,20 @@
     const prior = comic?.settings?.model.id ?? localStorage.getItem(storageKey);
     if (prior && items.some(item => item.id === prior)) return prior;
     const locale = sourceLocale(comic?.locale).toLowerCase();
-    const suggested = locale.startsWith('zh-hant') ? 'chi_tra'
-      : locale.startsWith('zh') ? 'chi_sim' : locale.startsWith('ja') ? 'jpn'
-      : locale.startsWith('ko') ? 'kor' : locale.startsWith('en') ? 'eng' : 'vie';
-    return items.find(item => item.id === 'paddle-' + suggested && item.installed)?.id
-      ?? items.find(item => item.id === suggested)?.id ?? items[0]?.id ?? '';
+    const languages: Record<string, string> = {
+      zh: 'chi_sim', ja: 'jpn', ko: 'kor', en: 'eng', vi: 'vie', th: 'tha', el: 'ell',
+      ru: 'eslav', be: 'eslav', uk: 'eslav', bg: 'cyrillic', sr: 'cyrillic',
+      ar: 'ara', hi: 'hin', ta: 'tam', te: 'tel',
+      fr: 'latin', de: 'latin', es: 'latin', it: 'latin', pt: 'latin',
+    };
+    const suggested = locale.startsWith('zh-hant') ? 'chi_tra' : languages[locale.split('-')[0]] ?? 'chi_sim';
+    return preferredModel(items, suggested)?.id ?? items[0]?.id ?? '';
+  }
+
+  function preferredModel(items: OcrModel[], language: string) {
+    const family = items.filter(item => item.language === language);
+    const id = language === 'eng' ? 'paddle-en' : 'paddle-' + language;
+    return family.find(item => item.id === id) ?? family.find(item => item.quality === 'paddle') ?? family[0];
   }
 
   onMount(() => {
@@ -170,7 +179,7 @@
   }
 
   const size = (value: number) => (value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' MB';
-  const packageLabel = (item: OcrModel) => (item.quality === 'paddle' ? 'PaddleOCR · Phát hiện vùng chữ' : item.quality === 'best' ? 'Chính xác' : 'Nhanh') + ' · ' + size(item.bytes) + (item.installed ? ' · Đã tải' : '');
+  const packageLabel = (item: OcrModel) => item.name + ' · ' + size(item.bytes);
 </script>
 
 <section class="ocr-tool" aria-label={comic ? 'Dịch ảnh truyện tranh' : 'Nhận chữ từ ảnh'}>
@@ -192,9 +201,7 @@
   <div class="ocr-options">
     <label>Ngôn ngữ trong ảnh
       <select value={model?.language ?? ''} disabled={!!busy || !models.length} onchange={event => {
-        const chosen = models.filter(item => item.language === event.currentTarget.value);
-        const next = chosen.find(item => item.quality === model?.quality && item.installed)
-          ?? chosen.find(item => item.installed) ?? chosen[0];
+        const next = preferredModel(models, event.currentTarget.value);
         if (next) selectModel(next.id);
       }}>
         {#each languageLabels as [code, label] (code)}<option value={code}>{label}</option>{/each}
@@ -227,7 +234,7 @@
   <div class="actions">
     {#if model && !model.installed}
       <button class="button primary icon-label" disabled={!!busy} onclick={() => update(selected, true)}>
-        <StudioIcon name="download" size={16} />Tải model · {size(model.bytes)}
+        <StudioIcon name="download" size={16} />Tải model · {size(model.download_bytes || model.bytes)}
       </button>
     {:else if settingsOnly}
       <button class="button primary icon-label" disabled={!!busy || !model} onclick={saveSettings}>
@@ -239,7 +246,7 @@
       </button>
     {/if}
     {#if downloadId}
-      <progress max={models.find(item => item.id === downloadId)?.bytes ?? 1} value={bytes} aria-label="Tiến độ tải model"></progress>
+      <progress max={models.find(item => item.id === downloadId)?.download_bytes || models.find(item => item.id === downloadId)?.bytes || 1} value={bytes} aria-label="Tiến độ tải model"></progress>
       <small>{size(bytes)} đã tải</small>
     {:else if busy === 'read' || busy === 'translate'}
       <progress max="100" value={percent} aria-label={busy === 'read' ? 'Tiến độ nhận chữ' : 'Tiến độ dịch ảnh'}></progress>

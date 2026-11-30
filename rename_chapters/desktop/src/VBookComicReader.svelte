@@ -34,6 +34,10 @@
   let visible = $state<number[]>([]);
   let working = $state<number>();
   let problem = $state('');
+  let stage = $state<'image' | 'ocr' | 'translate'>('image');
+  let percent = $state(0);
+  let pageErrors = $state.raw(new Map<number, string>());
+  const prefetchCount = 2;
   const failedPages = new Set<number>();
   let termEditor: ReturnType<typeof QuickTermEditor>;
   let replacements: ReturnType<typeof ReaderTextTools>;
@@ -46,17 +50,49 @@
     settings = comicSettings(bookKey);
     const panel = shelf;
     if (!panel) return;
-    const shown = new Set<number>();
-    const watcher = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        const page = Number((entry.target as HTMLElement).dataset.comicPage);
-        if (entry.isIntersecting) shown.add(page);
-        else shown.delete(page);
+    const scroll = panel.closest('.reader-scrollbar');
+    const pages = Array.from(panel.querySelectorAll<HTMLElement>('[data-comic-page]'));
+    let frame = 0;
+    function measure() {
+      frame = 0;
+      const viewport = scroll?.getBoundingClientRect();
+      const top = Math.max(0, viewport?.top ?? 0);
+      const bottom = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight);
+      const shown: number[] = [];
+      if (bottom > top) {
+        // Pages have a stable vertical order even while their images are loading.
+        let first = 0, end = pages.length;
+        while (first < end) {
+          const middle = (first + end) >>> 1;
+          if (pages[middle].getBoundingClientRect().bottom <= top) first = middle + 1;
+          else end = middle;
+        }
+        for (let index = first; index < pages.length; index++) {
+          const bounds = pages[index].getBoundingClientRect();
+          if (bounds.top >= bottom) break;
+          if (bounds.height > 0) shown.push(index + 1);
+        }
       }
-      visible = [...shown].sort((a, b) => a - b);
-    }, { root: panel.closest('.reader-scrollbar'), threshold: 0, rootMargin: '100px 0px' });
-    for (const page of panel.querySelectorAll('[data-comic-page]')) watcher.observe(page);
-    return () => { watcher.disconnect(); controller?.abort(); };
+      if (visible.length !== shown.length || visible.some((page, index) => page !== shown[index])) visible = shown;
+    }
+    function requestMeasure() {
+      if (!frame) frame = requestAnimationFrame(measure);
+    }
+    const observer = new ResizeObserver(requestMeasure);
+    observer.observe(panel);
+    if (scroll) observer.observe(scroll);
+    scroll?.addEventListener('scroll', requestMeasure, { passive: true });
+    window.addEventListener('scroll', requestMeasure, { passive: true });
+    window.addEventListener('resize', requestMeasure, { passive: true });
+    requestMeasure();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      scroll?.removeEventListener('scroll', requestMeasure);
+      window.removeEventListener('scroll', requestMeasure);
+      window.removeEventListener('resize', requestMeasure);
+      controller?.abort();
+    };
   });
 
   $effect(() => {
@@ -68,6 +104,7 @@
     untrack(() => {
       completed.clear();
       failedPages.clear();
+      pageErrors = new Map();
       problem = '';
       controller?.abort();
     });
@@ -78,12 +115,12 @@
       controller?.abort();
       return;
     }
-    if (working && visible.length && !visible.some(index => Math.abs(index - working!) <= 2)) {
+    if (working && visible.length && !visible.some(index => Math.abs(index - working!) <= prefetchCount)) {
       controller?.abort();
       return;
     }
     if (!working && visible.length) {
-      const nearby = [...visible, visible.at(-1)! + 1];
+      const nearby = [...visible, ...Array.from({ length: prefetchCount }, (_, offset) => visible.at(-1)! + offset + 1)];
       const page = nearby.find(index => index <= images.length && !completed.has(index) && !failedPages.has(index) && !manualOptions.has(index));
       if (page) untrack(() => void automatic(page));
     }
@@ -95,17 +132,23 @@
     const cancel = new AbortController();
     controller = cancel;
     working = page;
+    percent = 0;
+    stage = 'image';
     try {
       let raw = scanned.get(page);
       if (!raw) {
         const available = (await listOcrModels()).find(item => item.id === selected.model.id);
         if (!available?.installed) throw Error('Hãy tải lại model OCR trong cài đặt Dịch ảnh.');
         cancel.signal.throwIfAborted();
-        raw = await recognizeImages(await readContext(page, cancel.signal), page, available, true, selected.merge, cancel.signal, () => {});
+        const images = await readContext(page, cancel.signal);
+        stage = 'ocr';
+        raw = await recognizeImages(images, page, available, true, selected.merge, cancel.signal,
+          fraction => percent = Math.floor(fraction * 100));
         cancel.signal.throwIfAborted();
         if (scanned.size >= 60) scanned.delete(scanned.keys().next().value!);
         scanned.set(page, raw);
       }
+      stage = 'translate';
       const translated = await translateComicText(raw.regions, selected.translation, ocrLanguage(selected.model), bookKey,
         () => !cancel.signal.aborted);
       cancel.signal.throwIfAborted();
@@ -115,7 +158,8 @@
     } catch (cause) {
       if (!cancel.signal.aborted) {
         failedPages.add(page);
-        problem = String(cause);
+        const message = String(cause);
+        pageErrors = new Map(pageErrors).set(page, message);
       }
     } finally {
       working = undefined;
@@ -176,20 +220,17 @@
   }
 
   async function readContext(page: number, signal: AbortSignal) {
-    const from = Math.max(1, page - 1);
-    const to = Math.min(images.length, page + 1);
-    const context = [];
-    for (let neighbor = from; neighbor <= to; neighbor++) {
+    const current = refs[page - 1];
+    if (!current) throw Error('Không mở được trang ' + page + '.');
+    const context = [{ page, image: await current.imageForOcr() }];
+    for (const neighbor of [page - 1, page + 1]) {
       signal.throwIfAborted();
       const component = refs[neighbor - 1];
-      if (!component) throw Error('Không mở được ảnh trang ' + neighbor + '.');
-      try {
-        context.push({ page: neighbor, image: await component.imageForOcr() });
-      } catch (err) {
-        throw Error('Không đọc được ảnh trang ' + neighbor + '. ' + String(err));
-      }
+      if (!component) continue;
+      try { context.push({ page: neighbor, image: await component.imageForOcr() }); }
+      catch { /* Keep translating the chosen page when an adjacent image is unavailable. */ }
     }
-    return context;
+    return context.sort((left, right) => left.page - right.page);
   }
 
   const overlaps = (a: ComicPatch, b: ComicPatch) => {
@@ -228,7 +269,17 @@
 <div class="comic-pages" bind:this={shelf} aria-label={images.length + ' trang truyện tranh'}>
   {#each images as image, index}
     <VBookComicPage bind:this={refs[index]} {extensionId} {chapterUrl} {chapterTitle} {bookTitle} {bookUrl} {image} {controls}
-      page={index + 1} patches={showTranslation ? patches.get(index + 1) : undefined} onTranslate={() => open(index + 1)} onEdit={edit} />
+      page={index + 1} patches={showTranslation ? patches.get(index + 1) : undefined} onTranslate={() => open(index + 1)} onEdit={edit}
+      translationStatus={working === index + 1 ? (stage === 'image' ? 'Đang mở ảnh…' : stage === 'translate'
+        ? 'Đang dịch…' : 'Đang nhận chữ · ' + percent + '%') : ''}
+      translationError={showTranslation ? pageErrors.get(index + 1) : undefined}
+      onRetryTranslation={() => {
+        failedPages.delete(index + 1);
+        const updated = new Map(pageErrors);
+        updated.delete(index + 1);
+        pageErrors = updated;
+        visible = [...visible];
+      }} />
   {/each}
 </div>
 {#if anchor !== null}

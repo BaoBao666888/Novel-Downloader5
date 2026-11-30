@@ -1,7 +1,8 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
 import runtime from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import loader from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
-import alphabet from './paddle-ocr-characters.json';
+import cjkAlphabet from './paddle-ocr-characters.json';
+import extraAlphabets from './paddle-ocr-extra.json';
 import type { OcrLine } from './ocr-layout';
 
 env.wasm.numThreads = 1;
@@ -9,6 +10,8 @@ env.wasm.wasmPaths = { wasm: new URL(runtime, self.location.href).href, mjs: new
 env.logLevel = 'error';
 type Box = { x: number; y: number; width: number; height: number };
 let detector: InferenceSession, recognizer: InferenceSession;
+let alphabet: string[] = cjkAlphabet;
+let recognitionHeight = 48;
 
 function context(width: number, height: number) {
   return new OffscreenCanvas(width, height).getContext('2d', { alpha: false, willReadFrequently: true })!;
@@ -96,26 +99,26 @@ async function recognize(source: OffscreenCanvasRenderingContext2D, boxes: Box[]
     const vertical = box.height > box.width * 1.7;
     // The recognizer sees similarly sized crops together. Limit the logits buffer for long lines.
     const ratio = vertical ? box.height / box.width : box.width / box.height;
-    return { box, vertical, width: Math.min(2048, Math.max(12, Math.ceil(48 * ratio))) };
+    return { box, vertical, width: Math.min(2048, Math.max(12, Math.ceil(recognitionHeight * ratio))) };
   }).sort((a,b) => a.width - b.width);
   const lines: OcrLine[] = [];
   for (let at = 0; at < items.length;) {
     const batch = items.slice(at, at + 6).filter(item => item.width <= Math.max(320, items[at].width * 1.55));
     while (batch.length > 1 && batch.at(-1)!.width * batch.length > 2700) batch.pop();
     const width = Math.ceil(batch.at(-1)!.width / 8) * 8;
-    const stride = width * 48 * 3;
+    const stride = width * recognitionHeight * 3;
     const input = new Float32Array(batch.length * stride);
-    const crop = context(width, 48);
+    const crop = context(width, recognitionHeight);
     for (const [i, { box, vertical, width: lineWidth }] of batch.entries()) {
       crop.setTransform(1, 0, 0, 1, 0, 0);
       crop.fillStyle = '#808080';
-      crop.fillRect(0, 0, width, 48);
-      if (vertical) { crop.translate(0, 48); crop.rotate(-Math.PI / 2); }
+      crop.fillRect(0, 0, width, recognitionHeight);
+      if (vertical) { crop.translate(0, recognitionHeight); crop.rotate(-Math.PI / 2); }
       crop.drawImage(source.canvas, box.x, box.y, box.width, box.height, 0, 0,
-        vertical ? 48 : lineWidth, vertical ? lineWidth : 48);
+        vertical ? recognitionHeight : lineWidth, vertical ? lineWidth : recognitionHeight);
       pixels(crop, input, i * stride, false);
     }
-    const output = await run(recognizer, input, [batch.length, 3, 48, width]);
+    const output = await run(recognizer, input, [batch.length, 3, recognitionHeight, width]);
     try {
       const [, steps, classes] = output.dims;
       if (classes !== alphabet.length) throw Error('Bảng chữ OCR không khớp model.');
@@ -147,6 +150,10 @@ self.onmessage = async ({ data }) => {
       const options: InferenceSession.SessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 };
       detector = await InferenceSession.create(data.detector, options);
       recognizer = await InferenceSession.create(data.recognizer, options);
+      alphabet = (extraAlphabets as Record<string, string[]>)[data.recognizerId] ?? cjkAlphabet;
+      const input = recognizer.inputMetadata[0];
+      const height = input.isTensor ? input.shape[2] : undefined;
+      recognitionHeight = typeof height === 'number' ? height : 48;
       self.postMessage({ ready: true });
       return;
     }

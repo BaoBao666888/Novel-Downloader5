@@ -26,7 +26,7 @@
   import { onMount, tick } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
-  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true, patches = [], onTranslate, onEdit }: {
+  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true, patches = [], onTranslate, onEdit, translationStatus = '', translationError, onRetryTranslation }: {
     extensionId: string;
     chapterUrl: string;
     chapterTitle: string;
@@ -36,6 +36,9 @@
     controls?: boolean;
     patches?: ComicPatch[];
     onTranslate: () => void;
+    translationStatus?: string;
+    translationError?: string;
+    onRetryTranslation: () => void;
     onEdit: (patch: ComicPatch, selection: ReaderSelection | null) => void;
   } = $props();
 
@@ -155,6 +158,14 @@
       <span class="page-badge" aria-hidden="true">{page}</span>
     {/if}
   {/if}
+  {#if translationError}
+    <div class="page-translation-status">
+      <span>Trang {page} · {translationError}</span>
+      <button type="button" class="button subtle" onclick={event => { event.stopPropagation(); onRetryTranslation(); }}>Thử lại</button>
+    </div>
+  {:else if translationStatus}
+    <span class="page-translation-status" role="status">{translationStatus}</span>
+  {/if}
   {#if !shown && showPlaceholder}
     <div class="page-placeholder" class:page-failed={failure} aria-label={`Trang ${page}`} aria-busy={!failure}>
       <div class="page-number">
@@ -171,6 +182,11 @@
   {/if}
 </div>
 <style>
+  .page-translation-status {
+    position: sticky; z-index: 2; top: 10px; margin: 8px 8px 0 auto; max-width: min(26rem, 90%);
+    width: fit-content; padding: 6px 10px; display: flex; gap: 8px; align-items: center;
+    border-radius: var(--radius-sm); color: white; background: #17212ce6; overflow-wrap: anywhere;
+  }
   .page-ocr { position: absolute; bottom: 6px; left: 6px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: #17212ccc; color: white; }
   .comic-art { position: absolute; inset: 0; container-type: size; }
   .comic-surface {

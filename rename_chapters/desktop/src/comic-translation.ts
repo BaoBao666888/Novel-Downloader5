@@ -21,6 +21,7 @@ export function rememberComicSettings(book: string, settings: ComicSettings) {
 
 export const ocrLanguage = (model: OcrModel | undefined) => ({
   vie: 'vi', eng: 'en', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', jpn: 'ja', kor: 'ko',
+  eslav: 'ru', cyrillic: 'ru', tha: 'th', ell: 'el', ara: 'ar', hin: 'hi', tam: 'ta', tel: 'te',
 } as Record<string, string>)[(model?.language ?? '').replace(/_vert$/, '')] ?? '';
 
 const providerText = new Map<string, string>();
