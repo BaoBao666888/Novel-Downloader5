@@ -189,6 +189,20 @@ impl DesktopVBookTransport {
     }
 }
 
+pub(crate) fn download_ocr_model(
+    _url: &str,
+    _bytes: usize,
+    _write: impl FnMut(&[u8]) -> Result<(), CoreError>,
+) -> Result<(), CoreError> {
+    #[cfg(windows)]
+    return win_impl::WinHttpVBookTransport::new()?.fetch_checked(
+        _url, 60, None, false,
+        |request, _, _, _| win_impl::stream_winhttp_body(request, None, _bytes, _write),
+    );
+    #[cfg(not(windows))]
+    Err("Tải gói OCR hiện hỗ trợ Windows.".into())
+}
+
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub(crate) fn download_release_asset(
     url: &str,

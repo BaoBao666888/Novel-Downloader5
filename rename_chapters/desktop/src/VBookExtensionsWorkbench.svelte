@@ -50,7 +50,7 @@
   import VBookPlayback from './VBookPlayback.svelte';
   import { danmakuSources } from './vbook-danmaku';
   import { declaredAudio, isHls, makePlayable, mediaUrl, subtitleHeaders, webviewPayload, type Playable } from './vbook-playback';
-  import VBookComicPage from './VBookComicPage.svelte';
+  import VBookComicReader from './VBookComicReader.svelte';
   import { extensionsForUrl } from './vbook-url';
   import {
     libraryOverview,
@@ -4187,12 +4187,9 @@
             </article>
           {:else if exploreChap.kind === 'comic'}
             {#key chapterUrl}
-              <div class="comic-pages" aria-label={exploreChap.images.length + ' trang truyện tranh'}>
-                {#each exploreChap.images as image, index}
-                  <VBookComicPage extensionId={exploreTarget.id} {chapterUrl} chapterTitle={chapterTitle} bookTitle={exploreDetail?.name} bookUrl={currentBookUrl()} {image} page={index + 1}
-                    controls={!fullscreen.enabled || fullscreen.controls} />
-                {/each}
-              </div>
+              <VBookComicReader extensionId={exploreTarget.id} {chapterUrl} {chapterTitle} bookTitle={exploreDetail?.name}
+                bookUrl={currentBookUrl()} bookKey={quickBookKey()} locale={exploreTarget.locale} images={exploreChap.images}
+                controls={!fullscreen.enabled || fullscreen.controls} />
             {/key}
           {:else if exploreChap.kind === 'media_tracks'}
             <div class="online-media-slot" bind:this={mediaSlot}></div>
@@ -4997,7 +4994,7 @@
     .chapter-buttons { justify-content: space-between; min-width: 100%; }
     .chapter-buttons button { width: 38px; min-height: 38px; }
     .online-reader { height: max(300px, calc(100dvh - var(--studio-dock, 0px) - 82px)); border-radius: var(--radius-sm); }
-    .comic-pages { width: 100% !important; }
+    :global(.comic-pages) { width: 100% !important; }
   }
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
   .book-layout { display: grid; gap: clamp(14px, 2vw, 24px); align-items: start; }
@@ -5070,21 +5067,21 @@
   :global([data-reader-layout='text']) .detail-cover { display: none; }
   .url-dialog { width: min(94vw, 520px); }
   .url-dialog .reader-url { margin: 0; padding: 0; border: 0; background: transparent; }
-  .comic-pages {
+  :global(.comic-pages) {
     width: min(100%, 760px); min-width: 0; margin-inline: auto;
     display: grid; justify-items: center; gap: var(--comic-gap, 4px); padding-block-end: 40px;
   }
-  [data-comic-width='narrow'] .comic-pages { width: min(100%, 520px); }
-  [data-comic-width='wide'] .comic-pages { width: 100%; }
-  .reader-immersive .comic-pages { padding-block-start: 31px; }
+  [data-comic-width='narrow'] :global(.comic-pages) { width: min(100%, 520px); }
+  [data-comic-width='wide'] :global(.comic-pages) { width: 100%; }
+  .reader-immersive :global(.comic-pages) { padding-block-start: 31px; }
   .online-reading-body[data-comic-paged='true'] { scroll-snap-type: y mandatory; }
-  .online-reading-body[data-comic-paged='true'] .comic-pages { gap: 0; padding: 0; }
-  .online-reading-body[data-comic-paged='true'] .comic-pages :global(.comic-page) {
+  .online-reading-body[data-comic-paged='true'] :global(.comic-pages) { gap: 0; padding: 0; }
+  .online-reading-body[data-comic-paged='true'] :global(.comic-pages) :global(.comic-page) {
     height: var(--reader-screen-page); aspect-ratio: auto; scroll-snap-align: start; scroll-snap-stop: always;
     background: var(--reader-page);
   }
-  .reader-immersive .online-reading-body[data-comic-paged='true'] .comic-pages :global(.comic-page img) {
-    inset-block: 32px; height: calc(100% - 64px);
+  .reader-immersive .online-reading-body[data-comic-paged='true'] :global(.comic-pages) :global(.comic-art) {
+    inset-block: 32px;
   }
 
 

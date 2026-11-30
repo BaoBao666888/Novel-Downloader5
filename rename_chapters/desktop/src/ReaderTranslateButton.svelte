@@ -33,7 +33,7 @@
   let {
     active = true, showControl = true, scopeBook = '', extension = '', sourceLanguage = '', allowSubtitleBuiltins = false, chapterIdentity = '', stickyOnce = false, controlLabel = 'Dịch truyện',
     text = noText, tocText = noText, titles = noText, authors = noText, fallbackQT = false, labelEntries, onLabels,
-    kind, onResult, onAuthors, onOriginal, onPending, onProgress, mediaSelection, onApply,
+    kind, onResult, onAuthors, onOriginal, onPending, onProgress, mediaSelection, onApply, configureOnly = false,
   }: {
     active?: boolean;
     showControl?: boolean;
@@ -56,6 +56,7 @@
     onPending?: (pending: boolean) => void;
     onProgress?: (count: number, total: number) => void;
     mediaSelection?: ReaderTranslation | null;
+    configureOnly?: boolean;
     onApply?: (settings: ReaderTranslation) => void;
     kind: ReaderTextKind;
     onResult?: (values: Map<string, string>, engine?: string, settings?: ReaderTranslation) => void;
@@ -88,12 +89,12 @@
   const builtin = $derived(options.engine === 'qt' || options.engine === 'dichngay');
 
   $effect(() => {
-    const saved = mediaOnly ? undefined : storedTranslation($readerTranslations, scopeBook, extension);
+    const saved = mediaOnly || configureOnly ? undefined : storedTranslation($readerTranslations, scopeBook, extension);
     const inputs = text;
     const chapters = tocText;
     const names = authors;
     const bookTitles = titles;
-    const enabled = active;
+    const enabled = active && !configureOnly;
     const selection = once && (stickyOnce || once.inputs === inputs || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book) ? once.options : saved?.options ?? mediaSelection ?? (fallbackQT ? defaultTranslation : undefined);
     const trusted = $readerBehavior.trustSourceLanguage;
     const source = sourceLanguage;
@@ -304,7 +305,7 @@
   }
 
   async function open() {
-    const saved = mediaOnly ? undefined : storedTranslation($readerTranslations, scopeBook, extension);
+    const saved = mediaOnly || configureOnly ? undefined : storedTranslation($readerTranslations, scopeBook, extension);
     const choice = once && (stickyOnce || once.inputs === text || chapterIdentity && chapterIdentity === once.chapter || kind === 'detail' && scopeBook && scopeBook === once.book)
       ? once.options : saved?.options ?? mediaSelection ?? (fallbackQT ? defaultTranslation : undefined);
     options = { ...(choice && choice.engine !== 'raw' ? choice : mediaOnly ? (allowSubtitleBuiltins ? defaultTranslation : subtitleDefault) : options) };
@@ -329,7 +330,7 @@
   function apply() {
     dialog.close();
     const selection = { ...options, enabled: translationEnabled };
-    if (mediaOnly) {
+    if (mediaOnly || configureOnly) {
       if (onApply) onApply(selection);
       else once = { inputs: text, book: scopeBook, chapter: chapterIdentity, options: selection };
     } else if (scope !== 'once') {
@@ -407,7 +408,7 @@
         {#each meta.styles as row (row.id)}<option value={row.id}>{row.name || row.id}</option>{/each}
       </select></label>
     {/if}
-    {#if !mediaOnly}<label>Áp dụng cho
+    {#if !mediaOnly && !configureOnly}<label>Áp dụng cho
       <select bind:value={scope}>
         <option value="once">Lần này</option>
         {#if scopeBook}<option value="book">Truyện này</option>{/if}

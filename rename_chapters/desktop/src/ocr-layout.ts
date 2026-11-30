@@ -1,0 +1,125 @@
+export type OcrLine = {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  background?: string;
+  block?: string;
+};
+
+export type OcrRegion = OcrLine & { confidence?: number };
+
+const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+function joinText(left: string, right: string) {
+  if (left.endsWith('-') && /^\p{Ll}/u.test(right)) return left.slice(0, -1) + right;
+  if (cjk.test(left.slice(-1)) || cjk.test(right[0] ?? '') || /^[,.!?:;…。，、！？）]/u.test(right)) return left + right;
+  return left + ' ' + right;
+}
+
+function union(a: OcrLine, b: OcrLine): OcrRegion {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return {
+    ...a, x, y,
+    text: joinText(a.text, b.text),
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
+  };
+}
+
+const middle = (line: OcrLine) => line.y + line.height / 2;
+const horizontalOverlap = (a: OcrLine, b: OcrLine) =>
+  Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+
+function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const center = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[center] : (sorted[center - 1] + sorted[center]) / 2;
+}
+
+function paragraphGap(rows: OcrLine[], lineHeight: number) {
+  const gaps = rows.slice(1).map((row, index) => row.y - rows[index].y - rows[index].height)
+    .filter(gap => gap > 1).sort((a, b) => a - b);
+  let threshold = 0, jump = 0;
+  for (let i = 1; i < gaps.length; i++) {
+    const difference = gaps[i] - gaps[i - 1];
+    if (gaps[i] > gaps[i - 1] * 1.45 && difference > Math.max(jump, lineHeight * .22)) {
+      jump = difference;
+      threshold = (gaps[i] + gaps[i - 1]) / 2;
+    }
+  }
+  return threshold || (gaps.length ? Math.max(median(gaps.slice(0, Math.max(1, Math.floor(gaps.length / 2)))) * 1.65, lineHeight * .55) : Math.max(6, lineHeight * .65));
+}
+
+export function layoutOcr(lines: OcrLine[], merge: boolean, comic: boolean, vertical = false): OcrRegion[] {
+  if (!lines.length) return [];
+  if (vertical) return [...lines].sort((a, b) => b.x - a.x || a.y - b.y);
+  if (!merge) return [...lines].sort((a, b) => a.y - b.y || a.x - b.x);
+
+  const typicalHeight = median(lines.map(line => line.height));
+  const bands: OcrLine[][] = [];
+  for (const line of [...lines].sort((a, b) => middle(a) - middle(b) || a.x - b.x)) {
+    const band = bands.slice(-4).find(row => {
+      const difference = Math.abs(middle(line) - middle(row[0]));
+      const overlap = Math.min(line.y + line.height, row[0].y + row[0].height) - Math.max(line.y, row[0].y);
+      return difference <= Math.max(4, typicalHeight * .45) || overlap >= Math.min(line.height, row[0].height) * .45;
+    });
+    if (band) band.push(line);
+    else bands.push([line]);
+  }
+  const rows: OcrLine[] = [];
+  for (const band of bands) {
+    let combined: OcrLine | undefined;
+    for (const line of band.sort((a, b) => a.x - b.x)) {
+      if (combined && line.x - combined.x - combined.width <= typicalHeight * (comic ? .75 : 2)) combined = union(combined, line);
+      else {
+        if (combined) rows.push(combined);
+        combined = line;
+      }
+    }
+    if (combined) rows.push(combined);
+  }
+  rows.sort((a, b) => a.y - b.y || a.x - b.x);
+  const threshold = comic ? typicalHeight * 1.15 : paragraphGap(rows, typicalHeight);
+  const regions: { box: OcrRegion; tail: OcrLine }[] = [];
+  for (const row of rows) {
+    const region = regions.slice(-8).reverse().find(({ tail }) => {
+      const gap = row.y - tail.y - tail.height;
+      if (gap < -Math.min(row.height, tail.height) * .28 || gap > threshold) return false;
+      if (horizontalOverlap(tail, row) < Math.min(tail.width, row.width) * (comic ? .45 : .2)) return false;
+      if (comic && tail.block !== row.block && gap > typicalHeight * .8) return false;
+      return !comic || Math.max(row.height, tail.height) <= Math.min(row.height, tail.height) * 1.65;
+    });
+    if (region) {
+      region.box = union(region.box, row);
+      region.tail = row;
+    } else regions.push({ box: row, tail: row });
+  }
+  return regions.map(region => region.box);
+}
+
+export type PageBounds = { page: number; top: number; height: number };
+export type ComicPatch = OcrRegion & { page: number; hasText: boolean };
+
+export function pagePatches(region: OcrRegion, translated: string, pages: PageBounds[], width: number): ComicPatch[] {
+  const pad = Math.min(12, Math.max(3, Math.min(region.height, region.width) * .12));
+  const left = Math.max(0, region.x - pad);
+  const right = Math.min(width, region.x + region.width + pad);
+  const y = region.y - pad;
+  const end = region.y + region.height + pad;
+  const pieces = pages.flatMap(page => {
+    const top = Math.max(y, page.top);
+    const bottom = Math.min(end, page.top + page.height);
+    if (bottom <= top) return [];
+    return [{
+      page: page.page, x: left / width, y: (top - page.top) / page.height,
+      width: (right - left) / width, height: (bottom - top) / page.height,
+      text: translated, background: region.background, hasText: false, pixels: bottom - top,
+    }];
+  });
+  const biggest = pieces.reduce<typeof pieces[number] | undefined>((best, patch) =>
+    !best || best.pixels < patch.pixels ? patch : best, undefined);
+  if (biggest) biggest.hasText = true;
+  return pieces;
+}
