@@ -38,6 +38,7 @@ static FILE_AUTHOR: LazyLock<Regex> = LazyLock::new(|| {
 #[serde(default)]
 pub struct Rules {
     pub disabled: Vec<String>,
+    pub custom: String,
     pub size: usize,
     pub fallback: bool,
 }
@@ -46,10 +47,42 @@ impl Default for Rules {
     fn default() -> Self {
         Self {
             disabled: vec![],
+            custom: String::new(),
             size: 4500,
             fallback: true,
         }
     }
+}
+
+fn custom_headings(patterns: &str) -> Result<RegexSet, CoreError> {
+    if patterns.len() > 8192 {
+        return Err("Các regex bổ sung quá dài.".into());
+    }
+    let mut rows = Vec::new();
+    for (index, line) in patterns.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if rows.len() >= 16 {
+            return Err("Chỉ lưu tối đa 16 regex bổ sung.".into());
+        }
+        let re = regex::RegexBuilder::new(line)
+            .size_limit(1 << 20)
+            .build()
+            .map_err(|err| format!("Regex dòng {} không hợp lệ: {err}", index + 1))?;
+        if re.is_match("") {
+            return Err(format!("Regex dòng {} khớp cả dòng trống.", index + 1).into());
+        }
+        rows.push(line);
+    }
+    Ok(regex::RegexSetBuilder::new(rows)
+        .size_limit(2 << 20)
+        .build()?)
+}
+
+pub fn validate_custom_headings(patterns: &str) -> Result<(), CoreError> {
+    custom_headings(patterns).map(|_| ())
 }
 
 pub(crate) fn heading(line: &str) -> bool {
@@ -150,6 +183,8 @@ pub(crate) fn points(
         })
         .transpose()
         .map_err(|err| format!("Mẫu chia không hợp lệ: {err}"))?;
+    let saved = custom_headings(&rules.custom)?;
+    let mut saved_hits = Vec::new();
     let mut hits = Vec::new();
     let mut offset = 0;
     for raw in text.split_inclusive('\n') {
@@ -161,6 +196,16 @@ pub(crate) fn points(
                 .any(|index| !rules.disabled.iter().any(|id| id == RULES[index].0))
         {
             hits.push(offset);
+        }
+        if !line.is_empty() && !saved.is_empty() && saved.is_match(line) {
+            saved_hits.push(if after {
+                offset + raw.trim_end().len()
+            } else {
+                offset
+            });
+            if saved_hits.len() > 10_000 {
+                return Err("Regex khớp quá 10.000 mốc chương.".into());
+            }
         }
         offset += raw.len();
     }
@@ -197,6 +242,7 @@ pub(crate) fn points(
             hits.clear();
         }
     }
+    hits.extend(saved_hits);
     if let Some(regex) = custom {
         hits.extend(
             regex
@@ -204,9 +250,9 @@ pub(crate) fn points(
                 .filter(|hit| !hit.is_empty())
                 .map(|hit| if after { hit.end() } else { hit.start() }),
         );
-        hits.sort_unstable();
-        hits.dedup();
     }
+    hits.sort_unstable();
+    hits.dedup();
     let synthetic = hits.is_empty();
     if synthetic && !text.trim().is_empty() {
         hits.push(0);
@@ -246,6 +292,27 @@ pub(crate) fn points(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_patterns_mix_with_standard_headings_and_validate_before_saving() {
+        let rules = Rules {
+            custom: String::from(r"^Tập \d+$"),
+            ..Default::default()
+        };
+        let text = "Tập 1\nMột.\nChương 2\nHai.\nTập 3\nBa.";
+        let hits = points(text, &rules, "", false).unwrap().0;
+        assert_eq!(
+            hits,
+            vec![0, text.find("Chương").unwrap(), text.find("Tập 3").unwrap()]
+        );
+        assert!(
+            validate_custom_headings("ok\n[")
+                .unwrap_err()
+                .to_string()
+                .contains("dòng 2")
+        );
+        assert!(validate_custom_headings(".*").is_err());
+    }
 
     #[test]
     fn reader_rules_recognize_multilingual_numbered_and_compact_titles() {

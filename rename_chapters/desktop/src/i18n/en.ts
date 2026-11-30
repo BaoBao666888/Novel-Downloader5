@@ -20,6 +20,7 @@ export const en: Record<I18nKey, string> = {
   'subnav.rename': 'Rename Chapters',
   'subnav.split': 'Split File',
   'subnav.text': 'Text Processing',
+  'subnav.ocr': 'Recognize text',
   'subnav.translate': 'Translate Text',
 
   'subnav.files_aria': 'File tools',

@@ -7,12 +7,12 @@ export const chapterRules = [
   ['space', 'Số có khoảng trắng', '12 Tên chương'],
 ] as const;
 
-export type ChapterRules = { disabled: string[]; size: number; fallback: boolean };
+export type ChapterRules = { disabled: string[]; custom: string; size: number; fallback: boolean };
 export type ImportSplitDraft = { path: string; title: string; profile: import('./studio').BookProfile };
 const key = 'novel-studio-chapter-rules';
 
 export function chapterRulesDefaults(): ChapterRules {
-  return { disabled: [], size: 4500, fallback: true };
+  return { disabled: [], custom: '', size: 4500, fallback: true };
 }
 export function readChapterRules(): ChapterRules {
   try { return { ...chapterRulesDefaults(), ...JSON.parse(localStorage.getItem(key) ?? '{}') }; }

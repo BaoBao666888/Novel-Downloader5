@@ -14,6 +14,7 @@ use workspace::{
     Workspace,
 };
 
+mod ocr;
 mod studio_fonts;
 mod app_storage;
 mod app_update;
@@ -279,6 +280,11 @@ async fn choose_split_output_dir(window: Window) -> Result<Option<String>, Strin
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+fn validate_split_patterns(patterns: String) -> Result<(), String> {
+    novel_studio_core::reader_txt::validate_custom_headings(&patterns).map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -869,6 +875,9 @@ fn main() {
         })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            ocr::ocr_models,
+            ocr::ocr_model_change,
+            ocr::ocr_model_read,
             studio_fonts::studio_system_fonts,
             app_storage::storage_location,
             storage_inventory::reader_storage_inventory,
@@ -889,6 +898,7 @@ fn main() {
             select_split_source,
             add_split_to_library,
             choose_split_output_dir,
+            validate_split_patterns,
             preview_split,
             refresh_split_view,
             nudge_split_boundary,

@@ -2,6 +2,7 @@
   const paths = {
     home: 'M3 10 12 3l9 7 M5 9v12h5v-7h4v7h5V9',
     library: 'M4 5h4v14H4z M8 19h5V5H8 M15 6l4-1 4 13-4 1z',
+    ocr: 'M3 8V4h4 M17 4h4v4 M21 16v4h-4 M7 20H3v-4 M7 9h10 M12 9v7 M9 16h6',
     edit: 'm4 16 11-11 4 4L8 20l-5 1z M13 7l4 4 M12 20h8',
     files: 'M3 19V5h7l2 3h9v11z',
     browser: 'M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0z M3 12h18 M12 3a15 15 0 0 0 0 18 15 15 0 0 0 0-18z',

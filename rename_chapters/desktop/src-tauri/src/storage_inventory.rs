@@ -1057,6 +1057,7 @@ fn build_other_nodes(
             "vbook-reading-books",
             bytes(&active.join("vbook-reading-books")),
         ),
+        make_leaf("sys-ocr", "Ngôn ngữ nhận chữ", crate::ocr::DIRECTORY, bytes(&active.join(crate::ocr::DIRECTORY))),
         make_leaf(
             "sys-private",
             "Thành phần riêng của ứng dụng",

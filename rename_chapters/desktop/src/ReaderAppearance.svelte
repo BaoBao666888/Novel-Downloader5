@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ReaderLayout } from './ui-prefs';
-  let { value, change }: { value: ReaderLayout; change: (layout: ReaderLayout) => void } = $props();
+  let { value, change, posterScale, changeScale }: { posterScale: number; changeScale: (value: number) => void; value: ReaderLayout; change: (layout: ReaderLayout) => void } = $props();
   const options = [
     { key: 'gallery', title: 'Bìa lớn', note: 'Ưu tiên ảnh bìa' },
     { key: 'compact', title: 'Bìa nhỏ', note: 'Hiện nhiều truyện hơn' },
@@ -23,9 +23,17 @@
       </button>
     {/each}
   </div>
+  {#if value !== 'text'}
+    <label class="poster-scale"><span>Cỡ bìa phim <output>{posterScale}%</output></span>
+      <input type="range" class="studio-range" style:--range-fill={((posterScale - 70) / 80 * 100) + '%'} min="70" max="150" step="5" value={posterScale} oninput={e => changeScale(e.currentTarget.valueAsNumber)} />
+    </label>
+  {/if}
 </section>
 
 <style>
+  .poster-scale { display: grid; gap: 8px; max-width: 30rem; margin-top: 16px; }
+  .poster-scale span { display: flex; justify-content: space-between; }
+  .poster-scale output { color: var(--accent); font-variant-numeric: tabular-nums; }
   .previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
   .preview { display: grid; gap: 5px; padding: 10px; text-align: start; background: var(--sheet); }
   .preview[aria-pressed="true"] { border-color: var(--accent); background: var(--selection); }

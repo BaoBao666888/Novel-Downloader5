@@ -17,6 +17,7 @@ pub(crate) const MANAGED: &[&str] = &[
     "library.lock",
     crate::offline_tts::SETTINGS,
     crate::offline_tts::DIRECTORY,
+    crate::ocr::DIRECTORY,
     "library-covers",
     "legacy-reader-books",
     crate::reader_edits::DIRECTORY,

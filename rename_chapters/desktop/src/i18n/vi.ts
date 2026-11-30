@@ -18,6 +18,7 @@ export const vi = {
   'subnav.rename': 'Đổi tên chương',
   'subnav.split': 'Chia chương',
   'subnav.text': 'Xử lý văn bản',
+  'subnav.ocr': 'Nhận chữ',
   'subnav.translate': 'Dịch văn bản',
 
   'subnav.files_aria': 'Công cụ tệp',

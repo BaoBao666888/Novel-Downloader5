@@ -1708,9 +1708,10 @@ fn read_import_archive(path: &Path, kind: SourceKind) -> Result<Option<BookMetad
 pub fn inspect_import(path: &Path, rules: &crate::reader_txt::Rules) -> Result<(BookMetadata, usize), CoreError> {
     if source_kind(path) == Some(SourceKind::Txt) {
         let text = read_txt_for_split(path)?;
-        let (points, _) = crate::reader_txt::points(&text, rules, "", false)?;
+        let (points, synthetic) = crate::reader_txt::points(&text, rules, "", false)?;
+        let header = if synthetic { &text } else { &text[..points.first().copied().unwrap_or(text.len())] };
         let preface = points.first().is_some_and(|start| *start > 0 && !text[..*start].trim().is_empty());
-        return Ok((crate::reader_txt::metadata(&path.file_stem().unwrap_or_default().to_string_lossy(), &text), points.len() + usize::from(preface)));
+        return Ok((crate::reader_txt::metadata(&path.file_stem().unwrap_or_default().to_string_lossy(), header), points.len() + usize::from(preface)));
     }
     let count = match source_kind(path) {
         Some(SourceKind::Zip) => reader_zip::list(path)?.len(),

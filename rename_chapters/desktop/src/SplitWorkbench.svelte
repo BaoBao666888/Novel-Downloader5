@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invoke } from '@tauri-apps/api/core';
   import BookLanguageField from './BookLanguageField.svelte';
   import BackButton from './BackButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -52,8 +53,13 @@
   let config: HTMLDialogElement;
   let saveDestination = $state<'new' | 'replace'>('new');
 
-  function useRules() {
-    try { saveChapterRules({ ...rules, size: Math.max(800, Math.min(40000, rules.size || 4500)) }); } catch {}
+  let ruleError = $state('');
+  async function useRules() {
+    try {
+      await invoke('validate_split_patterns', { patterns: rules.custom });
+      rules.size = Math.max(800, Math.min(40000, rules.size || 4500));
+      saveChapterRules(rules);
+    } catch (cause) { ruleError = String(cause); return; }
     config.close();
     if (sourceFile) void runPreview();
   }
@@ -411,7 +417,7 @@
   </div>
   <div class="split-top-actions">
     <button class="studio-icon-btn" type="button" title="Cài đặt chia chương" aria-label="Cài đặt chia chương"
-      onclick={() => config.showModal()} disabled={isBusy}><StudioIcon name="settings" /></button>
+      onclick={() => { rules = readChapterRules(); ruleError = ''; config.showModal(); }} disabled={isBusy}><StudioIcon name="settings" /></button>
     {#if !draft}<button class="button icon-label" type="button" onclick={pickSourceFile} disabled={isBusy}>
       <StudioIcon name="files" size={17} />{sourceFile ? 'Đổi tệp' : 'Chọn tệp'}
     </button>{/if}
@@ -702,6 +708,11 @@
       <input type="checkbox" role="switch" class="preference-switch" bind:checked={rules.fallback} />
     </label>
     {#if rules.fallback}<label>Ký tự mỗi chương <input type="number" min="800" max="40000" step="100" bind:value={rules.size} /></label>{/if}
+    <label class="saved-regex">Regex tiêu đề bổ sung
+      <textarea bind:value={rules.custom} rows="3" maxlength="8192" spellcheck="false" placeholder={'^Tập \\d+'}></textarea>
+      <small>Mỗi dòng một mẫu. Dùng cho cả nhập TXT và chia chương.</small>
+    </label>
+    {#if ruleError}<p role="alert" class="row-error">{ruleError}</p>{/if}
   </fieldset>
   <details><summary>Tùy chỉnh mốc và tệp xuất</summary>
     <label>Vị trí cắt
@@ -713,7 +724,7 @@
     <label>Mẫu tên tệp <input bind:this={nameFormatInput} bind:value={nameFormat} oninput={syncViewOptions} /></label>
     <div class="tokens"><button type="button" onclick={() => insertToken('{num}')}>{'{num}'}</button><button type="button" onclick={() => insertToken('{num+1}')}>{'{num+1}'}</button></div>
     <button class="button subtle" type="button" onclick={pickOutputDir} disabled={!sourceFile || isBusy}>Thư mục xuất…</button>
-    <label class="checkbox-field"><input type="checkbox" bind:checked={overwrite} /> Ghi đè tệp đã có</label>
+    <label class="chapter-rule"><span>Ghi đè tệp đã có</span><input type="checkbox" role="switch" class="preference-switch" bind:checked={overwrite} /></label>
     <RegexHistory scope="split" items={savedRegexes} disabled={isBusy} onApply={item => applyPreset(item.pattern)} onChange={next => { savedRegexes = next; }} />
   </details>
   <footer class="dialog-actions">
@@ -824,7 +835,9 @@
   .chapter-rule { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 7px 0; }
   .chapter-rule small { display: block; color: var(--muted); }
   .split-config details { padding: 8px 0; }
-  .split-config details label { display: grid; gap: 5px; margin-block-start: 8px; }
+  .saved-regex { display: grid; gap: 5px; margin-top: 12px; }
+  .saved-regex small { color: var(--muted); }
+  .split-config details label:not(.chapter-rule) { display: grid; gap: 5px; margin-block-start: 8px; }
 
   .split-book-form, .split-book-form label { display: grid; gap: .5rem; }
   .split-book-form { gap: .85rem; }

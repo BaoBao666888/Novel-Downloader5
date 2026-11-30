@@ -18,6 +18,8 @@
 </script>
 
 <script lang="ts">
+  import OcrWorkbench from './OcrWorkbench.svelte';
+  import StudioIcon from './StudioIcon.svelte';
   import { readerBehavior } from './reader-behavior';
   import { onMount, tick } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
@@ -42,6 +44,8 @@
   let showPlaceholder = $state(false);
   let placeholderTimer: ReturnType<typeof setTimeout>;
   let loading = $state(false);
+  let ocrDialog = $state<HTMLDialogElement>();
+  let ocrOpen = $state(false);
   let queued = false;
   let active = true;
 
@@ -119,6 +123,8 @@
   {#if src}
     <img {src} bind:this={picture} alt={`Trang ${page}`} decoding="async" />
     {#if shown && controls}
+      <button type="button" class="page-ocr" title="Nhận chữ từ trang này" aria-label={'Nhận chữ từ trang ' + page}
+        onclick={async event => { event.stopPropagation(); ocrOpen = true; await tick(); ocrDialog?.showModal(); }}><StudioIcon name="ocr" size={18} /></button>
       <span class="page-badge" aria-hidden="true">{page}</span>
     {/if}
   {/if}
@@ -137,8 +143,17 @@
     </div>
   {/if}
 </div>
+{#if ocrOpen}
+  <dialog class="ocr-dialog" bind:this={ocrDialog} onclose={() => ocrOpen = false} aria-label={'Nhận chữ từ trang ' + page}>
+    <OcrWorkbench pageImage={picture} {page} />
+    <footer><button class="button subtle" onclick={() => ocrDialog?.close()}>Đóng</button></footer>
+  </dialog>
+{/if}
 
 <style>
+  .page-ocr { position: absolute; bottom: 6px; left: 6px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: #17212ccc; color: white; }
+  .ocr-dialog { width: min(32rem, 94vw); max-height: 88dvh; overflow: auto; }
+  .ocr-dialog footer { margin-top: 12px; text-align: end; }
   .comic-page {
     width: 100%; position: relative; aspect-ratio: var(--page-ratio);
     background: color-mix(in srgb, var(--reader-ink) 4%, var(--reader-page));

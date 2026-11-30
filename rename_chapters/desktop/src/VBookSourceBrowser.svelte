@@ -408,7 +408,7 @@
     text={visibleText} kind="discovery" onPending={pending => { translatingSource = pending; }} onResult={values => { translations = values; }} />
 {/snippet}
 
-<div class="source-browser">
+<div class="source-browser" class:film-source={extension.ext_type === 'video'}>
   {#if tabs.length > 0 && !initialList}
     <nav class="source-tabs" aria-label="Duyệt nguồn">
       {#each tabs as tab}
@@ -499,6 +499,7 @@
     {#if loading && !sections.length}<div class="source-list" aria-busy="true">{@render loadingCards(30)}</div>{/if}
     {#each sections as section, index}
       {#if section.items.length || section.lazy}
+        {@const shape = section.shape || (extension.ext_type === 'video' || ['banner', 'news_hero', 'news_list'].includes(section.layout) ? 'movie' : 'book')}
         <section class="source-section">
           {#if section.title || section.more}
             <div class="source-heading">
@@ -509,10 +510,10 @@
           {#if section.subtitle}<p class="source-note">{displayed(section.subtitle)}</p>{/if}
           <div class="source-list" class:horizontal={['banner', 'horizontal_list', 'news_hero'].includes(section.layout)} class:banner={['banner', 'news_hero'].includes(section.layout)} class:chips={section.layout === 'chip'}>
             {#each section.items as item, index}
-              {@render card(item, section.shape || (['banner', 'news_hero', 'news_list'].includes(section.layout) ? 'movie' : 'book'),
+              {@render card(item, shape,
                 section.layout === 'ranking' ? index + 1 : 0, section.layout === 'chip', section)}
             {/each}
-            {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, section.shape || (['banner', 'news_hero', 'news_list'].includes(section.layout) ? 'movie' : 'book'))}{/if}
+            {#if section.lazy && !failed.includes(index)}{@render loadingCards(8, shape)}{/if}
           </div>
           {#if failed.includes(index)}
             <div class="reader-source-empty">
@@ -568,8 +569,13 @@
   .source-heading h2, .source-heading h4, .source-note { margin: 0; }
   .source-heading h2, .source-heading h4 { font-size: 1.15rem; }
   .source-note, .source-description { color: var(--muted); font-size: .875rem; }
+  .source-browser { --source-card-width: var(--reader-card-width); }
+  .film-source { --source-card-width: clamp(144px, calc(330px * var(--poster-scale, 1)), 495px); }
+  :global([data-reader-layout='compact']) .film-source { --source-card-width: clamp(112px, calc(195px * var(--poster-scale, 1)), 293px); }
+  :global([data-reader-layout='text']) .film-source { --source-card-width: var(--reader-card-width); }
+  .source-section { min-width: 0; }
   .source-list {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--reader-card-width)), 1fr));
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--source-card-width)), 1fr));
     gap: clamp(10px, 1.5vw, 20px); min-width: 0;
   }
   .source-card { position: relative; display: grid; align-content: start; gap: 8px; width: 100%; text-align: left; padding: 8px; }
@@ -593,8 +599,10 @@
   .chip .text-tag, :global([data-reader-layout='text']) .text-tag { display: inline-block; }
   .source-description { display: block; height: 1.4em; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .source-section { display: grid; gap: 12px; padding-block: 8px; }
-  .horizontal { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(75vw, var(--reader-card-width)); overflow-x: auto; padding-bottom: 6px; }
+  .horizontal { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(75vw, var(--source-card-width)); overflow-x: auto; padding-bottom: 6px; }
   .banner { grid-auto-columns: clamp(min(100%, 150px), 48%, 460px); scroll-snap-type: x mandatory; }
+  .film-source .horizontal { grid-auto-columns: min(88%, var(--source-card-width)); }
+  .film-source .banner { grid-auto-columns: min(94%, calc(var(--source-card-width) * 1.45)); }
   .banner button { scroll-snap-align: start; }
   .chips { display: flex; flex-wrap: wrap; }
   .chips .source-card { width: auto; }

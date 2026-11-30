@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OcrWorkbench from './OcrWorkbench.svelte';
   import StudioFontSettings from './StudioFontSettings.svelte';
   import { ensureMediaRuntime, mediaRuntimeConsent, mediaRuntimeProgress, respondMediaRuntimeConsent } from './media-runtime';
   import { checkAppUpdate, installAppUpdate, type AppUpdateStatus } from './studio';
@@ -64,6 +65,7 @@
   const editTools = [
     { id: 'rename', labelKey: 'subnav.rename' as I18nKey },
     { id: 'split', labelKey: 'subnav.split' as I18nKey },
+    { id: 'ocr', labelKey: 'subnav.ocr' as I18nKey },
     { id: 'text', labelKey: 'subnav.text' as I18nKey },
     { id: 'translate', labelKey: 'subnav.translate' as I18nKey },
   ] as const;
@@ -729,6 +731,7 @@
   {#if visited.has('split')}
     <div hidden={mode !== 'split'}><SplitWorkbench bind:this={splitWorkbench} onReadBook={readSplitBook} parentBusy={busy !== null} /></div>
   {/if}
+  {#if mode === 'ocr'}<OcrWorkbench />{/if}
   {#if visited.has('text')}
     <div hidden={mode !== 'text'}><TextToolsWorkbench bind:this={textWorkbench} active={mode === 'text'} {python} onPickPython={pickPython} parentBusy={busy !== null} /></div>
   {/if}
@@ -910,7 +913,7 @@
     }}>{t('settings.appearance_reset')}</button></div>
   </section>
 
-  <ReaderAppearance value={uiPrefs.readerLayout} change={(readerLayout) => (uiPrefs = { ...uiPrefs, readerLayout })} />
+  <ReaderAppearance posterScale={uiPrefs.posterScale} changeScale={posterScale => (uiPrefs = { ...uiPrefs, posterScale })} value={uiPrefs.readerLayout} change={(readerLayout) => (uiPrefs = { ...uiPrefs, readerLayout })} />
 
   {:else if settingsGroup === 'runtime'}
   <section class="settings-section">

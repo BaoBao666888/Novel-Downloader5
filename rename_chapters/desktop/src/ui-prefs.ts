@@ -27,6 +27,7 @@ export type UiPrefs = {
   textSize: UiTextSize;
   motion: MotionMode;
   readerLayout: ReaderLayout;
+  posterScale: number;
 };
 
 const STORAGE_KEY = 'novel-studio-ui-prefs';
@@ -42,6 +43,7 @@ export const DEFAULT_UI_PREFS: UiPrefs = {
   textSize: '100',
   motion: 'full',
   readerLayout: 'gallery',
+  posterScale: 100,
 };
 
 export function loadUiPrefs(): UiPrefs {
@@ -57,6 +59,7 @@ export function loadUiPrefs(): UiPrefs {
         surface: isOneOf(parsed.surface, ['editorial', 'glass', 'crisp']) ? parsed.surface : DEFAULT_UI_PREFS.surface,
         density: isOneOf(parsed.density, ['comfortable', 'compact']) ? parsed.density : DEFAULT_UI_PREFS.density,
         textSize: isOneOf(parsed.textSize, UI_TEXT_SIZES) ? parsed.textSize : DEFAULT_UI_PREFS.textSize,
+        posterScale: typeof parsed.posterScale === 'number' && Number.isFinite(parsed.posterScale) ? Math.max(70, Math.min(150, parsed.posterScale)) : 100,
         readerLayout: isOneOf(parsed.readerLayout, ['gallery', 'compact', 'text']) ? parsed.readerLayout : DEFAULT_UI_PREFS.readerLayout,
         motion: isOneOf(parsed.motion, ['full', 'reduced', 'none']) ? parsed.motion : DEFAULT_UI_PREFS.motion,
       };
@@ -86,6 +89,7 @@ export function applyUiPrefs(prefs: UiPrefs): 'light' | 'dark' {
   root.dataset.density = prefs.density;
   root.style.setProperty('--ui-text-scale', String(Number(prefs.textSize) / 100));
   root.dataset.motion = prefs.motion;
+  root.style.setProperty('--poster-scale', String(prefs.posterScale / 100));
   root.dataset.readerLayout = prefs.readerLayout;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
