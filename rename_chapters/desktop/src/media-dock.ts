@@ -4,6 +4,8 @@ export type AudioDockSession = {
   title: string;
   album?: string;
   cover?: string;
+  extensionId?: string;
+  coverReferer?: string;
   playing: boolean;
   busy: boolean;
   previous?: () => void;

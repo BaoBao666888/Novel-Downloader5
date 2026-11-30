@@ -46,7 +46,11 @@ impl PressListMeta {
         Self {
             author: field(item, "author"),
             time: scalar(&item["time"]),
-            avatar: normalize_vbook_link(host, &field(item, "avatar")),
+            avatar: super::catalog::cover_url(
+                host,
+                &field(item, "avatar"),
+                &field(item, "referrerpolicy"),
+            ),
             replies: scalar(&item["replies"]),
             views: scalar(&item["views"]),
             board: field(item, "board"),
@@ -280,7 +284,11 @@ fn comments(data: &Value, host: &str, depth: u8) -> Vec<Comment> {
         .filter(|node| node.is_object())
         .map(|node| Comment {
             name: field(node, "name"),
-            avatar: normalize_vbook_link(host, &field(node, "avatar")),
+            avatar: super::catalog::cover_url(
+                host,
+                &field(node, "avatar"),
+                &field(node, "referrerpolicy"),
+            ),
             content: html_to_plain_text(&field(node, "content")),
             description: html_to_plain_text(&field(node, "description")),
             reply_count: node["reply_count"]
@@ -416,6 +424,8 @@ mod tests {
                     assert_eq!(args, [json!("  pid=中文/  "), json!("")]);
                     json!({"code":0,"data":[
                         {"name":"Bạn đọc","content":"<p>Xin chào</p>","reply_count":2,
+                         "avatar":"//cdn.fixture.invalid/user.webp#script=cover.js",
+                         "referrerpolicy":"no-referrer",
                          "reply":{"script":"reply.js","input":"r0"}}
                     ]})
                 }
@@ -499,6 +509,10 @@ mod tests {
             panic!("expected comments")
         };
         assert_eq!(comments[0].content, "Xin chào");
+        assert_eq!(
+            comments[0].avatar,
+            "https://cdn.fixture.invalid/user.webp#script=cover.js&referrerpolicy=no-referrer"
+        );
         assert_eq!(comments[0].reply.as_ref().unwrap().input, "r0");
     }
 }

@@ -71,7 +71,9 @@
       <button class="studio-icon-btn" type="button" title="Dừng phát" aria-label="Dừng phát âm thanh" onclick={() => { $audioDock?.stop(); close(); }}><StudioIcon name="close" /></button>
     </header>
     <div class="dock-meta">
-      <div class="dock-cover" class:playing={$audioDock.playing}><BookCover url={$audioDock.cover ?? ''} title={$audioDock.title} /></div>
+      <div class="dock-cover" class:playing={$audioDock.playing}>
+        <BookCover url={$audioDock.cover} title={$audioDock.title} referer={$audioDock.coverReferer} extensionId={$audioDock.extensionId} variant="album" />
+      </div>
       <div><h2>{$audioDock.title}</h2>{#if $audioDock.album}<p>{$audioDock.album}</p>{/if}</div>
     </div>
     <div class="dock-actions">

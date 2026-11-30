@@ -1620,10 +1620,6 @@
     });
   }
 
-  function imageUrl(url: string) {
-    return /^https:\/\//i.test(url) ? url : undefined;
-  }
-
   async function openComments(source: VBookListSource) {
     commentSource = source;
     await tick();
@@ -2485,7 +2481,7 @@
         sourceBook: JSON.stringify([exploreTarget.id, currentBookUrl()]),
         subtitleBook: { extension: exploreTarget.id, book_url: currentBookUrl(), chapter_url: chapterUrl, title: chapterTitle, book_title: exploreDetail?.name || chapterTitle },
         source: playerSource, kind: exploreChap.media_kind, title: displayed(chapterTitle),
-        album: displayed(exploreDetail?.name ?? ''), cover: imageUrl(exploreDetail?.cover || ''),
+        album: displayed(exploreDetail?.name ?? ''), cover: exploreDetail?.cover,
         subtitles: [...(resolvedTrack?.subtitles ?? []), ...(selectedTrack?.subtitles ?? [])],
         bulletSources: danmakuSources(resolvedTrack?.raw, selectedTrack?.raw),
         mediaBase: trackHost(resolvedTrack?.raw ?? selectedTrack?.raw, chapterUrl),
@@ -2644,6 +2640,7 @@
     const index = backgroundIndex(selected);
     audioDock.set({
       title: selected.props.title, album: selected.props.album, cover: selected.props.cover,
+      extensionId: selected.extension.id, coverReferer: selected.visit.url,
       playing, busy: backgroundBusy || selected.props.busy,
       previous: index > 0 ? () => void nextBackgroundAudio(-1) : undefined,
       next: index >= 0 && index + 1 < selected.episodes.length ? () => void nextBackgroundAudio(1) : undefined,
@@ -3942,7 +3939,7 @@
               </div>
               {#if commentSource}
                 {#key commentSource}
-                  <VBookComments extensionId={exploreTarget.id} source={commentSource} translations={translatedText} onText={text => { translatedComments = text; }} onClose={() => commentSource = null} />
+                  <VBookComments extensionId={exploreTarget.id} source={commentSource} referer={currentBookUrl()} translations={translatedText} onText={text => { translatedComments = text; }} onClose={() => commentSource = null} />
                 {/key}
               {/if}
             </section>
@@ -4203,7 +4200,7 @@
         {/if}
         {#if commentSource && (!fullscreen.enabled || fullscreen.controls)}
           {#key commentSource}
-            <VBookComments extensionId={exploreTarget.id} source={commentSource} translations={translatedText} onText={text => { translatedComments = text; }} onClose={() => commentSource = null} />
+            <VBookComments extensionId={exploreTarget.id} source={commentSource} referer={chapterUrl} translations={translatedText} onText={text => { translatedComments = text; }} onClose={() => commentSource = null} />
           {/key}
         {/if}
       </section>

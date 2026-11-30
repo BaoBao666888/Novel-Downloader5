@@ -5,6 +5,7 @@
   import ReaderTranslateButton from './ReaderTranslateButton.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import VBookComments from './VBookComments.svelte';
+  import BookCover from './BookCover.svelte';
   import { newsPrefs, forumPrefs } from './reader-preferences';
   import { listeningPosition, listeningRequest } from './reader-listening';
   import { observeReadingTime } from './reading-time.svelte';
@@ -278,7 +279,9 @@
             {#if article.edited_time}<span>Cập nhật {pressTime(article.edited_time)}</span>{/if}
           </div>
         {/if}
-        {#if cover}<img class="press-hero" src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
+        {#if cover}
+          <div class="press-hero"><BookCover {title} url={cover} referer={visit.url} extensionId={extension.id} variant="banner" /></div>
+        {/if}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="reader-prose press-prose" data-press-speech onclick={openContentLink}>
           {@render richText(article.content, article.content_format, articleBody)}
@@ -293,7 +296,7 @@
             <h2>Bình luận</h2>
             {#if comments}
               {#key comments}
-                <VBookComments extensionId={extension.id} source={comments} {translations}
+                <VBookComments extensionId={extension.id} source={comments} referer={visit.url} {translations}
                   onText={value => commentText = value} onClose={() => { comments = undefined; commentText = []; }} />
               {/key}
             {:else}
@@ -316,8 +319,9 @@
           {@const name = authorTranslations.get(post.user?.name ?? '') ?? post.user?.name ?? 'Thành viên'}
           <article class="forum-post">
             <header>
-              {#if avatar}<img class="press-avatar" src={avatar} alt="" loading="lazy" referrerpolicy="no-referrer" />
-              {:else}<span class="press-avatar" aria-hidden="true"><StudioIcon name="account" size={18} /></span>{/if}
+              <span class="press-avatar" aria-hidden="true">
+                <BookCover title={name} url={avatar} referer={visit.url} extensionId={extension.id} variant="avatar" />
+              </span>
               <div class="forum-author">
                 {#if profile}<button type="button" class="press-text-link" data-press-author onclick={() => openWebsite(profile)}>{name}</button>
                 {:else}<strong data-press-author>{name}</strong>{/if}
@@ -412,7 +416,7 @@
   h1 { font: 680 clamp(1.55rem, 3.5vw, 2.65rem)/1.14 var(--reader-font); color: inherit; margin: 0 0 .65em; overflow-wrap: anywhere; }
   .press-byline, .press-edit, .press-reply, .forum-author small, .forum-post header > small { font: 400 .82rem/1.5 system-ui, sans-serif; }
   .press-byline, .press-edit, .press-reply { display: flex; gap: 7px 14px; flex-wrap: wrap; margin: 0 0 12px; }
-  .press-hero { display: block; inline-size: 100%; block-size: auto; max-block-size: 55vh; object-fit: contain; border-radius: 8px; margin-block: 16px; }
+  .press-hero { margin-block: 16px; }
   .press-prose { overflow-wrap: anywhere; }
   .press-prose :global(p) { margin-block: 0 var(--reader-paragraph-gap); }
   .press-prose :global(img) { max-inline-size: 100%; block-size: auto; border-radius: 5px; vertical-align: middle; }
@@ -428,7 +432,7 @@
   .forum-posts { display: grid; gap: 12px; }
   .forum-post { min-inline-size: 0; padding: clamp(12px, 2vw, 22px); border-block-end: 1px solid var(--reader-rule); }
   .forum-post > header { display: flex; gap: 10px; align-items: center; margin-block-end: 13px; }
-  .press-avatar { flex: 0 0 38px; inline-size: 38px; block-size: 38px; border-radius: 50%; object-fit: cover; background: var(--reader-rule); display: grid; place-items: center; }
+  .press-avatar { flex: 0 0 38px; inline-size: 38px; }
   .forum-author { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; display: grid; line-height: 1.25; font-size: .9rem; }
   .forum-author small { opacity: .75; }
   .press-text-link { margin: 0; padding: 0; text-align: start; border: 0; background: none; font-size: inherit; }

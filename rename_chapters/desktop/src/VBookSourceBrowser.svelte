@@ -373,7 +373,11 @@
         {@const avatar = pressLink(meta.avatar, item.link || extension.source)}
         {#if byline}
           <small class="press-summary reader-card-title" title={byline}>
-            {#if avatar}<img class="source-avatar" src={avatar} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
+            {#if avatar}
+              <span class="source-avatar" aria-hidden="true">
+                <BookCover title={meta.author} url={avatar} referer={item.link || extension.source} extensionId={extension.id} variant="avatar" />
+              </span>
+            {/if}
             {byline}
           </small>
         {/if}
@@ -595,6 +599,7 @@
   .cover-labels .rank { flex: none; font-variant-numeric: tabular-nums; }
   .cover-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .source-card-meta { display: block; min-width: 0; padding: 3px; overflow: hidden; }
+  .source-avatar { display: inline-block; vertical-align: middle; inline-size: 1.15em; margin-inline-end: .25em; }
   .text-tag { display: none; max-width: 100%; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip .text-tag, :global([data-reader-layout='text']) .text-tag { display: inline-block; }
   .source-description { display: block; height: 1.4em; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

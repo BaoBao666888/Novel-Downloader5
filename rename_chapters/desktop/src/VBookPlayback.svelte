@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookCover from './BookCover.svelte';
   import type Hls from 'hls.js';
   import { closeCompatibleMedia, embeddedMp4Playback } from './media-compat';
   import { ensureMediaRuntime, mediaRuntimeProgress } from './media-runtime';
@@ -1147,7 +1148,7 @@
         <div class="audio-stage" aria-busy={busy || (loading && !!source)}>
           <div class="album-art" class:spinning={playing}>
             {#if cover}
-              <img src={cover} alt="" referrerpolicy="no-referrer" />
+              <BookCover title={album || title} url={cover} referer={subtitleBook?.book_url} extensionId={sourceExtension} variant="album" />
             {:else}
               <StudioIcon name="music" size={52} />
             {/if}
@@ -1923,11 +1924,6 @@
     color: var(--player-accent);
     border: 1px solid var(--player-border);
     box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
-  }
-  .album-art img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
   .audio-meta {
     width: 100%;

@@ -1,12 +1,14 @@
 <script lang="ts">
   import BackButton from './BackButton.svelte';
+  import BookCover from './BookCover.svelte';
   import Skeleton from './Skeleton.svelte';
   import { onMount } from 'svelte';
   import { vbookSourceScreen, type VBookComment, type VBookListSource } from './studio';
 
-  let { extensionId, source, onClose, translations = new Map(), onText }: {
+  let { extensionId, source, referer, onClose, translations = new Map(), onText }: {
     extensionId: string;
     source: VBookListSource;
+    referer?: string;
     onClose: () => void;
     translations?: Map<string, string>;
     onText?: (text: string[]) => void;
@@ -68,15 +70,6 @@
     if (row.reply) void load(key, '');
   }
 
-  function avatarUrl(raw: string) {
-    try {
-      const parsed = new URL(raw);
-      return ['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password ? parsed.href : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
   $effect(() => {
     const text = Object.values(threads).flatMap(thread =>
       thread.rows.flatMap(row => [row.name, row.description, row.content])).filter(Boolean);
@@ -92,13 +85,7 @@
     {@const long = text.length > 280 || text.split('\n').length > 4}
     <article class="comment">
       <div class="comment-avatar" aria-hidden="true">
-        <span>{row.name.trim().slice(0, 1).toLocaleUpperCase('vi') || '?'}</span>
-        {#if avatarUrl(row.avatar)}
-          {#key row.avatar}
-            <img src={avatarUrl(row.avatar)} alt="" loading="lazy" referrerpolicy="no-referrer"
-              onerror={event => { event.currentTarget.setAttribute("hidden", ""); }} />
-          {/key}
-        {/if}
+        <BookCover title={row.name} url={row.avatar} {extensionId} {referer} variant="avatar" />
       </div>
       <div class="comment-body">
         <strong>{displayed(row.name) || 'Ẩn danh'}</strong>
@@ -150,12 +137,7 @@
   .comment-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .comment { display: flex; gap: 10px; align-items: start; border-block-start: 1px solid var(--line); padding-block: 10px; }
   .comment-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .comment-avatar {
-    position: relative; display: grid; place-items: center; flex: none; width: 34px; aspect-ratio: 1;
-    border-radius: 50%; overflow: hidden; background: var(--sheet-elevated); color: var(--muted);
-    font-weight: 650;
-  }
-  .comment-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .comment-avatar { flex: none; width: 34px; }
   .comment small { color: var(--muted); margin-inline-start: 8px; }
   .comment p { white-space: pre-wrap; margin-block: 4px 8px; overflow-wrap: anywhere; }
   .short-comment { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }

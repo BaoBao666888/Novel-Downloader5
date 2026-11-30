@@ -44,15 +44,20 @@ fn positive_int(value: &Value) -> Option<u64> {
         .filter(|n| *n > 0)
 }
 
-fn parse_article(data: &Value) -> Result<Article, CoreError> {
+fn parse_article(data: &Value, address: &str) -> Result<Article, CoreError> {
     let content = field(data, "content");
     if content.is_empty() {
         return Err("Nguồn chưa trả về nội dung bài viết.".into());
     }
+    let host = field(data, "host");
     Ok(Article {
         name: field(data, "name"),
         author: field(data, "author"),
-        cover: field(data, "cover"),
+        cover: super::catalog::cover_url(
+            if host.is_empty() { address } else { &host },
+            &field(data, "cover"),
+            &field(data, "referrerpolicy"),
+        ),
         time: scalar(&data["time"]),
         edited_time: scalar(&data["edited_time"]),
         source_name: field(data, "source_name"),
@@ -112,7 +117,7 @@ impl VBookRunnerService<'_> {
     ) -> Result<Article, CoreError> {
         let (_, result) = self.exec_for(installed_id, "article", &[json!(url)], executor)?;
         let (data, _) = unwrap_vbook_response(&result)?;
-        parse_article(&data)
+        parse_article(&data, url)
     }
 
     pub fn forum_posts(
@@ -137,12 +142,17 @@ mod tests {
     fn article_preserves_markdown_epoch_and_comment_source() {
         let article = parse_article(&json!({
             "content": "## Tin mới", "content_format": "markdown", "time": 1700000000000_u64,
+            "cover": "./art.jpg#script=cover.js", "referrerpolicy": "no-referrer",
             "comments": [{"script":"comments.js","input":"id=A "}, {"script":"../outside.js"}]
-        }))
+        }), "https://example.test/news/item")
         .unwrap();
         assert_eq!(article.content, "## Tin mới");
         assert_eq!(article.content_format, "markdown");
         assert_eq!(article.time, "1700000000000");
+        assert_eq!(
+            article.cover,
+            "https://example.test/news/art.jpg#script=cover.js&referrerpolicy=no-referrer"
+        );
         assert_eq!(article.comments.len(), 1);
         assert_eq!(article.comments[0].input, "id=A ");
     }
