@@ -6,9 +6,9 @@
   export function showFrame(player: HTMLVideoElement) {
     const canvas=preview, ctx=canvas?.getContext('2d');
     if (!canvas || !ctx || !player.videoWidth || player.readyState < 2) return;
-    const height=Math.max(1, Math.round(320 * player.videoHeight / player.videoWidth));
+    const height=Math.max(1, Math.round(640 * player.videoHeight / player.videoWidth));
     if (canvas.height !== height) canvas.height=height;
-    ctx.drawImage(player,0,0,320,height);
+    ctx.drawImage(player,0,0,640,height);
   }
   $effect(() => {
     const player=video;
@@ -32,7 +32,7 @@
   <div class="frame" role="img" aria-label="Khung hình và vùng nhận chữ" style:touch-action={locked ? 'auto' : 'none'}
     onpointerdown={e => {if (!locked) {drag={...point(e),id:e.pointerId}; e.currentTarget.setPointerCapture(e.pointerId);}}}
     onpointermove={move} onpointerup={e => {move(e);drag=undefined;}} onpointercancel={()=>drag=undefined}>
-    <canvas width="320" height="180" bind:this={preview}></canvas>
+    <canvas width="640" height="360" bind:this={preview}></canvas>
     <i style:left={region.x*100+'%'} style:top={region.y*100+'%'} style:width={region.w*100+'%'} style:height={region.h*100+'%'}></i>
   </div>
   {#if !locked}<figcaption>Kéo trên ảnh để khoanh vùng chữ.
@@ -42,7 +42,7 @@
 <style>
   figure { margin:0; display:grid; justify-items:start; gap:5px; }
   .frame { position:relative; overflow:hidden; border-radius:6px; background:#14181f; max-width:100%; }
-  canvas { display:block; width:auto; max-width:100%; height:auto; max-height:150px; }
+  canvas { display:block; width:auto; max-width:100%; height:auto; max-height:clamp(210px, 38dvh, 350px); }
   i { position:absolute; box-sizing:border-box; border:2px solid #83ebc6; box-shadow:0 0 0 200px #0006; pointer-events:none; }
   figcaption { color:var(--muted); font-size:.85rem; } button { color:var(--accent); background:transparent; border:0; }
 </style>

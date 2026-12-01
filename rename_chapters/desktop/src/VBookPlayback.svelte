@@ -209,8 +209,10 @@
   const visibleCaptions = $derived(!captionsShown ? [] : caption === 'asr' ? speechLines : captionLines);
   const captionTimeWindow = $derived(Math.floor(current / 18) * 18);
   const timedCorpus = $derived(caption === 'asr' ? recognized : timedCaptions);
-  const subtitleCorpus = $derived([...new Set(captionWindow(timedCorpus, Math.max(0, captionTimeWindow - 2), 48)
-    .slice(0, 90).map(cue => cue.text))]);
+  // New OCR timestamps for identical words must not cancel the ongoing translation.
+  const corpusIdentity = $derived(JSON.stringify([...new Set(captionWindow(timedCorpus,
+    Math.max(0, captionTimeWindow - 2), 48).slice(0, 90).map(cue => cue.text))]));
+  const subtitleCorpus = $derived(JSON.parse(corpusIdentity) as string[]);
   let subtitleTranslations = $state.raw(new Map<string, string>());
   let narrationActive = $state(false);
   let volumeFrame = 0;
@@ -233,6 +235,7 @@
     || subtitleCorpus.some(text => /\p{Script=Han}/u.test(text) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)));
   const newEdits = (): VideoCaptionEdits => ({ overrides: {}, replacements: {} });
   let captionEdits = $state.raw<VideoCaptionEdits>(newEdits());
+  const subtitleSelection = $derived($videoPrefs.subtitleTranslation ?? captionEdits.translation);
   let captionEditGeneration = $state<number>();
   let transcript: ReturnType<typeof VideoTranscript>;
   const captionAppearance = $derived({
@@ -815,9 +818,9 @@
       toast('info', `Đã bỏ qua: ${activeSkip.label}`);
       return;
     }
-    if (onProgress && duration > 0 && performance.now() - lastProgressReport > 2500) {
+    if (onProgress && progressed && restoredPosition && duration > 0 && performance.now() - lastProgressReport > 2500) {
       lastProgressReport = performance.now();
-      onProgress(Math.round(Math.max(0, Math.min(1, current / duration)) * 1000));
+      onProgress(media.ended ? 1000 : Math.min(999, Math.round(Math.max(0,current / duration) * 1000)));
     }
     syncDub();
   }
@@ -826,11 +829,11 @@
     if (error && source && !media?.error) onError('');
     loading = false;
     updateTimeline();
-    if (!restoredPosition && initialRatio > 10 && initialRatio < 980 && duration > 15) {
+    if (!restoredPosition && duration > 0 && (audioOnly ? initialRatio > 10 && initialRatio < 980 && duration > 15 : $videoPrefs.resumeVideo && initialRatio > 0 && initialRatio < 1000)) {
       restoredPosition = true;
       media!.currentTime = (duration * initialRatio) / 1000;
       current = media!.currentTime;
-    } else {
+    } else if (duration > 0) {
       restoredPosition = true;
     }
     if (autoStartPending && !playing && media?.paused) {
@@ -859,6 +862,11 @@
   export function togglePlayback() { toggle(); }
   export function pausePlayback() { media?.pause(); }
   export function restartPlayback() { if (media) { seek(0); void media.play().catch(() => {}); } }
+  export function reopenVideo() {
+    if (!media || audioOnly || !media.paused) return;
+    if (media.ended || !$videoPrefs.resumeVideo) seek(0);
+    if ($videoPrefs.autoplay) void media.play().catch(() => {});
+  }
   export function isPlaying() { return Boolean(media && !media.paused); }
   export function mediaRatio() { return duration > 0 ? Math.round(current * 1000 / duration) : 0; }
 
@@ -872,6 +880,7 @@
   }
 
   function ended() {
+    if (!audioOnly && progressed) onProgress?.(1000);
     playing = false;
     controlsVisible = true;
     if (audioOnly && $prefs.shuffle) onEnded($prefs.repeat === 'all' ? 'shuffle_all' : 'shuffle');
@@ -1274,6 +1283,8 @@
           showControlsTemporarily();
         }}
         onpause={() => {
+          if (!audioOnly && progressed && restoredPosition && media && duration > 0 && !media.ended)
+            onProgress?.(Math.min(999,Math.round(1000 * media.currentTime / duration)));
           playing = false;
           dub?.pause();
           controlsVisible = true;
@@ -1535,6 +1546,7 @@
         </div>
         <div class="media-settings-grid">
           <h3>Tự động</h3>
+          {#if !audioOnly}<label class="speech-toggle"><input type="checkbox" class="preference-switch" role="switch" bind:checked={$videoPrefs.resumeVideo} /> Phát tiếp từ lần xem trước</label>{/if}
           <label class="media-checkbox">
             <input type="checkbox" role="switch" class="preference-switch" bind:checked={$prefs.autoplay} /> Phát ngay khi mở
           </label>
@@ -1610,10 +1622,11 @@
                 <span>Dịch phụ đề</span>
                 <ReaderTranslateButton {active} extension={sourceExtension} scopeBook={sourceBook + ':subtitles'}
                   sourceLanguage={chineseCaptions ? 'zh' : captionLanguage} allowSubtitleBuiltins={chineseCaptions} chapterIdentity={caption} text={subtitleCorpus}
-                  kind="subtitles" stickyOnce controlLabel="Dịch phụ đề" mediaSelection={captionEdits.translation}
-                  onApply={subtitleBook && captionEditGeneration !== undefined ? selection => {
-                    void storeCaptionEdits({ ...captionEdits, translation: selection }).catch(cause => toast('error', String(cause)));
-                  } : undefined}
+                  kind="subtitles" stickyOnce controlLabel="Dịch phụ đề" mediaSelection={subtitleSelection}
+                  onApply={selection => {
+                    videoPrefs.update(prefs => ({ ...prefs, subtitleTranslation: selection }));
+                    if (subtitleBook && captionEditGeneration !== undefined) void storeCaptionEdits({ ...captionEdits, translation: selection }).catch(cause => toast('error', String(cause)));
+                  }}
                   onProgress={(count, total) => { subtitleProgress = { count, total }; }}
                   onPending={pending => { translatingSubtitles = pending; }} onResult={(values, _, selection) => {
                     const key = JSON.stringify(selection ?? null);
@@ -1721,7 +1734,7 @@
   </dialog>
 </section>
 
-<VideoTranscript scopeBook={sourceBook + ':subtitles'} bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits} book={subtitleBook} recognized={transcriptTrack}
+<VideoTranscript scopeBook={sourceBook + ':subtitles'} bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={{...captionEdits,translation:subtitleSelection}} book={subtitleBook} recognized={transcriptTrack}
   onClose={() => settings?.querySelector<HTMLButtonElement>('.transcript-open')?.focus()} onSave={storeCaptionEdits} onSeek={position => { if (media) media.currentTime = position; }} />
 
 <style>

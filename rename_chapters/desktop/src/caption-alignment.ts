@@ -17,6 +17,22 @@ function matchLine(words: string[], line: string[], cursor: number) {
   if (best >= Math.max(2, Math.ceil(line.length * .6))) return offset;
 }
 
+// One missed frame can split a single line. Only bridge neighbouring identical
+// captions, preserving the boundary whenever another line appears between them.
+export function stitchFrameCaptions(frames: SubtitleCue[], interval: number) {
+  const out: SubtitleCue[] = [];
+  const comparison = (text: string) => text.normalize('NFC').replace(/\s+/gu, '');
+  const gapLimit = Math.min(1.1, Math.max(.28, 2 * interval + .025));
+  for (const cue of [...frames].sort((a,b) => a.start-b.start)) {
+    if (!cue.text.trim()) continue;
+    const previous = out.at(-1);
+    if (previous && cue.start - previous.end <= gapLimit && comparison(cue.text) === comparison(previous.text)) {
+      previous.end = Math.max(previous.end, cue.end);
+    } else out.push({...cue});
+  }
+  return out;
+}
+
 // Prefer screen text. Borrow a speech timestamp only where nearby words agree.
 export function alignCaptions(frames: SubtitleCue[], speech: SubtitleCue[]): SubtitleCue[] {
   const visual = frames.map(cue => ({ ...cue }));

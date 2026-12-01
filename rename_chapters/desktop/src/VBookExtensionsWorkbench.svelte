@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { videoPrefs } from './video-preferences';
   import type { AppLocale } from './ui-prefs';
   import type { ComponentProps } from 'svelte';
   import { audioDock } from './media-dock';
@@ -36,7 +37,7 @@
   import type { ShelfAction, ShelfTransfer } from './LibraryBookActions.svelte';
   import {
     historyKey, readSavedManifest, refreshSavedManifest, refreshVBookReading, rememberReading, removeVBookReading,
-    saveReadingScroll, saveVBookReading, vbookReading, type OnlineBookManifest, type OnlineVisit,
+    videoPosition, saveReadingScroll, saveVBookReading, vbookReading, type OnlineBookManifest, type OnlineVisit,
   } from './reader-history';
   import { toast } from './toasts';
   import { listen } from '@tauri-apps/api/event';
@@ -2298,6 +2299,7 @@
     const previous = !refresh && frame?.key === frameKey(exploreTarget.id, currentBookUrl(), entry.url) && frame.props.source ? frame : undefined;
     if (previous) {
       useMediaEpisode(previous, entry);
+      if (!pip && !returningPip) playback?.reopenVideo();
       audioReduced = false;
       if (resuming && readerPage === 'book') setReaderPage('chapter');
       else showReaderPage('chapter');
@@ -2347,6 +2349,12 @@
         const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, activeBookTitle, bookUrl);
         const prepared = refresh ? undefined : prefetched.get(chapterCacheKey(entry.url, hint));
         exploreChap = await (prepared ? prepared.catch(load) : load());
+      }
+      if (exploreChap.kind === 'media_tracks' && exploreChap.media_kind !== 'audio') {
+        const known = [...($vbookReading?.saved ?? []), ...($vbookReading?.history ?? [])]
+          .find(item=>item.extension === exploreTarget?.id && item.url === bookUrl);
+        playerInitialRatio = $videoPrefs.resumeVideo && known
+          ? await videoPosition(known,entry.url).catch(()=>null) ?? (known.chapterUrl === entry.url ? known.scrollPermille ?? scroll : 0) : 0;
       }
       if (exploreChap.kind === 'novel') {
         unfilteredChapter = exploreChap.text;
@@ -2593,7 +2601,7 @@
     if (!frame) return;
     const clamped = Math.round(Math.max(0, Math.min(1000, permille)));
     if (mediaPlaying) touchChapter(historyKey(frame.visit), frame.visit.chapterUrl);
-    void saveReadingScroll(frame.visit, clamped).catch(cause => toast('error', String(cause)));
+    void saveReadingScroll(frame.visit, clamped, frame.props.kind === 'video').catch(cause => toast('error', String(cause)));
   }
 
   function handlePlaybackEnd(mode: 'next' | 'all' | 'shuffle' | 'shuffle_all') {

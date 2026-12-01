@@ -2,6 +2,8 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { offlineAsrCached, offlineAsrStart, offlineAsrStop, vbookRegisterMedia, vbookReleaseMedia, type RecognizedSubtitleTrack, type SubtitleBookContext } from './studio';
 import type { OcrLine } from './ocr-layout';
 import type { OcrModel } from './ocr-runtime';
+import { desktopHlsLoader, isHls, type Playable } from './vbook-playback';
+import type Hls from 'hls.js';
 import type { SubtitleCue } from './video-subtitles';
 
 const modelLanguages: Record<string, string> = { zh: 'chi_sim', yue: 'chi_tra', 'zh-hant': 'chi_tra', ja: 'jpn', ko: 'kor', en: 'eng', vi: 'vie', th: 'tha', de: 'deu', fr: 'fra', es: 'spa', id: 'ind' };
@@ -59,7 +61,7 @@ function waitForVideo(video: HTMLVideoElement, event: string, signal: AbortSigna
 export type FrameRegion = { x: number; y: number; w: number; h: number };
 export const defaultRegion: FrameRegion = { x: 0, y: .53, w: 1, h: .47 };
 type FrameOptions = { video: HTMLVideoElement; model: OcrModel; book: SubtitleBookContext; identity: string;
-  preview?: (player:HTMLVideoElement)=>void; region?: FrameRegion; fps?: number; progress?: (at: number, frames: number, cached: boolean) => void; language: string; auto: boolean; live: boolean; mediaSource?: { url: string; mimeType: string; headers: Record<string, string> }; signal: AbortSignal;
+  preview?: (player:HTMLVideoElement)=>void; region?: FrameRegion; fps?: number; progress?: (at: number, frames: number, cached: boolean) => void; language: string; auto: boolean; live: boolean; mediaSource?: Playable; signal: AbortSignal;
   publish: (cues: SubtitleCue[], track: RecognizedSubtitleTrack) => void; status: (text: string) => void };
 
 export async function readVideoFrames({video, model, book, identity, language, region = defaultRegion, fps = 2, progress, preview, live, mediaSource, signal, publish, status}: FrameOptions) {
@@ -71,6 +73,7 @@ export async function readVideoFrames({video, model, book, identity, language, r
   const track = 'frame-ocr-v1|' + model.id + '|' + [region.x,region.y,region.w,region.h,fps].join(',') + '|' + identity + (live ? '|' + session : '');
   const descriptor = { track, model: 'tiny' as const, language, live, origin_ms: 0 };
   let decoder: HTMLVideoElement | undefined;
+  let auxiliaryHls: Hls | undefined;
   let proxyKey: string | undefined;
   let job: number | undefined;
   let generation: number | undefined;
@@ -98,19 +101,34 @@ export async function readVideoFrames({video, model, book, identity, language, r
     status('Đang đọc chữ trong hình');
     // A seekable second decoder can scan a few seconds ahead without moving playback.
     // MSE and live streams continue sampling the displayed frame.
-    if (!live && Number.isFinite(video.duration) && video.currentSrc && !video.currentSrc.startsWith('blob:')) {
+    const hlsInput = mediaSource && (mediaSource.playlist || isHls(mediaSource.url,mediaSource.mimeType,mediaSource.type)) ? mediaSource : undefined;
+    if (!live && Number.isFinite(video.duration) && video.currentSrc && (!video.currentSrc.startsWith('blob:') || hlsInput)) {
       const candidate = document.createElement('video');
       candidate.muted = true;
       candidate.crossOrigin = 'anonymous';
       let url = video.currentSrc;
       try {
-        if (/^https?:/i.test(url) && !url.startsWith('http://studio-media.localhost/') && mediaSource) {
-          const registered = await vbookRegisterMedia(mediaSource.url, mediaSource.mimeType, mediaSource.headers);
-          [url, proxyKey] = registered;
+        if (hlsInput && url.startsWith('blob:')) {
+          const {default: Hls} = await import('hls.js');
+          signal.throwIfAborted();
+          if (!Hls.isSupported()) throw Error('Không có bộ đọc HLS.');
+          const stream = new Hls({enableWorker:false, maxBufferLength:8,maxMaxBufferLength:12,backBufferLength:2,
+            startPosition:video.currentTime, loader:desktopHlsLoader(hlsInput)});
+          auxiliaryHls = stream;
+          await waitForVideo(candidate, 'loadeddata', signal, ()=>{
+            stream.attachMedia(candidate);
+            stream.loadSource(hlsInput.url);
+          });
+        } else {
+          if (/^https?:/i.test(url) && !url.startsWith('http://studio-media.localhost/') && mediaSource) {
+            const registered = await vbookRegisterMedia(mediaSource.url, mediaSource.mimeType, mediaSource.headers);
+            [url, proxyKey] = registered;
+          }
+          await waitForVideo(candidate, 'loadeddata', signal, () => { candidate.src = url; });
         }
-        await waitForVideo(candidate, 'loadeddata', signal, () => { candidate.src = url; });
         decoder = candidate;
       } catch {
+        auxiliaryHls?.destroy(); auxiliaryHls = undefined;
         candidate.removeAttribute('src'); candidate.load();
         signal.throwIfAborted();
       }
@@ -198,6 +216,7 @@ export async function readVideoFrames({video, model, book, identity, language, r
       }
     }
   } finally {
+    auxiliaryHls?.destroy();
     if (decoder) { decoder.pause(); decoder.removeAttribute('src'); decoder.load(); }
     if (proxyKey) await vbookReleaseMedia(proxyKey).catch(() => {});
     stop();

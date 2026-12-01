@@ -16,7 +16,11 @@ pub struct Visit {
 fn database(root: &Path) -> Result<Connection, CoreError> {
     let db = Connection::open(root.join("reader-visits.sqlite3"))?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS visits(book TEXT, chapter TEXT, title TEXT, words INTEGER, time INTEGER, position INTEGER, total INTEGER, PRIMARY KEY(book,chapter));
-        CREATE INDEX IF NOT EXISTS latest_visit ON visits(book,time DESC);")?;
+        CREATE INDEX IF NOT EXISTS latest_visit ON visits(book,time DESC);
+        CREATE TABLE IF NOT EXISTS playback_positions(book TEXT, chapter TEXT, permille INTEGER NOT NULL, PRIMARY KEY(book,chapter));
+        CREATE TRIGGER IF NOT EXISTS remove_video_position AFTER DELETE ON visits BEGIN
+            DELETE FROM playback_positions WHERE book=OLD.book AND chapter=OLD.chapter;
+        END;")?;
     Ok(db)
 }
 
@@ -67,6 +71,30 @@ pub fn touch(root: &Path, book: &str, chapter: &str, time: i64) -> Result<(), Co
     Ok(())
 }
 
+pub fn playback_position(root: &Path, book: &str, chapter: &str) -> Result<Option<u16>, CoreError> {
+    Ok(database(root)?
+        .query_row(
+            "SELECT permille FROM playback_positions WHERE book=?1 AND chapter=?2",
+            params![book, chapter],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+pub fn save_playback_position(
+    root: &Path,
+    book: &str,
+    chapter: &str,
+    permille: u16,
+) -> Result<(), CoreError> {
+    database(root)?.execute(
+        "INSERT INTO playback_positions SELECT book,chapter,?3 FROM visits WHERE book=?1 AND chapter=?2
+         ON CONFLICT(book,chapter) DO UPDATE SET permille=excluded.permille",
+        params![book,chapter,permille.min(1000)],
+    )?;
+    Ok(())
+}
+
 pub fn purge(root: &Path, book: &str) -> Result<(), CoreError> {
     if root.join("reader-visits.sqlite3").exists() {
         database(root)?.execute("DELETE FROM visits WHERE book=?1", [book])?;
@@ -100,7 +128,13 @@ mod tests {
         assert_eq!(found["one"].time, 110);
         assert_eq!(found["one"].words, Some(71));
         assert!(!found.contains_key("unread"));
+        save_playback_position(root, "one", "a", 416).unwrap();
+        save_playback_position(root, "one", "b", 1000).unwrap();
+        assert_eq!(playback_position(root, "one", "a").unwrap(), Some(416));
+        assert_eq!(playback_position(root, "one", "b").unwrap(), Some(1000));
         purge(root, "one").unwrap();
+        save_playback_position(root, "one", "a", 50).unwrap();
+        assert_eq!(playback_position(root, "one", "a").unwrap(), None);
         assert!(chapters(root, "one").unwrap().is_empty());
         assert_eq!(chapters(root, "two").unwrap().len(), 1);
     }

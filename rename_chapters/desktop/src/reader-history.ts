@@ -61,8 +61,13 @@ export const readSavedManifest = (entry: OnlineVisit) =>
 export const refreshSavedManifest = (entry: OnlineVisit, manifest: OnlineBookManifest) =>
   invoke<void>('vbook_refresh_saved_manifest', { extension: entry.extension, url: entry.url, manifest });
 
-export function saveReadingScroll(entry: OnlineVisit, scroll: number) {
+export function videoPosition(entry: Pick<OnlineVisit,'extension'|'url'>, chapter: string) {
+  return pending.then(()=>invoke<number | null>('video_position',{book:JSON.stringify([entry.extension,entry.url]),chapter}));
+}
+
+export function saveReadingScroll(entry: OnlineVisit, scroll: number, video = false) {
   const task = pending.then(async () => {
+    if (video) await invoke('video_position',{book:historyKey(entry),chapter:entry.chapterUrl,permille:scroll});
     await invoke<void>('vbook_save_reading_scroll', {
       extension: entry.extension, url: entry.url, chapterUrl: entry.chapterUrl, scroll,
     });

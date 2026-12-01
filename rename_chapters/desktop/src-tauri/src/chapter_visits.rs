@@ -3,6 +3,23 @@ use std::collections::HashMap;
 use tauri::AppHandle;
 
 #[tauri::command]
+pub async fn video_position(
+    app: AppHandle,
+    book: String,
+    chapter: String,
+    permille: Option<u16>,
+) -> Result<Option<u16>, String> {
+    let root = crate::app_storage::root(&app)?;
+    if let Some(value) = permille {
+        chapter_visits::save_playback_position(&root, &book, &chapter, value)
+            .map_err(|e| e.to_string())?;
+        Ok(None)
+    } else {
+        chapter_visits::playback_position(&root, &book, &chapter).map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
 pub async fn record_chapter_visit(
     app: AppHandle,
     book: String,

@@ -7,6 +7,8 @@ export type Prefs = {
   narrationVolume: number;
   narrationVideoGain: number;
   rate: number;
+  resumeVideo: boolean;
+  subtitleTranslation?: import('./reader-translation').ReaderTranslation;
   preload: boolean;
   cacheCaptionData: boolean;
   autoplay: boolean;
@@ -25,6 +27,7 @@ const defaults: Prefs = {
   narrationVideoGain: 0.32,
   rate: 1,
   preload: true,
+  resumeVideo: false,
   cacheCaptionData: false,
   autoplay: true,
   next: true,

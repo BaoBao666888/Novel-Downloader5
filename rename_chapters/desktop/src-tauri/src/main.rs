@@ -975,6 +975,7 @@ fn main() {
             reader_edits::read_vbook_chapter_edit,
             reader_edits::write_vbook_chapter_edit,
             reader_cleanup::clean_reader_text,
+            chapter_visits::video_position,
             chapter_visits::record_chapter_visit,
             chapter_visits::touch_chapter_visit,
             chapter_visits::chapter_visits,

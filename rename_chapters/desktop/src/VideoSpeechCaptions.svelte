@@ -5,7 +5,7 @@
   import type { AppLocale } from './ui-prefs';
   import { listOcrModels, changeOcrModel, type OcrModel } from './ocr-runtime';
   import CaptionRegion from './CaptionRegion.svelte';
-  import { alignCaptions } from './caption-alignment';
+  import { alignCaptions, stitchFrameCaptions } from './caption-alignment';
   import { type FrameRegion, defaultRegion, captionModels, readVideoFrames } from './video-frame-captions';
   import { languageCode } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
@@ -97,7 +97,7 @@
   let pictureTrack: RecognizedSubtitleTrack | undefined;
   function publish() {
     const pictures = [...pictureWindows.values()].flat();
-    onCues?.(alignCaptions(pictures, voiceCues), pictureTrack ?? voiceTrack);
+    onCues?.(alignCaptions(stitchFrameCaptions(pictures, 1 / fps), voiceCues), pictureTrack ?? voiceTrack);
   }
   const modelList = $derived(captionModels(models, language || 'zh', status?.models.some(m => m.id === 'small' && m.fits)));
   const frameModel = $derived(modelList.find(m => m.id === modelId) ?? modelList[0]);
