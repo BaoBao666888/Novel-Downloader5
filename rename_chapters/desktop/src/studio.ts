@@ -1706,7 +1706,7 @@ export const exportVideoSubtitles = (text: string, subtitle: SubtitleBookContext
 export type ReaderAccessStatus = { available: boolean; username: string | null; vip: boolean; downloads: number; subtitles: number; limit: number };
 export const readerAccessStatus = (refresh = false) => invoke<ReaderAccessStatus>('reader_access_status', { refresh });
 export const readerAccessLogin = () => invoke<void>('reader_access_login');
-export type OfflineAsrModel = 'tiny' | 'base' | 'small';
+export type OfflineAsrModel = 'tiny' | 'base' | 'small' | 'sense_voice';
 export type OfflineAsrOption = {
   id: OfflineAsrModel; name: string; installed: boolean; ready: boolean; bytes: number;
   ram_gb: number; logical_cores: number; disk_mb: number; fits: boolean;
@@ -1886,6 +1886,7 @@ export type VBookDetail = {
 };
 
 export type VBookTocItem = {
+  words?: number;
   name: string;
   description?: string;
   url: string;

@@ -11,7 +11,8 @@
   import type { ComicPatch } from './ocr-layout';
   import type { VBookMediaImage } from './studio';
 
-  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, bookKey, images, controls, locale, active = true }: {
+  let { onReady, extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, bookKey, images, controls, locale, active = true }: {
+    onReady?: () => void;
     extensionId: string; chapterUrl: string; chapterTitle: string; bookTitle?: string; bookUrl?: string;
     bookKey: string; images: VBookMediaImage[]; controls: boolean; locale: string; active?: boolean;
   } = $props();
@@ -268,7 +269,7 @@
 {/if}
 <div class="comic-pages" bind:this={shelf} aria-label={images.length + ' trang truyện tranh'}>
   {#each images as image, index}
-    <VBookComicPage bind:this={refs[index]} {extensionId} {chapterUrl} {chapterTitle} {bookTitle} {bookUrl} {image} {controls}
+    <VBookComicPage {onReady} bind:this={refs[index]} {extensionId} {chapterUrl} {chapterTitle} {bookTitle} {bookUrl} {image} {controls}
       page={index + 1} patches={showTranslation ? patches.get(index + 1) : undefined} onTranslate={() => open(index + 1)} onEdit={edit}
       translationStatus={working === index + 1 ? (stage === 'image' ? 'Đang mở ảnh…' : stage === 'translate'
         ? 'Đang dịch…' : 'Đang nhận chữ · ' + percent + '%') : ''}

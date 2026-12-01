@@ -93,6 +93,7 @@ export const vi = {
   'media.asr_model': "Model nhận diện",
   'media.asr_fast': "Nhẹ",
   'media.asr_balanced': "Cân bằng",
+  'media.sense_languages': 'Trung · Quảng Đông · Nhật · Hàn · Anh',
   'media.asr_accurate': "Ưu tiên độ chính xác",
   'media.asr_recommended': "Gợi ý cho máy này",
   'media.asr_hardware': "Khuyên dùng {ram} GB RAM và {cpu} luồng CPU",

@@ -44,7 +44,7 @@ pub(crate) fn status(root: &Path) -> Result<AsrStatus, String> {
                 && memory >= u64::from(item.ram_gb) * 950_000_000,
         }
     }).collect();
-    let recommended = models.iter().rev().find(|model| model.fits).map_or(AsrModel::Tiny, |model| model.id);
+    let recommended = models.iter().rev().find(|model| model.fits && model.id != AsrModel::SenseVoice).map_or(AsrModel::Tiny, |model| model.id);
     let selected = match fs::File::open(folder.join(SETTINGS)) {
         Ok(file) => serde_json::from_reader(file).map_err(|err| err.to_string())?,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -121,7 +121,7 @@ pub(crate) fn decode(
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() && sent.is_ok() => break,
-            Ok(Some(_)) => return Err("Không nhận dạng được âm thanh bằng Whisper.".into()),
+            Ok(Some(_)) => return Err(format!("{} không nhận dạng được âm thanh.", pack.pack.name)),
             Ok(None) if !stopped() && Instant::now() < until => {
                 std::thread::sleep(Duration::from_millis(30))
             }
@@ -137,10 +137,13 @@ pub(crate) fn decode(
             }
         }
     }
-    let result: WhisperResult =
+    let result: RecognitionResult =
         serde_json::from_reader(fs::File::open(output).map_err(|e| e.to_string())?)
             .map_err(|err| err.to_string())?;
     let duration = pcm.len() as f64 / 32_000.0;
+    if model == AsrModel::SenseVoice {
+        return Ok(result.sense_cues(duration));
+    }
     Ok(result
         .segment_texts
         .into_iter()
@@ -160,13 +163,52 @@ pub(crate) fn decode(
 }
 
 #[derive(Deserialize)]
-struct WhisperResult {
+struct RecognitionResult {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    tokens: Vec<String>,
+    #[serde(default)]
+    timestamps: Vec<f64>,
     #[serde(default)]
     segment_texts: Vec<String>,
     #[serde(default)]
     segment_timestamps: Vec<f64>,
     #[serde(default)]
     segment_durations: Vec<f64>,
+}
+
+impl RecognitionResult {
+    fn sense_cues(&self, duration: f64) -> Vec<crate::offline_asr::Cue> {
+        use crate::offline_asr::Cue;
+        let mut cues: Vec<Cue> = Vec::new();
+        let mut text = String::new();
+        let mut start = 0.0;
+        for (i, (token, time)) in self.tokens.iter().zip(&self.timestamps).enumerate() {
+            if token.starts_with("<|") || !time.is_finite() || *time >= duration { continue; }
+            if text.is_empty() { start = time.clamp(0.0, duration); }
+            text.push_str(&token.replace('▁', " "));
+            let next = self.timestamps.get(i + 1).copied().unwrap_or(duration);
+            let last = i + 1 == self.tokens.len().min(self.timestamps.len());
+            if last || text.ends_with(['。', '！', '？', '.', '?', '!']) || next - time > 0.75 || next - start > 4.5 {
+                let end = next.min(time + 0.65).clamp(start, duration);
+                let phrase = text.trim();
+                if !phrase.is_empty() && !phrase.chars().any(char::is_alphanumeric) {
+                    if let Some(previous) = cues.last_mut() {
+                        previous.text.push_str(phrase);
+                        previous.end = previous.end.max(end);
+                    }
+                } else if start < end && !phrase.is_empty() {
+                    cues.push(Cue { start, end, text: phrase.to_owned() });
+                }
+                text.clear();
+            }
+        }
+        if cues.is_empty() && !self.text.trim().is_empty() {
+            cues.push(Cue { start: 0.0, end: duration, text: self.text.trim().to_owned() });
+        }
+        cues
+    }
 }
 
 pub(crate) fn run_worker() -> Option<i32> {
@@ -203,7 +245,7 @@ pub(crate) fn run_worker() -> Option<i32> {
             .collect();
         fs::write(
             output,
-            recognize(&engine, &model, &pack.files, &lang, threads, &samples)?,
+            recognize(&engine, &model, pack, &lang, threads, &samples)?,
         )
         .ok()
     };
@@ -224,6 +266,13 @@ struct Whisper {
 }
 
 #[repr(C)]
+struct SenseVoice {
+    model: *const c_char,
+    language: *const c_char,
+    use_itn: i32,
+}
+
+#[repr(C)]
 struct Model {
     other_encoders: [u64; 5],
     whisper: Whisper,
@@ -232,7 +281,9 @@ struct Model {
     threads: i32,
     debug: i32,
     provider: *const c_char,
-    other_models: [u64; 48],
+    family_options: [u64; 4],
+    sense_voice: SenseVoice,
+    other_models: [u64; 41],
 }
 
 #[repr(C)]
@@ -246,6 +297,7 @@ struct Config {
 }
 
 const _: () = {
+    assert!(std::mem::offset_of!(Model, sense_voice) == 152);
     assert!(size_of::<Model>() == 504);
     assert!(std::mem::offset_of!(Model, tokens) == 96);
     assert!(size_of::<Config>() == 608);
@@ -255,7 +307,7 @@ const _: () = {
 fn recognize(
     engine: &Path,
     model: &Path,
-    files: &[&str; 3],
+    pack: &packs::AsrPack,
     lang: &str,
     threads: i32,
     samples: &[f32],
@@ -313,23 +365,29 @@ fn recognize(
     );
     let model = dunce::simplified(model);
     let path = |name| CString::new(model.join(name).to_str()?).ok();
-    let encoder = path(files[0])?;
-    let decoder = path(files[1])?;
-    let tokens = path(files[2])?;
-    let language = CString::new(lang).ok()?;
+    let files = pack.files;
+    let model_file = path(files[0])?;
+    let tokens = path(files.last()?)?;
+    let sense = pack.model == AsrModel::SenseVoice;
+    let decoder = if sense { None } else { Some(path(files[1])?) };
+    let language = CString::new(if sense && !matches!(lang, "zh" | "en" | "ja" | "ko" | "yue") { "auto" } else { lang }).ok()?;
     // C structures contain only numeric values and nullable pointers.
     let mut config: Config = unsafe { std::mem::zeroed() };
     config.sample_rate = 16_000;
     config.feature_dimension = 80;
-    config.model.whisper = Whisper {
-        encoder: encoder.as_ptr(),
+    if let Some(ref decoder) = decoder {
+        config.model.whisper = Whisper {
+        encoder: model_file.as_ptr(),
         decoder: decoder.as_ptr(),
         language: language.as_ptr(),
         task: c"transcribe".as_ptr(),
         tail_paddings: -1,
         token_timestamps: 0,
         segment_timestamps: 1,
-    };
+        };
+    } else {
+        config.model.sense_voice = SenseVoice { model: model_file.as_ptr(), language: language.as_ptr(), use_itn: 1 };
+    }
     config.model.tokens = tokens.as_ptr();
     config.model.threads = threads;
     config.model.provider = c"cpu".as_ptr();

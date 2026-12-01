@@ -131,11 +131,13 @@ pub enum AsrModel {
     Tiny,
     Base,
     Small,
+    SenseVoice,
 }
 
 impl AsrModel {
     fn cache_version(self) -> &'static str {
         match self {
+            Self::SenseVoice => "sensevoice-int8-1-18s",
             Self::Tiny => "whisper-tiny-int8-1-18s",
             Self::Base => "whisper-base-int8-1-18s",
             Self::Small => "whisper-small-int8-1-18s",
@@ -461,6 +463,23 @@ pub async fn offline_asr_export(
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn save_ocr_caption_window(
+    app: AppHandle, book: SubtitleBookContext, clip: Clip, generation: u64, cues: Vec<Cue>, session: String,
+) -> Result<(), String> {
+    let token = get_session(&app, &session)?;
+    if !clip.track.starts_with("frame-ocr-v1|") || cues.len() > 180 || cues.iter().any(|c|
+        c.text.len() > 8192 || !c.start.is_finite() || !c.end.is_finite() ||
+        c.start < 0.0 || c.end <= c.start || c.end > f64::from(clip.span_seconds())) {
+        return Err("Mốc phụ đề nhận chữ không hợp lệ.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let (slot, label) = cache_slot(&app, &book, &clip)?;
+        if token.load(Ordering::Acquire) { return Err("Đã dừng nhận chữ.".into()); }
+        reader_cache::save_caption(&app, &slot, &label, &cues, generation)
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -241,6 +241,7 @@ fn update_locked(
                 .chain(&state.history)
                 .any(|entry| entry.extension == ext && entry.url == url)
             {
+                crate::chapter_visits::purge(root, &serde_json::to_string(&(&ext, &url))?)?;
                 let _ = fs::remove_file(manifest_path(root, &ext, &url));
             }
         }
@@ -460,6 +461,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let entry = book("Truyện A");
         let toc = vec![VBookTocItem {
+            words: None,
             description: String::new(),
             name: "Chương thử".into(),
             url: "chapter-a".into(),

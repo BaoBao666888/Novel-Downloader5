@@ -25,6 +25,8 @@
   import { observeToast } from './toast-effect.svelte';
   import BookCover from './BookCover.svelte';
   import { longPress } from './long-press';
+  import TocVisit from './TocVisit.svelte';
+  import { chapterVisits, latestVisits, rememberChapter, touchChapter, visitsChanged, type Visit } from './chapter-visits';
   import LibraryBookActions, { type ShelfAction, type ShelfBook } from './LibraryBookActions.svelte';
   import type { ImportSplitDraft } from './split-preferences';
   import LibraryImportReview from './LibraryImportReview.svelte';
@@ -257,6 +259,30 @@
   const clampedShelfPage = $derived(Math.min(shelfPage, shelfPages - 1));
   const shelfWindow = $derived(matchedBooks.slice(clampedShelfPage * shelfPageSize, (clampedShelfPage + 1) * shelfPageSize));
 
+  let sourceIcons = $state.raw(new Map<string, string>());
+  let recentVisits = $state.raw<Record<string, Visit>>({});
+  let tocVisits = $state.raw(new Map<string, Visit>());
+  function visitKey(book: ShelfBook) { return book.type === 'file' ? 'local:' + book.entry.id : historyKey(book.entry); }
+  $effect(() => {
+    $visitsChanged;
+    if (!active) return;
+    const keys = shelfWindow.map(visitKey);
+    let live = true;
+    if (keys.length) void latestVisits(keys).then(rows => { if (live) recentVisits = rows; }).catch(console.error);
+    return () => { live = false; };
+  });
+  $effect(() => {
+    $visitsChanged;
+    if (!tocOpen || selected === null) return;
+    let live = true;
+    tocVisits = new Map();
+    void chapterVisits('local:' + selected).then(rows => { if (live) tocVisits = new Map(rows.map(v => [v.chapter, v])); }).catch(console.error);
+    return () => { live = false; };
+  });
+  function chapterLabel(book: ShelfBook) {
+    const title = recentVisits[visitKey(book)]?.title || (book.type === 'online' ? book.entry.chapter : '');
+    return shelfLabels.get(cardKey(book))?.chapter || title || (book.type === 'file' && book.entry.last_chapter != null ? 'Chương ' + (1 + book.entry.last_chapter) : 'Chưa đọc');
+  }
   let sourceLocales = $state.raw(new Map<string, string>());
   let shelfLabels = $state.raw(new Map<string, ReaderLabels>());
   const shelfItems = $derived(shelfWindow.map(book => ({
@@ -265,7 +291,7 @@
     extension: book.type === 'online' ? book.entry.extension : '',
     language: shelfLanguage(book),
     title: book.entry.title, author: book.entry.profile?.author,
-    chapter: book.type === 'online' ? book.entry.chapter : '',
+    chapter: recentVisits[visitKey(book)]?.title || (book.type === 'online' ? book.entry.chapter : ''),
   })));
   function shelfLanguage(book: ShelfBook) {
     return book.type === 'file' ? sourceLocale(book.entry.profile?.language)
@@ -359,7 +385,10 @@
     if (!active) return;
     let current = true;
     void vbookGetSnapshot().then(snapshot => {
-      if (current) sourceLocales = new Map(snapshot.installed.map(ext => [ext.id, ext.locale]));
+      if (current) {
+        sourceLocales = new Map(snapshot.installed.map(ext => [ext.id, ext.locale]));
+        sourceIcons = new Map(snapshot.installed.map(ext => [ext.id, ext.icon_data_url]));
+      }
     }).catch(() => {});
     return () => { current = false; };
   });
@@ -630,6 +659,8 @@
         const savedRatio =
           savedBook && savedBook.last_chapter === target ? (savedBook.last_read_ratio ?? 0) : 0;
         chapter = await readLibraryChapter(id, target);
+      rememberChapter('local:' + id, String(target), chapter.title, target, chapter.total_chapters,
+        chapter.truncated || chapter.edited ? undefined : chapter.unfiltered_text ?? chapter.text);
 
         persistChapterIndex(id, target);
         restoreScrollRatio(savedRatio);
@@ -664,6 +695,8 @@
     selectionSnapshot = null;
     try {
       chapter = await readLibraryChapter(selected, index);
+      rememberChapter('local:' + selected, String(index), chapter.title, index, chapter.total_chapters,
+        chapter.truncated || chapter.edited ? undefined : chapter.unfiltered_text ?? chapter.text);
 
       readMode = 'chapter';
       persistChapterIndex(selected, index);
@@ -690,6 +723,7 @@
     books = books.map((b) => (b.id === bookId ? { ...b, last_read_ratio: ratio } : b));
     if (progressSaveTimer) clearTimeout(progressSaveTimer);
     progressSaveTimer = setTimeout(() => {
+      touchChapter('local:' + bookId, String(chapIdx));
       void saveLibraryProgress(bookId, chapIdx, ratio).catch(() => {});
     }, 650);
   }
@@ -1255,18 +1289,8 @@
               <div class="book-info">
                 <div class="book-row-top">
                   <span class="book-title reader-card-title" title={label?.title ?? item.title}>{label?.title ?? item.title}</span>
-                  <span class="kind-tag" class:is-zip={book.type === 'online' || book.entry.kind === 'zip'}
-                    class:is-epub={book.type === 'file' && book.entry.kind === 'epub'}
-                    title={book.type === 'online' ? book.entry.source : undefined}>{book.type === 'online' ? book.entry.source || 'Truyện online' : book.entry.kind.toUpperCase()}</span>
                 </div>
-                <div class="book-row-meta">
-                  {#if book.type === 'file'}
-                    <small>{(label?.author ?? authorDisplay(book.entry.profile?.author ?? '')) || (selected === book.entry.id ? 'Đang mở' : book.entry.last_chapter !== undefined ? `Chương ${book.entry.last_chapter + 1}` : 'Chưa đọc')}</small>
-                    {#if book.entry.size}<small class="num-stat">{formatSize(book.entry.size)}</small>{/if}
-                  {:else}
-                    <small>{(label?.author ?? authorDisplay(book.entry.profile?.author ?? '')) || (label?.chapter ?? book.entry.chapter) || book.entry.source}</small>
-                  {/if}
-                </div>
+                <div class="book-row-meta"><small title={chapterLabel(book)}>{chapterLabel(book)}</small></div>
               </div>
             </button>
             <button type="button" class="book-info-trigger shelf-more" aria-haspopup="true" aria-label={`Thao tác với ${item.title}`}
@@ -1392,12 +1416,13 @@
             <li>
               <button
                 type="button"
+                class:visited={tocVisits.has(String(item.index))}
                 class:active={chapter?.index === item.index && readMode === 'chapter'}
                 disabled={pending !== null}
                 onclick={() => openChapter(item.index)}
               >
                 <span class="toc-idx num-stat">{item.index + 1}</span>
-                <span class="toc-name">{readerLabel(item.title)}</span>
+                <span class="toc-name">{readerLabel(item.title)}<TocVisit book={'local:' + selected} chapter={String(item.index)} visit={tocVisits.get(String(item.index))} /></span>
               </button>
             </li>
           {/each}
@@ -1993,7 +2018,7 @@
 
 <LibraryImportReview bind:this={importReview} onSaved={finishImport} onAdvanced={onSplitDraft} />
 
-<LibraryBookActions {onSplit} onRead={(id) => void openBook(id)} bind:this={bookActions} {active} onUpdate={updateShelf}
+<LibraryBookActions {chapterLabel} visitFor={book => recentVisits[visitKey(book)]} iconFor={id => sourceIcons.get(id) ?? ''} {onSplit} onRead={(id) => void openBook(id)} bind:this={bookActions} {active} onUpdate={updateShelf}
   displayTitle={(value, book) => shelfLabels.get(cardKey(book))?.title ?? value}
   displayAuthor={(value, book) => shelfLabels.get(cardKey(book))?.author ?? authorDisplay(value)}
   sourceLanguage={shelfLanguage} onCover={() => { coverRevision += 1; }} onOnline={onOpenOnline} />
@@ -2158,17 +2183,6 @@
     flex-shrink: 0; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700;
     letter-spacing: 0.03em; background: var(--inset); color: var(--muted); border: 1px solid var(--line);
   }
-  .kind-tag.is-zip {
-    background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
-  }
-  .kind-tag.is-epub {
-    background: color-mix(in srgb, #0f766e 12%, var(--inset));
-    color: #0f766e;
-    border-color: color-mix(in srgb, #0f766e 32%, var(--line));
-  }
-  :global([data-theme='dark']) .kind-tag.is-epub {
-    color: #5eead4;
-  }
   .num-stat { font-variant-numeric: tabular-nums; }
   .shelf-empty { padding: 0 16px 16px; color: var(--muted); font-size: 13px; }
 
@@ -2203,6 +2217,8 @@
   .toc-list button:hover:not(:disabled) { background: var(--inset); }
   .toc-list button.active { background: var(--selection); color: var(--accent); font-weight: 600; }
   .toc-idx { color: var(--muted); font-size: 12px; }
+  .visited:not(.active) .toc-name { opacity: .74; }
+  .toc-name :global(small) { display: block; color: var(--muted); font-weight: 400; }
   .toc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .reader-header { min-height: 54px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px clamp(10px, 2.2vw, 22px); background: var(--reader-page); border-bottom: 1px solid var(--reader-rule); }

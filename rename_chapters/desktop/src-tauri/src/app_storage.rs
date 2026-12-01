@@ -24,6 +24,7 @@ pub(crate) const MANAGED: &[&str] = &[
     crate::reader_cleanup::DIRECTORY,
     "vbook-saved",
     "vbook-reading.json",
+    "reader-visits.sqlite3",
     crate::reader_ai::PERMISSIONS_FILE,
     "vbook-reading-books",
     "vbook-reading.lock",

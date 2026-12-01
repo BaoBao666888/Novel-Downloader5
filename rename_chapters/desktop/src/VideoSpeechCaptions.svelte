@@ -3,6 +3,9 @@
   import { listen } from '@tauri-apps/api/event';
   import { translate, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
+  import { listOcrModels, changeOcrModel, type OcrModel } from './ocr-runtime';
+  import { captionModels, readVideoFrames } from './video-frame-captions';
+  import { languageCode } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
   import { offlineAsrCached, offlineAsrDecode, offlineAsrInstall, offlineAsrStatus, offlineAsrStart, offlineAsrStop, offlineAsrWindow,
     type OfflineAsrModel, type OfflineAsrStatus, type RecognizedSubtitleTrack, type SubtitleBookContext } from './studio';
@@ -10,7 +13,12 @@
   import type { SubtitleCue } from './video-subtitles';
   import { readHlsCaptionWindow, type HlsCaptionAudio } from './hls-caption-audio';
 
-  let { source, book, media, conversionKey, captionAudio, trackIdentity = '', hlsTrack = -1, active = true, cache = $bindable(false), locale, manager = false, onEnable, onCues }: {
+  let { source, book, media, conversionKey, captionAudio, filmLanguage = '', hasEmbedded = false, onEmbedded, videoSource, videoIdentity = '', trackIdentity = '', hlsTrack = -1, active = true, cache = $bindable(false), locale, manager = false, onEnable, onCues }: {
+    filmLanguage?: string;
+    hasEmbedded?: boolean;
+    onEmbedded?: () => void;
+    videoIdentity?: string;
+    videoSource?: Playable;
     source?: Playable | null;
     book?: SubtitleBookContext;
     media?: HTMLMediaElement;
@@ -38,8 +46,9 @@
   let status = $state<OfflineAsrStatus>();
   let chosen = $state<OfflineAsrModel>();
   const activeModel = $derived(status?.models.find(model => model.id === status?.selected));
-  const selectedModel = $derived(status?.models.find(model => model.id === (chosen ?? status?.selected)));
-  const tiers = { tiny: 'media.asr_fast', base: 'media.asr_balanced', small: 'media.asr_accurate' } as const;
+  const speechModels = $derived(status?.models.filter(m => manager || m.id !== 'sense_voice' || !speechLanguage || ['zh','en','ja','ko','yue'].includes(speechLanguage)) ?? []);
+  const selectedModel = $derived(speechModels.find(m => m.id === chosen) ?? speechModels.find(m => m.id === status?.selected) ?? speechModels.find(m => m.id === recommendedSpeech) ?? speechModels[0]);
+  const tiers = { tiny: 'media.asr_fast', base: 'media.asr_balanced', small: 'media.asr_accurate', sense_voice: 'media.sense_languages' } as const;
   let enabled = $state(false);
   let installing = $state(false);
   let preparing = $state(false);
@@ -54,9 +63,53 @@
   const estimated = $derived(typical ? Math.max(1, Math.ceil((typical - elapsed) / 1000)) : 0);
   const megabytes = (bytes: number) => (bytes / 1e6).toLocaleString(locale, { maximumFractionDigits: 1 });
   let issue = $state('');
-  let language = $state('');
+  let language = $state(untrack(() => {
+    if (/hant|zh[-_](tw|hk)/i.test(filmLanguage)) return 'zh-hant';
+    const code = languageCode(filmLanguage);
+    return ['vi','en','zh','ja','ko','fr','es','de','th','id'].includes(code) ? code : '';
+  }));
+  const speechLanguage = $derived(language.split('-')[0]);
+  let method = $state<'auto' | 'speech' | 'frame' | 'embedded'>('auto');
+  let models = $state.raw<OcrModel[]>([]);
+  let modelId = $state('');
+  let installingOcr = $state(false);
+  let fallback = $state(false);
+  let frameStatus = $state('');
+  const modelList = $derived(captionModels(models, language || 'zh', status?.models.some(m => m.id === 'small' && m.fits)));
+  const frameModel = $derived(modelList.find(m => m.id === modelId) ?? modelList[0]);
+  const frameCapable = $derived(media instanceof HTMLVideoElement);
+  const useEmbedded = $derived(hasEmbedded && (method === 'auto' || method === 'embedded'));
+  const useFrames = $derived(method === 'frame' || method === 'auto' && startMode === 'current' && !fallback && frameCapable && frameModel?.installed);
+  const ready = $derived(useFrames ? frameCapable && frameModel?.installed : available && activeModel?.ready && selectedModel?.id === activeModel.id);
+  const recommendedSpeech = $derived(['zh','yue','ja','ko'].includes(speechLanguage) && status?.models.some(m => m.id === 'sense_voice' && m.fits) ? 'sense_voice' : status?.recommended);
+  async function installFrameModel() {
+    if (!frameModel || installingOcr) return;
+    const model = frameModel;
+    installingOcr = true;
+    issue = '';
+    try { await changeOcrModel(model.id, true); models = await listOcrModels(); }
+    catch (cause) { issue = String(cause); }
+    finally { installingOcr = false; }
+  }
+  $effect(() => {
+    const video = media;
+    const model = frameModel;
+    if (!enabled || useEmbedded || !cache || !active || !useFrames || !(video instanceof HTMLVideoElement) || !model?.installed || !book) return;
+    const controller = new AbortController();
+    const automatic = method === 'auto';
+    const canUseSpeech = activeModel?.ready && selectedModel?.id === activeModel.id && available;
+    const sourceId = videoIdentity || trackIdentity;
+    void readVideoFrames({ video, model, book, language: speechLanguage, identity: sourceId, mediaSource: videoSource,
+      live: captionAudio?.live === true || video.duration === Infinity, auto: automatic, signal: controller.signal,
+      publish: (cues, track) => onCues?.(cues, track), status: value => { frameStatus = value; } }).catch(cause => {
+        if (controller.signal.aborted) return;
+        if (automatic && canUseSpeech) { fallback = true; frameStatus = 'Đã chuyển sang nhận giọng nói'; }
+        else { switchOn(false); issue = String(cause); }
+      });
+    return () => { controller.abort(); onCues?.([]); };
+  });
   const languages = [
-    ['vi', 'Tiếng Việt'], ['en', 'English'], ['zh', '中文'], ['ja', '日本語'],
+    ['vi', 'Tiếng Việt'], ['en', 'English'], ['zh', '中文 · 简体'], ['zh-hant', '中文 · 繁體'], ['yue', '粵語 · Quảng Đông'], ['ja', '日本語'],
     ['ko', '한국어'], ['fr', 'Français'], ['es', 'Español'], ['de', 'Deutsch'],
     ['th', 'ไทย'], ['id', 'Bahasa Indonesia'],
   ];
@@ -66,9 +119,10 @@
     const refresh = () => void offlineAsrStatus().then(found => { if (live) status = found; })
       .catch(cause => { if (live) issue = String(cause); });
     refresh();
+    if (!manager) void listOcrModels().then(found => { if (live) models = found; }).catch(cause => { if (live) issue = String(cause); });
     const changes = listen('offline-asr-changed', refresh);
     const progress = listen<{ id: string; bytes: number; total: number }>('offline-tts-progress', ({ payload }) => {
-      if (live && installing && (payload.id === 'sherpa-1.12.40' || payload.id === `whisper-${selectedModel?.id}-int8`)) {
+      if (live && installing && (payload.id === 'sherpa-1.12.40' || payload.id === (selectedModel?.id === 'sense_voice' ? 'sensevoice-int8' : `whisper-${selectedModel?.id}-int8`))) {
         download = payload;
       }
     });
@@ -93,6 +147,7 @@
 
   function switchOn(checked: boolean) {
     if (checked) requestedStart = startMode === 'current' ? Math.max(0, media?.currentTime || 0) : 0;
+    if (checked) { fallback = false; issue = ''; frameStatus = ''; }
     enabled = checked;
     onEnable?.(checked);
   }
@@ -101,7 +156,7 @@
     const video = media;
     const track = source;
     const context = book;
-    const from = language;
+    const from = speechLanguage;
     const selected = activeModel;
     const converted = conversionKey;
     const stream = hls && !converted;
@@ -109,7 +164,7 @@
     const audioTrack = hlsTrack;
     const tapped = captionAudio;
     const chosenStart = requestedStart;
-    if (!active || !enabled || !cache || !video || !available || !track || !context || !selected?.ready) return;
+    if (useEmbedded || useFrames || !active || !enabled || !cache || !video || !available || !track || !context || !selected?.ready) return;
     const model = selected.id;
     let open = true;
     const fetches = new AbortController();
@@ -247,21 +302,50 @@
   });
 
   $effect(() => {
-    if (enabled && (!cache || !available || !activeModel?.ready)) untrack(() => switchOn(false));
+    if (useEmbedded && enabled) { untrack(() => { switchOn(false); onEmbedded?.(); }); return; }
+    if (!hasEmbedded && method === 'embedded') method = 'auto';
+    if (enabled && (!cache || !ready)) untrack(() => switchOn(false));
   });
 </script>
 
 <section class="speech-captions" aria-label={t('media.asr_title')}>
   <h3>{t('media.asr_title')}</h3>
-  {#if !manager && (!available || !book)}
+  {#if !manager && ((!available && !frameCapable) || !book)}
     <small>{t('media.asr_direct_only')}</small>
   {:else if status?.supported}
-    {#if manager && selectedModel}
+    {#if !manager}
+      <div class="model-fields">
+        <label>Ngôn ngữ phim
+          <select bind:value={language} disabled={enabled || installingOcr}>
+            <option value="">{t('media.lang_auto')}</option>
+            {#each languages as [code, name]}<option value={code}>{name}</option>{/each}
+          </select>
+        </label>
+        <label>Nhận phụ đề từ
+          <select bind:value={method} disabled={enabled || installingOcr}>
+            <option value="auto">Tự động</option>{#if hasEmbedded}<option value="embedded">Phụ đề có sẵn</option>{/if}<option value="frame">Chữ trên video</option><option value="speech">Giọng nói</option>
+          </select>
+        </label>
+      </div>
+      {#if !useEmbedded && method !== 'speech' && modelList.length}
+        <label>Model đọc chữ
+          <select value={frameModel?.id} disabled={enabled || installingOcr} onchange={e => modelId = e.currentTarget.value}>
+            {#each modelList as m}<option value={m.id}>{m.name} · {m.label}{m.installed ? ' ✓' : ''}</option>{/each}
+          </select>
+        </label>
+        {#if frameModel && !frameModel.installed}
+          <button class="button subtle icon-label" disabled={enabled || installingOcr} onclick={installFrameModel}>
+            <StudioIcon name="download" size={16}/>{installingOcr ? 'Đang tải…' : 'Tải ' + frameModel.name + ' · ' + megabytes(frameModel.download_bytes || frameModel.bytes) + ' MB'}
+          </button>
+        {/if}
+      {/if}
+    {/if}
+    {#if selectedModel && (manager || !useEmbedded && method !== 'frame')}
       <div class="model-fields">
         <label>{t('media.asr_model')}
-          <select value={selectedModel.id} disabled={installing} onchange={event => { chosen = event.currentTarget.value as OfflineAsrModel; issue = ''; }}>
-            {#each status.models as model (model.id)}
-              <option value={model.id}>{model.name} · {t(tiers[model.id])}{model.id === status.recommended ? ' · ' + t('media.asr_recommended') : ''}</option>
+          <select value={selectedModel.id} disabled={installing || enabled} onchange={event => { chosen = event.currentTarget.value as OfflineAsrModel; issue = ''; }}>
+            {#each speechModels as model (model.id)}
+              <option value={model.id}>{model.name} · {t(tiers[model.id])}{model.id === recommendedSpeech ? ' · ' + t('media.asr_recommended') : ''}</option>
             {/each}
           </select>
         </label>
@@ -272,23 +356,26 @@
         </div>
       </div>
     {/if}
-    {#if !manager}
+    {#if useEmbedded}
+      <button class="button subtle icon-label" onclick={() => onEmbedded?.()}><StudioIcon name="check" size={16}/> Dùng phụ đề có sẵn</button>
+    {:else if !manager}
       <label>{t('media.asr_start')}
-        <select bind:value={startMode} disabled={enabled}>
+        <select value={method === 'frame' ? 'current' : startMode} onchange={e => startMode = e.currentTarget.value as typeof startMode} disabled={enabled || method === 'frame'}>
           <option value="current">{t('media.asr_start_current')}</option>
           <option value="beginning">{t('media.asr_start_beginning')}</option>
         </select>
       </label>
       <label class="speech-toggle"><input type="checkbox" class="preference-switch" role="switch" bind:checked={cache} /> {t('media.asr_cache')}</label>
       <label class="speech-toggle">
-        <input type="checkbox" class="preference-switch" role="switch" checked={enabled} disabled={!cache || !activeModel?.ready}
+        <input type="checkbox" class="preference-switch" role="switch" checked={enabled} disabled={!cache || !ready || installing || installingOcr}
           onchange={event => switchOn(event.currentTarget.checked)} /> {t('media.asr_enable')}
       </label>
-      {#if activeModel?.ready}<small>{activeModel.name} · {t(tiers[activeModel.id])}</small>{/if}
+      <small class="job-status" aria-live="polite">{enabled ? frameStatus || activeModel?.name || '' : ''}</small>
     {/if}
-    {#if !manager && !cache}
+    {#if !useEmbedded && !manager && !cache}
       <small>{t('media.asr_needs_cache')}</small>
-    {:else if selectedModel && (!selectedModel.ready || selectedModel.id !== status.selected)}
+    {/if}
+    {#if !useEmbedded && method !== 'frame' && selectedModel && (!selectedModel.ready || selectedModel.id !== status.selected)}
       <button class="button subtle icon-label" type="button" disabled={installing} onclick={install}>
         <StudioIcon name={selectedModel.bytes ? 'download' : 'check'} size={17} />
         {installing ? t('media.asr_installing') : selectedModel.bytes ? t('media.asr_download', { name: selectedModel.name, size: megabytes(selectedModel.bytes) }) : t('media.asr_apply')}
@@ -301,13 +388,7 @@
       {/if}
     {:else if manager && activeModel?.ready}
       <small>{t('media.asr_ready', { name: activeModel.name })}</small>
-    {:else if enabled}
-      <label>{t('media.source_lang')}
-        <select bind:value={language}>
-          <option value="">{t('media.lang_auto')}</option>
-          {#each languages as [code, name]}<option value={code}>{name}</option>{/each}
-        </select>
-      </label>
+    {:else if enabled && !useFrames}
       {#if total}
         <div class="progress-row">
           <small>{t('media.asr_segments', { count: finished, total })}</small>
@@ -330,6 +411,7 @@
 
 <style>
   .speech-captions { display: grid; grid-column: 1 / -1; gap: 8px; }
+  .job-status { min-height: 1.3em; }
   .speech-captions h3 { margin: 4px 0; }
   .model-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px 14px; }
   .model-fields label, .model-facts { display: grid; align-content: center; gap: 5px; }

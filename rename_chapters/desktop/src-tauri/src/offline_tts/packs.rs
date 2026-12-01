@@ -39,7 +39,7 @@ pub(super) const RUNTIME: Pack = Pack {
 pub(super) struct AsrPack {
     pub model: AsrModel,
     pub pack: Pack,
-    pub files: [&'static str; 3],
+    pub files: &'static [&'static str],
     pub ram_gb: u8,
     pub logical_cores: usize,
     pub disk_mb: u16,
@@ -52,7 +52,7 @@ impl AsrPack {
     }
 }
 
-pub(super) const ASR_MODELS: [AsrPack; 3] = [
+pub(super) const ASR_MODELS: [AsrPack; 4] = [
     AsrPack {
         model: AsrModel::Tiny,
         pack: Pack {
@@ -64,7 +64,7 @@ pub(super) const ASR_MODELS: [AsrPack; 3] = [
             bytes: 116_204_861,
             sha256: "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
         },
-        files: ["tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt"],
+        files: &["tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt"],
         ram_gb: 4,
         logical_cores: 2,
         disk_mb: 260,
@@ -81,7 +81,7 @@ pub(super) const ASR_MODELS: [AsrPack; 3] = [
             bytes: 207_557_382,
             sha256: "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de",
         },
-        files: ["base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"],
+        files: &["base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"],
         ram_gb: 8,
         logical_cores: 4,
         disk_mb: 450,
@@ -98,11 +98,28 @@ pub(super) const ASR_MODELS: [AsrPack; 3] = [
             bytes: 639_387_718,
             sha256: "486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6",
         },
-        files: ["small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"],
+        files: &["small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"],
         ram_gb: 16,
         logical_cores: 6,
         disk_mb: 1200,
         timeout_secs: 155,
+    },
+    AsrPack {
+        model: AsrModel::SenseVoice,
+        pack: Pack {
+            id: "sensevoice-int8",
+            name: "SenseVoice Small INT8",
+            language: "zh,en,ja,ko,yue",
+            model_file: "",
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+            bytes: 163_002_883,
+            sha256: "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
+        },
+        files: &["model.int8.onnx", "tokens.txt"],
+        ram_gb: 4,
+        logical_cores: 2,
+        disk_mb: 450,
+        timeout_secs: 70,
     },
 ];
 
@@ -111,6 +128,7 @@ pub(super) fn asr(model: AsrModel) -> &'static AsrPack {
         AsrModel::Tiny => &ASR_MODELS[0],
         AsrModel::Base => &ASR_MODELS[1],
         AsrModel::Small => &ASR_MODELS[2],
+        AsrModel::SenseVoice => &ASR_MODELS[3],
     }
 }
 

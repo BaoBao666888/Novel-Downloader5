@@ -218,6 +218,7 @@ pub(crate) fn purge_library_book(
     )?;
     crate::quick_translate::purge_book(app, &format!("local:{id}"))?;
     crate::reader_cleanup::purge(app, &format!("local:{id}"))?;
+    novel_studio_core::chapter_visits::purge(&crate::app_storage::root(app)?, &format!("local:{id}"))?;
     library::Library::new(directory).remove_storage_book(id)?;
     let _ = app.emit("novel-studio-book-purged", format!("local:{id}"));
     if let Ok(mut cache) = app.state::<Mutex<library::ReadCache>>().lock() {

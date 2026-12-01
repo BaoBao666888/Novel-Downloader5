@@ -34,6 +34,7 @@ mod reader_ai;
 mod reader_cache;
 mod reader_access;
 mod reader_cleanup;
+mod chapter_visits;
 mod reader_edits;
 mod reader_export;
 mod reader_web;
@@ -974,6 +975,11 @@ fn main() {
             reader_edits::read_vbook_chapter_edit,
             reader_edits::write_vbook_chapter_edit,
             reader_cleanup::clean_reader_text,
+            chapter_visits::record_chapter_visit,
+            chapter_visits::touch_chapter_visit,
+            chapter_visits::chapter_visits,
+            chapter_visits::toc_source_text,
+            chapter_visits::latest_chapter_visits,
             reader_cleanup::get_reader_cleanup,
             reader_cleanup::update_reader_cleanup,
             library_commands::library_stats,
@@ -1174,6 +1180,7 @@ fn main() {
             reader_access::reader_access_login,
             offline_asr::offline_asr_status,
             offline_asr::offline_asr_install,
+            offline_asr::save_ocr_caption_window,
             offline_asr::offline_asr_cached,
             offline_asr::offline_asr_export,
             offline_asr::offline_asr_decode,

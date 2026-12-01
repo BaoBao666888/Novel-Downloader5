@@ -26,7 +26,8 @@
   import { onMount, tick } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
-  let { extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true, patches = [], onTranslate, onEdit, translationStatus = '', translationError, onRetryTranslation }: {
+  let { onReady, extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true, patches = [], onTranslate, onEdit, translationStatus = '', translationError, onRetryTranslation }: {
+    onReady?: () => void;
     extensionId: string;
     chapterUrl: string;
     chapterTitle: string;
@@ -133,6 +134,7 @@
         measuredRatio = `${decoded.naturalWidth} / ${decoded.naturalHeight}`;
         clearTimeout(placeholderTimer);
         shown = true;
+        onReady?.();
       }
     } catch (cause) {
       if (active) { failure = String(cause); showPlaceholder = true; }

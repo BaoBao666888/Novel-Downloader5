@@ -72,6 +72,8 @@ pub struct VBookDetail {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VBookTocItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<u32>,
     pub name: String,
     #[serde(default)]
     pub description: String,
@@ -1081,6 +1083,10 @@ impl<'a> VBookRunnerService<'a> {
                     resolve_relative_url(&host, &raw_ch_url)
                 };
                 items.push(VBookTocItem {
+                    words: ["words", "word_count", "wordCount"].iter().find_map(|key| {
+                        let value = obj.get(*key)?;
+                        value.as_u64().and_then(|n| u32::try_from(n).ok()).or_else(|| value.as_str()?.parse().ok())
+                    }),
                     name,
                     description: html_to_plain_text(&read_str_any(obj, &["description"])),
                     url: ch_url,

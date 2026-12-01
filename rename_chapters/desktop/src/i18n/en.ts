@@ -95,6 +95,7 @@ export const en: Record<I18nKey, string> = {
   'media.asr_model': "Recognition model",
   'media.asr_fast': "Light",
   'media.asr_balanced': "Balanced",
+  'media.sense_languages': 'Chinese · Cantonese · Japanese · Korean · English',
   'media.asr_accurate': "Higher accuracy",
   'media.asr_recommended': "Suggested for this device",
   'media.asr_hardware': "Suggested {ram} GB RAM and {cpu} logical CPU cores",

@@ -4,6 +4,7 @@ pub mod document_export;
 pub mod first_line;
 pub mod legacy_reader;
 pub mod library;
+pub mod chapter_visits;
 pub mod merge;
 mod names;
 mod python;

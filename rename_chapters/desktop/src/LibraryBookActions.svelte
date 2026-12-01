@@ -7,21 +7,26 @@
 </script>
 
 <script lang="ts">
+  import ExtensionAvatar from './ExtensionAvatar.svelte';
+  import { readTime, type Visit } from './chapter-visits';
   import BookLanguageField from './BookLanguageField.svelte';
   import ReaderExportDialog from './ReaderExportDialog.svelte';
   import BookCover from './BookCover.svelte';
   import { tick } from 'svelte';
   import { authorDisplay, readerTranslations, storedTranslation, translateReaderAuthors, translateReaderValues } from './reader-translation';
   import { readerBehavior } from './reader-behavior';
-  import { editSavedVBook, removeVBookReading } from './reader-history';
+  import { editSavedVBook, removeVBookReading, readSavedManifest } from './reader-history';
   import {
     EMPTY_BOOK_PROFILE, chooseLibraryCover, getReaderWebStatus, libraryDeleteBook,
     libraryExportFile, librarySaveProfile, libraryCover, listLibraryChapters, libraryBookLanguage, type BookProfile,
   } from './studio';
   import { toast } from './toasts';
 
-  let { active, onUpdate, onCover, onOnline, onSplit, onRead, displayTitle, displayAuthor, sourceLanguage }: {
+  let { active, onUpdate, onCover, onOnline, onSplit, onRead, displayTitle, displayAuthor, sourceLanguage, chapterLabel, iconFor, visitFor }: {
     active: boolean;
+    chapterLabel: (book: ShelfBook) => string;
+    iconFor: (id: string) => string;
+    visitFor: (book: ShelfBook) => Visit | undefined;
     displayTitle: (value: string, book: ShelfBook) => string;
     displayAuthor: (value: string, book: ShelfBook) => string;
     sourceLanguage: (book: ShelfBook) => string;
@@ -38,6 +43,11 @@
   let selected = $state<ShelfBook | null>(null);
   let scopedDisplay = $state<{ title?: string; author?: string }>();
   const bookName = $derived(selected ? scopedDisplay?.title ?? displayTitle(selected.entry.title, selected) : '');
+  let previousPosition = $state<{ position: number; total: number; title: string }>();
+  const visit = $derived(selected ? visitFor(selected) : undefined);
+  const fraction = $derived(selected?.type === 'online' ? (selected.entry.scrollPermille ?? 0) / 1000 : selected?.entry.last_read_ratio ?? 0);
+  const position = $derived(visit ?? previousPosition);
+  const percent = $derived(position?.total ? (100 * (position.position + Math.min(1, Math.max(0, fraction))) / position.total).toFixed(2) : '');
   const authorName = $derived(selected ? scopedDisplay?.author ?? displayAuthor(selected.entry.profile?.author ?? '', selected) : '');
   $effect(() => {
     const book = selected;
@@ -78,6 +88,21 @@
     event.preventDefault();
     if (busy || !menu) return;
     selected = book;
+    previousPosition = undefined;
+    if (!visitFor(book)) {
+      if (book.type === 'file' && book.entry.last_chapter != null) {
+        const index = book.entry.last_chapter;
+        void listLibraryChapters(book.entry.id).then(({ chapters }) => {
+          if (selected === book && chapters[index]) previousPosition = { position: index, total: chapters.length, title: chapters[index].title };
+        }).catch(() => {});
+      } else if (book.type === 'online' && book.entry.chapterUrl) {
+        void readSavedManifest(book.entry).then(manifest => {
+          const items = manifest?.toc?.filter(item => item.url && item.item_type !== 'section') ?? [];
+          const index = items.findIndex(item => item.url === book.entry.chapterUrl);
+          if (selected === book && index >= 0) previousPosition = { position: index, total: items.length, title: book.entry.chapter || items[index].name };
+        }).catch(() => {});
+      }
+    }
     trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     const rect = trigger?.getBoundingClientRect();
     const horizontal = event.type === 'contextmenu' ? event.clientX : rect?.right ?? event.clientX;
@@ -221,6 +246,10 @@
         {#if selected.entry.profile?.author}<span>{authorName}</span>{/if}
       </div>
     </div>
+    {#if selected.type === 'online'}
+      <div class="menu-source"><ExtensionAvatar url={iconFor(selected.entry.extension)} initials={selected.entry.source.slice(0, 1)} />{selected.entry.source}</div>
+    {/if}
+    <div class="menu-progress">{selected.type === 'file' && previousPosition && !visit ? previousPosition.title : chapterLabel(selected)}{percent ? ' · ' + percent + '%' : ''}{visit ? ' · ' + readTime(visit.time) : ''}</div>
   {/if}
   {#if selected?.type === 'online'}
     <button role="menuitem" type="button" onclick={() => withBook(async book => {
@@ -276,6 +305,10 @@
 </dialog>
 
 <style>
+  .menu-source, .menu-progress { margin: 4px 8px; color: var(--muted); font-size: .85em; overflow-wrap: anywhere; }
+  .menu-source { display: flex; align-items: center; gap: 6px; }
+  .menu-source :global(.ext-avatar) { width: 20px; height: 20px; flex-basis: 20px; }
+
   .menu-book { display: grid; grid-template-columns: 35px minmax(0,1fr); gap: 9px; align-items: start;
     padding: 7px 6px 10px; margin-bottom: 3px; border-bottom: 1px solid var(--line); }
   .book-identity { display: grid; gap: 3px; overflow-wrap: anywhere; line-height: 1.3; max-height: 7.5em; overflow: auto; }

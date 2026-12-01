@@ -360,8 +360,27 @@ pub fn handle(
     request: Request<Vec<u8>>,
     responder: UriSchemeResponder,
 ) {
+    let origin = request.headers().get(header::ORIGIN).filter(|value| {
+        matches!(value.to_str().unwrap_or(""), "http://tauri.localhost" | "https://tauri.localhost" | "tauri://localhost")
+    }).cloned();
+    let preflight = origin.is_some() && request.method() == http::Method::OPTIONS;
+    let respond = move |mut data: Response<Vec<u8>>| {
+        if let Some(origin) = origin {
+            data.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+            data.headers_mut().insert(header::VARY, http::HeaderValue::from_static("Origin"));
+            if preflight {
+                data.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_METHODS, http::HeaderValue::from_static("GET"));
+                data.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_HEADERS, http::HeaderValue::from_static("Range"));
+            }
+        }
+        responder.respond(data);
+    };
+    if preflight {
+        respond(response(StatusCode::NO_CONTENT));
+        return;
+    }
     if request.method() != http::Method::GET {
-        responder.respond(response(StatusCode::METHOD_NOT_ALLOWED));
+        respond(response(StatusCode::METHOD_NOT_ALLOWED));
         return;
     }
     let key = request.uri().path().trim_start_matches('/');
@@ -376,7 +395,7 @@ pub fn handle(
                 || response(StatusCode::NOT_FOUND),
                 |path| read_local(&path, range.as_deref()),
             );
-            responder.respond(data);
+            respond(data);
         });
         return;
     }
@@ -392,7 +411,7 @@ pub fn handle(
             Some(track.clone())
         });
     let Some(track) = track else {
-        responder.respond(response(StatusCode::NOT_FOUND));
+        respond(response(StatusCode::NOT_FOUND));
         return;
     };
     let Some((range, parsed_range)) = upstream_range(
@@ -401,14 +420,14 @@ pub fn handle(
             .get(header::RANGE)
             .and_then(|header| header.to_str().ok()),
     ) else {
-        responder.respond(response(StatusCode::RANGE_NOT_SATISFIABLE));
+        respond(response(StatusCode::RANGE_NOT_SATISFIABLE));
         return;
     };
     tauri::async_runtime::spawn_blocking(move || {
         let Ok(reply) =
             crate::winhttp_transport::read_vbook_media_range(&track.url, track.headers, &range)
         else {
-            responder.respond(response(StatusCode::BAD_GATEWAY));
+            respond(response(StatusCode::BAD_GATEWAY));
             return;
         };
         let mime = infer_media_mime(
@@ -426,7 +445,7 @@ pub fn handle(
             match slice_full_body_for_range(reply.body, parsed) {
                 Ok(sliced) => sliced,
                 Err(code) => {
-                    responder.respond(response(code));
+                    respond(response(code));
                     return;
                 }
             }
@@ -443,7 +462,7 @@ pub fn handle(
         if let Some(range) = content_range {
             builder = builder.header(header::CONTENT_RANGE, range);
         }
-        responder.respond(
+        respond(
             builder
                 .body(body)
                 .unwrap_or_else(|_| response(StatusCode::BAD_GATEWAY)),

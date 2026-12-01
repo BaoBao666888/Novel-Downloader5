@@ -35,7 +35,7 @@
   import ReaderHistory from './ReaderHistory.svelte';
   import type { ShelfAction, ShelfTransfer } from './LibraryBookActions.svelte';
   import {
-    readSavedManifest, refreshSavedManifest, refreshVBookReading, rememberReading, removeVBookReading,
+    historyKey, readSavedManifest, refreshSavedManifest, refreshVBookReading, rememberReading, removeVBookReading,
     saveReadingScroll, saveVBookReading, vbookReading, type OnlineBookManifest, type OnlineVisit,
   } from './reader-history';
   import { toast } from './toasts';
@@ -50,6 +50,8 @@
   import VBookPlayback from './VBookPlayback.svelte';
   import { danmakuSources } from './vbook-danmaku';
   import { declaredAudio, isHls, makePlayable, mediaUrl, subtitleHeaders, webviewPayload, type Playable } from './vbook-playback';
+  import TocVisit from './TocVisit.svelte';
+  import { chapterVisits, rememberChapter, touchChapter, visitsChanged, type Visit } from './chapter-visits';
   import VBookComicReader from './VBookComicReader.svelte';
   import { extensionsForUrl } from './vbook-url';
   import {
@@ -1901,7 +1903,10 @@
     clearTimeout(readingScrollTimer);
     const position = pendingScroll;
     pendingScroll = undefined;
-    if (position) void saveReadingScroll(position.entry, position.scroll).catch(cause => toast('error', String(cause)));
+    if (position) {
+      touchChapter(historyKey(position.entry), position.entry.chapterUrl);
+      void saveReadingScroll(position.entry, position.scroll).catch(cause => toast('error', String(cause)));
+    }
   }
 
   function trackReadingScroll(event: Event) {
@@ -2231,6 +2236,29 @@
     return savedBookUrl || exploreDetail?.url || bookAddress || chapterUrl;
   }
 
+  let recordedChapter = '';
+  let tocVisits = $state.raw(new Map<string, Visit>());
+  $effect(() => {
+    $visitsChanged;
+    if (!chapterTocOpen) return;
+    const key = quickBookKey();
+    let live = true;
+    tocVisits = new Map();
+    void chapterVisits(key).then(rows => { if (live) tocVisits = new Map(rows.map(v => [v.chapter, v])); }).catch(console.error);
+    return () => { live = false; };
+  });
+  function chapterReady(raw?: string) {
+    const book = quickBookKey();
+    if (!book || !chapterUrl || chapterError || readerPage !== 'chapter') return;
+    const key = JSON.stringify([book, chapterUrl]);
+    if (recordedChapter === key) return;
+    recordedChapter = key;
+    const title = currentChapterRow().name || exploreChapTitle || (exploreChap?.kind === 'novel' ? exploreChap.title : '');
+    recordOnline(chapterUrl, title);
+    const saved = $vbookReading?.saved.some(item => item.extension === exploreTarget?.id && item.url === currentBookUrl());
+    if (!saved && (exploreTarget?.config_schema.ignore === true || [true, 'true'].includes(exploreTarget?.user_config.ignore as boolean | string))) return;
+    rememberChapter(book, chapterUrl, title, Math.max(0, chapterPosition), readable.length, raw);
+  }
   function currentChapterRow(): VBookTocItem {
     return readable[chapterPosition] ?? {
       name: exploreChapTitle, url: chapterUrl, host: '', pay: false, item_type: 'chapter', index: openedChapter ?? 0,
@@ -2274,6 +2302,7 @@
       else showReaderPage('chapter');
       return;
     }
+    recordedChapter = '';
     parkPlayer();
     flushReadingScroll();
     restoringScroll = true;
@@ -2322,7 +2351,7 @@
         unfilteredChapter = exploreChap.text;
         exploreChap = { ...exploreChap, text: await cleanReaderText(quickBookKey(), unfilteredChapter) };
       }
-      recordOnline(entry.url, entry.name || (exploreChap.kind === 'novel' ? exploreChap.title : ''), hint);
+      if (exploreChap.kind === 'novel' && unfilteredChapter.trim()) chapterReady(edit ? undefined : unfilteredChapter);
       if ($readerBehavior.quickTranslation) void showQuickTranslation(exploreChap);
       await revealChapter();
       if (readingBody) {
@@ -2541,9 +2570,28 @@
     else toast('error', message);
   }
 
+  function mediaChapterReady() {
+    if (!frame) return;
+    if (attached && exploreTarget && frame.key === frameKey(exploreTarget.id, currentBookUrl(), chapterUrl)) {
+      chapterReady();
+      return;
+    }
+    const { visit, extension, episodes } = frame;
+    const book = historyKey(visit);
+    const key = JSON.stringify([book, visit.chapterUrl]);
+    if (recordedChapter === key) return;
+    recordedChapter = key;
+    const keep = extension.config_schema.ignore !== true && ![true, 'true'].includes(extension.user_config.ignore as boolean | string);
+    void rememberReading(visit, keep).catch(cause => toast('error', String(cause)));
+    if (keep || $vbookReading?.saved.some(entry => historyKey(entry) === book)) {
+      rememberChapter(book, visit.chapterUrl, visit.chapter, Math.max(0, episodes.findIndex(row => row.url === visit.chapterUrl)), episodes.length);
+    }
+  }
+
   function frameProgress(permille: number) {
     if (!frame) return;
     const clamped = Math.round(Math.max(0, Math.min(1000, permille)));
+    if (mediaPlaying) touchChapter(historyKey(frame.visit), frame.visit.chapterUrl);
     void saveReadingScroll(frame.visit, clamped).catch(cause => toast('error', String(cause)));
   }
 
@@ -2597,8 +2645,7 @@
       };
       frame = next;
       if (sameReader) useMediaEpisode(next, row);
-      const ignoreHistory = extension.config_schema.ignore === true || [true, 'true'].includes(extension.user_config.ignore as boolean | string);
-      void rememberReading(entry, !ignoreHistory).catch(cause => toast('error', String(cause)));
+
     } catch (cause) {
       if (frame === prior) toast('error', String(cause));
     } finally {
@@ -2814,7 +2861,7 @@
   {#if frame}
     <div class="online-media-mount" class:fill-video={frame.props.kind !== 'audio'} bind:this={mount}>
       <VBookPlayback {...frame.props} bind:this={playback} active={attached}
-        onPlayingChange={value => { mediaPlaying = value; }} onPipChange={pipChanged}
+        onPlayingChange={value => { mediaPlaying = value; }} onMediaReady={mediaChapterReady} onPipChange={pipChanged}
         onMinimizeAudio={() => { audioReduced = true; }} onProgress={frameProgress} />
     </div>
   {/if}
@@ -3554,12 +3601,14 @@
         <li class="toc-volume-label downloadable-toc-row"><strong>{displayed(section.name)}</strong>{@render volumeDownload(section)}</li>
       {/if}
       <li class="downloadable-toc-row">
-        <button type="button" class="explore-item-btn" aria-current={openedChapter === chapter.index ? 'true' : undefined}
+        <button type="button" class="explore-item-btn" class:visited={tocVisits.has(chapter.url)} aria-current={openedChapter === chapter.index ? 'true' : undefined}
           disabled={!chapter.url}
           onclick={() => { chapterToc.close(); if (exploreChap?.kind === 'media_tracks') playEpisode(chapter); else void openExploreChap(chapter); }}>
           {#if titlePositions.has(chapter.index)}<small>{titlePositions.get(chapter.index)}</small>{/if}
           <span class="toc-chapter-text">
             <strong title={displayed(chapter.name)}>{displayed(chapter.name)}</strong>
+            {#if chapterTocOpen}<TocVisit book={quickBookKey()} chapter={chapter.url} kind={exploreDetail?.detail_type || exploreTarget?.ext_type}
+              visit={tocVisits.get(chapter.url)} declared={chapter.words} />{/if}
             {#if chapter.description}<small class="toc-description" title={displayed(chapter.description)}>{displayed(chapter.description)}</small>{/if}
           </span>
           {#if chapter.pay}<small class="chapter-vip" aria-label="Chương VIP" title="Chương VIP"><StudioIcon name="crown" size={15} /></small>{/if}
@@ -4190,7 +4239,7 @@
             </article>
           {:else if exploreChap.kind === 'comic'}
             {#key chapterUrl}
-              <VBookComicReader bind:this={comicReader} {active} extensionId={exploreTarget.id} {chapterUrl} {chapterTitle} bookTitle={exploreDetail?.name}
+              <VBookComicReader onReady={() => chapterReady()} bind:this={comicReader} {active} extensionId={exploreTarget.id} {chapterUrl} {chapterTitle} bookTitle={exploreDetail?.name}
                 bookUrl={currentBookUrl()} bookKey={quickBookKey()} locale={exploreTarget.locale} images={exploreChap.images}
                 controls={!fullscreen.enabled || fullscreen.controls} />
             {/key}
@@ -4353,6 +4402,7 @@
 {/if}
 
 <style>
+  .visited:not([aria-current="true"]) .toc-chapter-text { opacity: .74; }
   .ext-placeholder { align-items: center; min-width: 0; }
   .ext-placeholder .ext-title-wrap { flex: 1; }
   .ext-skeleton-icon { width: 42px; height: 42px; border-radius: 10px; flex: none; }

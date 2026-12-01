@@ -73,7 +73,7 @@
     onPlaylist,
     onEnded,
     onProgress,
-    onPlayingChange, onPipChange, onMinimizeAudio,
+    onPlayingChange, onMediaReady, onPipChange, onMinimizeAudio,
     sourceExtension = '',
     sourceLanguage = '',
     sourceBook = '',
@@ -115,6 +115,7 @@
     onPlaylist: () => void;
     onEnded: (mode: 'next' | 'all' | 'shuffle' | 'shuffle_all') => void;
     onProgress?: (permille: number) => void;
+    onMediaReady?: () => void;
     onPlayingChange?: (playing: boolean) => void;
     onPipChange?: (pip: boolean) => void;
     onMinimizeAudio?: () => void;
@@ -227,7 +228,7 @@
   let bulletClock = $state(0);
   const activeBullets = $derived(bulletsOn ? activeDanmaku(bulletsLoaded, bulletClock) : []);
   const bulletLanguage = $derived(bulletSources[bulletSource]?.language || '');
-  const captionLanguage = $derived(caption.startsWith('file:') ? tracks[Number(caption.slice(5))]?.language || '' : '');
+  const captionLanguage = $derived(caption === 'asr' ? recognizedTrack?.language || '' : caption.startsWith('file:') ? tracks[Number(caption.slice(5))]?.language || '' : '');
   const chineseCaptions = $derived(languageCode(captionLanguage) === 'zh' || languageCode(sourceLanguage) === 'zh'
     || subtitleCorpus.some(text => /\p{Script=Han}/u.test(text) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)));
   const newEdits = (): VideoCaptionEdits => ({ overrides: {}, replacements: {} });
@@ -725,9 +726,6 @@
   });
 
   $effect(() => {
-    if (originalCaptions) speechCaptions(false);
-  });
-  $effect(() => {
     void captionScope;
     untrack(() => speechCaptions(false));
   });
@@ -1161,6 +1159,7 @@
             oncanplay={ready}
             onprogress={updateTimeline}
             ontimeupdate={updateTimeline}
+            onplaying={() => onMediaReady?.()}
             onplay={() => {
               playing = true;
             }}
@@ -1261,6 +1260,7 @@
           dub?.pause();
         }}
         onplaying={() => {
+          onMediaReady?.();
           progressed = true;
           if (error && source && !media?.error) onError('');
           playing = true;
@@ -1565,6 +1565,19 @@
       </section>
       {#if !audioOnly}
         <section class="media-options" aria-label={t('media.settings_captions')} hidden={activeSettings !== 'captions'}>
+          {#if effectiveSource}
+            <div class="media-settings-grid">
+              {#key captionScope}
+                <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media} videoSource={effectiveSource} filmLanguage={sourceLanguage} hasEmbedded={originalCaptions} onEmbedded={() => {
+                    speechCaptions(false); caption = tracks.length ? 'file:0' : 'hls:0'; captionsShown = true;
+                  }} videoIdentity={selected?.title ?? effectiveSource.type}
+                  active={active && (Boolean(external) || !preparingCompat)}
+                  conversionKey={external ? undefined : convertedMedia} trackIdentity={selected?.title}
+                  hlsTrack={external ? -1 : hlsCaptionTrack} captionAudio={external ? dubCaptionAudio : mainCaptionAudio}
+                  bind:cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={(cues, track) => { recognized = cues; recognizedTrack = track; }} />
+              {/key}
+            </div>
+          {/if}
           <div class="media-settings-grid">
             <h3>Luồng và bản dịch</h3>
             <div class="caption-tools">
@@ -1652,17 +1665,6 @@
                   <option value="none">Trong suốt</option>
                 </select>
               </label>
-            </div>
-          {/if}
-          {#if !originalCaptions && effectiveSource}
-            <div class="media-settings-grid">
-              {#key captionScope}
-                <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media}
-                  active={active && (Boolean(external) || !preparingCompat)}
-                  conversionKey={external ? undefined : convertedMedia} trackIdentity={selected?.title}
-                  hlsTrack={external ? -1 : hlsCaptionTrack} captionAudio={external ? dubCaptionAudio : mainCaptionAudio}
-                  bind:cache={$prefs.cacheCaptionData} {locale} onEnable={speechCaptions} onCues={(cues, track) => { recognized = cues; recognizedTrack = track; }} />
-              {/key}
             </div>
           {/if}
         </section>
