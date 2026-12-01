@@ -4,7 +4,11 @@
 // @rule-begin
         { // https://www.52shuku.vip/  và https://www.52shuku.net/
             siteName: '52书库',
-            filter: () => (/^www\.52shuku\.(vip|net)$/.test(window.location.host) ? ($('.list.clearfix').length ? 1 : $('.book_con, #nr1').length ? 2 : 0) : 0),
+            filter: () => {
+                if (!/^www\.52shuku\.(vip|net)$/.test(window.location.host)) return 0;
+                if ($('.list.clearfix').length) return 1;
+                return $('.book_con, #nr1, article.article-content:has(> .pagination2)').length ? 2 : 0;
+            },
             infoPage: () => {
                 const breadcrumbs = $('.content-wrap .breadcrumbs, .breadcrumbs');
                 return breadcrumbs.first().find('a:last').attr('href') || '';
@@ -27,9 +31,9 @@
             chapter: '.list.clearfix > li > a',
             chapterTitle: (doc, res, request) => request?.raw?.title?.trim()
                 || $(doc).find('#nr_title, .article-title').first().text().trim(),
-            content: '#text.book_con, #nr1:not(ul)',
-            contentCheck: '#text.book_con, #nr1:not(ul)',
-            elementRemove: '.related_top, .article-header, .article-nav, script, style, iframe, .chapterNum, .pagination2, #lineCorrect, hr + p, #go-top',
+            content: '#text.book_con, #nr1:not(ul), article.article-content:has(> .pagination2):not(:has(.list.clearfix))',
+            contentCheck: '#text.book_con, #nr1:not(ul), article.article-content:has(> .pagination2):not(:has(.list.clearfix))',
+            elementRemove: '.related_top, .article-header, .article-nav, script, style, iframe, .chapterNum, .pagination2 ~ hr, .pagination2 ~ p, .pagination2, #lineCorrect, hr + p, #go-top',
             chapterPrev: '.pagination2 a:contains("上一页")',
             chapterNext: '.pagination2 a:contains("下一页")',
             getChapters: async () => {

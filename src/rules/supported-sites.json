@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-18",
+  "updatedAt": "2026-12-01",
   "source": "src/rules/special",
   "sites": [
     {
@@ -1715,6 +1715,25 @@
       "domains": [
         "talebed.com",
         "www.talebed.com"
+      ]
+    },
+    {
+      "name": "台灣小說網 (xsw.tw)",
+      "ruleName": "台灣小說網 (xsw.tw)",
+      "file": "src/rules/special/0190-m-xsw-tw.rule.js",
+      "kind": "special",
+      "domains": [
+        "m.xsw.tw"
+      ]
+    },
+    {
+      "name": "69书吧.TW",
+      "ruleName": "69书吧.TW",
+      "file": "src/rules/special/0191-69shuba-tw.rule.js",
+      "kind": "special",
+      "domains": [
+        "69shuba.tw",
+        "www.69shuba.tw"
       ]
     }
   ]

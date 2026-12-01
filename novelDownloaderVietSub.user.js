@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.20
+// @version     3.5.448.21
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -212,7 +212,7 @@ function decryptDES(encrypted, key, iv) {
     // ============================================================================
 
     function getNovelDownloaderScriptVersion() {
-        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.20';
+        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.21';
     }
 
     function docList(items) {
@@ -2886,7 +2886,11 @@ function decryptDES(encrypted, key, iv) {
         },
         { // https://www.52shuku.vip/  và https://www.52shuku.net/
             siteName: '52书库',
-            filter: () => (/^www\.52shuku\.(vip|net)$/.test(window.location.host) ? ($('.list.clearfix').length ? 1 : $('.book_con, #nr1').length ? 2 : 0) : 0),
+            filter: () => {
+                if (!/^www\.52shuku\.(vip|net)$/.test(window.location.host)) return 0;
+                if ($('.list.clearfix').length) return 1;
+                return $('.book_con, #nr1, article.article-content:has(> .pagination2)').length ? 2 : 0;
+            },
             infoPage: () => {
                 const breadcrumbs = $('.content-wrap .breadcrumbs, .breadcrumbs');
                 return breadcrumbs.first().find('a:last').attr('href') || '';
@@ -2909,9 +2913,9 @@ function decryptDES(encrypted, key, iv) {
             chapter: '.list.clearfix > li > a',
             chapterTitle: (doc, res, request) => request?.raw?.title?.trim()
                 || $(doc).find('#nr_title, .article-title').first().text().trim(),
-            content: '#text.book_con, #nr1:not(ul)',
-            contentCheck: '#text.book_con, #nr1:not(ul)',
-            elementRemove: '.related_top, .article-header, .article-nav, script, style, iframe, .chapterNum, .pagination2, #lineCorrect, hr + p, #go-top',
+            content: '#text.book_con, #nr1:not(ul), article.article-content:has(> .pagination2):not(:has(.list.clearfix))',
+            contentCheck: '#text.book_con, #nr1:not(ul), article.article-content:has(> .pagination2):not(:has(.list.clearfix))',
+            elementRemove: '.related_top, .article-header, .article-nav, script, style, iframe, .chapterNum, .pagination2 ~ hr, .pagination2 ~ p, .pagination2, #lineCorrect, hr + p, #go-top',
             chapterPrev: '.pagination2 a:contains("上一页")',
             chapterNext: '.pagination2 a:contains("下一页")',
             getChapters: async () => {
@@ -12375,6 +12379,182 @@ function decryptDES(encrypted, key, iv) {
                 thread: 1,
             };
         })(),
+        { // https://m.xsw.tw
+            siteName: '台灣小說網 (xsw.tw)',
+            filter: () => {
+                if (location.hostname !== 'm.xsw.tw') return 0;
+                if (/^\/\d+\/\d+(?:_\d+)?\.html$/.test(location.pathname) && document.querySelector('#nr1')) return 2;
+                return /^\/\d+\/(?:page-\d+(?:-\d+)?\.html)?$/.test(location.pathname)
+                    && document.querySelector('.chapter li a, .book_more a') ? 1 : 0;
+            },
+            infoPage: () => {
+                const path = location.pathname.match(/^\/\d+\//)?.[0];
+                return path && path !== location.pathname ? location.origin + path : '';
+            },
+            title: (doc) => doc.querySelector('meta[property="og:novel:book_name"]')?.content
+                || doc.querySelector('.block_txt2 h2, h1')?.textContent.trim() || '',
+            writer: '.block a:first',
+            cover: '.block_img2 img',
+            intro: '.intro_info',
+            chapter: '.chapter li a[href]',
+            chapterTitle: '#nr_title, h1',
+            content: '#nr1',
+            contentCheck: '#nr1',
+            elementRemove: 'script, style, iframe, ins',
+            chapterPrev: 'a[rel="prev"], a:contains("上一章")',
+            chapterNext: 'a[rel="next"], a:contains("下一章")',
+            getChapters: async (doc = document) => {
+                const { origin, pathname } = location;
+                const bookPath = pathname.match(/^\/\d+\//)[0];
+                const pagePattern = /^page-(\d+)(?:-\d+)?\.html$/;
+                const currentUrl = origin + pathname;
+                const resolve = (href, base) => {
+                    const hrefAbsolute = href && Rule.helpers.absoluteUrl(href, base);
+                    if (!hrefAbsolute) return null;
+                    const url = new URL(hrefAbsolute);
+                    return url.origin === origin && url.pathname.startsWith(bookPath) ? url : null;
+                };
+                const pageNumber = (url) => Number(url?.pathname.slice(bookPath.length).match(pagePattern)?.[1]);
+                const currentPage = pathname.slice(bookPath.length).match(pagePattern);
+                const catalogHref = doc.querySelector('.book_more a[href]')?.getAttribute('href');
+                const catalogUrl = resolve(catalogHref, currentUrl);
+                const firstUrl = currentPage?.[1] === '1'
+                    ? currentUrl
+                    : pageNumber(catalogUrl) === 1 ? catalogUrl.href : origin + bookPath + 'page-1.html';
+                const chapters = new Map();
+                const pending = new Map();
+                let pageUrl = firstUrl;
+                while (pageUrl) {
+                    const page = pageUrl === currentUrl ? doc : await Rule.helpers.requestDoc(pageUrl);
+                    let chapterCount = 0;
+                    for (const link of page.querySelectorAll('.chapter li a[href]')) {
+                        const chapter = resolve(link.getAttribute('href'), pageUrl);
+                        if (!chapter || !/^\d+\.html$/.test(chapter.pathname.slice(bookPath.length))) continue;
+                        chapterCount++;
+                        const url = origin + chapter.pathname;
+                        if (!chapters.has(url)) chapters.set(url, { title: link.textContent.trim(), url });
+                    }
+                    if (!chapterCount) throw new Error('xsw.tw: Không tìm thấy chương ở trang mục lục ' + pageUrl);
+                    const currentNumber = pageNumber(new URL(pageUrl));
+                    const pageLinks = page.querySelectorAll('a[href], select option[value]');
+                    for (const link of pageLinks) {
+                        const isOption = link.tagName === 'OPTION';
+                        const isNext = !isOption && (link.matches('.next, .next a, [rel="next"]')
+                            || /^(?:下一頁|下一页|下頁|下页)\s*[»›>]*$/.test(link.textContent.trim()));
+                        if (!isOption && !isNext) continue;
+                        const target = resolve(link.getAttribute(isOption ? 'value' : 'href'), pageUrl);
+                        const targetNumber = pageNumber(target);
+                        if (!(targetNumber > currentNumber)) continue;
+                        if (isNext || !pending.has(targetNumber)) pending.set(targetNumber, target.href);
+                    }
+                    const nextNumber = Math.min(...pending.keys());
+                    pageUrl = pending.get(nextNumber);
+                    pending.delete(nextNumber);
+                }
+                return Array.from(chapters.values());
+            },
+        },
+        { // https://69shuba.tw
+            siteName: '69书吧.TW',
+            filter: () => {
+                if (!/^(?:www\.)?69shuba\.tw$/.test(location.hostname)) return 0;
+                if (/^\/read\/\d+\/\d+(?:\/\d+)?\/?$/.test(location.pathname) && document.querySelector('#nr1')) return 2;
+                return /^\/(?:book|indexlist)\/\d+(?:\/\d+)?\/?$/.test(location.pathname)
+                    && document.querySelector('.bookinfo, .lb_mulu, #indexselect-top') ? 1 : 0;
+            },
+            infoPage: () => {
+                const path = '/book/' + location.pathname.split('/')[2] + '/';
+                return path === location.pathname ? '' : location.origin + path;
+            },
+            title: '.bookinfo h1',
+            writer: '.bookinfo .info p:first a',
+            intro: '.intro',
+            cover: '.bookinfo img',
+            chapter: '.lb_mulu a[href*="/read/"]',
+            chapterTitle: '#nr_title',
+            content: '#nr1',
+            contentCheck: '#nr1',
+            elementRemove: 'script, style, .reader-ad, iframe, ins',
+            chapterPrev: 'a:contains("上一章")',
+            chapterNext: 'a:contains("下一章")',
+            getChapters: async (doc = document) => {
+                const { origin, pathname } = location;
+                const bookId = pathname.split('/')[2];
+                const indexPath = '/indexlist/' + bookId + '/';
+                const firstUrl = origin + indexPath;
+                const pages = new Map([[1, firstUrl]]);
+                const chapters = new Map();
+                const currentUrl = origin + pathname;
+                const chapterPattern = new RegExp('^/read/' + bookId + '/(\\d+)/?$');
+                const resolve = (href, base) => {
+                    const url = href && Rule.helpers.absoluteUrl(href, base);
+                    if (!url) return null;
+                    const parsed = new URL(url);
+                    return parsed.origin === origin ? parsed : null;
+                };
+                const firstDoc = currentUrl === firstUrl ? doc : await Rule.helpers.requestDoc(firstUrl);
+                const options = firstDoc.querySelectorAll('#indexselect-top option, select option[value*="/indexlist/"]');
+                for (const option of options) {
+                    const page = resolve(option.getAttribute('value'), firstUrl);
+                    const number = page?.pathname.startsWith(indexPath) && page.pathname.slice(indexPath.length).match(/^(\d+)\/?$/);
+                    if (number && Number(number[1]) > 1) pages.set(Number(number[1]), page.href);
+                    else if (option.textContent.trim() && page?.pathname !== indexPath && !number) {
+                        throw new Error('69shuba.tw: Mục lục chưa hiện đủ liên kết trang. Hãy mở mục lục và hoàn tất bước xác minh của web.');
+                    }
+                }
+                for (const [number, pageUrl] of [...pages].sort(([a], [b]) => a - b)) {
+                    const page = pageUrl === firstUrl ? firstDoc : pageUrl === currentUrl ? doc : await Rule.helpers.requestDoc(pageUrl);
+                    const links = page.querySelectorAll('.lb_mulu a[href*="/read/"], .lb_mulu [data-cid-url*="/read/"]');
+                    const rowsWithLinks = new Set();
+                    let chapterCount = 0;
+                    for (const link of links) {
+                        const chapterUrl = resolve(link.getAttribute('data-cid-url') || link.getAttribute('href'), pageUrl);
+                        const id = chapterUrl?.pathname.match(chapterPattern)?.[1];
+                        if (!id) continue;
+                        chapterCount++;
+                        rowsWithLinks.add(link.closest('.ch-item'));
+                        if (!chapters.has(id)) {
+                            const title = link.textContent.trim() || link.getAttribute('title') || link.getAttribute('data-title');
+                            chapters.set(id, { title: title || 'Chương ' + id, url: chapterUrl.href });
+                        }
+                    }
+                    if (!chapterCount || [...page.querySelectorAll('.lb_mulu .ch-item')].some((row) => !rowsWithLinks.has(row))) {
+                        throw new Error('69shuba.tw: Trang mục lục ' + number + ' chưa hiện đủ liên kết chương. Hãy mở mục lục và kiểm tra bước xác minh của web.');
+                    }
+                }
+                return Array.from(chapters.values());
+            },
+            deal: async (chapter) => {
+                const { origin, pathname } = new URL(chapter.url);
+                const chapterPath = pathname.match(/^\/read\/\d+\/\d+(?=\/|$)/)?.[0];
+                if (!chapterPath) throw new Error('69shuba.tw: Liên kết chương không hợp lệ.');
+                const visited = new Set();
+                const parts = [];
+                let pageUrl = chapter.url;
+                let title = chapter.title;
+                while (pageUrl) {
+                    if (visited.has(pageUrl)) throw new Error('69shuba.tw: Liên kết trang chương bị lặp.');
+                    visited.add(pageUrl);
+                    const doc = await Rule.helpers.requestDoc(pageUrl);
+                    const content = doc.querySelector('#nr1');
+                    if (!content) throw new Error('69shuba.tw: Không tìm thấy nội dung chương.');
+                    content.querySelectorAll('script, style, .reader-ad, iframe, ins').forEach((node) => node.remove());
+                    const heading = doc.querySelector('#nr_title')?.textContent.trim().replace(/\s*\(\s*\d+\s*\/\s*\d+\s*\)\s*$/, '');
+                    const firstParagraph = content.querySelector('p');
+                    if (heading && firstParagraph?.textContent.trim() === heading) firstParagraph.remove();
+                    if (!content.textContent.trim()) throw new Error('69shuba.tw: Nội dung trang chương trống.');
+                    parts.push(content.innerHTML);
+                    title ||= heading;
+                    const next = [...doc.querySelectorAll('a[href]')].find((link) => /^(?:下一页|下一頁|下页|下頁)$/.test(link.textContent.trim()));
+                    const nextHref = next && Rule.helpers.absoluteUrl(next.getAttribute('href'), pageUrl);
+                    const nextUrl = nextHref && new URL(nextHref);
+                    const nextPath = nextUrl?.pathname?.match(/^\/read\/\d+\/\d+(?=\/|$)/)?.[0];
+                    pageUrl = nextUrl?.origin === origin && nextPath === chapterPath ? nextUrl.href : '';
+                }
+                return { title, content: parts.join('<br>') };
+            },
+            thread: 1,
+        },
     ];
     Rule.template = [ // 模板网站
         { // http://www.xbiquge.la/54/54439/

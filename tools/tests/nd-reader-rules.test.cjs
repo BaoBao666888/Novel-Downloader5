@@ -126,10 +126,13 @@ test('256 chapter links back to the full catalog without leaking query/hash', as
 
 test('52 reader recognizes index/chapter only and keeps old/new content selectors', () => {
     assert.equal(loadRule('shuku', 'https://www.52shuku.net/yanqing/hTI.html', { selectors: { '.list.clearfix': true } }).rule.filter(), 1);
-    const { rule } = loadRule('shuku', 'https://www.52shuku.vip/yanqing/hTI_2.html', { selectors: { '.book_con, #nr1': true } });
+    const chapterSelector = '.book_con, #nr1, article.article-content:has(> .pagination2)';
+    const { rule } = loadRule('shuku', 'https://www.52shuku.vip/yanqing/hTI_2.html', { selectors: { [chapterSelector]: true } });
     assert.equal(rule.filter(), 2);
     assert.match(rule.content, /#text\.book_con/);
     assert.match(rule.content, /#nr1:not\(ul\)/);
+    assert.match(rule.content, /article\.article-content:has\(> \.pagination2\):not\(:has\(\.list\.clearfix\)\)/);
+    assert.equal(rule.contentCheck, rule.content);
     assert.equal(loadRule('shuku', 'https://www.52shuku.net/yanqing/').rule.filter(), 0);
 });
 
