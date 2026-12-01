@@ -4111,7 +4111,6 @@
     data-fullscreen-scrollbar={comicAppearance.fullscreenScrollbar}
     style:--reader-weight={comicAppearance.weight} style:--reader-letter-spacing={comicAppearance.letterSpacing + 'px'}
     style:--reader-page-gutter={comicAppearance.gutter + 'px'}
-      style:--comic-inset={comicAppearance.comicInset + 'px'}
       style:--reader-size={comicAppearance.size + 'px'} style:--reader-spacing={comicAppearance.line}
       style:--reader-align={comicAppearance.align} style:--reader-paragraph-gap={comicAppearance.paragraph + 'em'}
       style:--reader-indent={comicAppearance.indent + 'em'}>

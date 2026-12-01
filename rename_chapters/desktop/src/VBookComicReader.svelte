@@ -81,7 +81,7 @@
       const before = page?.getBoundingClientRect();
       const oldWidth = panel.getBoundingClientRect().width;
       const inset = Math.round((reader.clientWidth - oldWidth * factor) / 2);
-      $comicPrefs.comicInset = Math.max(comicInsetMin, Math.min(comicInsetMax, inset));
+      comicPrefs.update(prefs => ({ ...prefs, comicInset: Math.max(comicInsetMin, Math.min(comicInsetMax, inset)) }));
       if (before && before.width && before.height && page) {
         void tick().then(()=>{
           const after = page.getBoundingClientRect();
@@ -342,7 +342,7 @@
   </div>
 {/if}
 {#if controls && removed.length}<details><summary>Ảnh đã xóa ({removed.length})</summary>{#each removed as p}<button class="button subtle" disabled={trashBusy} onclick={()=>removePage(p,true)}>Khôi phục trang {p}</button>{/each}</details>{/if}
-<div use:zoomPage class="comic-pages" bind:this={shelf} aria-label={images.length + ' trang truyện tranh'}>
+<div use:zoomPage style:--comic-inset={$comicPrefs.comicInset + 'px'} class="comic-pages" bind:this={shelf} aria-label={images.length + ' trang truyện tranh'}>
   {#each images as image, index}
     {#if removed.includes(index+1)}<div data-comic-page={index+1} class="removed">Trang {index+1} đã xóa <button class="button subtle" onclick={()=>removePage(index+1,true)}>Khôi phục</button></div>{:else}
     <VBookComicPage onRemove={()=>removePage(index+1)} canRemove={trashReady && !trashBusy} {onReady} bind:this={refs[index]} {extensionId} {chapterUrl} {chapterTitle} {bookTitle} {bookUrl} {image} {controls}

@@ -28,10 +28,10 @@
     <h3>Trang tranh</h3>
     <label class="settings-field">Khoảng cách ảnh · {$readerPrefs.comicInset} px
       <input type="range" min={comicInsetMin} max={comicInsetMax} class="studio-range"
-        style:--range-fill={100 * ($readerPrefs.comicInset-comicInsetMin) / (comicInsetMax-comicInsetMin) + '%'} bind:value={$readerPrefs.comicInset} />
+        style:--range-fill={100 * ($readerPrefs.comicInset-comicInsetMin) / (comicInsetMax-comicInsetMin) + '%'} value={$readerPrefs.comicInset} oninput={event=>{const comicInset=event.currentTarget.valueAsNumber; readerPrefs.update(prefs=>({...prefs,comicInset}));}} />
       <small>0 px vừa hai mép. Kéo về số âm để phóng to.</small>
     </label>
-    <button type="button" class="button subtle" onclick={()=>{$readerPrefs.comicInset=0;}}>Vừa chiều ngang</button>
+    <button type="button" class="button subtle" onclick={()=>readerPrefs.update(prefs=>({...prefs,comicInset:0}))}>Vừa chiều ngang</button>
   {/if}
   {#if selected !== 'comic'}
     <h3>Văn bản</h3>
