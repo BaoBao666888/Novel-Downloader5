@@ -1289,12 +1289,12 @@ details[open] > summary::before {
 }
 summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
-:root { --reader-card-width: 220px; --reader-cover-width: 245px; }
+:root { --reader-card-width: calc(220px * var(--poster-scale, 1)); --reader-cover-width: calc(245px * var(--poster-scale, 1)); }
 @media (max-width: 520px) {
-  :root { --reader-card-width: 41vw; }
+  :root { --reader-card-width: calc(41vw * var(--poster-scale, 1)); }
 }
 .reader-card-title { display: block; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-reader-layout='compact'] { --reader-card-width: 126px; --reader-cover-width: 170px; }
+:root[data-reader-layout='compact'] { --reader-card-width: calc(126px * var(--poster-scale, 1)); --reader-cover-width: calc(170px * var(--poster-scale, 1)); }
 :root[data-reader-layout='text'] { --reader-card-width: 240px; }
 :root[data-reader-layout='text'] .reader-cover { display: none !important; }
 main.reader-main {

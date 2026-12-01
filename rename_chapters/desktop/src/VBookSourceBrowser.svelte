@@ -605,7 +605,7 @@
   .source-description { display: block; height: 1.4em; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .source-section { display: grid; gap: 12px; padding-block: 8px; }
   .horizontal { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(75vw, var(--source-card-width)); overflow-x: auto; padding-bottom: 6px; }
-  .banner { grid-auto-columns: clamp(min(100%, 150px), 48%, 460px); scroll-snap-type: x mandatory; }
+  .banner { grid-auto-columns: min(94%, calc(var(--source-card-width) * 1.9)); scroll-snap-type: x mandatory; }
   .film-source .horizontal { grid-auto-columns: min(88%, var(--source-card-width)); }
   .film-source .banner { grid-auto-columns: min(94%, calc(var(--source-card-width) * 1.45)); }
   .banner button { scroll-snap-align: start; }

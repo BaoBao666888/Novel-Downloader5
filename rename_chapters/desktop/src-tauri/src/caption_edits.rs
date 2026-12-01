@@ -27,6 +27,8 @@ pub struct CaptionEdits {
     pub color: Option<String>,
     pub background: Option<String>,
     pub translation: Option<CaptionTranslation>,
+    pub ocr_area: Option<[f64; 4]>,
+    pub ocr_fps: Option<u8>,
 }
 
 fn slot(app: &AppHandle, book: &SubtitleBookContext) -> Result<(PathBuf, CacheLabel), String> {
@@ -89,7 +91,10 @@ pub async fn save_video_caption_edits(
     edits: CaptionEdits,
     generation: u64,
 ) -> Result<(), String> {
-    if edits.translation.as_ref().is_some_and(|choice| {
+    if edits.ocr_fps.is_some_and(|fps| ![1, 2, 4, 6].contains(&fps))
+        || edits.ocr_area.is_some_and(|[x,y,w,h]| [x,y,w,h].iter().any(|v| !v.is_finite() || *v < 0.0)
+            || w < 0.039 || h < 0.039 || x+w > 1.000001 || y+h > 1.000001)
+        || edits.translation.as_ref().is_some_and(|choice| {
         [
             &choice.engine,
             &choice.from,

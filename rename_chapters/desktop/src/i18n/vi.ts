@@ -102,7 +102,7 @@ export const vi = {
   'media.asr_apply': "Dùng model này",
   'media.asr_ready': "Đang dùng {name} để tạo phụ đề.",
   'media.asr_title': "Tạo phụ đề tại máy",
-  'media.asr_enable': "Tự tạo phụ đề từ âm thanh",
+  'media.asr_enable': "Tự tạo phụ đề",
   'media.asr_track': "Phụ đề tại máy",
   'media.asr_cache': "Lưu đệm phụ đề",
   'media.asr_needs_cache': "Bật lưu đệm để tạo trước phụ đề và dùng lại lần sau.",

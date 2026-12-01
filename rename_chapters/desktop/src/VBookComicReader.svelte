@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
   import StudioIcon from './StudioIcon.svelte';
   import VBookComicPage from './VBookComicPage.svelte';
   import OcrWorkbench from './OcrWorkbench.svelte';
   import QuickTermEditor from './QuickTermEditor.svelte';
   import ReaderTextTools from './ReaderTextTools.svelte';
   import { comicSettings, rememberComicSettings, ocrLanguage, translateComicText, makeComicPatches, type ComicSettings, type ComicOcrResult } from './comic-translation';
-  import { recognizeImages, listOcrModels } from './ocr-runtime';
+  import { recognizeImages } from './ocr-runtime';
   import { dichNgayNamesChanged, externalReplacementsChanged, isBuiltinTranslation, quickDictionaryChanges, defaultTranslation, type ReaderTranslation } from './reader-translation';
   import type { ComicPatch } from './ocr-layout';
   import type { VBookMediaImage } from './studio';
@@ -47,15 +48,53 @@
   const completed = new Set<number>();
   const manualOptions = new Map<number, { translation: ReaderTranslation; source: string }>();
 
+  const book = $derived({ extension:extensionId, book_url:bookUrl || chapterUrl, chapter_url:chapterUrl,
+    title:chapterTitle, book_title:bookTitle || chapterTitle });
+  let removed = $state<number[]>([]);
+  let trashVersion = 0;
+  let trashReady = $state(false);
+  let trashBusy = $state(false);
+  onMount(() => {
+    let mounted = true;
+    void invoke<[number[] | null, number]>('comic_page_cache',{book,page:0,settings:'removed'}).then(([pages, token])=>{
+      if (mounted) {removed = pages ?? []; trashVersion=token; trashReady=true;}
+    }).catch(e=>problem=String(e));
+    return ()=>{mounted=false;};
+  });
+  async function removePage(page:number, restore=false) {
+    if (!trashReady || trashBusy) return;
+    trashBusy=true;
+    const next=restore ? removed.filter(p=>p!==page) : [...new Set([...removed,page])];
+    try {
+      await invoke('comic_page_cache',{book,page:0,settings:'removed',value:next,generation:trashVersion});
+      removed=next;
+    } catch(e){problem=String(e);} finally {trashBusy=false;}
+  }
+  let zoom = $state(1);
+  function zoomPage(panel:HTMLElement) {
+    let pinch = 0;
+    const bound = (value:number)=>Math.min(4,Math.max(.4,value));
+    function wheel(e:WheelEvent){if (e.ctrlKey){e.preventDefault();e.stopPropagation();zoom=bound(zoom*Math.exp(-e.deltaY*.002));}}
+    function touch(e:TouchEvent){
+      if (e.touches.length!==2){pinch=0;return;}
+      const [a,b]=e.touches, dist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+      if (pinch && dist) zoom=bound(zoom*dist/pinch);
+      pinch=dist;e.preventDefault();e.stopPropagation();
+    }
+    panel.addEventListener('wheel',wheel,{passive:false});
+    for (const key of ['touchstart','touchmove','touchend','touchcancel'] as const) panel.addEventListener(key,touch,{passive:false});
+    return {destroy(){panel.removeEventListener('wheel',wheel);for (const key of ['touchstart','touchmove','touchend','touchcancel'] as const) panel.removeEventListener(key,touch);}};
+  }
   onMount(() => {
     settings = comicSettings(bookKey);
     const panel = shelf;
     if (!panel) return;
     const scroll = panel.closest('.reader-scrollbar');
-    const pages = Array.from(panel.querySelectorAll<HTMLElement>('[data-comic-page]'));
+
     let frame = 0;
     function measure() {
       frame = 0;
+      const pages = panel!.querySelectorAll<HTMLElement>('[data-comic-page]');
       const viewport = scroll?.getBoundingClientRect();
       const top = Math.max(0, viewport?.top ?? 0);
       const bottom = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight);
@@ -112,7 +151,7 @@
   });
 
   $effect(() => {
-    if (!active || anchor !== null || !settings?.auto || !showTranslation || settings.translation.enabled === false) {
+    if (!active || !trashReady || anchor !== null || !settings?.auto || !showTranslation || settings.translation.enabled === false) {
       controller?.abort();
       return;
     }
@@ -122,11 +161,22 @@
     }
     if (!working && visible.length) {
       const nearby = [...visible, ...Array.from({ length: prefetchCount }, (_, offset) => visible.at(-1)! + offset + 1)];
-      const page = nearby.find(index => index <= images.length && !completed.has(index) && !failedPages.has(index) && !manualOptions.has(index));
+      const page = nearby.find(index => index <= images.length && !removed.includes(index) && !completed.has(index) && !failedPages.has(index) && !manualOptions.has(index));
       if (page) untrack(() => void automatic(page));
     }
   });
 
+  async function recognizePage(page:number, model:ComicSettings['model'], merge:boolean, signal:AbortSignal, progress:(fraction:number)=>void) {
+    const slot = {book,page,settings:JSON.stringify(['ocr-2',model.id,merge,images.length])};
+    const [cached,generation] = await invoke<[ComicOcrResult | null, number]>('comic_page_cache',slot);
+    signal.throwIfAborted();
+    if (cached) return cached;
+    const inputs = await readContext(page, signal);
+    const result = await recognizeImages(inputs,page,model,true,merge,signal,progress);
+    signal.throwIfAborted();
+    await invoke('comic_page_cache',{...slot,value:result,generation});
+    return result;
+  }
   async function automatic(page: number) {
     if (!settings || working) return;
     const selected = settings;
@@ -138,14 +188,8 @@
     try {
       let raw = scanned.get(page);
       if (!raw) {
-        const available = (await listOcrModels()).find(item => item.id === selected.model.id);
-        if (!available?.installed) throw Error('Hãy tải lại model OCR trong cài đặt Dịch ảnh.');
-        cancel.signal.throwIfAborted();
-        const images = await readContext(page, cancel.signal);
-        stage = 'ocr';
-        raw = await recognizeImages(images, page, available, true, selected.merge, cancel.signal,
-          fraction => percent = Math.floor(fraction * 100));
-        cancel.signal.throwIfAborted();
+        raw = await recognizePage(page, selected.model, selected.merge, cancel.signal,
+          fraction => { stage = 'ocr'; percent = Math.floor(fraction * 100); });
         if (scanned.size >= 60) scanned.delete(scanned.keys().next().value!);
         scanned.set(page, raw);
       }
@@ -227,7 +271,7 @@
     for (const neighbor of [page - 1, page + 1]) {
       signal.throwIfAborted();
       const component = refs[neighbor - 1];
-      if (!component) continue;
+      if (!component || removed.includes(neighbor)) continue;
       try { context.push({ page: neighbor, image: await component.imageForOcr() }); }
       catch { /* Keep translating the chosen page when an adjacent image is unavailable. */ }
     }
@@ -267,9 +311,11 @@
     </button>{/if}
   </div>
 {/if}
-<div class="comic-pages" bind:this={shelf} aria-label={images.length + ' trang truyện tranh'}>
+{#if controls && removed.length}<details><summary>Ảnh đã xóa ({removed.length})</summary>{#each removed as p}<button class="button subtle" disabled={trashBusy} onclick={()=>removePage(p,true)}>Khôi phục trang {p}</button>{/each}</details>{/if}
+<div use:zoomPage style:width={zoom !== 1 ? zoom*100+'%' : undefined} class="comic-pages" bind:this={shelf} aria-label={images.length + ' trang truyện tranh'}>
   {#each images as image, index}
-    <VBookComicPage {onReady} bind:this={refs[index]} {extensionId} {chapterUrl} {chapterTitle} {bookTitle} {bookUrl} {image} {controls}
+    {#if removed.includes(index+1)}<div data-comic-page={index+1} class="removed">Trang {index+1} đã xóa <button class="button subtle" onclick={()=>removePage(index+1,true)}>Khôi phục</button></div>{:else}
+    <VBookComicPage onRemove={()=>removePage(index+1)} canRemove={trashReady && !trashBusy} {onReady} bind:this={refs[index]} {extensionId} {chapterUrl} {chapterTitle} {bookTitle} {bookUrl} {image} {controls}
       page={index + 1} patches={showTranslation ? patches.get(index + 1) : undefined} onTranslate={() => open(index + 1)} onEdit={edit}
       translationStatus={working === index + 1 ? (stage === 'image' ? 'Đang mở ảnh…' : stage === 'translate'
         ? 'Đang dịch…' : 'Đang nhận chữ · ' + percent + '%') : ''}
@@ -280,12 +326,12 @@
         updated.delete(index + 1);
         pageErrors = updated;
         visible = [...visible];
-      }} />
+      }} />{/if}
   {/each}
 </div>
 {#if anchor !== null}
   <dialog class="comic-ocr-dialog" bind:this={dialog} aria-label="Dịch ảnh truyện tranh" onclose={() => anchor = null}>
-    <OcrWorkbench comic={{ anchor, locale, book: bookKey, readContext, overlay, settings, saveSettings }} />
+    <OcrWorkbench comic={{ anchor, locale, book: bookKey, recognizePage, overlay, settings, saveSettings }} />
     <footer><button type="button" class="button subtle" onclick={() => dialog?.close()}>Đóng</button></footer>
   </dialog>
 {/if}

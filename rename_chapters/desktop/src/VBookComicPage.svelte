@@ -18,15 +18,17 @@
 </script>
 
 <script lang="ts">
+  import { longPress } from './long-press';
   import ComicTranslationPatch from './ComicTranslationPatch.svelte';
   import type { ReaderSelection } from "./selection";
-  import type { ComicPatch } from './ocr-layout';
+  import { fitComicPatches, type ComicPatch } from './ocr-layout';
   import StudioIcon from './StudioIcon.svelte';
   import { readerBehavior } from './reader-behavior';
   import { onMount, tick } from 'svelte';
   import { vbookReadImage, type VBookMediaImage } from './studio';
 
-  let { onReady, extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true, patches = [], onTranslate, onEdit, translationStatus = '', translationError, onRetryTranslation }: {
+  let { canRemove, onRemove, onReady, extensionId, chapterUrl, chapterTitle, bookTitle, bookUrl, image, page, controls = true, patches = [], onTranslate, onEdit, translationStatus = '', translationError, onRetryTranslation }: {
+    canRemove:boolean; onRemove:()=>void;
     onReady?: () => void;
     extensionId: string;
     chapterUrl: string;
@@ -74,6 +76,19 @@
     return () => { active = false; clearTimeout(placeholderTimer); observer.disconnect(); };
   });
 
+  let menu: HTMLDivElement;
+  function actions(e:MouseEvent) {
+    if (!shown) return;
+    e.preventDefault(); e.stopPropagation();
+    menu.showPopover();
+    menu.style.left=Math.max(4,Math.min(innerWidth-menu.offsetWidth-4,e.clientX))+'px';
+    menu.style.top=Math.max(4,Math.min(innerHeight-menu.offsetHeight-4,e.clientY))+'px';
+  }
+  function savePage(){
+    menu.hidePopover();
+    const a=document.createElement('a'); a.href=src;
+    a.download='Trang '+page+'.'+src.slice(11).split(';')[0]; a.click();
+  }
   function schedule() {
     if (queued || loading) return;
     queued = true;
@@ -144,12 +159,12 @@
   }
 </script>
 
-<div class="comic-page" data-comic-page={page} bind:this={container} class:page-ready={shown} style:--page-ratio={ratio}>
+<div use:longPress={actions} class="comic-page" data-comic-page={page} bind:this={container} class:page-ready={shown} style:--page-ratio={ratio}>
   {#if src}
     <div class="comic-art" style:--image-aspect={ratio}>
       <div class="comic-surface">
         <img {src} bind:this={picture} alt={`Trang ${page}`} decoding="async" />
-        {#each patches as patch}
+        {#each fitComicPatches(patches, picture && picture.naturalHeight ? picture.naturalWidth / picture.naturalHeight : 1) as patch}
           <ComicTranslationPatch {patch} onEdit={selection => onEdit(patch, selection)} />
         {/each}
       </div>
@@ -183,7 +198,10 @@
     </div>
   {/if}
 </div>
+<div bind:this={menu} popover="auto" class="image-menu"><button class="button subtle" onclick={savePage}>Lưu ảnh</button>
+<button class="button subtle" disabled={!canRemove} onclick={()=>{menu.hidePopover();onRemove();}}>Xóa ảnh</button></div>
 <style>
+  .image-menu {position:fixed; margin:0; padding:4px; border:1px solid var(--line); background:var(--sheet); border-radius:var(--radius-sm);}
   .page-translation-status {
     position: sticky; z-index: 2; top: 10px; margin: 8px 8px 0 auto; max-width: min(26rem, 90%);
     width: fit-content; padding: 6px 10px; display: flex; gap: 8px; align-items: center;

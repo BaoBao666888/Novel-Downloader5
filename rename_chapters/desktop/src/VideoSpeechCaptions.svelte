@@ -4,7 +4,9 @@
   import { translate, type I18nKey } from './i18n';
   import type { AppLocale } from './ui-prefs';
   import { listOcrModels, changeOcrModel, type OcrModel } from './ocr-runtime';
-  import { captionModels, readVideoFrames } from './video-frame-captions';
+  import CaptionRegion from './CaptionRegion.svelte';
+  import { alignCaptions } from './caption-alignment';
+  import { type FrameRegion, defaultRegion, captionModels, readVideoFrames } from './video-frame-captions';
   import { languageCode } from './reader-translation';
   import StudioIcon from './StudioIcon.svelte';
   import { offlineAsrCached, offlineAsrDecode, offlineAsrInstall, offlineAsrStatus, offlineAsrStart, offlineAsrStop, offlineAsrWindow,
@@ -13,7 +15,10 @@
   import type { SubtitleCue } from './video-subtitles';
   import { readHlsCaptionWindow, type HlsCaptionAudio } from './hls-caption-audio';
 
-  let { source, book, media, conversionKey, captionAudio, filmLanguage = '', hasEmbedded = false, onEmbedded, videoSource, videoIdentity = '', trackIdentity = '', hlsTrack = -1, active = true, cache = $bindable(false), locale, manager = false, onEnable, onCues }: {
+  let { savedArea, savedFps, onArea, source, book, media, conversionKey, captionAudio, filmLanguage = '', hasEmbedded = false, onEmbedded, videoSource, videoIdentity = '', trackIdentity = '', hlsTrack = -1, active = true, cache = $bindable(false), locale, manager = false, onEnable, onCues }: {
+    savedArea?: [number,number,number,number] | null;
+    savedFps?: number | null;
+    onArea?: (region: FrameRegion, fps:number)=>void;
     filmLanguage?: string;
     hasEmbedded?: boolean;
     onEmbedded?: () => void;
@@ -75,11 +80,30 @@
   let installingOcr = $state(false);
   let fallback = $state(false);
   let frameStatus = $state('');
+  let region = $state({...defaultRegion});
+  let fps = $state(2);
+  $effect(()=>{
+    const a=savedArea, rate=savedFps;
+    if (a && untrack(()=>region.x!==a[0] || region.y!==a[1] || region.w!==a[2] || region.h!==a[3])) region={x:a[0],y:a[1],w:a[2],h:a[3]};
+    if (rate) fps=rate;
+  });
+  let preview = $state<ReturnType<typeof CaptionRegion>>();
+  let frameCount = $state(0);
+  let frameTime = $state(0);
+  let frameCached = $state(false);
+  const pictureWindows = new Map<number, SubtitleCue[]>();
+  let voiceCues: SubtitleCue[] = [];
+  let voiceTrack: RecognizedSubtitleTrack | undefined;
+  let pictureTrack: RecognizedSubtitleTrack | undefined;
+  function publish() {
+    const pictures = [...pictureWindows.values()].flat();
+    onCues?.(alignCaptions(pictures, voiceCues), pictureTrack ?? voiceTrack);
+  }
   const modelList = $derived(captionModels(models, language || 'zh', status?.models.some(m => m.id === 'small' && m.fits)));
   const frameModel = $derived(modelList.find(m => m.id === modelId) ?? modelList[0]);
   const frameCapable = $derived(media instanceof HTMLVideoElement);
   const useEmbedded = $derived(hasEmbedded && (method === 'auto' || method === 'embedded'));
-  const useFrames = $derived(method === 'frame' || method === 'auto' && startMode === 'current' && !fallback && frameCapable && frameModel?.installed);
+  const useFrames = $derived(method === 'frame' || method === 'auto' && !fallback && frameCapable && frameModel?.installed);
   const ready = $derived(useFrames ? frameCapable && frameModel?.installed : available && activeModel?.ready && selectedModel?.id === activeModel.id);
   const recommendedSpeech = $derived(['zh','yue','ja','ko'].includes(speechLanguage) && status?.models.some(m => m.id === 'sense_voice' && m.fits) ? 'sense_voice' : status?.recommended);
   async function installFrameModel() {
@@ -100,13 +124,21 @@
     const canUseSpeech = activeModel?.ready && selectedModel?.id === activeModel.id && available;
     const sourceId = videoIdentity || trackIdentity;
     void readVideoFrames({ video, model, book, language: speechLanguage, identity: sourceId, mediaSource: videoSource,
+      region: {...region}, fps, preview: frame=>preview?.showFrame(frame),
+      progress: (at, count, cached) => {frameTime = at; frameCount = count; frameCached = cached;},
       live: captionAudio?.live === true || video.duration === Infinity, auto: automatic, signal: controller.signal,
-      publish: (cues, track) => onCues?.(cues, track), status: value => { frameStatus = value; } }).catch(cause => {
+      publish: (cues, track) => {
+        const index = Math.floor(frameTime / (track.live ? 6 : 18));
+        pictureWindows.set(index,cues);
+        for (const k of pictureWindows.keys()) if (Math.abs(k-index)>3) pictureWindows.delete(k);
+        pictureTrack = track;
+        publish();
+      }, status: value => { frameStatus = value; } }).catch(cause => {
         if (controller.signal.aborted) return;
         if (automatic && canUseSpeech) { fallback = true; frameStatus = 'Đã chuyển sang nhận giọng nói'; }
         else { switchOn(false); issue = String(cause); }
       });
-    return () => { controller.abort(); onCues?.([]); };
+    return () => { controller.abort(); pictureWindows.clear(); pictureTrack = undefined; publish(); };
   });
   const languages = [
     ['vi', 'Tiếng Việt'], ['en', 'English'], ['zh', '中文 · 简体'], ['zh-hant', '中文 · 繁體'], ['yue', '粵語 · Quảng Đông'], ['ja', '日本語'],
@@ -147,7 +179,8 @@
 
   function switchOn(checked: boolean) {
     if (checked) requestedStart = startMode === 'current' ? Math.max(0, media?.currentTime || 0) : 0;
-    if (checked) { fallback = false; issue = ''; frameStatus = ''; }
+    if (checked && method !== 'speech') onArea?.({...region},fps);
+    if (checked) { fallback = false; issue = ''; frameStatus = ''; frameCount = 0; }
     enabled = checked;
     onEnable?.(checked);
   }
@@ -164,7 +197,7 @@
     const audioTrack = hlsTrack;
     const tapped = captionAudio;
     const chosenStart = requestedStart;
-    if (useEmbedded || useFrames || !active || !enabled || !cache || !video || !available || !track || !context || !selected?.ready) return;
+    if (useEmbedded || method === 'frame' || !active || !enabled || !cache || !video || !available || !track || !context || !selected?.ready || selectedModel?.id !== selected.id) return;
     const model = selected.id;
     let open = true;
     const fetches = new AbortController();
@@ -196,7 +229,8 @@
         const availableStart = liveManifest ? tapped?.earliest : 0;
         if (availableStart === undefined) { waitingAudio = true; return; }
         const start = Math.max(availableStart, chosenStart);
-        origin = Math.min(4_294_967_295, Math.round(start * 1000));
+        origin = streaming ? Math.min(4_294_967_295, Math.round(start * 1000)) : 0;
+        if (!streaming) next = Math.floor(start / 18);
         trackKey = streaming ? `${streamKey}|live:${session}` : streamKey;
       }
       const span = streaming ? 6 : 18;
@@ -262,8 +296,9 @@
           windows.set(window, cues.map(cue => ({ ...cue, start: start + cue.start, end: start + cue.end })));
           for (const index of windows.keys()) if (index < now - 3 || index > now + 4) windows.delete(index);
         }
-        onCues?.([...windows.values()].flat().sort((a, b) => a.start - b.start),
-          { track: trackKey, language: from, windows: next, model, origin_ms: origin, live: streaming });
+        voiceCues = [...windows.values()].flat().sort((a,b)=>a.start-b.start);
+        voiceTrack = { track: trackKey, language: from, windows: next, model, origin_ms: origin, live: streaming };
+        publish();
       } catch (cause) {
         if (open) {
           failed = true;
@@ -297,7 +332,7 @@
       video.removeEventListener('seeked', refresh);
       video.removeEventListener('progress', refresh);
       preparing = waitingAudio = false;
-      onCues?.([]);
+      voiceCues = []; voiceTrack = undefined; publish();
     };
   });
 
@@ -333,6 +368,13 @@
             {#each modelList as m}<option value={m.id}>{m.name} · {m.label}{m.installed ? ' ✓' : ''}</option>{/each}
           </select>
         </label>
+        {#if media instanceof HTMLVideoElement}
+          <CaptionRegion bind:this={preview} video={media} bind:region locked={enabled}/>
+          <label>Khung hình mỗi giây
+            <select bind:value={fps} disabled={enabled}>{#each [1,2,4,6] as rate}<option value={rate}>{rate} fps</option>{/each}</select>
+          </label>
+          {#if enabled && useFrames}<small>{frameCount} khung · {Math.floor(frameTime/60)}:{String(Math.floor(frameTime)%60).padStart(2,'0')}{frameCached ? ' · Từ bộ nhớ' : ''}</small>{/if}
+        {/if}
         {#if frameModel && !frameModel.installed}
           <button class="button subtle icon-label" disabled={enabled || installingOcr} onclick={installFrameModel}>
             <StudioIcon name="download" size={16}/>{installingOcr ? 'Đang tải…' : 'Tải ' + frameModel.name + ' · ' + megabytes(frameModel.download_bytes || frameModel.bytes) + ' MB'}
@@ -388,7 +430,7 @@
       {/if}
     {:else if manager && activeModel?.ready}
       <small>{t('media.asr_ready', { name: activeModel.name })}</small>
-    {:else if enabled && !useFrames}
+    {:else if enabled && method !== 'frame'}
       {#if total}
         <div class="progress-row">
           <small>{t('media.asr_segments', { count: finished, total })}</small>

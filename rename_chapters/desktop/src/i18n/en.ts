@@ -104,7 +104,7 @@ export const en: Record<I18nKey, string> = {
   'media.asr_apply': "Use this model",
   'media.asr_ready': "Using {name} for captions.",
   'media.asr_title': "On-device captions",
-  'media.asr_enable': "Generate captions from audio",
+  'media.asr_enable': "Generate captions",
   'media.asr_track': "On-device captions",
   'media.asr_cache': "Cache caption data",
   'media.asr_needs_cache': "Enable caching to prepare captions ahead and reuse them.",

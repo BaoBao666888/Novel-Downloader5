@@ -51,7 +51,7 @@
   }
   .comic-patch:hover .patch-edit, .patch-edit:focus-visible { opacity: 1; outline: 1px solid currentColor; outline-offset: -1px; }
   span {
-    pointer-events: auto; user-select: text; min-width: 0; width: 100%; overflow-wrap: anywhere; line-height: 1.06;
-    font-family: var(--reader-font, sans-serif); font-weight: 650; white-space: pre-line;
+    pointer-events: auto; user-select: text; min-width: 0; width: 100%; overflow-wrap: normal; word-break: normal; hyphens: none; line-height: 1.12;
+    font-family: var(--reader-font, sans-serif); font-weight: 650; white-space: normal;
   }
 </style>

@@ -24,7 +24,7 @@ function captionText(lines: OcrLine[], width: number) {
 function addSample(cues: SubtitleCue[], start: number, end: number, text: string) {
   const keep = cues.flatMap(c => c.end <= start || c.start >= end ? [c] :
     [c.start < start ? { ...c, end: start } : undefined, c.end > end ? { ...c, start: end } : undefined].filter((x): x is SubtitleCue => !!x));
-  if (text) keep.push({ start, end, text });
+  keep.push({ start, end, text });
   keep.sort((a, b) => a.start - b.start);
   const joined: SubtitleCue[] = [];
   for (const cue of keep) {
@@ -56,17 +56,19 @@ function waitForVideo(video: HTMLVideoElement, event: string, signal: AbortSigna
   });
 }
 
+export type FrameRegion = { x: number; y: number; w: number; h: number };
+export const defaultRegion: FrameRegion = { x: 0, y: .53, w: 1, h: .47 };
 type FrameOptions = { video: HTMLVideoElement; model: OcrModel; book: SubtitleBookContext; identity: string;
-  language: string; auto: boolean; live: boolean; mediaSource?: { url: string; mimeType: string; headers: Record<string, string> }; signal: AbortSignal;
+  preview?: (player:HTMLVideoElement)=>void; region?: FrameRegion; fps?: number; progress?: (at: number, frames: number, cached: boolean) => void; language: string; auto: boolean; live: boolean; mediaSource?: { url: string; mimeType: string; headers: Record<string, string> }; signal: AbortSignal;
   publish: (cues: SubtitleCue[], track: RecognizedSubtitleTrack) => void; status: (text: string) => void };
 
-export async function readVideoFrames({video, model, book, identity, language, auto, live, mediaSource, signal, publish, status}: FrameOptions) {
+export async function readVideoFrames({video, model, book, identity, language, region = defaultRegion, fps = 2, progress, preview, live, mediaSource, signal, publish, status}: FrameOptions) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   if (!ctx) throw Error('Không đọc được hình từ video.');
   const session = await offlineAsrStart();
   const span = live ? 6 : 18;
-  const track = 'frame-ocr-v1|' + model.id + '|' + identity + (live ? '|' + session : '');
+  const track = 'frame-ocr-v1|' + model.id + '|' + [region.x,region.y,region.w,region.h,fps].join(',') + '|' + identity + (live ? '|' + session : '');
   const descriptor = { track, model: 'tiny' as const, language, live, origin_ms: 0 };
   let decoder: HTMLVideoElement | undefined;
   let proxyKey: string | undefined;
@@ -78,22 +80,56 @@ export async function readVideoFrames({video, model, book, identity, language, a
   let cues: SubtitleCue[] = [];
   let restored: SubtitleCue[] = [];
   let samples = 0;
-  const observed = new Set<string>();
-  let probing = auto;
+  let dirty = false;
+  let lastWrite = 0;
+  async function flush() {
+    if (!dirty || current < 0) return;
+    await invoke('save_ocr_caption_window', {book, clip:{...descriptor,window:current}, generation, cues, session});
+    dirty = false;
+    lastWrite = performance.now();
+  }
+  const interval = 1 / fps;
   const stop = () => { if (job !== undefined) void invoke('ocr_job_stop', { number: job }).catch(() => {}); };
   const delay = () => new Promise<void>(resolve => setTimeout(resolve, 180));
   signal.addEventListener('abort', stop, { once: true });
   try {
     signal.throwIfAborted();
     job = await invoke<number>('ocr_job_start', { id: model.id, comic: false, progress: new Channel<number>() });
-    status(auto ? 'Đang tìm chữ trong hình…' : 'Đang đọc chữ trong hình');
+    status('Đang đọc chữ trong hình');
+    // A seekable second decoder can scan a few seconds ahead without moving playback.
+    // MSE and live streams continue sampling the displayed frame.
+    if (!live && Number.isFinite(video.duration) && video.currentSrc && !video.currentSrc.startsWith('blob:')) {
+      const candidate = document.createElement('video');
+      candidate.muted = true;
+      candidate.crossOrigin = 'anonymous';
+      let url = video.currentSrc;
+      try {
+        if (/^https?:/i.test(url) && !url.startsWith('http://studio-media.localhost/') && mediaSource) {
+          const registered = await vbookRegisterMedia(mediaSource.url, mediaSource.mimeType, mediaSource.headers);
+          [url, proxyKey] = registered;
+        }
+        await waitForVideo(candidate, 'loadeddata', signal, () => { candidate.src = url; });
+        decoder = candidate;
+      } catch {
+        candidate.removeAttribute('src'); candidate.load();
+        signal.throwIfAborted();
+      }
+    }
     while (!signal.aborted) {
-      if (video.readyState < 2 || video.seeking || !video.videoWidth || Math.abs(video.currentTime - lastSample) < .72) { await delay(); continue; }
-      const at = video.currentTime;
+      if (video.readyState < 2 || video.seeking || !video.videoWidth) { await delay(); continue; }
+      const now = video.currentTime;
+      const lookAhead = decoder && !live && Number.isFinite(video.duration);
+      let at = now;
+      if (lookAhead && lastSample >= now - 1 && lastSample <= now + 5) {
+        at = lastSample + interval;
+        if (at > now + 4 || at >= video.duration) { await delay(); continue; }
+      } else if (!lookAhead && Math.abs(now - lastSample) < interval) { await delay(); continue; }
+      at = Math.floor((at + 1e-6) / interval) * interval;
       const index = Math.floor(at / span);
       if (!Number.isFinite(index) || index < 0 || index > 65535) throw Error('Mốc thời gian vượt phạm vi nhận chữ.');
       const clip = { ...descriptor, window: index };
       if (current !== index) {
+        await flush();
         const cache = await offlineAsrCached(book, clip);
         signal.throwIfAborted();
         generation ??= cache.generation;
@@ -106,19 +142,21 @@ export async function readVideoFrames({video, model, book, identity, language, a
       const base = index * span;
       const offset = at - base;
       const cached = restored.find(c => c.start <= offset && c.end > offset);
-      lastSample = at;
+      lastSample = lookAhead ? at : now;
       let text = cached?.text;
       if (!cached) {
-        const top = Math.floor(video.videoHeight * .53);
-        const height = Math.max(1, video.videoHeight - top);
-        const scale = Math.min(1, 1152 / video.videoWidth, 640 / height);
-        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        const top = Math.floor(video.videoHeight * region.y);
+        const left = Math.floor(video.videoWidth * region.x);
+        const width = Math.max(1, Math.round(video.videoWidth * region.w));
+        const height = Math.max(1, Math.round(video.videoHeight * region.h));
+        const scale = Math.min(1, 1152 / width, 640 / height);
+        canvas.width = Math.max(1, Math.round(width * scale));
         canvas.height = Math.max(1, Math.round(height * scale));
         const frame = async () => {
           if (decoder && Math.abs(decoder.currentTime - at) > .02) {
             await waitForVideo(decoder, 'seeked', signal, () => { decoder!.currentTime = at; });
           }
-          ctx.drawImage(decoder ?? video, 0, top, video.videoWidth, height, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(decoder ?? video, left, top, width, height, 0, 0, canvas.width, canvas.height);
           return ctx.getImageData(0, 0, canvas.width, canvas.height);
         };
         let pixels: ImageData;
@@ -148,26 +186,22 @@ export async function readVideoFrames({video, model, book, identity, language, a
         const result = await invoke<{lines: OcrLine[]}>('ocr_recognize_strip', input, {headers: {'x-studio-ocr-job': String(job)}});
         signal.throwIfAborted();
         text = captionText(result.lines ?? [], canvas.width);
-        cues = addSample(cues, offset, Math.min(span, offset + 1.15), text);
+        cues = addSample(cues, offset, Math.min(span, offset + interval), text);
       }
-      if (text) observed.add(text);
-      if (probing && observed.size >= 2) {
-        probing = false;
-        status('Đang đọc chữ trong hình');
-      }
-      if (probing && ++samples >= 12) throw Error('Chưa tìm thấy dòng phụ đề thay đổi.');
-      if (!probing && !cached && text) {
-        await invoke('save_ocr_caption_window', { book, clip, generation, cues, session });
+      preview?.(cached ? video : decoder ?? video);
+      progress?.(at, ++samples, Boolean(cached));
+      publish(cues.filter(c => c.text).map(c => ({ ...c, start: base + c.start, end: base + c.end })), { ...descriptor, windows: highWindow });
+      if (!cached) {
+        dirty = true;
+        if (performance.now()-lastWrite >= 1200) await flush();
         signal.throwIfAborted();
       }
-      if (!probing) publish(cues.map(c => ({ ...c, start: base + c.start, end: base + c.end })), { ...descriptor, windows: highWindow });
-      if (!probing) observed.clear();
     }
   } finally {
     if (decoder) { decoder.pause(); decoder.removeAttribute('src'); decoder.load(); }
     if (proxyKey) await vbookReleaseMedia(proxyKey).catch(() => {});
     stop();
     signal.removeEventListener('abort', stop);
-    await offlineAsrStop(session).catch(() => {});
+    try { await flush(); } finally { await offlineAsrStop(session).catch(() => {}); }
   }
 }

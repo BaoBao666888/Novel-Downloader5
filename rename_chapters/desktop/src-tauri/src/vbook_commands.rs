@@ -1302,6 +1302,70 @@ pub async fn vbook_cancel_download(app: AppHandle) -> Result<(), String> {
 const OFFLINE_IMAGE: &str = "studio-offline-page";
 
 #[tauri::command]
+pub async fn comic_page_cache(
+    app: AppHandle,
+    book: SubtitleBookContext,
+    page: usize,
+    settings: String,
+    value: Option<serde_json::Value>,
+    generation: Option<u64>,
+) -> Result<(Option<serde_json::Value>, u64), String> {
+    use crate::reader_cache;
+    if book.book_url.is_empty()
+        || book.chapter_url.is_empty()
+        || settings.len() > 512
+        || page > 100_000
+    {
+        return Err("Thông tin trang tranh không hợp lệ.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let token = reader_cache::generation();
+        let ext = open_store(&app)?
+            .get_installed(&book.extension)
+            .map_err(|e| e.to_string())?;
+        let key = (
+            "comic-page-v1",
+            &book.book_url,
+            &book.chapter_url,
+            page,
+            &settings,
+        );
+        let Some(slot) = reader_cache::cache_slot(&app, reader_cache::CHAPTERS, &ext, &key) else {
+            return Ok((None, token));
+        };
+        if let Some(value) = value {
+            if value.to_string().len() > 4 << 20 {
+                return Err("Kết quả trang quá lớn.".into());
+            }
+            let label = reader_cache::CacheLabel {
+                source: ext.name,
+                book: book.book_title,
+                book_url: book.book_url,
+                chapter_url: book.chapter_url,
+                chapter: book.title,
+                page: Some(page),
+            };
+            let generation = generation.ok_or("Thiếu phiên bộ nhớ.")?;
+            if page == 0 {
+                reader_cache::save_checked(&slot, &label, &value, generation)?;
+            } else {
+                reader_cache::save_caption(&app, &slot, &label, &value, generation)?;
+            }
+            Ok((None, token))
+        } else {
+            let cached = if page == 0 {
+                reader_cache::load(Some(&slot))
+            } else {
+                reader_cache::load_caption(&app, &slot, token)?
+            };
+            Ok((cached, token))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn vbook_read_image(
     app: AppHandle,

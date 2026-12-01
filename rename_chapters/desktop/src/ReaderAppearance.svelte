@@ -24,7 +24,7 @@
     {/each}
   </div>
   {#if value !== 'text'}
-    <label class="poster-scale"><span>Cỡ bìa phim <output>{posterScale}%</output></span>
+    <label class="poster-scale"><span>Cỡ bìa <output>{posterScale}%</output></span>
       <input type="range" class="studio-range" style:--range-fill={((posterScale - 70) / 80 * 100) + '%'} min="70" max="150" step="5" value={posterScale} oninput={e => changeScale(e.currentTarget.valueAsNumber)} />
     </label>
   {/if}

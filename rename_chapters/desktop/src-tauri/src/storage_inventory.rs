@@ -397,6 +397,22 @@ fn build_images_nodes(
         chapters: BTreeMap<ChapKey, ChapBucket>,
     }
 
+    // Older page labels can contain only the book or chapter URL.
+    let reading_path = active.join("vbook-reading.json");
+    let reading: Option<novel_studio_core::vbook::reading::ReadingState> = fs::symlink_metadata(&reading_path)
+        .ok().filter(|m| regular(m) && m.is_file())
+        .and_then(|_| fs::File::open(reading_path).ok())
+        .and_then(|f| serde_json::from_reader(f).ok());
+    let mut by_url = HashMap::new();
+    let mut by_chapter = HashMap::new();
+    if let Some(state) = &reading {
+        for book in state.history.iter().chain(&state.saved) {
+            by_url.insert((book.extension.as_str(), book.url.as_str()), book);
+            if !book.chapter_url.is_empty() {
+                by_chapter.insert((book.extension.as_str(), book.chapter_url.as_str()), book);
+            }
+        }
+    }
     let mut books_map: BTreeMap<BookKey, BookBucket> = BTreeMap::new();
     for source in directory_entries(&active.join(IMAGES)) {
         let Some(ext_id) = source.file_name().to_str().map(ToOwned::to_owned) else {
@@ -424,22 +440,28 @@ fn build_images_nodes(
                 .filter(|s| !s.is_empty())
                 .or_else(|| source_names.get(&ext_id).cloned())
                 .unwrap_or_else(|| ext_id.clone());
+            let known = label.as_ref().and_then(|label|
+                by_url.get(&(ext_id.as_str(), label.book_url.as_str())).or_else(||
+                    by_chapter.get(&(ext_id.as_str(), label.chapter_url.as_str()))));
             let book_title = label
                 .as_ref()
                 .map(|v| v.book.trim())
                 .filter(|s| !s.is_empty())
+                .or_else(|| known.map(|book| book.title.as_str()))
                 .unwrap_or("Truyện tranh chưa rõ tên")
                 .to_owned();
             let book_url = label
                 .as_ref()
                 .map(|v| v.book_url.trim())
                 .filter(|s| !s.is_empty())
+                .or_else(|| known.map(|book| book.url.as_str()))
                 .unwrap_or(&book_title)
                 .to_owned();
             let chap_title = label
                 .as_ref()
                 .map(|v| v.chapter.trim())
                 .filter(|s| !s.is_empty())
+                .or_else(|| known.filter(|book| label.as_ref().is_some_and(|l| l.chapter_url == book.chapter_url)).map(|book| book.chapter.as_str()))
                 .unwrap_or("Chương chưa rõ")
                 .to_owned();
             let chap_key = label

@@ -1730,6 +1730,7 @@ export const exportRecognizedSubtitles = (book: SubtitleBookContext, track: Reco
 export const offlineAsrDecode = (book: SubtitleBookContext, clip: OfflineAsrClip, generation: number, pcm: string, session?: string) =>
   invoke<OfflineAsrCue[]>('offline_asr_decode', { book, clip, generation, pcm, session });
 export type VideoCaptionEdits = {
+  ocr_area?: [number,number,number,number] | null; ocr_fps?: number | null;
   overrides: Record<string, string>; replacements: Record<string, string>;
   translation?: import('./reader-translation').ReaderTranslation | null;
   size?: 'sm' | 'md' | 'lg' | 'xl' | null; color?: 'white' | 'gold' | null; background?: 'blur' | 'solid' | 'none' | null;

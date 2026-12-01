@@ -1,12 +1,14 @@
 <script lang="ts">
+  import QuickTermEditor from './QuickTermEditor.svelte';
+  import { readerSelection } from './selection';
   import StudioIcon from './StudioIcon.svelte';
   import { mediaTime } from './vbook-playback';
   import { cuesToWebVtt, subtitleCueId, type SubtitleCue } from './video-subtitles';
   import { exportRecognizedSubtitles, exportVideoSubtitles, type RecognizedSubtitleTrack, type SubtitleBookContext, type VideoCaptionEdits } from './studio';
   import { toast } from './toasts';
 
-  let { cues, current, display, edits, book, recognized, onSave, onSeek, onClose }: {
-    cues: SubtitleCue[];
+  let { scopeBook, cues, current, display, edits, book, recognized, onSave, onSeek, onClose }: {
+    scopeBook:string; cues: SubtitleCue[];
     current: number;
     display: (cue: SubtitleCue) => string;
     edits: VideoCaptionEdits;
@@ -18,6 +20,8 @@
   } = $props();
 
   let dialog: HTMLDialogElement;
+  let terms: QuickTermEditor;
+  const engine = $derived(edits.translation?.enabled !== false ? edits.translation?.engine : undefined);
   let editing = $state<SubtitleCue>();
   let draft = $state('');
   let search = $state('');
@@ -161,9 +165,15 @@
             </div>
           </form>
         {:else}
-          <div><p>{label}</p>{#if label !== cue.text}<small lang="">{cue.text}</small>{/if}</div>
+          <div><p class="reader-paragraph">{label}</p>{#if label !== cue.text}<small lang="">{cue.text}</small>{/if}</div>
+          <div class="line-tools">
+          <button type="button" class="button subtle" onpointerdown={e=>e.preventDefault()} onclick={e=>{
+            const selection=readerSelection(e.currentTarget.closest<HTMLElement>('.line'));
+            if (engine==='qt' || engine==='dichngay') terms.open(scopeBook,selection,()=>{},cue.text,label,engine);
+            else {replacement=true;from=selection?.text || label;to='';}
+          }}>{engine==='qt' || engine==='dichngay' ? 'Edit name' : 'Sửa từ'}</button>
           <button type="button" class="studio-icon-btn" aria-label={'Sửa câu lúc ' + mediaTime(cue.start)}
-            onclick={() => { editing = cue; draft = label; replacement = false; }}><StudioIcon name="edit" size={17} /></button>
+            onclick={() => { editing = cue; draft = label; replacement = false; }}><StudioIcon name="edit" size={17} /></button></div>
         {/if}
       </div>
     {:else}
@@ -178,6 +188,7 @@
     </footer>
   {/if}
 </dialog>
+<QuickTermEditor bind:this={terms}/>
 
 <style>
   .transcript { width: min(92vw, 700px); max-height: min(86dvh, 650px); }

@@ -57,6 +57,32 @@ export function layoutOcr(lines: OcrLine[], merge: boolean, comic: boolean, vert
   if (vertical) return [...lines].sort((a, b) => b.x - a.x || a.y - b.y);
   if (!merge) return [...lines].sort((a, b) => a.y - b.y || a.x - b.x);
 
+  // Vertical manga dialogue reads right to left across columns. Keep it out
+  // of horizontal baseline grouping (a tall column distorts row thresholds).
+  if (comic) {
+    const columns = lines.filter(line => line.height > line.width * 1.8 && cjk.test(line.text));
+    if (columns.length) {
+      const remaining = new Set(columns);
+      const groups: OcrRegion[] = [];
+      for (const line of columns.sort((a,b) => b.x-a.x)) {
+        if (!remaining.delete(line)) continue;
+        let box = line, tail = line;
+        for (const neighbor of columns) {
+          const gap = tail.x - neighbor.x - neighbor.width;
+          const unit = Math.max(tail.width,neighbor.width);
+          const overlap = Math.min(tail.y+tail.height,neighbor.y+neighbor.height)-Math.max(tail.y,neighbor.y);
+          if (!remaining.has(neighbor) || gap < -unit*.25 || gap > unit*.85
+              || overlap < .65*Math.min(tail.height,neighbor.height) || Math.abs(tail.y-neighbor.y)>unit*1.5) continue;
+          remaining.delete(neighbor);
+          box = union(box,neighbor);
+          tail = neighbor;
+        }
+        groups.push(box);
+      }
+      const flat = lines.filter(line => !columns.includes(line));
+      return [...layoutOcr(flat,merge,true),...groups].sort((a,b)=>a.y-b.y || a.x-b.x);
+    }
+  }
   const typicalHeight = median(lines.map(line => line.height));
   const bands: OcrLine[][] = [];
   for (const line of [...lines].sort((a, b) => middle(a) - middle(b) || a.x - b.x)) {
@@ -72,7 +98,7 @@ export function layoutOcr(lines: OcrLine[], merge: boolean, comic: boolean, vert
   for (const band of bands) {
     let combined: OcrLine | undefined;
     for (const line of band.sort((a, b) => a.x - b.x)) {
-      if (combined && line.x - combined.x - combined.width <= typicalHeight * (comic ? .75 : 2)) combined = union(combined, line);
+      if (combined && (!comic || combined.block === line.block) && line.x - combined.x - combined.width <= typicalHeight * (comic ? .75 : 2)) combined = union(combined, line);
       else {
         if (combined) rows.push(combined);
         combined = line;
@@ -93,7 +119,7 @@ export function layoutOcr(lines: OcrLine[], merge: boolean, comic: boolean, vert
       if (gap < -Math.min(row.height, tail.height) * .28 || gap > threshold) return false;
       const wrap = hasIndent && row.x < leftEdge + typicalHeight * .6 && tail.x <= leftEdge + typicalHeight * 4;
       if (!wrap && horizontalOverlap(tail, row) < Math.min(tail.width, row.width) * (comic ? .45 : .2)) return false;
-      if (comic && tail.block !== row.block && gap > typicalHeight * .8) return false;
+      if (comic && (gap > typicalHeight * .65 || (tail.block !== row.block && gap > typicalHeight * .25))) return false;
       return !comic || Math.max(row.height, tail.height) <= Math.min(row.height, tail.height) * 1.65;
     });
     if (region) {
@@ -127,4 +153,23 @@ export function pagePatches(region: OcrRegion, translated: string, pages: PageBo
     !best || best.pixels < patch.pixels ? patch : best, undefined);
   if (biggest) biggest.hasText = true;
   return pieces;
+}
+
+// Vertical source text needs a wider box for Vietnamese words. Split the
+// available horizontal space with neighbouring balloons on the same rows.
+export function fitComicPatches(patches: ComicPatch[], aspect: number): ComicPatch[] {
+  return patches.map((patch,index) => {
+    if (!patch.hasText || patch.height <= patch.width * aspect * 1.6) return patch;
+    let left = 0, right = 1;
+    for (const [i,near] of patches.entries()) {
+      if (i === index || near.y >= patch.y+patch.height || near.y+near.height <= patch.y) continue;
+      const end = near.x + near.width;
+      if (end <= patch.x) left = Math.max(left,(end+patch.x)/2);
+      else if (near.x >= patch.x+patch.width) right=Math.min(right,(near.x+patch.x+patch.width)/2);
+      else return patch;
+    }
+    const width = Math.min(right-left,Math.max(patch.width,Math.min(.21,patch.height/aspect*.85)));
+    const x = Math.max(left,Math.min(right-width,patch.x+(patch.width-width)/2));
+    return {...patch,x,width};
+  });
 }

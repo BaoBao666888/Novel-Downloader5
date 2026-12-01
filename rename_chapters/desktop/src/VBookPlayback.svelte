@@ -1568,7 +1568,8 @@
           {#if effectiveSource}
             <div class="media-settings-grid">
               {#key captionScope}
-                <VideoSpeechCaptions source={external ?? effectiveSource} book={subtitleBook} {media} videoSource={effectiveSource} filmLanguage={sourceLanguage} hasEmbedded={originalCaptions} onEmbedded={() => {
+                <VideoSpeechCaptions savedArea={captionEdits.ocr_area} savedFps={captionEdits.ocr_fps}
+                  onArea={(region, fps)=>captionStyle({ocr_area:[region.x,region.y,region.w,region.h],ocr_fps:fps})} source={external ?? effectiveSource} book={subtitleBook} {media} videoSource={effectiveSource} filmLanguage={sourceLanguage} hasEmbedded={originalCaptions} onEmbedded={() => {
                     speechCaptions(false); caption = tracks.length ? 'file:0' : 'hls:0'; captionsShown = true;
                   }} videoIdentity={selected?.title ?? effectiveSource.type}
                   active={active && (Boolean(external) || !preparingCompat)}
@@ -1720,7 +1721,7 @@
   </dialog>
 </section>
 
-<VideoTranscript bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits} book={subtitleBook} recognized={transcriptTrack}
+<VideoTranscript scopeBook={sourceBook + ':subtitles'} bind:this={transcript} cues={timedCorpus} {current} display={displayCue} edits={captionEdits} book={subtitleBook} recognized={transcriptTrack}
   onClose={() => settings?.querySelector<HTMLButtonElement>('.transcript-open')?.focus()} onSave={storeCaptionEdits} onSeek={position => { if (media) media.currentTime = position; }} />
 
 <style>

@@ -1164,6 +1164,7 @@ fn main() {
             vbook_commands::vbook_offline_book,
             vbook_commands::vbook_cancel_download,
             vbook_commands::vbook_source_screen,
+            vbook_commands::comic_page_cache,
             vbook_commands::vbook_read_image,
             vbook_commands::vbook_search,
             vbook_commands::vbook_detail,

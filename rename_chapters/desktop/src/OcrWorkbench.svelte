@@ -10,7 +10,7 @@
 
   type ComicContext = {
     anchor: number; locale: string; book: string;
-    readContext: (page: number, signal: AbortSignal) => Promise<{ page: number; image: HTMLImageElement }[]>;
+    recognizePage: (page:number, model:OcrModel, merge:boolean, signal:AbortSignal, progress:(fraction:number)=>void)=>ReturnType<typeof recognizeImages>;
     overlay: (patches: ComicPatch[], translation: ReaderTranslation, model: OcrModel) => void;
     settings?: ComicSettings;
     saveSettings: (settings: ComicSettings) => void;
@@ -123,9 +123,10 @@
     controller = job;
     let address = '';
     try {
-      let context;
+      let output;
+      const update = (fraction:number)=>{percent=Math.floor(fraction*100);};
       const anchor = comic?.anchor ?? 1;
-      if (comic) context = await comic.readContext(anchor, job.signal);
+      if (comic) output = await comic.recognizePage(anchor,chosenModel,merge,job.signal,update);
       else {
         if (!file) return;
         if (file.size > 24 * 1024 * 1024) throw Error('Ảnh vượt 24 MB. Hãy cắt ảnh rồi thử lại.');
@@ -133,11 +134,9 @@
         address = URL.createObjectURL(file);
         image.src = address;
         await image.decode();
-        context = [{ page: 1, image }];
+        output = await recognizeImages([{ page: 1, image }],anchor,chosenModel,false,merge,job.signal,update);
       }
       job.signal.throwIfAborted();
-      const output = await recognizeImages(context, anchor, chosenModel, !!comic, merge, job.signal,
-        fraction => { percent = Math.floor(fraction * 100); });
       raw = output;
       if (comic) {
         regions = output.regions.map(region => ({ ...region, translation: '', include: true }));

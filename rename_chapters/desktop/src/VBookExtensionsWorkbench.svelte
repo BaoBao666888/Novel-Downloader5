@@ -394,7 +394,7 @@
     });
   }
   const isAwaitingTranslation = (text: string) => translatingReader && /\p{Script=Han}/u.test(text) && !translatedText.has(text);
-  const displayed = (text: string) => translatedText.get(text) ?? (isAwaitingTranslation(text) ? '…' : text);
+  const displayed = (text: string) => translatedText.get(text) || text;
   let firstTitle = $state<number | undefined>(1);
   let lastTitle = $state<number | undefined>(undefined);
   const titleRows = $derived(
@@ -461,6 +461,7 @@
   const chapterComments = $derived(exploreChap?.kind === 'novel' ? paragraphComments(exploreChap.html) : []);
   const savedOnline = $derived($vbookReading?.saved.some(saved =>
     saved.extension === exploreTarget?.id && saved.url === (savedBookUrl || exploreDetail?.url || bookAddress)) ?? false);
+  const activeBookTitle = $derived(exploreDetail?.name || [...($vbookReading?.saved ?? []), ...($vbookReading?.history ?? [])].find(v => v.extension === exploreTarget?.id && v.url === currentBookUrl())?.title || '');
   const isComicBook = $derived((exploreDetail?.detail_type || exploreTarget?.ext_type) === 'comic');
   const canDownload = $derived(!['audio', 'video'].includes(exploreDetail?.detail_type || exploreTarget?.ext_type || ''));
   const queuedBooks = new Map<number, OnlineVisit>();
@@ -1664,7 +1665,7 @@
       url: savedBookUrl || exploreDetail?.url || bookAddress, chapterUrl,
       contentType: contentType || exploreDetail?.detail_type || exploreTarget.ext_type,
       sourceLanguage: sourceLocale(exploreTarget.locale),
-      title: exploreDetail?.name || chapter || exploreTarget.name, chapter, cover: exploreDetail?.cover || '',
+      title: activeBookTitle || chapter || exploreTarget.name, chapter, cover: exploreDetail?.cover || '',
       profile: { author: exploreDetail?.author || '', description: exploreDetail?.description || '', categories: [], shortcut: false },
     };
   }
@@ -2322,7 +2323,7 @@
     prefetchQueue = [];
     prefetchDelay.abort();
     prefetchEpoch += 1;
-    exploreChapTitle = entry.name;
+    exploreChapTitle = entry.name || exploreToc.find(row=>row.url===entry.url)?.name || 'Chương ' + Math.max(1,entry.index+1);
     chapterUrl = entry.url;
     translationRestore = undefined;
     openedChapter = entry.index;
@@ -2343,7 +2344,7 @@
         chapterEdited = true;
         exploreChap = { ...edit, html: '', kind: 'novel' };
       } else {
-        const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, exploreDetail?.name, bookUrl);
+        const load = () => vbookChap(exploreTarget!.id, entry.url, hint, entry.name, refresh, activeBookTitle, bookUrl);
         const prepared = refresh ? undefined : prefetched.get(chapterCacheKey(entry.url, hint));
         exploreChap = await (prepared ? prepared.catch(load) : load());
       }
@@ -4239,7 +4240,7 @@
             </article>
           {:else if exploreChap.kind === 'comic'}
             {#key chapterUrl}
-              <VBookComicReader onReady={() => chapterReady()} bind:this={comicReader} {active} extensionId={exploreTarget.id} {chapterUrl} {chapterTitle} bookTitle={exploreDetail?.name}
+              <VBookComicReader onReady={() => chapterReady()} bind:this={comicReader} {active} extensionId={exploreTarget.id} {chapterUrl} {chapterTitle} bookTitle={activeBookTitle}
                 bookUrl={currentBookUrl()} bookKey={quickBookKey()} locale={exploreTarget.locale} images={exploreChap.images}
                 controls={!fullscreen.enabled || fullscreen.controls} />
             {/key}
@@ -4962,6 +4963,7 @@
   }
   .toc-title, .toc-page-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .toc-title h2 { margin: 0; }
+  .reader-toc-dialog .toc-title h2 { margin-inline-end: auto; }
   .reader-toc-dialog { width: min(620px, calc(100% - 20px)); max-height: calc(100dvh - 24px); }
   .reader-toc-dialog input { width: 100%; margin-block: 8px; }
   .online-toc-rows { list-style: none; margin: 4px 0 10px; padding: 2px; overflow: hidden auto; max-height: min(52dvh, 490px); }
@@ -5047,7 +5049,7 @@
     .chapter-buttons { justify-content: space-between; min-width: 100%; }
     .chapter-buttons button { width: 38px; min-height: 38px; }
     .online-reader { height: max(300px, calc(100dvh - var(--studio-dock, 0px) - 82px)); border-radius: var(--radius-sm); }
-    :global(.comic-pages) { width: 100% !important; }
+    :global(.comic-pages) { width: 100%; }
   }
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
   .book-layout { display: grid; gap: clamp(14px, 2vw, 24px); align-items: start; }
@@ -5063,7 +5065,7 @@
   .detail-hero {
     display: flex; align-items: start; gap: clamp(12px, 2vw, 24px); min-width: 0;
   }
-  .detail-cover { width: clamp(116px, 49%, 244px); flex-shrink: 0; }
+  .detail-cover { width: clamp(104px, calc(49% * var(--poster-scale, 1)), min(68%, var(--reader-cover-width))); flex-shrink: 0; }
   .detail-meta { display: grid; flex: 1; min-width: 0; gap: 10px; margin: 0; padding-block: 3px; overflow-wrap: anywhere; }
   .detail-meta dt { color: var(--muted); font-size: .8rem; }
   .detail-meta dd { margin: 2px 0 0; font-size: clamp(.88rem, 1.25vw, 1.02rem); font-weight: 650; }
