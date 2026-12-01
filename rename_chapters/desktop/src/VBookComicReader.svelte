@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { comicPrefs, comicInsetMin, comicInsetMax } from './reader-preferences';
   import { invoke } from '@tauri-apps/api/core';
   import StudioIcon from './StudioIcon.svelte';
   import VBookComicPage from './VBookComicPage.svelte';
@@ -70,21 +71,50 @@
       removed=next;
     } catch(e){problem=String(e);} finally {trashBusy=false;}
   }
-  let zoom = $state(1);
-  function zoomPage(panel:HTMLElement) {
+  function zoomPage(panel: HTMLElement) {
+    const reader = panel.closest<HTMLElement>('.reader-scrollbar');
+    if (!reader) return;
     let pinch = 0;
-    const bound = (value:number)=>Math.min(4,Math.max(.4,value));
-    function wheel(e:WheelEvent){if (e.ctrlKey){e.preventDefault();e.stopPropagation();zoom=bound(zoom*Math.exp(-e.deltaY*.002));}}
-    function touch(e:TouchEvent){
-      if (e.touches.length!==2){pinch=0;return;}
-      const [a,b]=e.touches, dist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
-      if (pinch && dist) zoom=bound(zoom*dist/pinch);
-      pinch=dist;e.preventDefault();e.stopPropagation();
+    function scale(factor: number, x: number, y: number) {
+      if (!reader) return;
+      const page = document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-comic-page]');
+      const before = page?.getBoundingClientRect();
+      const oldWidth = panel.getBoundingClientRect().width;
+      const inset = Math.round((reader.clientWidth - oldWidth * factor) / 2);
+      $comicPrefs.comicInset = Math.max(comicInsetMin, Math.min(comicInsetMax, inset));
+      if (before && before.width && before.height && page) {
+        void tick().then(()=>{
+          const after = page.getBoundingClientRect();
+          reader.scrollLeft += after.left + (x-before.left) * after.width/before.width - x;
+          reader.scrollTop += after.top + (y-before.top) * after.height/before.height - y;
+        });
+      }
     }
-    panel.addEventListener('wheel',wheel,{passive:false});
-    for (const key of ['touchstart','touchmove','touchend','touchcancel'] as const) panel.addEventListener(key,touch,{passive:false});
-    return {destroy(){panel.removeEventListener('wheel',wheel);for (const key of ['touchstart','touchmove','touchend','touchcancel'] as const) panel.removeEventListener(key,touch);}};
+    function wheel(e: WheelEvent) {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? reader!.clientHeight : 1);
+      scale(Math.exp(-Math.max(-320, Math.min(320,pixels)) * .002), e.clientX, e.clientY);
+    }
+    function touch(e: TouchEvent) {
+      if (e.touches.length !== 2) { pinch = 0; return; }
+      const [a,b] = e.touches;
+      const distance = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+      if (pinch && distance) scale(distance/pinch,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2);
+      pinch = distance;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const events = ['touchstart','touchmove','touchend','touchcancel'] as const;
+    reader.addEventListener('wheel',wheel,{passive:false,capture:true});
+    for (const name of events) reader.addEventListener(name,touch,{passive:false,capture:true});
+    return {destroy(){
+      reader.removeEventListener('wheel',wheel,true);
+      for (const name of events) reader.removeEventListener(name,touch,true);
+    }};
   }
+
   onMount(() => {
     settings = comicSettings(bookKey);
     const panel = shelf;
@@ -312,7 +342,7 @@
   </div>
 {/if}
 {#if controls && removed.length}<details><summary>Ảnh đã xóa ({removed.length})</summary>{#each removed as p}<button class="button subtle" disabled={trashBusy} onclick={()=>removePage(p,true)}>Khôi phục trang {p}</button>{/each}</details>{/if}
-<div use:zoomPage style:width={zoom !== 1 ? zoom*100+'%' : undefined} class="comic-pages" bind:this={shelf} aria-label={images.length + ' trang truyện tranh'}>
+<div use:zoomPage class="comic-pages" bind:this={shelf} aria-label={images.length + ' trang truyện tranh'}>
   {#each images as image, index}
     {#if removed.includes(index+1)}<div data-comic-page={index+1} class="removed">Trang {index+1} đã xóa <button class="button subtle" onclick={()=>removePage(index+1,true)}>Khôi phục</button></div>{:else}
     <VBookComicPage onRemove={()=>removePage(index+1)} canRemove={trashReady && !trashBusy} {onReady} bind:this={refs[index]} {extensionId} {chapterUrl} {chapterTitle} {bookTitle} {bookUrl} {image} {controls}

@@ -4111,8 +4111,7 @@
     data-fullscreen-scrollbar={comicAppearance.fullscreenScrollbar}
     style:--reader-weight={comicAppearance.weight} style:--reader-letter-spacing={comicAppearance.letterSpacing + 'px'}
     style:--reader-page-gutter={comicAppearance.gutter + 'px'}
-      data-comic-width={comicAppearance.comicWidth}
-      style:--comic-gap={comicAppearance.comicGap + 'px'}
+      style:--comic-inset={comicAppearance.comicInset + 'px'}
       style:--reader-size={comicAppearance.size + 'px'} style:--reader-spacing={comicAppearance.line}
       style:--reader-align={comicAppearance.align} style:--reader-paragraph-gap={comicAppearance.paragraph + 'em'}
       style:--reader-indent={comicAppearance.indent + 'em'}>
@@ -5049,7 +5048,6 @@
     .chapter-buttons { justify-content: space-between; min-width: 100%; }
     .chapter-buttons button { width: 38px; min-height: 38px; }
     .online-reader { height: max(300px, calc(100dvh - var(--studio-dock, 0px) - 82px)); border-radius: var(--radius-sm); }
-    :global(.comic-pages) { width: 100%; }
   }
   .detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
   .book-layout { display: grid; gap: clamp(14px, 2vw, 24px); align-items: start; }
@@ -5123,21 +5121,17 @@
   .url-dialog { width: min(94vw, 520px); }
   .url-dialog .reader-url { margin: 0; padding: 0; border: 0; background: transparent; }
   :global(.comic-pages) {
-    width: min(100%, 760px); min-width: 0; margin-inline: auto;
-    display: grid; justify-items: center; gap: var(--comic-gap, 4px); padding-block-end: 40px;
+    width: max(30%, calc(100% - 2 * var(--comic-inset, 0px))); min-width: 0; margin-inline: auto;
+    display: grid; justify-items: center; gap: 0; padding-block-end: 40px;
   }
-  [data-comic-width='narrow'] :global(.comic-pages) { width: min(100%, 520px); }
-  [data-comic-width='wide'] :global(.comic-pages) { width: 100%; }
   .reader-immersive :global(.comic-pages) { padding-block-start: 31px; }
   .online-reading-body[data-comic-paged='true'] { scroll-snap-type: y mandatory; }
   .online-reading-body[data-comic-paged='true'] :global(.comic-pages) { gap: 0; padding: 0; }
   .online-reading-body[data-comic-paged='true'] :global(.comic-pages) :global(.comic-page) {
-    height: var(--reader-screen-page); aspect-ratio: auto; scroll-snap-align: start; scroll-snap-stop: always;
+    scroll-snap-align: start; scroll-snap-stop: always;
     background: var(--reader-page);
   }
-  .reader-immersive .online-reading-body[data-comic-paged='true'] :global(.comic-pages) :global(.comic-art) {
-    inset-block: 32px;
-  }
+  .online-reading-body:has(:global(.comic-pages)) { touch-action: pan-x pan-y; padding-inline: 0; }
 
 
 

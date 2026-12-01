@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { presentation, type ReaderDisplayKind } from './reader-preferences';
+  import { comicInsetMin, comicInsetMax, presentation, type ReaderDisplayKind } from './reader-preferences';
 
   const { kind = 'novel', comic = false }: { kind?: ReaderDisplayKind; comic?: boolean } = $props();
   const selected = $derived(comic ? 'comic' : kind);
@@ -26,14 +26,12 @@
 <div class="settings-grid reader-display-fields">
   {#if selected === 'comic'}
     <h3>Trang tranh</h3>
-    <label class="settings-field">Khổ ảnh
-      <select bind:value={$readerPrefs.comicWidth}>
-        <option value="narrow">Hẹp</option><option value="normal">Vừa</option><option value="wide">Vừa chiều ngang</option>
-      </select>
+    <label class="settings-field">Khoảng cách ảnh · {$readerPrefs.comicInset} px
+      <input type="range" min={comicInsetMin} max={comicInsetMax} class="studio-range"
+        style:--range-fill={100 * ($readerPrefs.comicInset-comicInsetMin) / (comicInsetMax-comicInsetMin) + '%'} bind:value={$readerPrefs.comicInset} />
+      <small>0 px vừa hai mép. Kéo về số âm để phóng to.</small>
     </label>
-    <label class="settings-field">Khoảng cách ảnh · {$readerPrefs.comicGap} px
-      <input type="range" min="0" max="20" class="studio-range" style:--range-fill={((($readerPrefs.comicGap - 0) / (20 - 0)) * 100) + '%'} bind:value={$readerPrefs.comicGap} />
-    </label>
+    <button type="button" class="button subtle" onclick={()=>{$readerPrefs.comicInset=0;}}>Vừa chiều ngang</button>
   {/if}
   {#if selected !== 'comic'}
     <h3>Văn bản</h3>

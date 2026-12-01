@@ -20,8 +20,7 @@ export type ReaderPrefs = {
   swipePage: boolean;
   turnDirection: 'ltr' | 'rtl';
   fullscreenScrollbar: boolean;
-  comicWidth: 'narrow' | 'normal' | 'wide';
-  comicGap: number;
+  comicInset: number;
 };
 
 const key = 'novel-studio-reader-prefs';
@@ -29,8 +28,11 @@ export const defaultReaderPrefs: ReaderPrefs = {
   font: 'serif', size: 20, line: 1.75, paragraph: .65, indent: 0, align: 'start',
   width: 'normal', paper: 'app', miniHeader: true, miniFooter: true, fullscreenScrollbar: false,
   pageMode: 'scroll', pageEffect: 'slide', turnZones: 'off', swipePage: true, turnDirection: 'ltr',
-  weight: 400, gutter: 24, letterSpacing: 0, comicWidth: 'wide', comicGap: 0,
+  weight: 400, gutter: 24, letterSpacing: 0, comicInset: 0,
 };
+
+export const comicInsetMin = -640;
+export const comicInsetMax = 240;
 
 function bounded(value: unknown, fallback: number, low: number, high: number) {
   return typeof value === 'number' && Number.isFinite(value)
@@ -44,7 +46,7 @@ function width(value: unknown): ReaderPrefs['width'] {
 function loadReaderPrefs(storageKey: string, defaults: ReaderPrefs): ReaderPrefs {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as
-      (Partial<ReaderPrefs> & { spacing?: string; comicFitVersion?: number }) | null;
+      (Partial<ReaderPrefs> & { spacing?: string }) | null;
     if (data) return {
       font: (['serif', 'sans', 'mono', 'noto-serif', 'noto-sans'] as const).find(font => font === data.font) ?? defaults.font,
       size: bounded(data.size, defaults.size, 14, 44),
@@ -65,9 +67,7 @@ function loadReaderPrefs(storageKey: string, defaults: ReaderPrefs): ReaderPrefs
       swipePage: data.swipePage !== false,
       turnDirection: data.turnDirection === 'rtl' ? 'rtl' : 'ltr',
       fullscreenScrollbar: data.fullscreenScrollbar === true,
-      comicWidth: data.comicWidth === 'normal' && !data.comicFitVersion ? 'wide'
-        : data.comicWidth ? width(data.comicWidth) : defaults.comicWidth,
-      comicGap: bounded(data.comicGap, defaults.comicGap, 0, 20),
+      comicInset: bounded(data.comicInset, defaults.comicInset, comicInsetMin, comicInsetMax),
     };
   } catch {
     // The default appearance remains available if local storage fails.
@@ -78,17 +78,14 @@ function loadReaderPrefs(storageKey: string, defaults: ReaderPrefs): ReaderPrefs
 function settingsStore(storageKey: string, defaults: ReaderPrefs) {
   const store = writable(loadReaderPrefs(storageKey, defaults));
   store.subscribe(value => {
-    try { localStorage.setItem(storageKey, JSON.stringify({ ...value, comicFitVersion: 1 })); }
+    try { localStorage.setItem(storageKey, JSON.stringify(value)); }
     catch { /* Keep the current appearance for this session. */ }
   });
   return store;
 }
 
 export const readerPrefs = settingsStore(key, defaultReaderPrefs);
-export const comicPrefs = settingsStore(key + '-comic', {
-  ...defaultReaderPrefs, comicWidth: loadReaderPrefs(key, defaultReaderPrefs).comicWidth,
-  comicGap: loadReaderPrefs(key, defaultReaderPrefs).comicGap,
-});
+export const comicPrefs = settingsStore(key + '-comic', defaultReaderPrefs);
 export const newsPrefs = settingsStore(key + '-news', { ...defaultReaderPrefs, size: 18 });
 export const forumPrefs = settingsStore(key + '-forum', { ...defaultReaderPrefs, font: 'sans', size: 18 });
 
