@@ -20,7 +20,15 @@
             cover: '.block_img2 img',
             intro: '.intro_info',
             chapter: '.chapter li a[href]',
-            chapterTitle: '#nr_title, h1',
+            chapterTitle: (doc, _response, request) => {
+                const bookTitle = doc.querySelector('meta[property="og:novel:book_name"]')?.content.trim();
+                const readerTitle = doc.querySelector('#nr_title')?.textContent.trim();
+                if (readerTitle && readerTitle !== bookTitle) return readerTitle;
+                const catalogTitle = request?.raw?.title?.trim();
+                if (catalogTitle && catalogTitle !== bookTitle) return catalogTitle;
+                const heading = doc.querySelector('h1')?.textContent.trim();
+                return heading && heading !== bookTitle ? heading : '';
+            },
             content: '#nr1',
             contentCheck: '#nr1',
             elementRemove: 'script, style, iframe, ins',
@@ -55,7 +63,7 @@
                         if (!chapter || !/^\d+\.html$/.test(chapter.pathname.slice(bookPath.length))) continue;
                         chapterCount++;
                         const url = origin + chapter.pathname;
-                        if (!chapters.has(url)) chapters.set(url, { title: link.textContent.trim(), url });
+                        if (!chapters.has(url)) chapters.set(url, { title: link.textContent.trim() || link.getAttribute('title')?.trim() || '', url });
                     }
                     if (!chapterCount) throw new Error('xsw.tw: Không tìm thấy chương ở trang mục lục ' + pageUrl);
                     const currentNumber = pageNumber(new URL(pageUrl));

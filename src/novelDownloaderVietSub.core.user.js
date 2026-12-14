@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.22
+// @version     3.5.448.23
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -4284,10 +4284,10 @@ function decryptDES(encrypted, key, iv) {
 
                 const doc = typeof res.response === 'object' ? res.response : new window.DOMParser().parseFromString(res.responseText, 'text/html');
                 if (!chaptersDownloaded.includes(chapter)) chaptersDownloaded.push(chapter);
-                let chapterTitle = await getFromRule(rule.chapterTitle, { attr: 'text', document: doc }, [res, request], '');
-                chapterTitle = chapterTitle || chapter.title || $('title', doc).eq(0).text();
-                if (chapterTitle.indexOf(Storage.book.title) === 0) chapterTitle = chapterTitle.replace(Storage.book.title, '').trim();
-                chapter.title = chapterTitle;
+                const readerTitle = await getFromRule(rule.chapterTitle, { attr: 'text', document: doc }, [res, request], '');
+                chapter.title = resolveExportChapterTitle(
+                    readerTitle, chapter.title, $('title', doc).eq(0).text(), Storage.book.title,
+                );
                 request.title = chapter.title;
                 let contentCheck = true;
                 if (rule.contentCheck) contentCheck = await getFromRule(rule.contentCheck,
@@ -5362,6 +5362,14 @@ function decryptDES(encrypted, key, iv) {
         }
         returnValue = returnValue !== null && returnValue !== undefined ? returnValue : defaultValue;
         return returnValue;
+    }
+
+    function resolveExportChapterTitle(readerTitle, catalogTitle, pageTitle, bookTitle) {
+        const catalog = String(catalogTitle || '').trim();
+        const title = String(readerTitle || '').trim() || catalog || String(pageTitle || '').trim();
+        const book = String(bookTitle || '').trim();
+        if (!book || !title.startsWith(book)) return title;
+        return title.slice(book.length).trim() || (catalog !== book && catalog) || title;
     }
 
     function extractChapterContent(selector, doc, ignoreEmpty = false) {

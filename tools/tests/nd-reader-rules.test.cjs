@@ -26,6 +26,8 @@ function selection(nodes) {
         filter: (fn) => selection(nodes.filter((item, index) => fn(index, item))),
         find: (node) => selection(nodes.flatMap((item) => item.descendants || []).filter((item) => item === node)),
         html: () => nodes[0]?.html,
+        eq: (index) => selection(nodes[index] ? [nodes[index]] : []),
+        text: () => nodes.map((item) => item.text || '').join(''),
     };
 }
 
@@ -35,7 +37,7 @@ function readerContext(selectors) {
         document: { name: 'current-page' },
         $: (value) => selection(typeof value === 'string' ? selectors[value] || [] : [value]),
     });
-    vm.runInContext(`${declaration('extractChapterContent')}\n${declaration('getFromRule')}`, context);
+    vm.runInContext(`${declaration('extractChapterContent')}\n${declaration('getFromRule')}\n${declaration('resolveExportChapterTitle')}`, context);
     return context;
 }
 
@@ -261,4 +263,31 @@ test('Chang Pei never exports a locked or empty reader, even if a locked preview
     const empty = changPeiReader({ title: 'Not loaded' });
     await assert.rejects(empty.rule.deal({ url: '/read-2.html' }), /chưa hiện nội dung/);
     assert.equal(empty.removed(), false);
+});
+
+test('xsw.tw prefers its reader heading, then the paginated catalog title, over the book heading', () => {
+    const rule = vm.runInNewContext(fs.readFileSync(path.join(root, 'src/rules/special/0190-m-xsw-tw.rule.js'), 'utf8'), {});
+    const fixture = (title) => ({
+        querySelector(selector) {
+            if (selector === '#nr_title') return title == null ? null : { textContent: title };
+            if (selector === 'h1') return { textContent: 'Novel title' };
+            if (selector === 'meta[property="og:novel:book_name"]') return { content: 'Novel title' };
+            return null;
+        },
+    });
+    const request = { raw: { title: 'Chapter 901' } };
+    assert.equal(rule.chapterTitle(fixture('  Chapter 901: Correct title  '), null, request), 'Chapter 901: Correct title');
+    for (const title of [null, ' ', 'Novel title']) {
+        assert.equal(rule.chapterTitle(fixture(title), null, request), 'Chapter 901');
+    }
+});
+
+test('stripping the book title for TXT never erases a nonempty chapter title', () => {
+    const context = vm.createContext({});
+    vm.runInContext(declaration('resolveExportChapterTitle'), context);
+    const resolve = context.resolveExportChapterTitle;
+    assert.equal(resolve('Novel title', 'Chapter 901', 'Browser title', 'Novel title'), 'Chapter 901');
+    assert.equal(resolve('  ', 'Chapter 901', 'Browser title', 'Novel title'), 'Chapter 901');
+    assert.equal(resolve('Novel title Chapter 901', 'Alt', 'Browser title', 'Novel title'), 'Chapter 901');
+    assert.equal(resolve('Novel title', '', '', 'Novel title'), 'Novel title');
 });
