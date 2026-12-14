@@ -220,3 +220,45 @@ test('download callback fails a contentCheck against the response document', asy
     assert.equal(chapter.contentRaw, '');
     assert.equal(context.persisted, 0);
 });
+
+function changPeiReader(state = {}) {
+    const location = new URL('https://www.gongzicp.com/novel-1.html');
+    let removed = false;
+    const box = {
+        classList: { contains: (name) => name === 'unpaid' && state.unpaid },
+        querySelectorAll: () => state.body ? [{ textContent: state.body }] : [],
+        innerHTML: '<p>Sample paragraph</p>',
+    };
+    const readerDoc = { querySelector: (selector) => selector === '.cp-reader .content' ? box : (state.title ? { textContent: state.title } : null) };
+    const readerWindow = { document: readerDoc, close() { removed = true; } };
+    const window = { location, open: (href) => {
+        readerWindow.location = new URL(href);
+        return readerWindow;
+    } };
+    const rule = vm.runInNewContext(fs.readFileSync(path.join(root, 'src/rules/special/0076-gongzicp-com.rule.js'), 'utf8'),
+        { window, document: readerDoc, URL, waitFor: async (predicate) => predicate() });
+    return { rule, readerWindow, removed: () => removed };
+}
+
+test('Chang Pei uses the rendered same-origin chapter title and body', async () => {
+    const { rule, readerWindow, removed } = changPeiReader({ title: ' Chapter 1 ', body: 'Sample paragraph' });
+    for (const host of ['gongzicp.com', 'www.gongzicp.com', 'm.gongzicp.com']) {
+        assert.match(`https://${host}/read-1-2.html?view=1`, rule.chapterUrl);
+    }
+    assert.doesNotMatch('https://www.gongzicp.com.example/read-2.html', rule.chapterUrl);
+    const chapter = await rule.deal({ url: '/read-2.html' });
+    assert.equal(readerWindow.location.href, 'https://www.gongzicp.com/read-2.html');
+    assert.equal(chapter.title, 'Chapter 1');
+    assert.equal(chapter.content, '<p>Sample paragraph</p>');
+    assert.ok(removed());
+    await assert.rejects(rule.deal({ url: 'https://www.gongzicp.com.example/read-2.html' }), /khác tên miền/);
+});
+
+test('Chang Pei never exports a locked or empty reader, even if a locked preview has paragraphs', async () => {
+    const locked = changPeiReader({ unpaid: true, title: 'Locked', body: 'Preview' });
+    await assert.rejects(locked.rule.deal({ url: '/read-2.html' }), /chưa có quyền đọc/);
+    assert.ok(locked.removed());
+    const empty = changPeiReader({ title: 'Not loaded' });
+    await assert.rejects(empty.rule.deal({ url: '/read-2.html' }), /chưa hiện nội dung/);
+    assert.equal(empty.removed(), false);
+});

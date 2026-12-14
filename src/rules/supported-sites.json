@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-12-14",
   "source": "src/rules/special",
   "sites": [
     {
@@ -693,6 +693,8 @@
       "file": "src/rules/special/0076-gongzicp-com.rule.js",
       "kind": "special",
       "domains": [
+        "gongzicp.com",
+        "m.gongzicp.com",
         "www.gongzicp.com"
       ]
     },
