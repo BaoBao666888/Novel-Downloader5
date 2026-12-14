@@ -10,6 +10,7 @@ from urllib.parse import quote_plus
 
 from bs4 import BeautifulSoup
 
+from app.core.fanqie_bridge_auth import build_fanqie_bridge_headers
 from app.nd5.plugin_api import ND5Context
 
 
@@ -41,7 +42,13 @@ class FanqieBridgePlugin:
             return bool(cache.get("ok"))
         ok = False
         try:
-            resp = ctx.request_with_retry(f"{base}/healthz", headers={"Accept": "application/json"}, proxies=None, timeout=3.0)
+            health_url = f"{base}/healthz"
+            resp = ctx.request_with_retry(
+                health_url,
+                headers=build_fanqie_bridge_headers(health_url, "GET", {"Accept": "application/json"}),
+                proxies=None,
+                timeout=3.0,
+            )
             data = resp.json() if resp.ok else {}
             if isinstance(data, dict):
                 bridge_version = data.get("bridge_version") or data.get("bridgeVersion") or data.get("api_version")
@@ -199,7 +206,11 @@ class FanqieBridgePlugin:
     def _fetch_book_metadata_from_bridge(self, book_id: str, ctx: ND5Context):
         base = self._bridge_base_url(ctx)
         url = f"{base}/detail?book_id={book_id}"
-        resp = ctx.request_with_retry(url, headers={"Accept": "application/json"}, proxies=None)
+        resp = ctx.request_with_retry(
+            url,
+            headers=build_fanqie_bridge_headers(url, "GET", {"Accept": "application/json"}),
+            proxies=None,
+        )
         resp.raise_for_status()
         data = resp.json()
         if not isinstance(data, dict):
@@ -509,12 +520,19 @@ class FanqieBridgePlugin:
             return {}
         try:
             url = f"{self._bridge_base_url(ctx)}/content?item_id={','.join(ids)}"
+            book_id = str((book or {}).get("book_id") or "").strip() if isinstance(book, dict) else ""
+            if book_id:
+                url += f"&book_id={book_id}"
             if fmt == "epub":
                 url += "&format=epub"
             elif self._bridge_supports_format_txt(ctx):
                 url += "&format=txt"
             ctx.sleep_between_requests()
-            resp = ctx.request_with_retry(url, proxies=None)
+            resp = ctx.request_with_retry(
+                url,
+                headers=build_fanqie_bridge_headers(url, "GET", {"Accept": "application/json"}),
+                proxies=None,
+            )
             resp.raise_for_status()
             payload = resp.json()
             return self._extract_chapter_payload(payload, ids, fallback_titles)

@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from app.core import renamer as logic
 from app.core.browser_cookies import load_browser_cookie_jar
+from app.core.fanqie_bridge_auth import prepare_bridge_url_and_headers
 from app.core.text_ops import TextOperations
 from app.paths import BASE_DIR
 from app.ui.constants import DEFAULT_API_SETTINGS, DEFAULT_UPLOAD_SETTINGS, ONLINE_SOURCES, WD_SORT_OPTIONS, SOURCE_BY_ID, WIKIDICH_COLUMNS_CONFIG, DEFAULT_VISIBLE_COLUMNS
@@ -8146,9 +8147,16 @@ class WikidichMixin:
             return []
         if not ensure_bridge():
             raise RuntimeError("không khởi chạy được fanqie_bridge_win.exe")
-        response = requests.get(
+        signed_url, signed_headers = prepare_bridge_url_and_headers(
             bridge_url("/api/toc"),
+            method="GET",
             params={"book_id": str(fanqie_book_id)},
+            headers={"Accept": "application/json"},
+        )
+        response = requests.get(
+            signed_url,
+            headers=signed_headers,
+            proxies=None,
             timeout=40,
         )
         response.raise_for_status()

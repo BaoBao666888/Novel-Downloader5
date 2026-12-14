@@ -1,98 +1,18 @@
-<h1>Bản cập nhật 0.3.3.6</h1>
+<h1>Bản cập nhật 0.3.3.7</h1>
 
 <p>
-  Novel Studio 0.3.3.6 đi kèm Reader Server 0.2.2 và Reader UI 0.2.2.
-  Bản này bổ sung theo dõi thay đổi chương Fanqie, hoàn thiện Auto Update/liên kết bổ sung,
-  thêm luồng dịch TM Translate beta và nhiều cải tiến cho chỉnh sửa, Name và xuất truyện trong Reader.
+  Novel Studio 0.3.3.7 tập trung nâng cấp và sửa lỗi <b>Fanqie Bridge v2.1.0</b>
+  dành riêng cho bản Python.
 </p>
 
-<h2>Fanqie và danh sách chương</h2>
+<h2>Fanqie Bridge v2.1.0</h2>
 <ul>
-  <li>Khi lấy mục lục Fanqie, app ưu tiên Fanqie Bridge, tự mở bridge nếu cần và tự fallback sang web khi bridge không dùng được.</li>
-  <li>Số ký tự của từng chương được lưu lại qua các lần mở app. Trang truyện có thêm bảng chương tiếng Trung, đánh số rõ ràng ngay dưới <b>Tên quyển hiện có</b>.</li>
-  <li>Nếu số ký tự mới khác lần trước, chương đó được đưa lên đầu bảng, tô đỏ và gắn nhãn <b>Đã thay đổi</b>.</li>
-  <li>Truyện có chương thay đổi được tô bằng màu trạng thái riêng trong danh sách; phần <b>Công cụ &gt; Thông tin</b> có giải thích màu này.</li>
-  <li>Màu tùy chỉnh cho <b>Highlight truyện có n chương</b> được kiểm tra để không trùng với các màu trạng thái mặc định.</li>
-</ul>
-
-<h2>Reader Server/UI 0.2.2</h2>
-<ul>
-  <li>Khi bật <b>Xuất text dịch</b>, dialog xuất truyện cho chọn riêng nguồn dịch và mặc định theo nguồn đang đọc của chính truyện đó.</li>
-  <li>Trạng thái đã dịch/chưa dịch của từng chương trong dialog xuất được cập nhật theo nguồn vừa chọn.</li>
-  <li>Cache nội dung chương của Server và TM Translate được giữ đồng thời theo RAW/Name hiện tại; chuyển qua lại dùng ngay đúng cache của nguồn đang chọn, không dịch lại.</li>
-  <li>Tên truyện, mục lục và các text giao diện có thể dùng lại cache Server khi chuyển sang TM Translate, tránh dịch lặp không cần thiết.</li>
-  <li>Truyện chữ tự tải và dịch trước chương kế tiếp khi đạt ngưỡng đọc. Mặc định là 50% và 1 chương; có thể chỉnh ngưỡng, số chương hoặc tắt trong cài đặt toàn cục.</li>
-  <li>Có thêm chế độ <b>TM Translate (beta)</b> riêng, dùng luồng tách đoạn, giữ ký hiệu và thay Name tương thích với TM Translate; phần gợi ý/chỉnh Name dùng dữ liệu Hán Việt local đi kèm.</li>
-  <li>Trình sửa RAW cho phép sửa cả tiêu đề gốc của chương; mục lục và cache tìm kiếm được cập nhật theo.</li>
-  <li>Tên file khi xuất bộ Name có thêm tên truyện và tác giả; nội dung bên trong vẫn giữ nguyên định dạng <code>ZH=VI</code>.</li>
-  <li>Xuất truyện luôn lấy bìa mới nhất đang dùng, kể cả bìa do người dùng vừa tải lên.</li>
-  <li>Gợi ý Name có nút <b>EN</b> để dịch tên Trung sang tiếng Anh bằng luồng Google Translate có sẵn.</li>
-  <li><b>Phân tích Name</b> lọc tốt hơn các từ thông thường, xưng hô và mảnh câu bị nhận nhầm thành tên.</li>
-</ul>
-
-<h2>OCR comic</h2>
-<ul>
-  <li>Vẽ khung hội thoại thủ công giờ có bước xác nhận: sau khi kéo khung, bạn có thể xác nhận, hủy hoặc vẽ lại trước khi OCR.</li>
-  <li>Menu ảnh comic chuyển sang chuột phải trên desktop hoặc nhấn giữ trên mobile, tránh hiện menu khi chỉ bấm đọc truyện.</li>
-  <li>Có thể xóa hẳn một khung overlay khỏi cache cho tới khi OCR lại chương.</li>
-  <li>Gộp overlay linh hoạt hơn: chọn trực tiếp các khung gần nhau theo mọi hướng rồi xác nhận gộp.</li>
-  <li>Khi thêm khung thủ công, các overlay cũ không còn biến mất giữa chừng.</li>
-  <li>Cache OCR, cache dịch và các chỉnh sửa overlay vẫn được lưu dần trong lúc chạy.</li>
-</ul>
-
-<h2>Nhập comic</h2>
-<ul>
-  <li>Reader hỗ trợ import comic local từ CBZ, ZIP ảnh, EPUB comic và ảnh rời.</li>
-  <li>EPUB comic ưu tiên đọc thứ tự spine/chapter; nếu EPUB thiếu metadata, Reader sẽ fallback theo thứ tự ảnh/file.</li>
-  <li>Có thể bổ sung ảnh vào một truyện comic đã có: nối vào chương hiện tại hoặc tạo chương mới.</li>
-  <li>Lịch sử file bổ sung cho comic hỗ trợ gỡ, khôi phục và tải lại nguồn giống truyện chữ.</li>
-  <li>Khi xóa truyện comic local, Reader dọn cả ảnh import và cache OCR liên quan.</li>
-</ul>
-
-<h2>vBook và Reader</h2>
-<ul>
-  <li>vBook runner được bổ sung nhiều hàm tương thích hơn với vBook beta, giúp extension dùng browser chạy ổn định hơn.</li>
-  <li>Khi app thu xuống khay, browser bridge vẫn có thể chạy để extension vBook tiếp tục lấy dữ liệu.</li>
-  <li>Browser ẩn được xử lý giống tab đang nhìn thấy hơn, sửa lỗi một số extension không lấy được dữ liệu chương.</li>
-  <li>Reader Server build đã gom thêm dependency tách khung OCR comic để bản exe không báo thiếu thư viện.</li>
-</ul>
-
-<h2>Fanqie Bridge 1.0.2</h2>
-<ul>
-  <li>Sửa lỗi <code>fetch failed</code>, request timeout và <code>install_id=unknown</code> trên các mạng có DNS IPv6 nhưng đường truyền IPv6 không hoạt động; bridge giờ ưu tiên IPv4 cho các request tới Fanqie.</li>
-</ul>
-
-<h2>Wikidich và Auto Update</h2>
-<ul>
-  <li>Auto Update riêng từng truyện dùng cùng cách kiểm tra icon/file như Auto Update tự động toàn cục.</li>
-  <li>Auto Update có thể dùng cho mọi truyện đã có <b>Liên kết thư mục</b>; app luôn chọn thư mục mới nhất, điền file vào cửa sổ upload và chờ bạn bấm tải lên.</li>
-  <li>Hồ sơ chủ và hồ sơ khách đều có thể thêm liên kết bổ sung local. Liên kết đã có trên server được bảo vệ khỏi thao tác xóa local.</li>
-  <li>Có thể đổi thứ tự mọi liên kết bổ sung, kể cả liên kết server; khi kiểm tra cập nhật và dùng link hỗ trợ, app xét từ trên xuống dưới.</li>
-  <li>Lịch sử Auto Update có nút <b>Sửa ngay</b> để mở đúng truyện, mở DS Chương và đi tới chương cần sửa khi upload có cảnh báo file/icon.</li>
-  <li>Nút xem file cảnh báo được đổi thành <b>Xem file</b>, giữ nguyên chức năng mở file trong công cụ xử lý văn bản.</li>
-  <li>Khi mở DS Chương hoặc đồng bộ chương mà dữ liệu trên Wikidich cũ hơn local, app sẽ hỏi trước khi ghi đè.</li>
-  <li>Dòng màu cam tự trở về bình thường khi số chương và ngày cập nhật trên Wikidich đã khớp local.</li>
-  <li>Màu tím báo truyện gốc đã hoàn thành được ưu tiên hơn màu xanh chương mới.</li>
-  <li>Các lượt Chỉnh sửa/Auto Update do bạn bấm tay sẽ được ghi vào lịch sử khi upload thành công.</li>
-</ul>
-
-<h2>Cookie và phản hồi</h2>
-<ul>
-  <li>Sau khi xóa profile trình duyệt đang chọn, tab Cookie chuyển sang profile còn tồn tại thay vì luôn chọn lại <b>Profile 1</b>.</li>
-  <li><b>Trợ giúp &gt; Phản hồi</b> tự rút gọn và giới hạn log đính kèm, tránh làm GitHub quá tải khi log ứng dụng quá lớn.</li>
-</ul>
-
-<h2>Xử lý văn bản</h2>
-<ul>
-  <li>Trong Chia file, tùy chọn <b>Sửa file gốc khi lưu raw</b> được bật mặc định. Khi lưu raw, đoạn tương ứng trong văn bản gốc cũng được cập nhật.</li>
-  <li>Có thể tắt tùy chọn này để giữ hành vi cũ: chỉ sửa preview/output chia file.</li>
-  <li>Sửa lỗi file có kiểu xuống dòng lạ sinh thêm ký tự CR khi chèn/sửa text; nội dung được chuẩn hóa ổn định hơn khi mở, lưu, chia file và dùng công cụ nhanh.</li>
-  <li>Nhận diện mã GBK/GB18030 ổn hơn, tránh nhận nhầm thành Unicode trong một số file tiếng Trung.</li>
+  <li>Cập nhật giao thức Fanqie mới, sửa lỗi không tải được nội dung chương, mục lục, thông tin chi tiết truyện và ảnh bìa (bao gồm ảnh minh họa trong chương và ảnh bìa đã ký CDN).</li>
+  <li>Tăng cường bảo mật và xác thực nội bộ đa lớp riêng biệt cho Novel Studio Python: mỗi request tới bridge được ký HMAC qua thư viện native <code>ns_bridge_client.dll</code> và xác thực tiến trình gọi hợp lệ.</li>
+  <li>Tách thư mục lưu <code>device-store.json</code> sang <code>local/fanqie_bridge</code> để tránh lỗi quyền ghi khi cài đặt vào hệ thống.</li>
 </ul>
 
 <h2>Hướng dẫn cập nhật</h2>
 <ul>
   <li>Nhấn <b>Tải &amp; Cài đặt</b> để cập nhật. Ứng dụng sẽ tự đóng trước khi chạy bộ cài.</li>
-  <li>Sau khi cập nhật Reader Server/UI, mở lại Reader và kiểm tra <b>Cài đặt &gt; OCR Comic</b> nếu bạn đang dùng dịch ảnh.</li>
-  <li>Nếu dùng extension vBook lấy chương qua browser, nên cập nhật vBook runner trong Reader sau khi cài bản mới.</li>
 </ul>

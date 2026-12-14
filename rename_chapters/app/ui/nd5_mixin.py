@@ -26,6 +26,7 @@ from app.nd5.loader import load_nd5_plugins
 from app.nd5.plugin_api import ND5Context
 from app.nd5.vbook_bridge_plugin import ReaderVBookBridgePlugin
 from app.core.browser_cookies import load_browser_cookie_jar
+from app.core.fanqie_bridge_auth import build_fanqie_bridge_headers
 from app.paths import BASE_DIR
 from app.ui.constants import DEFAULT_API_SETTINGS, DEFAULT_ND5_OPTIONS
 
@@ -564,7 +565,8 @@ class ND5Mixin:
     def _fanqie_bridge_health(self, timeout: float = 5.0):
         url = self._fanqie_bridge_url("/healthz")
         try:
-            resp = _nd5_requests().get(url, timeout=max(1.0, float(timeout or 0)))
+            hdrs = build_fanqie_bridge_headers(url, "GET", {"Accept": "application/json"})
+            resp = _nd5_requests().get(url, headers=hdrs, proxies=None, timeout=max(1.0, float(timeout or 0)))
             data = {}
             if (resp.headers.get("content-type", "") or "").lower().startswith("application/json"):
                 try:
@@ -672,7 +674,8 @@ class ND5Mixin:
             log_fp = open(log_path, "ab")
             env = os.environ.copy()
             env["PORT"] = str(port)
-            env["HOST"] = "0.0.0.0"
+            env["HOST"] = "127.0.0.1"
+            env["FANQIE_BRIDGE_STORE_DIR"] = self._fanqie_bridge_log_dir()
             self._fanqie_bridge_proc = _Popen(  # type: ignore[attr-defined]
                 [exe_path],
                 creationflags=creation,
@@ -3092,7 +3095,13 @@ class ND5Mixin:
                 return False
             try:
                 timeout_val = max(5.0, float(req_timeout_var.get() or 0))
-                resp = _req_with_retry(self._fanqie_bridge_url("/healthz"), timeout=timeout_val, proxies=None)
+                health_url = self._fanqie_bridge_url("/healthz")
+                resp = _req_with_retry(
+                    health_url,
+                    headers=build_fanqie_bridge_headers(health_url, "GET", {"Accept": "application/json"}),
+                    timeout=timeout_val,
+                    proxies=None,
+                )
                 if resp.ok:
                     data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
                     iid = data.get("install_id") or "unknown"
@@ -3118,7 +3127,13 @@ class ND5Mixin:
                 attempts = 5
                 for _ in range(attempts):
                     try:
-                        resp = _req_with_retry(self._fanqie_bridge_url("/healthz"), timeout=timeout_val, proxies=None)
+                        health_url = self._fanqie_bridge_url("/healthz")
+                        resp = _req_with_retry(
+                            health_url,
+                            headers=build_fanqie_bridge_headers(health_url, "GET", {"Accept": "application/json"}),
+                            timeout=timeout_val,
+                            proxies=None,
+                        )
                         if resp.ok:
                             data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
                             iid = data.get("install_id") or "unknown"
@@ -4092,7 +4107,13 @@ class ND5Mixin:
             return False
         for _ in range(max(1, attempts)):
             try:
-                resp = _nd5_requests().get(self._fanqie_bridge_url("/healthz"), timeout=10)
+                health_url = self._fanqie_bridge_url("/healthz")
+                resp = _nd5_requests().get(
+                    health_url,
+                    headers=build_fanqie_bridge_headers(health_url, "GET", {"Accept": "application/json"}),
+                    proxies=None,
+                    timeout=10,
+                )
                 if resp.ok:
                     return True
             except Exception:
@@ -4221,7 +4242,11 @@ class ND5Mixin:
             if self._fanqie_bridge_supports_format_txt():
                 url += "&format=txt"
             self._nd5_sleep_between_requests()
-            resp = self._fanqie_request_with_retry(url, proxies=None)
+            resp = self._fanqie_request_with_retry(
+                url,
+                headers=build_fanqie_bridge_headers(url, "GET", {"Accept": "application/json"}),
+                proxies=None,
+            )
             resp.raise_for_status()
             payload = resp.json()
             return self._fanqie_extract_chapter_payload(payload, ids, fallback_titles)
