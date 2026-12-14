@@ -47,6 +47,11 @@ except Exception:
     win32event = None
     win32api = None
     winerror = None
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from browser_overlay import BrowserBridgeServer, BrowserOverlay
 from app.paths import BASE_DIR, RESOURCE_DIR, BACKGROUND_DIR

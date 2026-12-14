@@ -34,6 +34,49 @@ _Popen = subprocess.Popen
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
+_HEIF_REGISTERED = False
+
+
+def _ensure_pillow_heif_opener():
+    global _HEIF_REGISTERED
+    if _HEIF_REGISTERED:
+        return
+    try:
+        import pillow_heif
+
+        pillow_heif.register_heif_opener()
+        _HEIF_REGISTERED = True
+    except Exception:
+        pass
+
+
+def _normalize_nd5_cover_bytes(data: Optional[bytes]) -> Optional[bytes]:
+    if not data:
+        return None
+    _ensure_pillow_heif_opener()
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as img:
+            fmt = (img.format or "").upper()
+            if fmt in ("JPEG", "PNG"):
+                return data
+            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                rgba = img.convert("RGBA")
+                bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                bg.paste(rgba, mask=rgba.split()[3])
+                rgb = bg
+            elif img.mode != "RGB":
+                rgb = img.convert("RGB")
+            else:
+                rgb = img
+            buf = io.BytesIO()
+            rgb.save(buf, format="JPEG", quality=92)
+            return buf.getvalue()
+    except Exception:
+        return data
+
+
 def _nd5_requests():
     import requests
 
@@ -2863,6 +2906,7 @@ class ND5Mixin:
                 cover_photo["image"] = None
                 return
             try:
+                _ensure_pillow_heif_opener()
                 from PIL import Image, ImageTk
 
                 img = Image.open(io.BytesIO(data))
@@ -3155,7 +3199,7 @@ class ND5Mixin:
             try:
                 resp = ctx.request_with_retry(url)
                 resp.raise_for_status()
-                return resp.content
+                return _normalize_nd5_cover_bytes(resp.content)
             except Exception as exc:
                 ctx.log(f"Không tải được ảnh bìa: {exc}")
                 return None

@@ -11,3 +11,4 @@ pyinstaller
 PyQt6
 PyQt6-WebEngine
 orjson
+pillow-heif

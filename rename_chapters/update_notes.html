@@ -8,6 +8,7 @@
 <h2>Fanqie Bridge v2.1.0</h2>
 <ul>
   <li>Cập nhật giao thức Fanqie mới, sửa lỗi không tải được nội dung chương, mục lục, thông tin chi tiết truyện và ảnh bìa (bao gồm ảnh minh họa trong chương và ảnh bìa đã ký CDN).</li>
+  <li>Hỗ trợ giải mã/hiển thị ảnh bìa định dạng HEIC của Fanqie trên tab Tải truyện (ND5) và tự chuẩn hóa sang JPEG khi lưu ZIP/EPUB.</li>
   <li>Tăng cường bảo mật và xác thực nội bộ đa lớp riêng biệt cho Novel Studio Python: mỗi request tới bridge được ký HMAC qua thư viện native <code>ns_bridge_client.dll</code> và xác thực tiến trình gọi hợp lệ.</li>
   <li>Tách thư mục lưu <code>device-store.json</code> sang <code>local/fanqie_bridge</code> để tránh lỗi quyền ghi khi cài đặt vào hệ thống.</li>
 </ul>
