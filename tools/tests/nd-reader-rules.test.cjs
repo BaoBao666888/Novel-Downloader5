@@ -225,21 +225,42 @@ test('download callback fails a contentCheck against the response document', asy
 
 function changPeiReader(state = {}) {
     const location = new URL('https://www.gongzicp.com/novel-1.html');
-    let removed = false;
+    let removed = 0;
     const box = {
         classList: { contains: (name) => name === 'unpaid' && state.unpaid },
         querySelectorAll: () => state.body ? [{ textContent: state.body }] : [],
         innerHTML: '<p>Sample paragraph</p>',
     };
-    const readerDoc = { querySelector: (selector) => selector === '.cp-reader .content' ? box : (state.title ? { textContent: state.title } : null) };
-    const readerWindow = { document: readerDoc, close() { removed = true; } };
-    const window = { location, open: (href) => {
-        readerWindow.location = new URL(href);
-        return readerWindow;
-    } };
+    const readerDoc = {
+        querySelector(selector) {
+            if (selector === '.cp-reader .content') return box;
+            if (selector === '.cp-reader .postscript .value') return state.note;
+            return state.title ? { textContent: state.title } : null;
+        },
+    };
+    const window = { location };
+    const document = {
+        body: { append(panel) { panel.isConnected = true; } },
+        createElement(tag) {
+            return {
+                style: {},
+                append(stop, message, frame) {
+                    readerDoc.location = new URL(frame.src);
+                    if (state.cancel) stop.onclick();
+                },
+                get contentDocument() { return readerDoc; },
+                remove() { removed++; },
+            };
+        },
+    };
     const rule = vm.runInNewContext(fs.readFileSync(path.join(root, 'src/rules/special/0076-gongzicp-com.rule.js'), 'utf8'),
-        { window, document: readerDoc, URL, waitFor: async (predicate) => predicate() });
-    return { rule, readerWindow, removed: () => removed };
+        { window, document, URL, waitFor: async (predicate) => {
+            if (!predicate() && state.verify) {
+                state.verify();
+                predicate();
+            }
+        } });
+    return { rule, readerWindow: readerDoc, removed: () => removed };
 }
 
 test('Chang Pei uses the rendered same-origin chapter title and body', async () => {
@@ -262,7 +283,50 @@ test('Chang Pei never exports a locked or empty reader, even if a locked preview
     assert.ok(locked.removed());
     const empty = changPeiReader({ title: 'Not loaded' });
     await assert.rejects(empty.rule.deal({ url: '/read-2.html' }), /chưa hiện nội dung/);
-    assert.equal(empty.removed(), false);
+    assert.equal(empty.removed(), 1);
+});
+
+test('Chang Pei continues after verification without popups and cleans up on cancel', async () => {
+    const state = { title: 'First', body: 'text' };
+    const { rule, removed } = changPeiReader(state);
+    await rule.deal({ url: '/read-1.html' });
+    state.body = '';
+    state.verify = () => {
+        state.body = 'verified';
+        state.title = 'Second';
+        state.note = { textContent: 'Note', innerHTML: '<p>Note</p>' };
+    };
+    const second = await rule.deal({ url: '/read-2.html' });
+    assert.equal(second.title, 'Second');
+    assert.match(second.content, /<p>Note<\/p>$/);
+    state.cancel = true;
+    await assert.rejects(rule.deal({ url: '/read-3.html' }), { ndVerificationCancelled: true });
+    assert.equal(removed(), 3);
+});
+
+test('Chang Pei selects the full introduction in both toggle states', () => {
+    const { rule } = changPeiReader();
+    const button = { textContent: '展开' };
+    const intro = { dataset: { text: 'full' }, innerHTML: 'short', querySelector: () => button };
+    const doc = { querySelector: () => intro };
+    assert.equal(rule.intro(doc), 'full');
+    button.textContent = '收起';
+    intro.innerHTML = 'full';
+    intro.dataset.text = 'short';
+    assert.equal(rule.intro(doc), 'full');
+});
+
+test('TXT prints volume headings once and numbers only chapters', async () => {
+    const text = core.slice(core.indexOf('text: async (chapters) =>', core.indexOf('const downloadTo =')), core.indexOf('epub: async (chapters, options'));
+    let output;
+    const save = vm.runInNewContext('({' + text + '}).text', {
+        window: { Blob }, Storage: { book: { title: 'Book' } }, Config: { titleRename: '#{order} {title}' },
+        download(blob) { output = blob; },
+    });
+    await save([{ isVolumeHeading: true, title: 'Vol', content: 'Vol' }, { title: 'Chapter', content: 'Body' }]);
+    const result = await output.text();
+    assert.equal(result.match(/Vol/g).length, 1);
+    assert.match(result, /Vol\n\n#1 Chapter/);
 });
 
 test('xsw.tw prefers its reader heading, then the paginated catalog title, over the book heading', () => {

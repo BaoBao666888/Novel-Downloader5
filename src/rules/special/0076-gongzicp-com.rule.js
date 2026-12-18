@@ -8,7 +8,13 @@
             chapterUrl: /^https?:\/\/(?:(?:www|m)\.)?gongzicp\.com\/read-(?:\d+-)?\d+\.html(?:[?#].*)?$/,
             title: '.info-right .name',
             writer: '.author-name',
-            intro: '.info-text>.content',
+            intro: (doc) => {
+                const intro = doc.querySelector('.info-text > .content');
+                if (!intro) return '';
+                // Chang Pei swaps the expanded and collapsed HTML on each toggle.
+                return intro.querySelector('.cpDotToggleBtn')?.textContent.trim() === '展开'
+                    ? intro.dataset.text || intro.innerHTML : intro.innerHTML;
+            },
             cover: '.cover>img',
             chapterTitle: '.title>.name',
             deal: async (chapter) => {
@@ -28,32 +34,44 @@
                         || doc.querySelector('.title > .name')?.textContent?.trim();
                     if (!title || !Array.from(reader.querySelectorAll('p:not(.watermark):not(.cp-hidden)'))
                         .some(p => p.textContent.trim())) return null;
-                    return { title, content: reader.innerHTML };
+                    const note = doc.querySelector('.cp-reader .postscript .value');
+                    const content = note?.textContent.trim()
+                        ? reader.innerHTML + '<p>作者有话说：</p>' + note.innerHTML : reader.innerHTML;
+                    return { title, content };
                 };
 
-                const currentPath = window.location.pathname.replace(/^\/read-\d+-(\d+)\.html$/, '/read-$1.html');
-                let result = currentPath === url.pathname ? readChapter(document) : null;
+                const chapterId = path => path.match(/^\/read-(?:\d+-)?(\d+)\.html$/)?.[1];
+                const id = chapterId(url.pathname);
+                let result = chapterId(window.location.pathname) === id ? readChapter(document) : null;
                 if (!result) {
-                    const readerWindow = window.open(url.href, '_blank', 'popup,width=900,height=740');
-                    if (!readerWindow) {
-                        const error = new Error('Chang Pei: trình duyệt chặn cửa sổ đọc. Mở chương trực tiếp rồi xuất TXT tại đó.');
-                        error.ndVerificationCancelled = true;
-                        throw error;
+                    // A new popup per chapter loses user activation after the first download.
+                    const panel = document.createElement('div');
+                    panel.style.cssText = 'position:fixed;inset:3%;z-index:2147483647;background:white;color:#222;padding:12px;visibility:hidden;pointer-events:auto';
+                    const stop = document.createElement('button');
+                    stop.textContent = 'Dừng tải';
+                    let cancelled = false;
+                    stop.onclick = () => { cancelled = true; };
+                    const frame = document.createElement('iframe');
+                    frame.title = 'Chang Pei';
+                    frame.style.cssText = 'display:block;width:100%;height:calc(100% - 40px);border:0';
+                    frame.src = url.href;
+                    panel.append(stop, ' Chang Pei đang tải chương. Nếu được yêu cầu, hãy đăng nhập hoặc xác minh để tải tiếp.', frame);
+                    document.body.append(panel);
+                    const started = Date.now();
+                    try {
+                        await waitFor(() => {
+                            if (cancelled || !panel.isConnected) return true;
+                            if (Date.now() - started >= 6000) panel.style.visibility = 'visible';
+                            // A sign-in redirect may temporarily make the frame inaccessible.
+                            const doc = frame.contentDocument;
+                            if (!doc || doc.location.origin !== url.origin || chapterId(doc.location.pathname) !== id) return false;
+                            result = readChapter(doc);
+                            return Boolean(result);
+                        }, 300000);
+                    } finally {
+                        panel.remove();
                     }
-                    await waitFor(() => {
-                        if (readerWindow.closed) return true;
-                        try {
-                            if (readerWindow.location.origin !== url.origin || readerWindow.location.pathname !== url.pathname) {
-                                return false;
-                            }
-                            return Boolean(result = readChapter(readerWindow.document));
-                        } catch {
-                            return false;
-                        }
-                    }, 25000);
-                    // Keep the official reader open on timeout so the user can finish any
-                    // sign-in or verification there, then export from that chapter tab.
-                    if (result && !readerWindow.closed) readerWindow.close();
+                    if (cancelled) result = { error: 'Chang Pei: đã dừng tải theo yêu cầu.' };
                 }
                 if (result?.error || !result) {
                     const error = new Error(result?.error || 'Chang Pei: trình đọc chưa hiện nội dung. Mở chương trên web, đăng nhập hoặc xác minh nếu trang yêu cầu, rồi thử lại.');
@@ -63,7 +81,7 @@
                 return result;
             },
             content: '.cp-reader .content',
-            elementRemove: '.cp-hidden,.watermark',
+            elementRemove: '.cp-hidden,.watermark,.cpDotToggleBtn',
             thread: 1,
             getChapters: async () => {
                 const match = window.location.pathname.match(/^\/(?:novel-(\d+)|read-(?:\d+-)?(\d+))\.html$/);

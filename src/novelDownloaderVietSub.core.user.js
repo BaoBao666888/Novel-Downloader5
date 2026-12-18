@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.23
+// @version     3.5.448.24
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -4075,6 +4075,7 @@ function decryptDES(encrypted, key, iv) {
                             const title = `【${chapter.volume}】`;
                             chapters.splice(i, 0, {
                                 title,
+                                isVolumeHeading: true,
                                 contentRaw: title,
                                 content: title,
                                 volume: chapter.volume,
@@ -5078,7 +5079,7 @@ function decryptDES(encrypted, key, iv) {
             console.log(chapters);
         },
         text: async (chapters) => {
-            const { length } = String(chapters.length);
+            let order = 0;
             const title = Storage.book.title || Storage.book.chapters[0].title;
             const writer = Storage.book.writer || 'novelDownloader';
 
@@ -5094,10 +5095,15 @@ function decryptDES(encrypted, key, iv) {
 
             for (let i = 0; i < chapters.length; i++) {
                 let { title, content } = chapters[i];
+                if (chapters[i].isVolumeHeading) {
+                    all.push(title + '\n');
+                    continue;
+                }
+                order++;
                 if (Config.titleRename) {
                     title = Config.titleRename.replace(/\{(.*?)\}/g, (all, group1) => {
                         if (group1 === 'title') return title;
-                        if (group1 === 'order') return String(i + 1);
+                        if (group1 === 'order') return String(order);
                         return all;
                     });
                 }
