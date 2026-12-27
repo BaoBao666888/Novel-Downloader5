@@ -12,7 +12,7 @@
                         .replace(/^https?:\/\/m\./, 'https://www.')
                         .replace(/\/+\.html$/, '.html');
 
-                    if (confirm('Trang đang ở phiên bản mobile. Bạn muốn chuyển sang phiên bản desktop để tải đầy đủ nội dung?\n\n' + target)) {
+                    if (confirm(ndText('Trang đang ở phiên bản mobile. Bạn muốn chuyển sang phiên bản desktop để tải đầy đủ nội dung?\n\n{0}', target))) {
                         window.location.href = target;
                     }
                     return 0;

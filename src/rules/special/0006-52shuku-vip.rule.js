@@ -40,7 +40,7 @@
                 let doc = document;
                 if (!doc.querySelector('.list.clearfix > li > a')) {
                     const href = $('.breadcrumbs').first().find('a:last').attr('href');
-                    if (!href) throw new Error('52书库: Không tìm thấy liên kết mục lục.');
+                    if (!href) throw new Error(ndText('52书库: Không tìm thấy liên kết mục lục.'));
                     doc = await Rule.helpers.requestDoc(new URL(href, location.href).href, { cache: false });
                 }
                 const seen = new Set();
@@ -52,7 +52,7 @@
                     seen.add(chapter.url);
                     return true;
                 });
-                if (!chapters.length) throw new Error('52书库: Không tìm thấy danh sách chương. Hãy kiểm tra trang hoặc xác minh rồi thử lại.');
+                if (!chapters.length) throw new Error(ndText('52书库: Không tìm thấy danh sách chương. Hãy kiểm tra trang hoặc xác minh rồi thử lại.'));
                 return chapters;
             },
         }

@@ -176,18 +176,18 @@
                         doc = rendered.doc || doc;
                     }
                     if (isVipChapter && doc.querySelector('.vip-limit-wrap')) {
-                        return { content: '', error: 'Qidian VIP cần tài khoản đã mua/được mở khóa trước khi OCR.' };
+                        return { content: '', error: ndText('Qidian VIP cần tài khoản đã mua/được mở khóa trước khi OCR.') };
                     }
                     const title = $('h1.title', doc).first().text().trim() || chapter.title;
                     const content = doc.querySelector('main[data-type="cjk"], main, .read-content, #chapterContent');
-                    if (!content) return { content: '', error: 'Không tìm thấy nội dung Qidian.' };
+                    if (!content) return { content: '', error: ndText('Không tìm thấy nội dung Qidian.') };
 
                     const wrapper = document.createElement('div');
                     if (isVipChapter) {
-                        console.log(`[Qidian OCR] Bắt đầu decode VIP: ${title || chapter.url}`);
+                        console.log(ndText('[Qidian OCR] Bắt đầu decode VIP: {0}', title || chapter.url));
                         const decodedContent = await ndDecodeQidianContentByOCR(content);
                         if (!decodedContent || !(decodedContent.textContent || '').trim()) {
-                            return { content: '', error: 'Qidian OCR không decode được nội dung VIP.' };
+                            return { content: '', error: ndText('Qidian OCR không decode được nội dung VIP.') };
                         }
                         wrapper.appendChild(decodedContent);
                     } else {

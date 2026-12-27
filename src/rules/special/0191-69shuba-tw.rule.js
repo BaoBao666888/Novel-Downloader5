@@ -47,7 +47,7 @@
                     const number = page?.pathname.startsWith(indexPath) && page.pathname.slice(indexPath.length).match(/^(\d+)\/?$/);
                     if (number && Number(number[1]) > 1) pages.set(Number(number[1]), page.href);
                     else if (option.textContent.trim() && page?.pathname !== indexPath && !number) {
-                        throw new Error('69shuba.tw: Mục lục chưa hiện đủ liên kết trang. Hãy mở mục lục và hoàn tất bước xác minh của web.');
+                        throw new Error(ndText('69shuba.tw: Mục lục chưa hiện đủ liên kết trang. Hãy mở mục lục và hoàn tất bước xác minh của web.'));
                     }
                 }
                 for (const [number, pageUrl] of [...pages].sort(([a], [b]) => a - b)) {
@@ -63,11 +63,11 @@
                         rowsWithLinks.add(link.closest('.ch-item'));
                         if (!chapters.has(id)) {
                             const title = link.textContent.trim() || link.getAttribute('title') || link.getAttribute('data-title');
-                            chapters.set(id, { title: title || 'Chương ' + id, url: chapterUrl.href });
+                            chapters.set(id, { title: title || ndText('Chương {0}', id), url: chapterUrl.href });
                         }
                     }
                     if (!chapterCount || [...page.querySelectorAll('.lb_mulu .ch-item')].some((row) => !rowsWithLinks.has(row))) {
-                        throw new Error('69shuba.tw: Trang mục lục ' + number + ' chưa hiện đủ liên kết chương. Hãy mở mục lục và kiểm tra bước xác minh của web.');
+                        throw new Error(ndText('69shuba.tw: Trang mục lục {0} chưa hiện đủ liên kết chương. Hãy mở mục lục và kiểm tra bước xác minh của web.', number));
                     }
                 }
                 return Array.from(chapters.values());
@@ -75,22 +75,22 @@
             deal: async (chapter) => {
                 const { origin, pathname } = new URL(chapter.url);
                 const chapterPath = pathname.match(/^\/read\/\d+\/\d+(?=\/|$)/)?.[0];
-                if (!chapterPath) throw new Error('69shuba.tw: Liên kết chương không hợp lệ.');
+                if (!chapterPath) throw new Error(ndText('69shuba.tw: Liên kết chương không hợp lệ.'));
                 const visited = new Set();
                 const parts = [];
                 let pageUrl = chapter.url;
                 let title = chapter.title;
                 while (pageUrl) {
-                    if (visited.has(pageUrl)) throw new Error('69shuba.tw: Liên kết trang chương bị lặp.');
+                    if (visited.has(pageUrl)) throw new Error(ndText('69shuba.tw: Liên kết trang chương bị lặp.'));
                     visited.add(pageUrl);
                     const doc = await Rule.helpers.requestDoc(pageUrl);
                     const content = doc.querySelector('#nr1');
-                    if (!content) throw new Error('69shuba.tw: Không tìm thấy nội dung chương.');
+                    if (!content) throw new Error(ndText('69shuba.tw: Không tìm thấy nội dung chương.'));
                     content.querySelectorAll('script, style, .reader-ad, iframe, ins').forEach((node) => node.remove());
                     const heading = doc.querySelector('#nr_title')?.textContent.trim().replace(/\s*\(\s*\d+\s*\/\s*\d+\s*\)\s*$/, '');
                     const firstParagraph = content.querySelector('p');
                     if (heading && firstParagraph?.textContent.trim() === heading) firstParagraph.remove();
-                    if (!content.textContent.trim()) throw new Error('69shuba.tw: Nội dung trang chương trống.');
+                    if (!content.textContent.trim()) throw new Error(ndText('69shuba.tw: Nội dung trang chương trống.'));
                     parts.push(content.innerHTML);
                     title ||= heading;
                     const next = [...doc.querySelectorAll('a[href]')].find((link) => /^(?:下一页|下一頁|下页|下頁)$/.test(link.textContent.trim()));

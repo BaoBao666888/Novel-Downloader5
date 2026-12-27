@@ -47,7 +47,7 @@
                 try {
                     const res = await xhr.sync(url, null, { method: 'GET', responseType: 'json' });
                     const list = res.response?.data?.list;
-                    if (!list) throw 'Không tìm thấy danh sách chương.';
+                    if (!list) throw ndText('Không tìm thấy danh sách chương.');
 
                     const chapters = [];
                     const vipChapters = [];
@@ -56,7 +56,7 @@
                     const container = document.createElement("div");
                     container.id = "afdian-chapter-container";
                     container.style = "padding: 16px; border: 1px solid #999; background: #fff; max-width: 600px; margin: 16px auto;";
-                    container.innerHTML = `<h2 style="text-align:center;">📖 Danh sách chương (hiển thị riêng)</h2>`;
+                    container.innerHTML = `<h2 style="text-align:center;">${ndText('📖 Danh sách chương (hiển thị riêng)')}</h2>`;
 
                     list.forEach((chap, idx) => {
                         const chapter = {
@@ -86,7 +86,7 @@
                     document.body.prepend(container);
 
                     const allChapters = [...chapters, ...vipChapters];
-                    console.log(`✅ Tổng số chương: ${allChapters.length}`);
+                    console.log(ndText('✅ Tổng số chương: {0}', allChapters.length));
                     // Sau khi tạo xong container và append vào DOM
                     document.body.prepend(container);
 
@@ -113,7 +113,7 @@
             deal: async (chapter) => {
                 const match = chapter.url.match(/album\/(\w+)\/(\w+)/);
                 if (!match) {
-                    throw new Error(`Afdian Deal: URL chương không hợp lệ: ${chapter.url}`);
+                    throw new Error(ndText('Afdian Deal: URL chương không hợp lệ: {0}', chapter.url));
                 }
 
                 const albumId = match[1];
@@ -125,9 +125,9 @@
                     const post = res?.response?.data?.post;
 
                     if (!post?.content) {
-                        throw new Error(`Afdian Deal: Không có nội dung hoặc chưa mở khóa cho chương ${postId}`);
+                        throw new Error(ndText('Afdian Deal: Không có nội dung hoặc chưa mở khóa cho chương {0}', postId));
                     }
-                    console.log(`%cAfdian Deal xử lý ${post.title || chapter.title} thành công!`, "color: green;");
+                    console.log(ndText('%cAfdian Deal xử lý {0} thành công!', post.title || chapter.title), "color: green;");
 
                     return {
                         title: post.title || chapter.title,
@@ -137,7 +137,7 @@
                 } catch (err) {
                     console.error('Afdian Deal Error:', err);
                     // Throw để hệ thống chính thực hiện retry
-                    throw new Error(`Lỗi khi lấy chương từ Afdian: ${err.message || err}`);
+                    throw new Error(ndText('Lỗi khi lấy chương từ Afdian: {0}', err.message || err));
                 }
             },
 

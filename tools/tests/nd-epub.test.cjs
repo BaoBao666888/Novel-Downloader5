@@ -12,6 +12,7 @@ const end = core.indexOf('zip: async (chapters)', start);
 async function exportBook(epubVersion, chapters, intro) {
     const files = new Map();
     const { epub } = vm.runInNewContext('({' + core.slice(start, end) + '})', {
+        ndText: text => text,
         Storage: { book: { intro, coverBlob: 'cover' } },
         Config: {}, window: { location: { href: 'https://example.org/book' } },
         $: () => ({

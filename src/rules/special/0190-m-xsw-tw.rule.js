@@ -75,7 +75,7 @@
                         retry.searchParams.set('_nd', Date.now());
                         page = await readPage(retry.href);
                     }
-                    if (!page) throw new Error('xsw.tw: Không tìm thấy chương ở trang mục lục ' + pageUrl);
+                    if (!page) throw new Error(ndText('xsw.tw: Không tìm thấy chương ở trang mục lục {0}', pageUrl));
                     const currentNumber = pageNumber(new URL(pageUrl));
                     const pageLinks = page.querySelectorAll('a[href], select option[value]');
                     for (const link of pageLinks) {

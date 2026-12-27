@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-download-manager
-// @version     1.0.10
+// @version     1.0.11
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -95,8 +95,8 @@
             || null;
     }
 
-    function t(text) {
-        return getMainUiApi()?.ndText?.(text) ?? text;
+    function t(text, ...args) {
+        return getMainUiApi()?.ndText?.(text, ...args) ?? text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
     }
 
     function notifyMainUiStateChanged() {
@@ -240,30 +240,30 @@
         const progress = normalizeProgress(task && task.progress);
         const errors = taskErrors(task);
         return [
-            `Sách: ${task.bookTitle || ''}`,
-            `Trang: ${task.domain || ''}`,
+            t('Sách: {0}', task.bookTitle || ''),
+            t('Trang: {0}', task.domain || ''),
             `URL: ${task.sourceUrl || ''}`,
-            `Định dạng: ${task.format || ''}`,
-            `Trạng thái: ${formatStatus(task.status)}`,
-            `Tiến độ: ${progress.completed}/${progress.total}`,
-            `Lỗi: ${errors.length}`,
-            `Bắt đầu: ${formatDateTime(task.startedAt)}`,
-            `Kết thúc: ${formatDateTime(task.finishedAt)}`
-        ].filter(line => !line.endsWith(': ')).join('\n');
+            t('Định dạng: {0}', task.format || ''),
+            t('Trạng thái: {0}', t(formatStatus(task.status))),
+            t('Tiến độ: {0}/{1}', progress.completed, progress.total),
+            t('Lỗi: {0}', errors.length),
+            t('Bắt đầu: {0}', formatDateTime(task.startedAt)),
+            t('Kết thúc: {0}', formatDateTime(task.finishedAt))
+        ].filter(line => !/[:：]\s*$/.test(line)).join('\n');
     }
 
     function buildTaskErrorText(task) {
         const errors = taskErrors(task);
-        if (!errors.length) return 'Không có lỗi chương.';
+        if (!errors.length) return t('Không có lỗi chương.');
         return errors.map((error, index) => [
             `#${index + 1}`,
-            `Thời gian: ${formatDateTime(error.time)}`,
-            `Loại: ${error.type}`,
-            `Tiêu đề: ${error.title}`,
+            t('Thời gian: {0}', formatDateTime(error.time)),
+            t('Loại: {0}', error.type),
+            t('Tiêu đề: {0}', error.title),
             `URL: ${error.url}`,
             `Status: ${error.status}`,
-            `Lỗi: ${error.message}`
-        ].filter(line => !line.endsWith(': ')).join('\n')).join('\n\n');
+            t('Lỗi: {0}', error.message)
+        ].filter(line => !/[:：]\s*$/.test(line)).join('\n')).join('\n\n');
     }
 
     async function copyText(text) {
@@ -367,7 +367,7 @@
             const id = task.id || createTaskId();
             const newTask = {
                 id,
-                bookTitle: task.bookTitle || 'Chưa có tên sách',
+                bookTitle: task.bookTitle || t('Chưa có tên sách'),
                 domain: task.domain || window.location.hostname || '',
                 sourceUrl: task.sourceUrl || window.location.href || '',
                 format: task.format || '',
@@ -812,7 +812,7 @@
                     GM_addValueChangeListener(getRuntimeKey(task.id), () => {
                         TaskManager.getState()
                             .then(renderUI)
-                            .catch(error => console.error('[ND] Không thể cập nhật heartbeat trong Download Manager:', error));
+                            .catch(error => console.error(t('[ND] Không thể cập nhật heartbeat trong Download Manager:'), error));
                     });
                 });
                 const runtimeEntries = await Promise.all(state.queue.map(async task => [task.id, await TaskManager.getRuntimeState(task.id)]));
@@ -901,7 +901,7 @@
                     flashButton(button, 'Đã mở tab');
                 }
             } catch (error) {
-                console.error('[ND] Lỗi thao tác download manager:', error);
+                console.error(t('[ND] Lỗi thao tác download manager:'), error);
                 flashButton(button, 'Lỗi');
             }
         });
@@ -937,7 +937,7 @@
         notifyMainUiStateChanged();
 
         TaskManager.onStateChange((state) => {
-            renderUI(state).catch(error => console.error('[ND] Không thể render Download Manager:', error));
+            renderUI(state).catch(error => console.error(t('[ND] Không thể render Download Manager:'), error));
         });
     }
 

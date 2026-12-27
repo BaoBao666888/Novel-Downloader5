@@ -67,14 +67,14 @@
                             return parseHtml(res.responseText);
                         }
                     } catch (error) {
-                        console.warn('[2wxsi] XHR tải mục lục lỗi:', url, error);
+                        console.warn(ndText('[2wxsi] XHR tải mục lục lỗi:'), url, error);
                     }
                     try {
                         const res = await fetch(url, { credentials: 'include' });
                         const html = await res.text();
                         if (html && !/<title>\s*Just a moment/i.test(html)) return parseHtml(html);
                     } catch (error) {
-                        console.warn('[2wxsi] fetch tải mục lục lỗi:', url, error);
+                        console.warn(ndText('[2wxsi] fetch tải mục lục lỗi:'), url, error);
                     }
                     return parseHtml('');
                 };
@@ -141,14 +141,14 @@
                             return parseHtml(res.responseText);
                         }
                     } catch (error) {
-                        console.warn('[2wxsi] XHR tải chương lỗi:', url, error);
+                        console.warn(ndText('[2wxsi] XHR tải chương lỗi:'), url, error);
                     }
                     try {
                         const res = await fetch(url, { credentials: 'include' });
                         const html = await res.text();
                         if (html && !/<title>\s*Just a moment/i.test(html)) return parseHtml(html);
                     } catch (error) {
-                        console.warn('[2wxsi] fetch tải chương lỗi:', url, error);
+                        console.warn(ndText('[2wxsi] fetch tải chương lỗi:'), url, error);
                     }
                     return parseHtml('');
                 };

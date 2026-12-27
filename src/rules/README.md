@@ -14,7 +14,8 @@ Tên file có prefix số để giữ nguyên thứ tự match. Rule phía trên
 
 1. Sửa file rule có sẵn, hoặc copy một file gần giống rồi đổi prefix/tên.
 2. Giữ nội dung rule trong vùng `// @rule-begin` và `// @rule-end`.
-3. Chạy build:
+3. Bọc lỗi, thông báo và log bằng `ndText('...')`, rồi thêm bản dịch vào [`src/i18n/messages.json`](../i18n/README.md).
+4. Chạy build:
 
 ```bash
 node tools/build-novel-downloader.js build

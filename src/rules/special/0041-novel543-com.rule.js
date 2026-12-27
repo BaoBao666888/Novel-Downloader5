@@ -87,17 +87,17 @@
                     if (novel543State.verifyPromise) return novel543State.verifyPromise;
 
                     if (novel543State.popupDisabledUntil && Date.now() < novel543State.popupDisabledUntil) {
-                        throw new Error("Novel543: Đã tạm dừng mở popup xác minh do popup vừa bị đóng. Hãy tự mở 1 trang Novel543 để xác minh rồi chạy lại.");
+                        throw new Error(ndText('Novel543: Đã tạm dừng mở popup xác minh do popup vừa bị đóng. Hãy tự mở 1 trang Novel543 để xác minh rồi chạy lại.'));
                     }
 
                     if (!novel543State.hasShownVerifyAlert) {
                         novel543State.hasShownVerifyAlert = true;
-                        alert("Novel543 đang bật xác minh/Cloudflare. Một cửa sổ sẽ mở để bạn xác thực.\nHãy hoàn tất xác minh (đừng đóng cửa sổ) rồi script sẽ tự tiếp tục.");
+                        alert(ndText('Novel543 đang bật xác minh/Cloudflare. Một cửa sổ sẽ mở để bạn xác thực.\nHãy hoàn tất xác minh (đừng đóng cửa sổ) rồi script sẽ tự tiếp tục.'));
                     }
 
                     novel543State.verifyPromise = new Promise((resolve, reject) => {
                         const finalOpenUrl = openUrl || targetUrl;
-                        console.log(`[Novel543 Verify] Mở/reuse popup xác thực: ${finalOpenUrl}`);
+                        console.log(ndText('[Novel543 Verify] Mở/reuse popup xác thực: {0}', finalOpenUrl));
 
                         const features = 'width=520,height=680,resizable=yes,scrollbars=yes';
                         let popup = novel543State.verifyWindow;
@@ -105,7 +105,7 @@
                             if (!popup || popup.closed) {
                                 if (novel543State.hasOpenedVerifyWindow) {
                                     novel543State.popupDisabledUntil = Date.now() + 5 * 60 * 1000;
-                                    return reject(new Error("Novel543: Popup xác minh đã bị đóng. Để tránh mở tab liên tục, hãy tự mở 1 trang Novel543 để xác minh rồi chạy lại."));
+                                    return reject(new Error(ndText('Novel543: Popup xác minh đã bị đóng. Để tránh mở tab liên tục, hãy tự mở 1 trang Novel543 để xác minh rồi chạy lại.')));
                                 }
                                 popup = window.open(finalOpenUrl, '__ND_Novel543_Verify__', features);
                                 if (popup) novel543State.hasOpenedVerifyWindow = true;
@@ -114,14 +114,14 @@
                         } catch (e) {
                             if ((!popup || popup.closed) && novel543State.hasOpenedVerifyWindow) {
                                 novel543State.popupDisabledUntil = Date.now() + 5 * 60 * 1000;
-                                return reject(new Error("Novel543: Popup xác minh đã bị đóng. Để tránh mở tab liên tục, hãy tự mở 1 trang Novel543 để xác minh rồi chạy lại."));
+                                return reject(new Error(ndText('Novel543: Popup xác minh đã bị đóng. Để tránh mở tab liên tục, hãy tự mở 1 trang Novel543 để xác minh rồi chạy lại.')));
                             }
                             popup = window.open(finalOpenUrl, '__ND_Novel543_Verify__', features);
                             if (popup) novel543State.hasOpenedVerifyWindow = true;
                         }
 
                         novel543State.verifyWindow = popup;
-                        if (!popup) return reject(new Error("Pop-up bị chặn. Hãy cho phép pop-up cho novel543.com rồi thử lại."));
+                        if (!popup) return reject(new Error(ndText('Pop-up bị chặn. Hãy cho phép pop-up cho novel543.com rồi thử lại.')));
                         try { popup.focus(); } catch (e) { /* ignore */ }
 
                         const startAt = Date.now();
@@ -134,7 +134,7 @@
                                     clearInterval(timer);
                                     // Tránh loop mở popup vô hạn nếu user đóng popup
                                     novel543State.popupDisabledUntil = Date.now() + 5 * 60 * 1000;
-                                    return reject(new Error("Cửa sổ xác thực đã bị đóng trước khi hoàn tất. Tạm dừng mở popup 5 phút."));
+                                    return reject(new Error(ndText('Cửa sổ xác thực đã bị đóng trước khi hoàn tất. Tạm dừng mở popup 5 phút.')));
                                 }
 
                                 // Nếu popup đã vào được trang thật thì coi như xác minh xong (và có thể dùng html từ popup)
@@ -165,7 +165,7 @@
 
                             if (Date.now() - startAt > timeoutMs) {
                                 clearInterval(timer);
-                                reject(new Error(`Hết thời gian chờ xác minh (${Math.round(timeoutMs / 1000)}s). Hãy hoàn tất xác minh trong popup/tab Novel543 rồi bấm tải lại.`));
+                                reject(new Error(ndText('Hết thời gian chờ xác minh ({0}s). Hãy hoàn tất xác minh trong popup/tab Novel543 rồi bấm tải lại.', Math.round(timeoutMs / 1000))));
                             }
                         }, 2000);
                     }).finally(() => {
@@ -176,7 +176,7 @@
                 }
 
                 async function fetchContentNovel543(url, verificationSelector) {
-                    if (!verificationSelector) throw new Error("Cần selector để xác thực trang đã tải.");
+                    if (!verificationSelector) throw new Error(ndText('Cần selector để xác thực trang đã tải.'));
 
                     const maxAttempts = 9;
                     let hasTriedVerifyPopup = false;
@@ -193,7 +193,7 @@
                                 return html;
                             }
 
-                            console.warn(`[Novel543 Fetch] Bị chặn hoặc chưa sẵn sàng (status=${res.status}, attempt ${attempt}/${maxAttempts}): ${url}`);
+                            console.warn(ndText('[Novel543 Fetch] Bị chặn hoặc chưa sẵn sàng (status={0}, attempt {1}/{2}): {3}', res.status, attempt, maxAttempts, url));
 
                             // Chỉ mở popup khi chắc chắn bị chặn bởi CF / verify stub
                             if ((blockedByStatus || blockedByHtml) && !hasTriedVerifyPopup) {
@@ -207,7 +207,7 @@
                                 continue;
                             }
                         } catch (err) {
-                            console.warn(`[Novel543 Fetch] Lỗi fetch (attempt ${attempt}/${maxAttempts}): ${url}`, err);
+                            console.warn(ndText('[Novel543 Fetch] Lỗi fetch (attempt {0}/{1}): {2}', attempt, maxAttempts, url), err);
                             // Lỗi mạng (ERR_NETWORK_CHANGED / Failed to fetch) không liên quan Cloudflare → chỉ retry + backoff
                             const retryDelay = Math.max(Config.delayBetweenChapters || 0, 2000);
                             await new Promise(r => setTimeout(r, retryDelay));
@@ -224,7 +224,7 @@
                         await new Promise(r => setTimeout(r, retryDelay));
                     }
 
-                    throw new Error(`Novel543: Không thể tải nội dung sau ${maxAttempts} lần. Hãy mở một chương trên Novel543 để xác minh rồi thử lại.`);
+                    throw new Error(ndText('Novel543: Không thể tải nội dung sau {0} lần. Hãy mở một chương trên Novel543 để xác minh rồi thử lại.', maxAttempts));
                 }
 
                 const fontMap = { '㟧': '二', '㠬': '丁', '㣉': '入', '㥕': '刀', '㥫': '干', '㦂': '工', '㦫': '巾', '㦱': '亡', '㦳': '之', '㦵': '已', '㦶': '弓', '㧜': '勺', '㨾': '元', '㩙': '五', '㩽': '屯', '㪏': '切', '㪶': '仁', '㪸': '化', '㫅': '父', '㫇': '今', '㫈': '凶', '㫠': '欠', '㫡': '丹', '㫦': '六', '㫧': '文', '㫯': '尺', '㮽': '未', '㰙': '巧', '㰜': '功', '㰱': '世', '㰴': '本', '㰷': '丙', '㱏': '右', '㱒': '平', '㱕': '的', '㱗': '在', '㳍': '叫', '㳎': '用', '㳒': '失', '㳓': '生', '㳔': '到', '㵑': '分', '㵒': '乎', '㵔': '令', '㵕': '成', '㵙': '句', '㹏': '主', '㹐': '市', '㹓': '年', '䀱': '百', '䀲': '同', '䀴': '而', '䃢': '行', '䋢': '里', '䋤': '回', '䌠': '加', '䑖': '制', '䗙': '去', '䗽': '好', '䘓': '因', '䛈': '然', '䛊': '政', '䛌': '社', '䛍': '事', '䛗': '重', '䜥': '新', '䜭': '明', '䥉': '原', '䥊': '利', '䥍': '但', '䦣': '向', '䦤': '道', '䭹': '公', '䭻': '系', '䭼': '很', '䭾': '者', '䮍': '直', '䮹': '程', '䯬': '果', '䯮': '象', '䲻': '毛', '䲾': '白', '䶑': '扯', '䶓': '走', '丳': '抄', '乀': '裸', '乁': '赤', '噷': '交', '噸': '密', '圙': '娼', '塿': '共', '夌': '李', '婈': '游', '婖': '集', '媱': '操', '嵞': '芽', '嵟': '花', '欜': '器', '鼶': '棒', '齂': '母', };
@@ -235,7 +235,7 @@
                 let isFirstPage = true;
 
                 while (currentUrl) {
-                    console.log(`%cNovel543 Deal: Đang tải trang "${mainChapterTitle}" từ ${currentUrl}`, "color: blue;");
+                    console.log(ndText('%cNovel543 Deal: Đang tải trang "{0}" từ {1}', mainChapterTitle, currentUrl), "color: blue;");
 
                     const pageHtml = await fetchContentNovel543(currentUrl, '.chapter-content > h1');
                     const doc = new window.DOMParser().parseFromString(pageHtml, 'text/html');
@@ -247,13 +247,13 @@
 
                     const contentElement = $(doc).find('.content.py-5');
                     if (!contentElement.length) {
-                        console.warn("Novel543 Deal: Không tìm thấy nội dung trên trang", currentUrl);
+                        console.warn(ndText('Novel543 Deal: Không tìm thấy nội dung trên trang'), currentUrl);
                         break;
                     }
 
                     const contentText = contentElement.text().trim();
                     if (novel543BlockedTextRe.test(contentText)) {
-                        throw new Error(`Novel543: Trang trả về nội dung đang xác minh (giả). Hãy xác minh xong rồi thử lại: ${currentUrl}`);
+                        throw new Error(ndText('Novel543: Trang trả về nội dung đang xác minh (giả). Hãy xác minh xong rồi thử lại: {0}', currentUrl));
                     }
 
                     combinedHtmlContent += (contentElement.html() || '');
@@ -275,12 +275,12 @@
                     }
 
                     if (currentUrl && Config.delayBetweenChapters > 0) {
-                        console.log(`%cNovel543 Deal: Chờ ${Config.delayBetweenChapters / 1000} giây trước khi tải trang tiếp theo...`, "color: orange;");
+                        console.log(ndText('%cNovel543 Deal: Chờ {0} giây trước khi tải trang tiếp theo...', Config.delayBetweenChapters / 1000), "color: orange;");
                         await new Promise(resolve => setTimeout(resolve, Config.delayBetweenChapters));
                     }
                 }
 
-                console.log(`%cNovel543 Deal: Đã tải xong tất cả các trang cho chương "${mainChapterTitle}". Bắt đầu giải mã...`, "color: green;");
+                console.log(ndText('%cNovel543 Deal: Đã tải xong tất cả các trang cho chương "{0}". Bắt đầu giải mã...', mainChapterTitle), "color: green;");
 
                 const tempDiv = $('<div>').html(combinedHtmlContent);
                 tempDiv.find('div, span').remove();
@@ -302,7 +302,7 @@
                     // So sánh chính xác hoặc bỏ ký tự đặc biệt
                     if (firstLine === cleanTitle ||
                         firstLine.replace(/[^\w\u4e00-\u9fff]/g, '') === cleanTitle.replace(/[^\w\u4e00-\u9fff]/g, '')) {
-                        console.log(`[Novel543] Dòng đầu content trùng title, xóa: "${firstLine}"`);
+                        console.log(ndText('[Novel543] Dòng đầu content trùng title, xóa: "{0}"', firstLine));
                         lines.shift(); // xóa dòng đầu
                     }
                     textContent = lines.join('\n');
@@ -318,7 +318,7 @@
                     textContent = textContent.replace(/\n{3,}/g, '\n\n').trim();
                 }
 
-                console.log(`%cNovel543 Deal: Dọn dẹp và giải mã hoàn tất.`, "color: green;");
+                console.log(ndText('%cNovel543 Deal: Dọn dẹp và giải mã hoàn tất.'), "color: green;");
                 return {
                     title: mainChapterTitle,
                     content: textContent

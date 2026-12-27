@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        download
-// @version     1.3.4
+// @version     1.3.5
 // @include     *
 // ==/UserScript==
 // TODO: 支持fetch,xhr
@@ -35,6 +35,7 @@
 
         '#gmDownloadDialog>.task>div>[name="status"]{width:32px;}',
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="status"]{width:48px;}',
+        // i18n-ignore-start: fallback labels, translateStatus() sets the variables.
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="status"]::before{content:var(--nd-downloading, "Đang tải");color:#00f;}',
         '#gmDownloadDialog>.task>div[status="error"]>[name="status"]::before{content:var(--nd-error, "Lỗi");color:#f00;}',
         '#gmDownloadDialog>.task>div[status="timeout"]>[name="status"]::before{content:var(--nd-timeout, "Quá giờ");color:#f00;}',
@@ -43,6 +44,7 @@
 
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]{width:32px;cursor:pointer;}',
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]::before{content:var(--nd-cancel, "Hủy");color:#f00;}'
+        // i18n-ignore-end
       ].join(''),
       progress: '{order}{title}{progress}{status}{abort}',
       thread: 5,
@@ -241,7 +243,7 @@
       const optionThis = Object.assign({}, option);
       let request = typeof url === 'string' ? { url: url } : Object.assign({}, url);
       if (!request.url) {
-        console.error('user-download: 缺少参数url');
+        console.error(window.NDNovelDownloaderUI?.ndText?.('[ND] Thiếu URL cần tải.') ?? '[ND] Thiếu URL cần tải.');
         continue;
       }
       request = Object.assign(optionThis, request);

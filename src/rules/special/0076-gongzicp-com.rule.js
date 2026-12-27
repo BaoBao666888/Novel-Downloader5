@@ -20,7 +20,7 @@
             deal: async (chapter) => {
                 const url = new URL(chapter.url, window.location.href);
                 if (url.origin !== window.location.origin || !/^\/read-(?:\d+-)?\d+\.html$/.test(url.pathname)) {
-                    throw new Error('Chang Pei: link chương không hợp lệ hoặc khác tên miền đang mở.');
+                    throw new Error(ndText('Chang Pei: link chương không hợp lệ hoặc khác tên miền đang mở.'));
                 }
                 // Let the official reader render the chapter in the current session.
                 // Never fetch alternate content when the official reader shows a paywall.
@@ -28,7 +28,7 @@
                     const reader = doc?.querySelector('.cp-reader .content');
                     if (!reader) return null;
                     if (reader.classList.contains('unpaid')) {
-                        return { error: 'Chang Pei: tài khoản hiện tại chưa có quyền đọc chương này.' };
+                        return { error: ndText('Chang Pei: tài khoản hiện tại chưa có quyền đọc chương này.') };
                     }
                     const title = doc.querySelector('.cp-reader .title > .name')?.textContent?.trim()
                         || doc.querySelector('.title > .name')?.textContent?.trim();
@@ -48,14 +48,14 @@
                     const panel = document.createElement('div');
                     panel.style.cssText = 'position:fixed;inset:3%;z-index:2147483647;background:white;color:#222;padding:12px;visibility:hidden;pointer-events:auto';
                     const stop = document.createElement('button');
-                    stop.textContent = 'Dừng tải';
+                    stop.textContent = ndText('Dừng tải');
                     let cancelled = false;
                     stop.onclick = () => { cancelled = true; };
                     const frame = document.createElement('iframe');
                     frame.title = 'Chang Pei';
                     frame.style.cssText = 'display:block;width:100%;height:calc(100% - 40px);border:0';
                     frame.src = url.href;
-                    panel.append(stop, ' Chang Pei đang tải chương. Nếu được yêu cầu, hãy đăng nhập hoặc xác minh để tải tiếp.', frame);
+                    panel.append(stop, ` ${ndText('Chang Pei đang tải chương. Nếu được yêu cầu, hãy đăng nhập hoặc xác minh để tải tiếp.')}`, frame);
                     document.body.append(panel);
                     const started = Date.now();
                     try {
@@ -71,10 +71,10 @@
                     } finally {
                         panel.remove();
                     }
-                    if (cancelled) result = { error: 'Chang Pei: đã dừng tải theo yêu cầu.' };
+                    if (cancelled) result = { error: ndText('Chang Pei: đã dừng tải theo yêu cầu.') };
                 }
                 if (result?.error || !result) {
-                    const error = new Error(result?.error || 'Chang Pei: trình đọc chưa hiện nội dung. Mở chương trên web, đăng nhập hoặc xác minh nếu trang yêu cầu, rồi thử lại.');
+                    const error = new Error(result?.error || ndText('Chang Pei: trình đọc chưa hiện nội dung. Mở chương trên web, đăng nhập hoặc xác minh nếu trang yêu cầu, rồi thử lại.'));
                     error.ndVerificationCancelled = true; // Avoid repeating a request the reader did not authorize or render.
                     throw error;
                 }
@@ -100,11 +100,11 @@
                     if (match[2]) {
                         const chapter = await request(`chapterGetInfo?cid=${match[2]}&server=0`);
                         novelId = String(chapter?.novelInfo?.id ?? '');
-                        if (!/^\d+$/.test(novelId)) throw new Error('Không tìm thấy mã truyện từ trang chương');
+                        if (!/^\d+$/.test(novelId)) throw new Error(ndText('Không tìm thấy mã truyện từ trang chương'));
                     }
 
                     const catalog = await request(`chapterGetList?nid=${novelId}`);
-                    if (!Array.isArray(catalog?.list)) throw new Error('API không trả danh sách chương');
+                    if (!Array.isArray(catalog?.list)) throw new Error(ndText('API không trả danh sách chương'));
 
                     const chapters = [];
                     let volume = '';
@@ -122,7 +122,7 @@
                     }
                     return chapters;
                 } catch (error) {
-                    console.warn('[Novel Downloader] Chang Pei: Không tải được mục lục.', error);
+                    console.warn(ndText('[Novel Downloader] Chang Pei: Không tải được mục lục.'), error);
                     return [];
                 }
             },

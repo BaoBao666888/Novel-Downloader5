@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-console-panel
-// @version     1.0.5
+// @version     1.0.6
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -22,6 +22,10 @@
         error: 'ERROR',
         debug: 'DEBUG'
     };
+
+    function t(text, ...args) {
+        return window.NDNovelDownloaderUI?.ndText?.(text, ...args) ?? text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
+    }
 
     const entries = [];
     const originalConsole = {};
@@ -142,7 +146,7 @@
     function flashButton(button, text) {
         if (!button) return;
         const oldText = button.textContent;
-        button.textContent = window.NDNovelDownloaderUI?.ndText?.(text) ?? text;
+        button.textContent = t(text);
         window.setTimeout(() => {
             button.textContent = oldText;
         }, 1000);
@@ -255,7 +259,7 @@
     function limitText(text, max) {
         const normalized = String(text);
         if (normalized.length <= max) return normalized;
-        return `${normalized.slice(0, max)}\n...(${normalized.length - max} ký tự nữa)`;
+        return t('{0}\n...({1} ký tự nữa)', normalized.slice(0, max), normalized.length - max);
     }
 
     function escapeHtml(text) {
@@ -430,7 +434,6 @@
         if (!root) return;
         const panel = root.querySelector(`#${PANEL_ID}`);
         if (!panel) return;
-        const t = window.NDNovelDownloaderUI?.ndText || ((text) => text);
         const state = panel.querySelector('[data-role="state"]');
         if (state) {
             state.textContent = enabled

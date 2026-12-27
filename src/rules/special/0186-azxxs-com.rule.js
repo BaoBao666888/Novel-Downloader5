@@ -26,7 +26,7 @@
                     if (!state.warned) {
                         state.warned = true;
                         if (typeof window.ndShowToast === 'function') {
-                            window.ndShowToast('AZXXS cần xác minh. Hoàn tất trong cửa sổ vừa mở, script sẽ tự tiếp tục.', 'warning', 8000);
+                            window.ndShowToast(ndText('AZXXS cần xác minh. Hoàn tất trong cửa sổ vừa mở, script sẽ tự tiếp tục.'), 'warning', 8000);
                         }
                     }
 
@@ -34,8 +34,8 @@
                     if (!popup || popup.closed) {
                         popup = typeof requestNovelDownloaderVerificationWindow === 'function'
                             ? await requestNovelDownloaderVerificationWindow({
-                                title: 'AZXXS cần xác minh',
-                                message: 'Mở cửa sổ AZXXS, hoàn tất Cloudflare nếu được hỏi và giữ cửa sổ để script tiếp tục tải.',
+                                title: ndText('AZXXS cần xác minh'),
+                                message: ndText('Mở cửa sổ AZXXS, hoàn tất Cloudflare nếu được hỏi và giữ cửa sổ để script tiếp tục tải.'),
                                 url,
                                 windowName: '__ND_AZXXS_Verify__',
                             })
@@ -48,13 +48,13 @@
                         }
                     }
                     state.popup = popup;
-                    if (!popup) throw new Error('AZXXS: Pop-up bị chặn. Hãy cho phép pop-up rồi thử lại.');
+                    if (!popup) throw new Error(ndText('AZXXS: Pop-up bị chặn. Hãy cho phép pop-up rồi thử lại.'));
                     try { popup.focus(); } catch (error) { /* ignore */ }
 
                     const startedAt = Date.now();
                     while (Date.now() - startedAt < 180000) {
                         if (popup.closed) {
-                            throw new Error('AZXXS: Cửa sổ xác minh đã bị đóng. Đã dừng để không mở tab liên tục.');
+                            throw new Error(ndText('AZXXS: Cửa sổ xác minh đã bị đóng. Đã dừng để không mở tab liên tục.'));
                         }
                         try {
                             const popupUrl = new URL(popup.location.href);
@@ -67,7 +67,7 @@
                         }
                         await new Promise((resolve) => setTimeout(resolve, 700));
                     }
-                    throw new Error('AZXXS: Hết 180 giây chờ xác minh. Hãy xác minh xong rồi tải lại.');
+                    throw new Error(ndText('AZXXS: Hết 180 giây chờ xác minh. Hãy xác minh xong rồi tải lại.'));
                 } finally {
                     resolveLoading();
                     state.loading = null;
@@ -83,7 +83,7 @@
                     const doc = parseHtml(html);
                     if (response.ok && isReady(doc, selector)) return doc;
                 } catch (error) {
-                    console.warn('[AZXXS] Request thường thất bại, chuyển sang cửa sổ xác minh:', error);
+                    console.warn(ndText('[AZXXS] Request thường thất bại, chuyển sang cửa sổ xác minh:'), error);
                 }
                 return readPopupPage(absoluteUrl, selector);
             };
@@ -139,7 +139,7 @@
                 getChapters: async () => {
                     const helpers = Rule.helpers;
                     const bookId = (location.pathname.match(/^\/gobook\/(\d+)/) || [])[1];
-                    if (!bookId) throw new Error('AZXXS: Không xác định được ID truyện.');
+                    if (!bookId) throw new Error(ndText('AZXXS: Không xác định được ID truyện.'));
                     let pageUrl = `${location.origin}/gobook/${bookId}/`;
                     const visitedPages = new Set();
                     const chapters = [];
@@ -185,7 +185,7 @@
                             const fallback = String(content.textContent || '').replace(/\u00a0/g, ' ').trim();
                             if (fallback) lines.push(fallback);
                         }
-                        if (!lines.length) throw new Error(`AZXXS: Không giải mã được nội dung chương tại ${pageUrl}`);
+                        if (!lines.length) throw new Error(ndText('AZXXS: Không giải mã được nội dung chương tại {0}', pageUrl));
                         parts.push(lines.map((line) => $('<div>').text(line).html()).join('<br />'));
 
                         const next = Array.from(doc.querySelectorAll('.chapter-nav a[href]'))

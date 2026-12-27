@@ -80,7 +80,7 @@
                 const href = doc.querySelector('.top-title a[href*="/truyen/"]')?.getAttribute('href');
                 const url = new URL(href || '', location.href);
                 if (url.origin !== location.origin || !/^\/truyen\/[^/]+\/?$/.test(url.pathname)) {
-                    throw new Error('WikiCV: Không tìm thấy trang truyện');
+                    throw new Error(ndText('WikiCV: Không tìm thấy trang truyện'));
                 }
                 return requestDoc(url.href);
             }
@@ -115,7 +115,7 @@
                 );
 
                 if (!/^[\w-]+$/.test(bookId) || !signKey) {
-                    throw new Error(`${SITE_NAME}: Không tìm thấy bookId hoặc signKey trên trang truyện`);
+                    throw new Error(ndText('{0}: Không tìm thấy bookId hoặc signKey trên trang truyện', SITE_NAME));
                 }
                 return {
                     bookId,
@@ -133,7 +133,7 @@
                 const crypto = typeof CryptoJS !== 'undefined' ? CryptoJS : unsafeWindow.CryptoJS;
                 if (crypto?.SHA256) return crypto.SHA256(fuzzyText).toString(crypto.enc.Hex);
                 if (typeof unsafeWindow.signFunc === 'function') return unsafeWindow.signFunc(fuzzyText);
-                throw new Error(`${SITE_NAME}: Không tìm thấy SHA256 để tạo sign nội dung`);
+                throw new Error(ndText('{0}: Không tìm thấy SHA256 để tạo sign nội dung', SITE_NAME));
             }
 
             async function fetchChapterList(context) {
@@ -154,7 +154,7 @@
                         headers: { 'X-Requested-With': 'XMLHttpRequest' },
                     });
                     if (!String(html || '').trim()) {
-                        throw new Error(`${SITE_NAME}: API mục lục trả về rỗng tại start=${start}`);
+                        throw new Error(ndText('{0}: API mục lục trả về rỗng tại start={1}', SITE_NAME, start));
                     }
 
                     const pageDoc = parseHtml(`<html><body>${html}</body></html>`);
@@ -168,13 +168,13 @@
                         if (!isChapter(new URL(url))) continue;
                         seenUrls.add(url);
                         chapters.push({
-                            title: cleanText(link.textContent) || `Chương ${chapters.length + 1}`,
+                            title: cleanText(link.textContent) || ndText('Chương {0}', chapters.length + 1),
                             url,
                         });
                         added++;
                     }
 
-                    if (!added) throw new Error('WikiCV: Không đọc được trang mục lục');
+                    if (!added) throw new Error(ndText('WikiCV: Không đọc được trang mục lục'));
                     const starts = Array.from(pageDoc.querySelectorAll('ul.pagination a[data-start]'))
                         .map((link) => parseInt(link.getAttribute('data-start'), 10))
                         .filter((value) => Number.isFinite(value) && value > start)
@@ -183,7 +183,7 @@
                     start = starts[0];
                 }
 
-                throw new Error(`WikiCV: Mục lục vượt quá ${MAX_INDEX_PAGES} trang`);
+                throw new Error(ndText('WikiCV: Mục lục vượt quá {0} trang', MAX_INDEX_PAGES));
             }
 
             function getCookieApi() {
@@ -224,7 +224,7 @@
                 const temporary = items.filter(item => !item.startsWith(key)).slice(-36).concat(chosen).join('|');
                 writeNameListCookie(temporary);
                 try {
-                    if (readNameListCookie() !== temporary) throw new Error('WikiCV: Không áp dụng được bộ name');
+                    if (readNameListCookie() !== temporary) throw new Error(ndText('WikiCV: Không áp dụng được bộ name'));
                     return await load();
                 } finally {
                     if (readNameListCookie() === temporary) {
@@ -243,7 +243,7 @@
                     const input = item.querySelector('input[name="nameListId"]');
                     return {
                         id: String(input?.value || '').trim(),
-                        label: cleanText(item.querySelector('.list-name')?.textContent) || `Bộ name ${index + 1}`,
+                        label: cleanText(item.querySelector('.list-name')?.textContent) || ndText('Bộ name {0}', index + 1),
                         count: parseInt(cleanText(item.querySelector('.list-total')?.textContent).replace(/\D/g, ''), 10) || 0,
                         checked: !!input?.checked,
                     };
@@ -423,7 +423,7 @@
                 const title = cleanText(doc.querySelector('input#txtNameCn')?.value) || cleanText(chapter.title);
                 const content = doc.querySelector('textarea#txtContentCn')?.value;
                 if (typeof content !== 'string' || !content.trim()) {
-                    throw new Error(`${SITE_NAME}: Không lấy được raw tiếng Trung. Hãy kiểm tra lại quyền quản lý`);
+                    throw new Error(ndText('{0}: Không lấy được raw tiếng Trung. Hãy kiểm tra lại quyền quản lý', SITE_NAME));
                 }
                 const contentLines = content.replace(/\r\n?/g, '\n').split('\n');
                 if (title && cleanText(contentLines[0]) === title) contentLines.shift();
@@ -453,7 +453,7 @@
                         seen.add(pn);
                         const type = link.getAttribute('data-type') || context.transType;
                         const id = link.getAttribute('data-id') || context.chapterId;
-                        if (!pn || !id || !context.signKey) throw new Error('WikiCV: Thiếu thông tin phần chương');
+                        if (!pn || !id || !context.signKey) throw new Error(ndText('WikiCV: Thiếu thông tin phần chương'));
                         const json = JSON.parse(await postWikiForm('/chapters/part', {
                             id, type, pn, en: String(context.editName),
                             signKey: context.signKey,
@@ -461,7 +461,7 @@
                         }));
                         const html = json?.data?.content ?? json?.content;
                         const node = typeof html === 'string' && extractContent(parseHtml(html), true);
-                        if (!node) throw new Error(`WikiCV: Không lấy được nội dung phần ${pn}`);
+                        if (!node) throw new Error(ndText('WikiCV: Không lấy được nội dung phần {0}', pn));
                         contents.push(node.innerHTML);
                     }
                     return parseHtml(contents.join('<br>')).body;
@@ -513,7 +513,7 @@
                     return infoDoc;
                 },
                 title: '.cover-info h2',
-                writer: 'p:contains("Tác giả:") > a',
+                writer: 'p:contains("Tác giả:") > a', // i18n-ignore
                 intro: '.book-desc-detail',
                 cover: (doc) => absoluteUrl(doc.querySelector('.cover-wrapper img')?.getAttribute('src')),
                 thread: 1,
@@ -529,7 +529,7 @@
                         // Some books offer no name lists. Keep the site's settings if the menu is unavailable.
                         const lists = await fetchNameLists(context.bookId).catch(error => {
                             if (error.ndAccessLimit) throw error;
-                            console.warn('[WikiCV] Không lấy được danh sách bộ name', error);
+                            console.warn(ndText('[WikiCV] Không lấy được danh sách bộ name'), error);
                             return [];
                         });
                         ids = lists.length > 1 ? await askNameLists(lists) : lists.map(list => list.id);

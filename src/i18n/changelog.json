@@ -1,0 +1,87 @@
+[
+  {
+    "version": "3.5.448.28",
+    "vi": [
+      "Hoàn tất đa ngôn ngữ: thông báo, lỗi, log, Debug Bridge, Hướng dẫn, Changelog và thông tin trong file TXT/ZIP/EPUB đều theo <b>Ngôn ngữ giao diện</b> đã chọn."
+    ],
+    "en": [
+      "Completed the translation: notices, errors, logs, Debug Bridge, the guide, this changelog and the labels in TXT/ZIP/EPUB files now follow the <b>Interface language</b> setting."
+    ],
+    "zh": [
+      "完善多语言支持：提示、错误、日志、调试桥、使用说明、更新记录以及 TXT/ZIP/EPUB 文件中的标签，均会使用所选的<b>界面语言</b>。"
+    ]
+  },
+  {
+    "version": "3.5.448.27",
+    "vi": ["Sửa liên kết chương trong mục lục EPUB 2 và 3 (#45). Hãy tải lại EPUB để dùng mục lục mới."],
+    "en": ["Fixed chapter links in EPUB 2 and 3 tables of contents (#45). Download the EPUB again to get the corrected links."],
+    "zh": ["修复 EPUB 2 和 3 目录中的章节链接 (#45)。请重新下载 EPUB 文件。"]
+  },
+  {
+    "version": "3.5.448.26",
+    "vi": ["WikiCV tải bản convert tiếng Việt và đọc đúng dấu trên Safari. Người quản lý truyện có thể chọn raw tiếng Trung (#44, #45)."],
+    "en": ["WikiCV now downloads the Vietnamese version and reads UTF-8 on Safari. Book managers can choose the Chinese original (#44, #45)."],
+    "zh": ["WikiCV 默认下载越南语译文，修复 Safari 乱码。作品管理员可选择中文原文 (#44, #45)。"]
+  },
+  {
+    "version": "3.5.448.25",
+    "vi": ["Sửa lỗi trang mục lục trống trên xsw.tw (#43). Thêm lựa chọn ngôn ngữ giao diện và văn án cho TXT/ZIP trong phần Hiển thị."],
+    "en": ["Fixed empty xsw.tw catalog pages (#43). Choose the interface language and whether TXT/ZIP include the synopsis under More settings."],
+    "zh": ["修复 xsw.tw 目录页为空的问题 (#43)。更多设置中可选择界面语言和 TXT/ZIP 是否包含简介。"]
+  },
+  {
+    "version": "3.5.448.21",
+    "vi": [
+      "Sửa tải truyện trên <b>52书库</b> và thêm tên miền <b>256wx.org</b> cho <b>256文学</b>. Cập nhật thông tin truyện, mục lục và vùng nội dung theo bố cục hiện tại (<b>#32</b>).",
+      "Không lưu toàn bộ trang web khi thiếu vùng nội dung chương. Tải thật và xem thử đều báo lỗi để tránh ghép trang lỗi vào file truyện.",
+      "Nếu bản tải dở trước đây đã lưu sai nội dung, hãy tải lại từ đầu sau khi cập nhật. Với hai web này, mỗi mục trong danh sách tương ứng một trang đọc của web."
+    ],
+    "en": [
+      "Fixed downloads on <b>52书库</b> and added the <b>256wx.org</b> domain for <b>256文学</b>. Book info, catalog and content areas match the current layout (<b>#32</b>).",
+      "The whole web page is no longer saved when the chapter content is missing. Downloads and previews report an error instead of adding a broken page to the book.",
+      "If an earlier unfinished download saved the wrong content, start over after updating. On these two sites, each list item is one reader page."
+    ],
+    "zh": [
+      "修复 <b>52书库</b>的下载，并为 <b>256文学</b>添加域名 <b>256wx.org</b>。书籍信息、目录和正文区域已按当前页面布局更新 (<b>#32</b>)。",
+      "缺少章节正文区域时，不再保存整个网页。下载和预览都会报错，避免将错误页面写入作品文件。",
+      "如果之前未完成的下载保存了错误内容，请在更新后重新下载。这两个网站的列表中，每一项对应一个阅读页面。"
+    ]
+  },
+  {
+    "title": {
+      "vi": "Các bản trước (tóm tắt)",
+      "en": "Earlier versions (summary)",
+      "zh": "更早版本（摘要）"
+    },
+    "vi": [
+      "v3.5.448.19: thêm Talebed với phân trang mục lục, chữ Trung, bìa canvas và cửa sổ xác minh tự động (#31).",
+      "v3.5.448.18: thêm Shuqi, sửa Fantinovels, bổ sung <code>user_key</code> tùy chọn cho JJWXC và chặn lưu nội dung có kiểu mã hóa chưa hỗ trợ.",
+      "v3.5.448.17: hàng chờ tải liên tab, lưu task chờ/tiếp tục, giảm spam log, sửa iHuaben, thêm XJJXS/AZXXS, form Yêu cầu rule, EPUB 2/3 và nâng cấp Rule Editor.",
+      "v3.5.448.15: nâng UX chọn/xem thử chương, refresh info/mục lục, rule POPO, tên file/credit và cơ chế an toàn Debug Bridge.",
+      "v3.5.448.12: thêm Rule Editor, Danh sách hỗ trợ, Debug Bridge, khôi phục task tải dở và cải thiện Console/Quản lý tải xuống.",
+      "v3.5.448.x: bỏ phụ thuộc AntiClear, thêm nút nổi Novel Downloader, Hướng dẫn/Changelog trong script, tab Cài đặt và thanh tiến độ sticky <b>x / y</b>.",
+      "v3.5.447.x: đưa UI vào Shadow Root, thêm bảng Console trong UI, cải thiện Quản lý tải xuống, queue/history/resume, dọn thẻ cũ sau 30 ngày.",
+      "Các bản cũ hơn: bổ sung rule web, cải thiện tải thủ công, tải ảnh/EPUB/TEXT/ZIP và helper viết rule tùy chỉnh."
+    ],
+    "en": [
+      "v3.5.448.19: added Talebed with catalog paging, Chinese text, canvas covers and an automatic verification window (#31).",
+      "v3.5.448.18: added Shuqi, fixed Fantinovels, added the optional <code>user_key</code> for JJWXC and stopped saving content with unsupported encryption.",
+      "v3.5.448.17: download queue across tabs, saved queued/resumable tasks, fewer logs, iHuaben fix, XJJXS/AZXXS, the rule request form, EPUB 2/3 and Rule Editor improvements.",
+      "v3.5.448.15: better chapter selection and preview, info/catalog refresh, POPO rule, file names and credit, and Debug Bridge safety checks.",
+      "v3.5.448.12: added Rule Editor, the supported sites list and Debug Bridge, restored unfinished downloads and improved the Console and download manager.",
+      "v3.5.448.x: no longer needs AntiClear. Added the Novel Downloader floating button, the in-script guide and changelog, the Settings tab and the sticky <b>x / y</b> progress bar.",
+      "v3.5.447.x: moved the UI into a Shadow Root, added the Console panel, improved the download manager with queue/history/resume and removed old cards after 30 days.",
+      "Older versions: more site rules, better manual downloads, image/EPUB/TEXT/ZIP downloads and helpers for custom rules."
+    ],
+    "zh": [
+      "v3.5.448.19：新增 Talebed，支持目录分页、中文内容、canvas 封面和自动验证窗口 (#31)。",
+      "v3.5.448.18：新增书旗，修复 Fantinovels，为晋江添加可选的 <code>user_key</code>，并阻止保存采用不支持加密方式的内容。",
+      "v3.5.448.17：跨标签页下载队列，保存等待和续传任务，减少重复日志，修复 iHuaben，新增 XJJXS/AZXXS、申请规则表单、EPUB 2/3，并升级规则编辑器。",
+      "v3.5.448.15：改进章节选择和预览、刷新信息和目录、POPO 规则、文件名和署名，以及调试桥安全机制。",
+      "v3.5.448.12：新增规则编辑器、支持网站列表和调试桥，可恢复未完成的下载，并改进控制台和下载管理器。",
+      "v3.5.448.x：不再依赖 AntiClear，新增 Novel Downloader 悬浮按钮、脚本内的使用说明和更新记录、设置标签，以及固定显示的 <b>x / y</b> 进度条。",
+      "v3.5.447.x：将界面移入 Shadow Root，新增控制台面板，改进下载管理器的队列、历史和续传，并在 30 天后清理旧卡片。",
+      "更早版本：新增网站规则，改进手动下载、图片/EPUB/TEXT/ZIP 下载以及自定义规则辅助函数。"
+    ]
+  }
+]

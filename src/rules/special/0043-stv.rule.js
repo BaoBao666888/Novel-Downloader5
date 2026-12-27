@@ -4,7 +4,7 @@
 // @rule-begin
 
         { // https://sangtacviet.com/truyen/ | https://sangtacviet.app/truyen/
-            siteName: 'Sáng Tác Việt (API Chapter List)',
+            siteName: 'Sáng Tác Việt (API Chapter List)', // i18n-ignore
             // Nhận diện trang tổng quan truyện
             url: '://sangtacviet\\.(?:com|app)/truyen/[^/]+/\\d+/\\d+/',
             filter: () => {
@@ -22,7 +22,7 @@
 
             _getBookInfoFromQIDIAN: async (novelId) => {
                 const apiUrl = `https://www.qidian.com/book/${novelId}/`;
-                console.log("STV getChapters: Đang gọi API QIDIAN...");
+                console.log(ndText('STV getChapters: Đang gọi API QIDIAN...'));
 
                 try {
                     // respone = HTML string đầy đủ
@@ -109,7 +109,7 @@
                     //     introPreview: intro.slice(0, 100) + (intro.length > 100 ? '...' : '')
                     // });
                 } catch (err) {
-                    console.error("Lỗi lấy info từ QIDIAN:", err);
+                    console.error(ndText('Lỗi lấy info từ QIDIAN:'), err);
                 }
             },
 
@@ -182,7 +182,7 @@
 
                                 resolve();
                             } catch (err) {
-                                console.error("Lỗi parse JSON JJWXC novelbasicinfo:", err, res.responseText);
+                                console.error(ndText('Lỗi parse JSON JJWXC novelbasicinfo:'), err, res.responseText);
                                 reject(err);
                             }
                         },
@@ -194,7 +194,7 @@
             getChapters: async (doc) => {
                 const novelMatch = window.location.pathname.match(/truyen\/([^/]+)\/\d+\/(\d+)\//);
                 if (!novelMatch) {
-                    console.error("STV API ChapterList Error: Không thể lấy bookid/sourceId từ URL.");
+                    console.error(ndText('STV API ChapterList Error: Không thể lấy bookid/sourceId từ URL.'));
                     return [];
                 }
                 const sourceId = novelMatch[1];
@@ -202,21 +202,21 @@
                 const stvBase = /^(.+\.)?sangtacviet\.app$/i.test(window.location.hostname) ? 'https://sangtacviet.app' : 'https://sangtacviet.com';
                 if (sourceId === 'qidian') {
                     try {
-                        await Rule.special.find(r => r.siteName.startsWith('Sáng Tác Việt (API Chapter List)'))._getBookInfoFromQIDIAN(bookId);
-                        console.log("STV getChapters: Gọi API QIDIAN thành công.");
+                        await Rule.special.find(r => r.siteName.startsWith('Sáng Tác Việt (API Chapter List)'))._getBookInfoFromQIDIAN(bookId); // i18n-ignore
+                        console.log(ndText('STV getChapters: Gọi API QIDIAN thành công.'));
                     } catch (jjwxcError) {
-                        console.warn("STV getChapters: Lỗi khi gọi API QIDIAN (bỏ qua):", jjwxcError);
+                        console.warn(ndText('STV getChapters: Lỗi khi gọi API QIDIAN (bỏ qua):'), jjwxcError);
                         // Bỏ qua lỗi và tiếp tục, không dừng script
                     }
                 }
 
                 if (sourceId === 'jjwxc') {
                     try {
-                        console.log("STV getChapters: Đang gọi API JJWXC...");
-                        await Rule.special.find(r => r.siteName.startsWith('Sáng Tác Việt (API Chapter List)'))._getBookInfoFromJJWXC(bookId);
-                        console.log("STV getChapters: Gọi API JJWXC thành công.");
+                        console.log(ndText('STV getChapters: Đang gọi API JJWXC...'));
+                        await Rule.special.find(r => r.siteName.startsWith('Sáng Tác Việt (API Chapter List)'))._getBookInfoFromJJWXC(bookId); // i18n-ignore
+                        console.log(ndText('STV getChapters: Gọi API JJWXC thành công.'));
                     } catch (jjwxcError) {
-                        console.warn("STV getChapters: Lỗi khi gọi API JJWXC (bỏ qua):", jjwxcError);
+                        console.warn(ndText('STV getChapters: Lỗi khi gọi API JJWXC (bỏ qua):'), jjwxcError);
                         // Bỏ qua lỗi và tiếp tục, không dừng script
                     }
                 }
@@ -237,7 +237,7 @@
                     });
 
                     if (!response.ok) {
-                        console.error(`%cSTV getChapters Error: Fetch thất bại, Status: ${response.status}`, "color: red;");
+                        console.error(ndText('%cSTV getChapters Error: Fetch thất bại, Status: {0}', response.status), "color: red;");
                         return [];
                     }
 
@@ -256,7 +256,7 @@
                         const isUsingTranslatedAsFallback = oriDataChapters.length === 0 && translatedChapters.length > 0;
                         if (isUsingTranslatedAsFallback) {
                             oriDataChapters = translatedChapters;
-                            console.log("Không phát hiện tiêu đề tiếng Trung, sử dụng cấu trúc tiêu đề thay thế: 第{order}章");
+                            console.log(ndText('Không phát hiện tiêu đề tiếng Trung, sử dụng cấu trúc tiêu đề thay thế: 第{order}章'));
                         }
 
                         const chapterLinksOnPage = $('#chaptercontainerinner a.listchapitem', doc);
@@ -279,13 +279,13 @@
                                 const nextMatch = nextTitle?.match(/^\[(\d+)\]/);
 
                                 if (currentMatch && nextMatch && currentMatch[1] === nextMatch[1]) {
-                                    console.log(`%cSTV getChapters: Bỏ chương [${currentMatch[1]}] hiện tại, giữ chương sau`, "color: orange;");
+                                    console.log(ndText('%cSTV getChapters: Bỏ chương [{0}] hiện tại, giữ chương sau', currentMatch[1]), "color: orange;");
                                     shouldSkip = true;
 
                                     // Tô màu nhưng không thêm vào danh sách chương
                                     if (correspondingLink.length > 0) {
                                         correspondingLink.css('background-color', '#fce4ec'); // hoặc màu gì đó nổi bật
-                                        correspondingLink.attr('data-note', 'bỏ do trùng số [n]');
+                                        correspondingLink.attr('data-note', 'bỏ do trùng số [n]'); // i18n-ignore
                                     }
 
                                     continue; // bỏ push vào chapters
@@ -315,18 +315,18 @@
                                     stvUrl: stvUrl,
                                 });
                             } else {
-                                console.warn("STV getChapters Warn: Bỏ qua dòng dữ liệu chương không hợp lệ:", oriDataChapters[i]);
+                                console.warn(ndText('STV getChapters Warn: Bỏ qua dòng dữ liệu chương không hợp lệ:'), oriDataChapters[i]);
                             }
                         }
 
-                        console.log(`STV getChapters: Đã xử lý ${chapters.length} chương từ API.`);
+                        console.log(ndText('STV getChapters: Đã xử lý {0} chương từ API.', chapters.length));
                         return chapters;
                     } else {
-                        console.error(`%cSTV getChapters Error: API không trả về dữ liệu hợp lệ. Code: ${jsonData?.code}`, "color: red;", jsonData);
+                        console.error(ndText('%cSTV getChapters Error: API không trả về dữ liệu hợp lệ. Code: {0}', jsonData?.code), "color: red;", jsonData);
                         return [];
                     }
                 } catch (error) {
-                    console.error(`%cSTV getChapters Error: Lỗi fetch hoặc parse JSON:`, "color: red;", error);
+                    console.error(ndText('%cSTV getChapters Error: Lỗi fetch hoặc parse JSON:'), "color: red;", error);
                     return [];
                 }
             },
@@ -342,8 +342,8 @@
                 const chapterId = chapter.chapterId;
                 const sourceType = chapter.sourceType;
                 if (!bookId || !chapterId || !sourceType) {
-                    console.error("STV Deal Error: Thiếu ID chương/sách/nguồn.", chapter);
-                    return { content: "", error: "Lỗi nội bộ: Thiếu ID." };
+                    console.error(ndText('STV Deal Error: Thiếu ID chương/sách/nguồn.'), chapter);
+                    return { content: "", error: ndText('Lỗi nội bộ: Thiếu ID.') };
                 }
 
                 const chuyen_doi = { /* ... bảng chuyển đổi ... */
@@ -413,7 +413,7 @@
 
                 async function forceReloadTab(captchaTab) {
                     if (captchaTab && !captchaTab.closed) {
-                        console.warn('[Auto Captcha] Đang reload tab xác minh...');
+                        console.warn(ndText('[Auto Captcha] Đang reload tab xác minh...'));
                         captchaTab.location.reload();
                     }
                 }
@@ -423,7 +423,7 @@
                     const maxAttempts = 10;
                     captchaShouldStop = false;
 
-                    console.log(`%cSTV Deal (Chương ${chapterId}): Mở tab captcha mini...`, "color: orange;");
+                    console.log(ndText('%cSTV Deal (Chương {0}): Mở tab captcha mini...', chapterId), "color: orange;");
                     let captchaTab = window.open(
                         chapterWebUrl,
                         '_blank',
@@ -431,23 +431,23 @@
                     );
 
                     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-                        console.log(`🌀 Thử lại API lần ${attempt}/${maxAttempts}`);
+                        console.log(ndText('🌀 Thử lại API lần {0}/{1}', attempt, maxAttempts));
                         await sleep(retryDelay);
 
                         try {
                             const result = await attemptApiCallFunc();
                             if (result.content) {
-                                console.log(`✅ Captcha OK! Đã lấy được nội dung chương.`);
+                                console.log(ndText('✅ Captcha OK! Đã lấy được nội dung chương.'));
                                 captchaShouldStop = true;
                                 if (captchaTab && !captchaTab.closed) captchaTab.close();
                                 return result;
                             }
                         } catch (error) {
-                            console.warn(`❌ API fail lần ${attempt}: ${error.message}`);
-                            if (error.message.includes('xác nhận')) {
+                            console.warn(ndText('❌ API fail lần {0}: {1}', attempt, error.message));
+                            if (error.message.includes('xác nhận')) { // i18n-ignore
                                 // 👉 Nếu đến lần 2 mà vẫn chưa xong, thử reload tab
                                 if (attempt === 2 && captchaTab && !captchaTab.closed) {
-                                    console.warn(`🌀 Reload lại tab captcha...`);
+                                    console.warn(ndText('🌀 Reload lại tab captcha...'));
                                     captchaTab.location.reload();
                                 }
                             }
@@ -456,12 +456,12 @@
 
                     captchaShouldStop = true;
                     if (captchaTab && !captchaTab.closed) captchaTab.close();
-                    throw new Error("Quá thời gian chờ xác nhận captcha!");
+                    throw new Error(ndText('Quá thời gian chờ xác nhận captcha!'));
                 }
 
                 // --- Hàm con để thực hiện gọi API và xử lý nội dung ---
                 async function attemptApiCall() {
-                    console.log(`%cSTV Deal (Chương ${chapterId}): ${retryAttempted ? 'Thử lại' : 'Lần đầu'} gọi API FETCH...`, retryAttempted ? "color: orange;" : "color: purple;");
+                    console.log(ndText('%cSTV Deal (Chương {0}): {1} gọi API FETCH...', chapterId, retryAttempted ? ndText('Thử lại') : ndText('Lần đầu')), retryAttempted ? "color: orange;" : "color: purple;");
                     console.log(`API: ${apiUrl}`);
                     const response = await fetch(`${apiUrl}?${payload}`, {
                         method: 'POST',
@@ -476,7 +476,7 @@
 
                     // Kiểm tra lỗi HTTP
                     if (!response.ok) {
-                        throw new Error(`Fetch thất bại, Status: ${response.status}`); // Ném lỗi để catch bên ngoài xử lý retry
+                        throw new Error(ndText('Fetch thất bại, Status: {0}', response.status)); // Ném lỗi để catch bên ngoài xử lý retry
                     }
 
                     const responseText = await response.text();
@@ -484,17 +484,17 @@
                     try {
                         jsonData = JSON.parse(responseText);
                     } catch (e) {
-                        console.error(`%cSTV Deal (Chương ${chapterId} Error): Phản hồi không phải JSON hợp lệ.`, "color: red;", responseText);
-                        throw new Error("Phản hồi API không phải JSON"); // Ném lỗi
+                        console.error(ndText('%cSTV Deal (Chương {0} Error): Phản hồi không phải JSON hợp lệ.', chapterId), "color: red;", responseText);
+                        throw new Error(ndText('Phản hồi API không phải JSON')); // Ném lỗi
                     }
 
                     // Kiểm tra lỗi logic từ API STV
                     if (!jsonData || jsonData.code !== "0" || typeof jsonData.data === 'undefined') {
-                        console.error(`%cSTV Deal (Chương ${chapterId} Error): API trả về lỗi. Code: ${jsonData?.code}`, "color: red;", jsonData);
-                        throw new Error(`Lỗi API STV (Code: ${jsonData?.code || 'N/A'}) - ${jsonData?.err || 'Dữ liệu không hợp lệ'}`); // Ném lỗi
+                        console.error(ndText('%cSTV Deal (Chương {0} Error): API trả về lỗi. Code: {1}', chapterId, jsonData?.code), "color: red;", jsonData);
+                        throw new Error(ndText('Lỗi API STV (Code: {0}) - {1}', jsonData?.code || 'N/A', jsonData?.err || ndText('Dữ liệu không hợp lệ'))); // Ném lỗi
                     }
 
-                    console.log(`%cSTV Deal (Chương ${chapterId}): Parse JSON thành công. Code: ${jsonData?.code}`, "color: purple;");
+                    console.log(ndText('%cSTV Deal (Chương {0}): Parse JSON thành công. Code: {1}', chapterId, jsonData?.code), "color: purple;");
                     if (jsonData && jsonData.code === "0" && typeof jsonData.data !== 'undefined') {
                         let rawHtmlContent = jsonData.data;
                         const chapterTitle = chapter.title;
@@ -502,7 +502,7 @@
 
                         // === CHÈN CODE XỬ LÝ MODEL ===
                         // Chỉ gọi hàm mới, không cần sourceType nếu server tự xử lý
-                        console.log(`[Model Client Call] Bắt đầu xử lý model cho chương ${chapterId}...`);
+                        console.log(ndText('[Model Client Call] Bắt đầu xử lý model cho chương {0}...', chapterId));
                         try {
                             const chapterContext = {
                                 chapterId: chapterId,
@@ -510,9 +510,9 @@
                             };
                             // Gọi hàm đã sửa, chỉ cần rawHtml và context
                             rawHtmlContent = await processJjwxcTagsWithModel(rawHtmlContent, sourceType, chapterContext); // sourceType có thể bỏ nếu server ko dùng
-                            console.log(`[Model Client Call] Xử lý model hoàn tất cho chương ${chapterId}.`);
+                            console.log(ndText('[Model Client Call] Xử lý model hoàn tất cho chương {0}.', chapterId));
                         } catch (modelError) {
-                            console.error(`[Model Client Call] Lỗi nghiêm trọng khi chạy processJjwxcTagsWithModel cho chương ${chapterId}:`, modelError);
+                            console.error(ndText('[Model Client Call] Lỗi nghiêm trọng khi chạy processJjwxcTagsWithModel cho chương {0}:', chapterId), modelError);
                             // rawHtmlContent sẽ giữ nguyên giá trị gốc nếu có lỗi
                         }
                         // === KẾT THÚC CHÈN CODE ===
@@ -577,7 +577,7 @@
                                 } else {
                                     // Nếu 't' VẪN RỖNG (tất cả API đều fail)
                                     // -> Fallback cuối cùng là dùng chữ Việt (gây dính chùm)
-                                    console.warn(`[Fallback] Node word thiếu 't': v='${node.v}', i='${node.inner}'. Bỏ qua từ này.`);
+                                    console.warn(ndText('[Fallback] Node word thiếu \'t\': v=\'{0}\', i=\'{1}\'. Bỏ qua từ này.', node.v, node.inner));
                                     finalChineseText += ''; // Dùng chữ Việt
                                     // console.error(`STV Deal (Chương ${chapterId} Error): Thiếu chữ tiếng Trung, không thể tải xuống!`);
                                     // return { content: "", title: chapterTitle };
@@ -590,14 +590,14 @@
                         } // Kết thúc vòng lặp nodes
 
                         // *** BƯỚC 5: DỌN DẸP VÀ TRẢ VỀ ***
-                        finalChineseText = finalChineseText.replace(/\n+/g, '\n').replace(/\?\s*\?/g, '?').trim().replace('Vì vấn đề nội dung， nguồn này không hỗ trợ xem văn bản gốc。', '').replace('Bạn đang xem văn bản gốc chưa dịch， có thể kéo xuống cuối trang để chọn bản dịch。', '').replace('————————！！————————', '\n---------\n作者留言：\n').replace('————————', '---------');
-                        console.log(`%cSTV Deal (Chương ${chapterId}): Tái tạo text gốc hoàn tất.`, "color: green;");
+                        finalChineseText = finalChineseText.replace(/\n+/g, '\n').replace(/\?\s*\?/g, '?').trim().replace('Vì vấn đề nội dung， nguồn này không hỗ trợ xem văn bản gốc。', '').replace('Bạn đang xem văn bản gốc chưa dịch， có thể kéo xuống cuối trang để chọn bản dịch。', '').replace('————————！！————————', '\n---------\n作者留言：\n').replace('————————', '---------'); // i18n-ignore
+                        console.log(ndText('%cSTV Deal (Chương {0}): Tái tạo text gốc hoàn tất.', chapterId), "color: green;");
                         Storage.book.debugLog.push(...debugLog);
                         return { content: finalChineseText, title: chapterTitle };
 
                     } else {
-                        console.error(`%cSTV Deal (Chương ${chapterId} Error): API trả về lỗi (FETCH). Code: ${jsonData?.code}`, "color: red;", jsonData);
-                        return { content: "", error: `Lỗi API STV (Code: ${jsonData?.code || 'N/A'}) - ${jsonData?.err || ''}` };
+                        console.error(ndText('%cSTV Deal (Chương {0} Error): API trả về lỗi (FETCH). Code: {1}', chapterId, jsonData?.code), "color: red;", jsonData);
+                        return { content: "", error: ndText('Lỗi API STV (Code: {0}) - {1}', jsonData?.code || 'N/A', jsonData?.err || '') };
                     }
                 }
 
@@ -608,8 +608,8 @@
                         retryAttempted = true;
                         return await waitForCaptchaAndRetry(attemptApiCall, chapterId, chapterWebUrl);
                     } else {
-                        console.error(`STV Deal (Chương ${chapterId} Error): Đã thử lại nhưng vẫn thất bại`);
-                        return { content: "", error: `Lỗi STV sau khi thử lại: ${error.message}` };
+                        console.error(ndText('STV Deal (Chương {0} Error): Đã thử lại nhưng vẫn thất bại', chapterId));
+                        return { content: "", error: ndText('Lỗi STV sau khi thử lại: {0}', error.message) };
                     }
                 }
 
@@ -621,46 +621,45 @@
             onComplete: async (chapters) => { // Sử dụng hàm onComplete có sẵn của script gốc
                 // (Code xử lý tải file epub/text/zip gốc ở đây...)
 
-                console.log("NovelDownloader: onComplete được gọi.");
+                console.log(ndText('NovelDownloader: onComplete được gọi.'));
                 // Kiểm tra và tải file debug nếu có log
                 if (Storage.book.debugLog && Storage.book.debugLog.length > 0) {
-                    console.log(`STV Debug: Có ${Storage.book.debugLog.length} lỗi cần ghi vào file.`);
+                    console.log(ndText('STV Debug: Có {0} lỗi cần ghi vào file.', Storage.book.debugLog.length));
                     const title = Storage.book.title || chapters[0]?.title || 'Unknown';
-                    const debugContent = `Log lỗi bù từ cho truyện: ${title}\nChương: ${chapters.map(c => c.chapterId || '?').join(', ')}\n------------------------------------\n`
-                        + Storage.book.debugLog.join('\n');
+                    const debugContent = ndText('Log lỗi bù từ cho truyện: {0}\nChương: {1}\n------------------------------------\n{2}', title, chapters.map(c => c.chapterId || '?').join(', '), Storage.book.debugLog.join('\n'));
                     const blob = new window.Blob([debugContent], { type: 'text/plain;charset=utf-8' });
                     // Gọi hàm download gốc của script (nếu có) hoặc saveAs
                     download(blob, `${title}_debug.txt`); // Giả sử có hàm download global
                     delete Storage.book.debugLog; // Xóa log sau khi tải
                 } else {
-                    console.log("STV Debug: Không có lỗi bù từ nào được ghi nhận.");
+                    console.log(ndText('STV Debug: Không có lỗi bù từ nào được ghi nhận.'));
                 }
                 // === XỬ LÝ LOG DỰ ĐOÁN TỪ MODEL ===
                 const modelPredictionsLog = Storage.book.modelPredictionsLog || [];
 
                 if (modelPredictionsLog.length > 0) {
-                    console.log(`[Model Log] ${modelPredictionsLog.length} dự đoán đã được thực hiện bởi model. Đang tạo file log...`);
+                    console.log(ndText('[Model Log] {0} dự đoán đã được thực hiện bởi model. Đang tạo file log...', modelPredictionsLog.length));
                     const title = Storage.book.title || 'Unknown_Book';
-                    let logContent = `Log các dự đoán CỦA MODEL (Bỏ qua 32k/Fallback) cho truyện: ${title}\n`;
-                    logContent += `Nguồn: ${modelPredictionsLog[0]?.source || 'jjwxc'}\n`;
-                    logContent += `Định dạng: [Chương ID] Input (p | v | i | t_gốc) => Model Output (t_predicted)\n`;
+                    let logContent = `${ndText('Log các dự đoán CỦA MODEL (Bỏ qua 32k/Fallback) cho truyện: {0}', title)}\n`;
+                    logContent += `${ndText('Nguồn: {0}', modelPredictionsLog[0]?.source || 'jjwxc')}\n`;
+                    logContent += `${ndText('Định dạng: [Chương ID] Input (p | v | i | t_gốc) => Model Output (t_predicted)')}\n`;
                     logContent += "----------------------------------------------------------------------------------\n";
 
                     modelPredictionsLog.forEach(pred => {
                         // Đảm bảo chỉ log nếu source là 'model' (dù đã lọc ở trên, cẩn thận vẫn hơn)
                         if (pred.source === 'model') {
-                            logContent += `[${pred.chapterId || '?'} - ${pred.chapterTitle || '(chưa có)'}] P:'${pred.p || ''}' | V:'${pred.v || ''}' | I:'${pred.i || ''}' | T_gốc:'${pred.t_original || ''}' => T_predicted:'${pred.t_predicted || '(empty)'}'\n`;
+                            logContent += `${ndText('[{0} - {1}] P:\'{2}\' | V:\'{3}\' | I:\'{4}\' | T_gốc:\'{5}\' => T_predicted:\'{6}\'', pred.chapterId || '?', pred.chapterTitle || ndText('(chưa có)'), pred.p || '', pred.v || '', pred.i || '', pred.t_original || '', pred.t_predicted || '(empty)')}\n`;
                         }
                     });
 
                     const blob = new window.Blob([logContent], { type: 'text/plain;charset=utf-8' });
                     download(blob, `${title}_model_predictions.txt`);
-                    console.log(`[Model Log] Đã tạo file ${title}_model_predictions.txt`);
+                    console.log(ndText('[Model Log] Đã tạo file {0}_model_predictions.txt', title));
 
                     delete Storage.book.modelPredictionsLog;
 
                 } else {
-                    console.log("[Model Log] Không có dự đoán nào từ model (source='model') được ghi nhận.");
+                    console.log(ndText('[Model Log] Không có dự đoán nào từ model (source=\'model\') được ghi nhận.'));
                 }
 
             },

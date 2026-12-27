@@ -1,0 +1,61 @@
+<h3>Basic steps</h3>
+<p>Under <b>Show</b>, choose the interface language or let it follow the browser. Clear <b>Include synopsis in TXT and ZIP</b> to leave the synopsis out of those two formats. EPUB always keeps it.</p>
+<ul>
+  <li>Open the UI with the <b>Novel Downloader</b> floating button, the <b>Download Novel</b> item in the Tampermonkey menu, or by double-clicking the left edge of the page.</li>
+  <li>Choose <b>Download TXT</b>, <b>Download ZIP</b> or <b>Download EPUB</b> to start. For EPUB, the script asks whether to use EPUB 2 or EPUB 3.</li>
+  <li>If another tab is downloading in the same browser session, the script offers to queue the new book to reduce the risk of rate limits. You can still download in parallel.</li>
+  <li>Use <b>Refresh info</b> or <b>Refresh chapters</b> to run the rule again and update the data in the UI.</li>
+  <li>Use <b>Request a rule</b> to fill in the site or error details and open a drafted GitHub issue. Check the text, then click <b>Create issue</b> on GitHub yourself.</li>
+  <li>Click <b>Select chapters</b> to open the chapter list. Enter a range such as <code>1-25, 35, 50</code>. The status below shows how many valid chapters are selected.</li>
+  <li>Free and VIP chapters have different colors in the list. Click a card and choose <b>Preview</b>, or double-click it to see the title and content and copy the whole chapter.</li>
+  <li><b>Batch URLs</b> lets you paste your own list of URLs. It takes priority over the selected range.</li>
+  <li>Click <b>Sites</b> to load the rule list from the repository and search it by domain or rule name.</li>
+  <li>You can choose a save folder through the File System Access API. With <b>Remember for this URL</b> on, the script tries to reuse that folder for the same book link.</li>
+</ul>
+<h3>Novel Downloader floating button</h3>
+<ul>
+  <li>The button can be dragged, remembers its position and sits in a Shadow Root so the site's CSS rarely affects it.</li>
+  <li>When no panel is open, clicking it offers two choices: open the downloader or open the download manager.</li>
+  <li>When the downloader is open, clicking it opens the download manager. When the download manager is open, clicking it opens the downloader.</li>
+  <li>The button hides when both panels are open. Turn it on or off in the <b>Settings</b> tab of the download manager.</li>
+</ul>
+<h3>Download manager</h3>
+<ul>
+  <li>The <b>Queue</b> tab shows books that are downloading or have saved data to resume.</li>
+  <li>If a tab closes midway and the script saved its data, <b>Resume</b> reopens the book page and loads the saved content. Select the range again and click a download format to continue.</li>
+  <li>The <b>History</b> tab keeps finished downloads, including those with chapter errors. Cards older than 30 days are removed automatically.</li>
+  <li>Each card has buttons to copy the summary and the errors, so you can send logs quickly.</li>
+</ul>
+<h3>Console in the UI</h3>
+<ul>
+  <li>The script captures <code>console.log/info/warn/error/debug</code> in the Console panel on the left, with buttons to turn it on or off, copy and hide it.</li>
+  <li>You no longer need <b>NovelDownloader Helper - AntiClear</b>. Clearing the DevTools console does not delete logs already in the UI panel.</li>
+  <li>Logs that use <code>%c</code> keep their basic colors in the Console panel, so the download steps are easy to follow.</li>
+</ul>
+<h3>Debug Bridge</h3>
+<ul>
+  <li>Run the local server with <code>node tools/nd-debug-bridge/server.js</code>, then open <b>Debug Bridge</b> in the Settings tab of the download manager. The bridge connects manually by default. Turn on <b>Always connect to the debug server</b> only when you need it.</li>
+  <li>Eval JS and rule injection must be confirmed on the target tab unless <b>Trust all JavaScript sent through the bridge</b> is on. Turn trust on only if you fully control the local server and token.</li>
+  <li>The local dashboard can test selectors, show the environment, rule, book and config, run <code>getChapters</code> and <code>deal</code>, and eval JS inside the real userscript tab.</li>
+  <li>The debug CLI has <code>inject-rule &lt;file&gt;</code> to try a rule on the current tab, and <code>test-rule &lt;file&gt; &lt;url&gt;</code> to open a new tab, inject the rule and run snapshot/getChapters.</li>
+  <li>The local server also serves the Rule Editor, so you can test the version in your current repository.</li>
+  <li>This feature is off by default and uses a local token. Turn it on only to debug rules.</li>
+</ul>
+<h3>Custom rules</h3>
+<ul>
+  <li>Click <b>Manage rules</b> in the advanced settings, or use the Settings tab of the download manager, to open the Rule Editor.</li>
+  <li>Each rule has its own name, on/off state, code area, automatic draft, validation button and a button that applies it to <code>Config.customize</code>.</li>
+  <li>The Rule Editor has a fullscreen mode, two collapsible panels, syntax highlighting, search, Format Code, Tab/Shift+Tab, Ctrl+/ and automatic indentation on Enter.</li>
+  <li>The <b>Validate</b> button reports the line and column and underlines the faulty line in the editor. Selector, getChapters and deal templates and copying a built-in rule are still available.</li>
+  <li>Applied data still works with the old formats: <code>{...}</code>, <code>[{...}]</code>, a whole rule file with <code>@rule-begin/@rule-end</code>, or <code>Rule.special.push({...});</code>.</li>
+  <li>Helpers such as <code>helpers.requestDoc</code>, <code>helpers.requestJson</code>, <code>helpers.mapChapters</code> and <code>helpers.absoluteUrl</code> make rules quicker to write.</li>
+  <li>If a rule needs Cloudflare or cookies, use the existing page loading helpers instead of writing separate fetch calls.</li>
+</ul>
+<h3>When something goes wrong</h3>
+<ul>
+  <li>Open the download manager to copy the summary or errors, and open the Console panel for detailed logs.</li>
+  <li>If a site changed its HTML, try <b>Refresh info</b> or <b>Refresh chapters</b>, preview a chapter, then send the log with <b>Request a rule</b>.</li>
+  <li>JJWXC reads the app token from <code>window.tokenOptions.Jjwxc</code>. If your account needs another key, use <code>Jjwxc: { token: "...", user_key: "..." }</code>. <code>user_key</code> can be left empty, and the old plain token string still works.</li>
+  <li>Shuqi supports <code>/book/ID</code>, <code>/chapter?bid=ID</code> and <code>/reader?bid=ID&amp;cid=ID</code>. VIP chapters need reading access on the current account. After signing in or unlocking a chapter, refresh the chapter list before downloading.</li>
+  <li>If a site blocks requests, increase the delay between chapters or use manual mode if the rule supports it.</li>
+</ul>

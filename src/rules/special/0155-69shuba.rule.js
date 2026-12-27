@@ -22,10 +22,10 @@
                     const doc = Rule.helpers.parseHtml(res.responseText || res.response || '');
                     const title = rule.chapterTitle(doc) || chapter.title;
                     if (rule.contentCheck && !rule.contentCheck(doc, res, { raw: chapter })) {
-                        throw new Error('69shuba direct reader không trả về nội dung chương hợp lệ');
+                        throw new Error(ndText('69shuba direct reader không trả về nội dung chương hợp lệ'));
                     }
                     const content = await rule.content(doc, res, { raw: chapter });
-                    if (!content || !String(content).trim()) throw new Error('69shuba reader không trả về nội dung chương');
+                    if (!content || !String(content).trim()) throw new Error(ndText('69shuba reader không trả về nội dung chương'));
                     return { title, content };
                 };
 
@@ -39,7 +39,7 @@
                     });
                     return await parseChapter(res);
                 } catch (directError) {
-                    console.warn('[69shuba] Tải trực tiếp thất bại, thử fallback r.jina.ai:', chapter.url, directError);
+                    console.warn(ndText('[69shuba] Tải trực tiếp thất bại, thử fallback r.jina.ai:'), chapter.url, directError);
                     const readerUrl = `https://r.jina.ai/http://${chapter.url}`;
                     const res = await xhr.sync(readerUrl, null, {
                         method: 'GET',
@@ -69,13 +69,13 @@
                 const bodyCompact = bodyText.replace(/\s+/g, '');
                 const requestTitleCompact = requestTitle.replace(/\s+/g, '');
                 if (/Just a moment|Enable JavaScript and cookies|403 Forbidden|Access denied|cf-error/i.test(`${title} ${bodyText}`) || $('#challenge-error-text', doc).length) {
-                    console.error('[69shuba] Cloudflare challenge khi tải chương:', request && request.raw && request.raw.url);
+                    console.error(ndText('[69shuba] Cloudflare challenge khi tải chương:'), request && request.raw && request.raw.url);
                     return false;
                 }
                 const hasContent = $('.txtnav, #content, .content, .read-content, article', doc).length > 0
                     || (bodyText.length > 600 && (!requestTitleCompact || bodyCompact.includes(requestTitleCompact)) && /第\s*\d+\s*章/.test(bodyText));
                 if (!hasContent) {
-                    console.error('[69shuba] Không tìm thấy nội dung chương:', request && request.raw && request.raw.url, title, bodyText.slice(0, 160));
+                    console.error(ndText('[69shuba] Không tìm thấy nội dung chương:'), request && request.raw && request.raw.url, title, bodyText.slice(0, 160));
                 }
                 return hasContent;
             },

@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-rule-editor
-// @version     1.1.1
+// @version     1.1.2
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -10,7 +10,7 @@
 
     if (window.NDRuleEditor && window.NDRuleEditor.__installed) return;
 
-    const VERSION = '1.1.1';
+    const VERSION = '1.1.2';
     const UI_HOST_ID = 'novel-downloader-shadow-host';
     const OVERLAY_ID = 'ndRuleEditorOverlay';
     const STYLE_ID = 'ndRuleEditorStyle';
@@ -30,7 +30,7 @@
     let saveStateLabelTimer = null;
 
     const TEMPLATE_SELECTOR = `({
-  siteName: "Tên web",
+  siteName: "Example site",
   url: "://example.com/book/\\\\d+",
   chapterUrl: "://example.com/chapter/\\\\d+",
   title: "h1",
@@ -44,7 +44,7 @@
 })`;
 
     const TEMPLATE_GET_CHAPTERS = `({
-  siteName: "Rule API mục lục",
+  siteName: "Example site (catalog API)",
   url: "://example.com/book/\\\\d+",
   chapterUrl: "://example.com/chapter/\\\\d+",
   title: "h1",
@@ -65,7 +65,7 @@
 })`;
 
     const TEMPLATE_DEAL = `({
-  siteName: "Rule API nội dung",
+  siteName: "Example site (content API)",
   url: "://example.com/book/\\\\d+",
   chapterUrl: "://example.com/chapter/\\\\d+",
   title: "h1",
@@ -134,7 +134,7 @@ cover: '.book-cover img',`
             label: 'onComplete',
             desc: 'Hook chạy sau khi tải xong toàn bộ chương.',
             code: `async onComplete(chapters) {
-  console.log('Đã tải xong', chapters.length, 'chương');
+  console.log('Downloaded', chapters.length, 'chapters');
 },`
         }
     ];
@@ -490,7 +490,7 @@ cover: '.book-cover img',`
         const now = nowIso();
         return Object.assign({
             id: createRuleId(),
-            name: 'Rule mới',
+            name: t('Rule mới'),
             enabled: true,
             code: TEMPLATE_SELECTOR,
             notes: '',
@@ -506,9 +506,9 @@ cover: '.book-cover img',`
         const rules = [];
         if (code && code !== '[]') {
             rules.push(normalizeRule({
-                name: 'Rule cũ từ Quy tắc tùy chỉnh',
+                name: t('Rule cũ từ Quy tắc tùy chỉnh'),
                 code,
-                notes: 'Được import tự động từ Config.customize cũ.'
+                notes: t('Được import tự động từ Config.customize cũ.')
             }));
         }
         return {
@@ -657,6 +657,7 @@ cover: '.book-cover img',`
             download: () => {},
             saveAs: () => {},
             CryptoJS: {},
+            ndText: t,
             console: window.console || console
         };
         try {
@@ -672,9 +673,9 @@ cover: '.book-cover img',`
                 result.warnings.push('Không thấy rule object trả về hoặc Rule.special.push(...).');
             }
             result.rules.forEach((rule, index) => {
-                if (!rule.siteName) result.warnings.push(`Rule #${index + 1} thiếu siteName.`);
+                if (!rule.siteName) result.warnings.push(['Rule #{0} thiếu siteName.', index + 1]);
                 if (!rule.url && !rule.chapterUrl && !rule.filter) {
-                    result.warnings.push(`Rule #${index + 1} thiếu url/chapterUrl/filter.`);
+                    result.warnings.push(['Rule #{0} thiếu url/chapterUrl/filter.', index + 1]);
                 }
             });
             result.ok = true;
@@ -805,7 +806,7 @@ cover: '.book-cover img',`
 
     function createHelperStubs() {
         const stubAsync = async () => {
-            throw new Error('Helper stub trong validate không gọi network.');
+            throw new Error(t('Helper stub trong validate không gọi network.'));
         };
         return {
             sleep: async () => {},
@@ -843,7 +844,7 @@ cover: '.book-cover img',`
         const first = validation.rules && validation.rules[0];
         if (first && first.siteName) return String(first.siteName);
         const match = String(code || '').match(/siteName\s*:\s*['"`]([^'"`]+)['"`]/);
-        return match ? match[1] : 'Rule mới';
+        return match ? match[1] : t('Rule mới');
     }
 
     function stringifyRuleSource(rule) {
@@ -1064,8 +1065,8 @@ cover: '.book-cover img',`
         const validation = rule.lastValidation;
         const statusClass = validation ? validation.ok ? 'ok' : 'error' : '';
         const statusText = validation
-            ? `${!validation.ok && validation.errorLine ? `${t('Dòng')} ${validation.errorLine}${validation.errorColumn ? `, ${t('cột')} ${validation.errorColumn}` : ''}: ` : ''}${t(validation.message)}${validation.warnings && validation.warnings.length ? `\n${t('Cảnh báo:')}\n- ${validation.warnings.map(item => t(item)).join('\n- ')}` : ''}`
-            : 'Chưa kiểm tra.';
+            ? `${!validation.ok && validation.errorLine ? `${t('Dòng')} ${validation.errorLine}${validation.errorColumn ? `, ${t('cột')} ${validation.errorColumn}` : ''}: ` : ''}${t(validation.message)}${validation.warnings && validation.warnings.length ? `\n${t('Cảnh báo:')}\n- ${validation.warnings.map(item => t(...[].concat(item))).join('\n- ')}` : ''}`
+            : t('Chưa kiểm tra.');
         main.innerHTML = [
             '<div class="nd-rule-toolbar">',
             '  <div class="nd-rule-editor-meta">',
@@ -1534,7 +1535,7 @@ cover: '.book-cover img',`
         const validation = validateRuleCode(rule.code);
         rule.lastValidation = validation;
         rule.lastValidatedAt = nowIso();
-        if (validation.ok && validation.rules[0] && validation.rules[0].siteName && (!rule.name || rule.name === 'Rule mới')) {
+        if (validation.ok && validation.rules[0] && validation.rules[0].siteName && (!rule.name || rule.name === 'Rule mới' || rule.name === t('Rule mới'))) {
             rule.name = String(validation.rules[0].siteName);
         }
         saveState(show ? 'Đã kiểm tra' : 'Đã lưu');
@@ -1548,7 +1549,7 @@ cover: '.book-cover img',`
             const validation = validateRuleCode(rule.code);
             rule.lastValidation = validation;
             rule.lastValidatedAt = nowIso();
-            if (!validation.ok) failures.push(`${rule.name || 'Rule'}: ${validation.message}`);
+            if (!validation.ok) failures.push(`${rule.name || 'Rule'}: ${t(validation.message)}`);
         });
         saveState();
         return failures;
@@ -1619,7 +1620,7 @@ cover: '.book-cover img',`
             .slice(0, 30);
         const source = builtIns[Number(button.dataset.builtinIndex)];
         if (!source) return;
-        createRule(stringifyRuleSource(source), `${source.siteName || 'Rule gốc'} copy`);
+        createRule(stringifyRuleSource(source), `${source.siteName || t('Rule gốc')} copy`);
     }
 
     async function copyActiveRule(button) {
@@ -1682,7 +1683,7 @@ cover: '.book-cover img',`
         const total = loadedState.rules.length;
         const enabled = loadedState.rules.filter(rule => rule.enabled && String(rule.code || '').trim()).length;
         if (!total && (!customize || String(customize).trim() === '[]')) return 'Chưa có rule tùy chỉnh';
-        return `${enabled}/${total} rule đang bật`;
+        return `${enabled}/${total} rule đang bật`; // i18n-ignore: getCustomRuleSummaryText() translates it
     }
 
     function open(options = {}) {

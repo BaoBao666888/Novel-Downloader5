@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-file-save
-// @version     1.0.1
+// @version     1.0.2
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -13,6 +13,10 @@
     const DB_VERSION = 1;
     const STORE_NAME = 'handles';
 
+    function t(text, ...args) {
+        return window.NDNovelDownloaderUI?.ndText?.(text, ...args) ?? text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
+    }
+
     function getDirHandleStorageKey(href = window.location && window.location.href) {
         return encodeURIComponent(String(href || '').split('#')[0]);
     }
@@ -22,7 +26,7 @@
     }
 
     function openDb() {
-        if (!window.indexedDB) return Promise.reject(new Error('IndexedDB không khả dụng.'));
+        if (!window.indexedDB) return Promise.reject(new Error(t('IndexedDB không khả dụng.')));
         return new Promise((resolve, reject) => {
             const request = window.indexedDB.open(DB_NAME, DB_VERSION);
             request.onupgradeneeded = (event) => {
@@ -130,7 +134,7 @@
                 toastDuration = 5000;
             }
         } catch (error) {
-            console.warn('requestPermission lỗi (có thể không cần thiết):', error);
+            console.warn(t('requestPermission lỗi (có thể không cần thiết):'), error);
             message = 'Đã chọn thư mục (không thể kiểm tra quyền).';
             toastType = 'info';
         }
@@ -139,14 +143,14 @@
             if (keySuffix) {
                 try {
                     await saveDirHandle(handle, keySuffix);
-                    message += ' Đã lưu cho link này.';
+                    message = `${t(message)} ${t('Đã lưu cho link này.')}`;
                 } catch (error) {
-                    console.warn('saveDirHandle lỗi:', error);
-                    message += ' Không thể lưu ghi nhớ.';
+                    console.warn(t('saveDirHandle lỗi:'), error);
+                    message = `${t(message)} ${t('Không thể lưu ghi nhớ.')}`;
                     if (toastType === 'success') toastType = 'warning';
                 }
             } else {
-                message += ' Không thể lưu vì thiếu khóa lưu trữ.';
+                message = `${t(message)} ${t('Không thể lưu vì thiếu khóa lưu trữ.')}`;
                 if (toastType === 'success') toastType = 'warning';
             }
         }
@@ -182,10 +186,10 @@
             await dirHandle.getFileHandle(name);
             const choice = typeof confirmOverwrite === 'function'
                 ? await confirmOverwrite(name)
-                : 'hủy';
-            if (choice === 'ghi đè') {
+                : 'hủy'; // i18n-ignore: lowercase button label from showCustomConfirm()
+            if (choice === 'ghi đè') { // i18n-ignore
                 action = 'overwrite';
-            } else if (choice === 'đổi tên') {
+            } else if (choice === 'đổi tên') { // i18n-ignore
                 action = 'rename';
             } else {
                 return { ok: true, action: 'cancel', finalName };
@@ -200,7 +204,7 @@
 
         const permission = await requestWritePermission(dirHandle);
         if (permission !== 'granted' && permission !== 'unknown') {
-            throw new Error('Không được cấp quyền ghi vào thư mục.');
+            throw new Error(t('Không được cấp quyền ghi vào thư mục.'));
         }
 
         const fileHandle = await dirHandle.getFileHandle(finalName, { create: true });
@@ -229,7 +233,7 @@
                 }
                 return result;
             } catch (error) {
-                console.warn('Lỗi khi ghi bằng File System API, chuyển sang saveAs', error);
+                console.warn(t('Lỗi khi ghi bằng File System API, chuyển sang saveAs'), error);
                 showToast(`${translate('Lỗi')}: ${error.message}. ${translate('Chuyển sang chế độ tải xuống mặc định.')}`, 'error', 5000);
             }
         }

@@ -19,7 +19,7 @@
                     if (!html) return;
                     const lowered = html.toLowerCase();
                     if (lowered.includes('會員登入') || lowered.includes('會員登錄') || lowered.includes('login.php')) {
-                        throw new Error('Cookie PO18 hết hạn / chưa đăng nhập.');
+                        throw new Error(ndText('Cookie PO18 hết hạn / chưa đăng nhập.'));
                     }
                 };
 
@@ -59,7 +59,7 @@
                         if (imgLines.length === 0) return base;
                         return `${imgLines.join('\n')}\n${base}`;
                     } catch (error) {
-                        console.warn('[ND][PO18] Làm sạch nội dung thất bại, trả về raw.', error);
+                        console.warn(ndText('[ND][PO18] Làm sạch nội dung thất bại, trả về raw.'), error);
                         return content;
                     }
                 })();
@@ -86,14 +86,14 @@
                                 const authorSayDiv = authorBox.querySelector('div.author_say');
                                 const text = authorSayDiv?.querySelector('p')?.textContent?.trim();
                                 if (text) {
-                                    console.log("Phát hiện tác giả có lời muốn nói!");
+                                    console.log(ndText('Phát hiện tác giả có lời muốn nói!'));
                                     return "\n------------\n作者的話:\n" + text;
                                 }
                             }
                         }
                         return '';
                     } catch (error) {
-                        console.warn('[ND][PO18] Lấy 作者的話 thất bại', error);
+                        console.warn(ndText('[ND][PO18] Lấy 作者的話 thất bại'), error);
                         return '';
                     }
                 })();

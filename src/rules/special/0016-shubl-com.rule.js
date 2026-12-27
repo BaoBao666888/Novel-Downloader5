@@ -33,11 +33,11 @@
                 ];
                 for (const path of scripts) {
                     const res = await rule._fetch(`https://www.shubl.com${path}`);
-                    if (!res.ok) throw new Error(`Không tải được script giải mã Shubl: ${path}`);
+                    if (!res.ok) throw new Error(ndText('Không tải được script giải mã Shubl: {0}', path));
                     unsafeWindow.eval(await res.text());
                 }
                 if (!(unsafeWindow.$ && typeof unsafeWindow.$.myDecrypt === 'function')) {
-                    throw new Error('Không khởi tạo được hàm giải mã Shubl.');
+                    throw new Error(ndText('Không khởi tạo được hàm giải mã Shubl.'));
                 }
             },
             deal: async (chapter) => {
@@ -45,7 +45,7 @@
                 await rule._ensureDecrypt();
                 const chapterUrl = new URL(chapter.url, window.location.href).href;
                 const chapterId = (chapterUrl.match(/\/(\d+)(?:[?#].*)?$/) || [])[1];
-                if (!chapterId) throw new Error(`Không lấy được ID chương Shubl: ${chapterUrl}`);
+                if (!chapterId) throw new Error(ndText('Không lấy được ID chương Shubl: {0}', chapterUrl));
 
                 const fetchJson = async (url, options = {}) => {
                     const { headers = {}, ...restOptions } = options;
@@ -61,14 +61,14 @@
                     try {
                         return JSON.parse(text);
                     } catch (error) {
-                        throw new Error(`Shubl trả JSON không hợp lệ (${res.status}): ${text.slice(0, 120)}`);
+                        throw new Error(ndText('Shubl trả JSON không hợp lệ ({0}): {1}', res.status, text.slice(0, 120)));
                     }
                 };
 
                 const session = await fetchJson(`https://www.shubl.com/chapter/ajax_get_session_code?chapter_id=${chapterId}`);
                 const accessKey = session && session.chapter_access_key;
                 if (session.code !== 100000 || !accessKey) {
-                    throw new Error(session.tip || `Không lấy được access key Shubl cho chương ${chapterId}`);
+                    throw new Error(session.tip || ndText('Không lấy được access key Shubl cho chương {0}', chapterId));
                 }
 
                 const params = new URLSearchParams({
@@ -77,7 +77,7 @@
                 });
                 const json = await fetchJson(`https://www.shubl.com/chapter/get_book_chapter_detail_info?${params.toString()}`);
                 if (json.code !== 100000 || !json.chapter_content) {
-                    throw new Error(json.tip || `Shubl không trả nội dung cho chương ${chapterId}`);
+                    throw new Error(json.tip || ndText('Shubl không trả nội dung cho chương {0}', chapterId));
                 }
 
                 return unsafeWindow.$.myDecrypt({

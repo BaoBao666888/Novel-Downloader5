@@ -70,7 +70,7 @@
                         const container = document.createElement('div');
                         container.id = 'qxs-chapter-container';
                         container.style = 'padding: 16px; border: 1px solid #ccc; background: #fff; max-width: 800px; margin: 20px auto; box-shadow: 0 2px 4px rgba(0,0,0,0.1);';
-                        container.innerHTML = `<h2 style="text-align:center; color: #1a73e8;">Danh sách chương (${chapters.length} chương)</h2>`;
+                        container.innerHTML = `<h2 style="text-align:center; color: #1a73e8;">${ndText('Danh sách chương ({0} chương)', chapters.length)}</h2>`;
 
                         chapters.forEach((chap, index) => {
                             const link = document.createElement('a');
@@ -94,7 +94,7 @@
                             });
                         }, 500);
                     } catch (renderErr) {
-                        console.error('[1qxs] Lỗi khi render danh sách chương:', renderErr);
+                        console.error(ndText('[1qxs] Lỗi khi render danh sách chương:'), renderErr);
                     }
                 };
 
@@ -142,7 +142,7 @@
                         }
                     }
 
-                    throw new Error(`Catalog page ${pageNo} không có chapter list`);
+                    throw new Error(ndText('Catalog page {0} không có chapter list', pageNo));
                 };
 
                 const detectCatalogPageNo = (d) => {
@@ -175,7 +175,7 @@
                         }
                         if (i < retries) await sleep(400 + i * 300);
                     }
-                    throw lastErr || new Error(`Không tải được catalog page ${pageNo}`);
+                    throw lastErr || new Error(ndText('Không tải được catalog page {0}', pageNo));
                 };
 
                 const extractChaptersFromDoc = (pageDoc) => {
@@ -235,7 +235,7 @@
                         firstDoc = await fetchCatalogDocRetry(1);
                         firstDocPage = 1;
                     } catch (err) {
-                        console.error('[1qxs] Không tải được trang mục lục:', err);
+                        console.error(ndText('[1qxs] Không tải được trang mục lục:'), err);
                         // fallback mềm: vẫn render các link chapter hiện có trên trang hiện tại
                         const fallback = [];
                         const re = new RegExp(`/xs_${siteType}/${bookId}/(\\d+)/?`);
@@ -304,7 +304,7 @@
                         try {
                             pageDoc = await fetchCatalogDocRetry(pageNo);
                         } catch (err) {
-                            console.warn(`[1qxs] Lỗi tải trang mục lục ${pageNo}:`, err);
+                            console.warn(ndText('[1qxs] Lỗi tải trang mục lục {0}:', pageNo), err);
                         }
                         if (!pageDoc) continue;
 
@@ -403,7 +403,7 @@
                     try {
                         html = await fetchPageContent(currentUrl, '.content');
                     } catch (err) {
-                        console.error('[1qxs.deal] Lỗi tải trang chương:', currentUrl, err);
+                        console.error(ndText('[1qxs.deal] Lỗi tải trang chương:'), currentUrl, err);
                         break;
                     }
 
@@ -445,7 +445,7 @@
                 }
 
                 const content = chunks.join('\n\n').trim();
-                if (!content) throw new Error('[1qxs.deal] Không lấy được nội dung chương');
+                if (!content) throw new Error(ndText('[1qxs.deal] Không lấy được nội dung chương'));
 
                 return {
                     title: mainTitle || chapter.title || '',

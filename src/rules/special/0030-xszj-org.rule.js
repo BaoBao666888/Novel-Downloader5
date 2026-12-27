@@ -39,16 +39,16 @@
                     let url = window.location.origin + pathname;
                     let pageDoc;
                     try {
-                        console.log(`Đang tải trang mục lục, trang số ${currentPage}...`);
+                        console.log(ndText('Đang tải trang mục lục, trang số {0}...', currentPage));
                         pageDoc = await getHTML(url);
                     } catch (err) {
-                        alert(`Lỗi khi tải trang mục lục: ${err.message}`);
+                        alert(ndText('Lỗi khi tải trang mục lục: {0}', err.message));
                         break;
                     }
 
                     let chapterLinks = $(pageDoc).find("#list #content_1 a[href]");
                     if (chapterLinks.length === 0 && allChapters.length > 0) {
-                        console.log("Không tìm thấy chương nào trên trang này, kết thúc.");
+                        console.log(ndText('Không tìm thấy chương nào trên trang này, kết thúc.'));
                         break;
                     }
 
@@ -61,13 +61,13 @@
 
                     let $select = $(pageDoc).find("#indexselect");
                     if ($select.length === 0) {
-                        console.log("Không tìm thấy trang tiếp theo! Kết thúc!");
+                        console.log(ndText('Không tìm thấy trang tiếp theo! Kết thúc!'));
                         break;
                     }
 
                     let $opts = $select.find("option");
                     if ($opts.length === 0) {
-                        console.log("Không có option nào trong select! Kết thúc!");
+                        console.log(ndText('Không có option nào trong select! Kết thúc!'));
                         break;
                     }
 
@@ -77,12 +77,12 @@
                     if (idx < $opts.length - 1) {
                         pathname = $opts.eq(idx + 1).val();
                     } else {
-                        console.log("Hoàn tất lấy mục lục!");
+                        console.log(ndText('Hoàn tất lấy mục lục!'));
                         break;
                     }
                     currentPage++;
                     if (Config.delayBetweenChapters > 0) {
-                        console.log(`%cĐang chờ ${Config.delayBetweenChapters / 1000} giây... trước khi tiếp tục.`, "color: orange");
+                        console.log(ndText('%cĐang chờ {0} giây... trước khi tiếp tục.', Config.delayBetweenChapters / 1000), "color: orange");
                         await sleep(Config.delayBetweenChapters);
                     }
                 }
@@ -90,7 +90,7 @@
                 const container = document.createElement("div");
                 container.id = "wikidich-chapter-container";
                 container.style = "padding: 16px; border: 1px solid #ccc; background: #fff; max-width: 800px; margin: 20px auto; box-shadow: 0 2px 4px rgba(0,0,0,0.1);";
-                container.innerHTML = `<h2 style="text-align:center; color: #1a73e8;">📖 Danh sách chương (${allChapters.length} chương - tải từ API)</h2>`;
+                container.innerHTML = `<h2 style="text-align:center; color: #1a73e8;">${ndText('📖 Danh sách chương ({0} chương - tải từ API)', allChapters.length)}</h2>`;
 
                 allChapters.forEach((chap, index) => {
                     const link = document.createElement("a");
@@ -139,7 +139,7 @@
                 try {
                     cur = new URL(cur, window.location.origin).href;
                 } catch (e) {
-                    console.warn('[xszj.org] URL base error, dùng nguyên chapter.url:', e);
+                    console.warn(ndText('[xszj.org] URL base error, dùng nguyên chapter.url:'), e);
                 }
 
                 while (true) {
