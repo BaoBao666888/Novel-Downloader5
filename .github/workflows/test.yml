@@ -1,0 +1,28 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Run tests
+        run: node --test tools/tests/*.test.cjs
+      - name: Check translations
+        run: node tools/nd-i18n.js
+      - name: Check that the built script is up to date
+        run: |
+          node tools/build-novel-downloader.js build
+          node --check novelDownloaderVietSub.user.js
+          git diff --exit-code
