@@ -28,8 +28,8 @@
                     let popup = verification.popup;
                     if (!popup || popup.closed) {
                         popup = await requestNovelDownloaderVerificationWindow({
-                            title: 'Talebed cần xác minh',
-                            message: 'Mở cửa sổ Talebed và giữ cửa sổ đó. Web thường tự xác minh; script sẽ tiếp tục khi nội dung hiện ra.',
+                            title: ndText('Talebed cần xác minh'),
+                            message: ndText('Mở cửa sổ Talebed và giữ cửa sổ đó. Web thường tự xác minh; script sẽ tiếp tục khi nội dung hiện ra.'),
                             url,
                             windowName: '__ND_Talebed_Verify__',
                         });
@@ -37,12 +37,12 @@
                     } else {
                         popup.location.href = url;
                     }
-                    if (!popup) throw stopForVerification('Talebed: Không mở được cửa sổ xác minh. Hãy cho phép pop-up rồi tải lại trang.');
+                    if (!popup) throw stopForVerification(ndText('Talebed: Không mở được cửa sổ xác minh. Hãy cho phép pop-up rồi tải lại trang.'));
                     try { popup.focus(); } catch (error) { /* ignore */ }
                     const target = new URL(url);
                     const startedAt = Date.now();
                     while (Date.now() - startedAt < 180000) {
-                        if (popup.closed) throw stopForVerification('Talebed: Cửa sổ xác minh đã bị đóng. Đã dừng tải; hãy xác minh rồi tải lại trang để tiếp tục.');
+                        if (popup.closed) throw stopForVerification(ndText('Talebed: Cửa sổ xác minh đã bị đóng. Đã dừng tải; hãy xác minh rồi tải lại trang để tiếp tục.'));
                         try {
                             const current = new URL(popup.location.href);
                             const samePage = current.origin === target.origin && current.pathname === target.pathname
@@ -55,7 +55,7 @@
                         }
                         await sleep(700);
                     }
-                    throw stopForVerification('Talebed: Hết thời gian chờ xác minh. Đã dừng tải; hãy xác minh rồi tải lại trang để tiếp tục.');
+                    throw stopForVerification(ndText('Talebed: Hết thời gian chờ xác minh. Đã dừng tải; hãy xác minh rồi tải lại trang để tiếp tục.'));
                 })();
                 try {
                     return await verification.pending;
@@ -68,14 +68,14 @@
                 }
             };
             const loadDoc = async (url, selector) => {
-                if (verification.stopped) throw stopForVerification('Talebed: Lượt tải đang dừng vì xác minh. Hãy xác minh xong rồi tải lại trang để tiếp tục.');
+                if (verification.stopped) throw stopForVerification(ndText('Talebed: Lượt tải đang dừng vì xác minh. Hãy xác minh xong rồi tải lại trang để tiếp tục.'));
                 const response = await fetch(url, {
                     credentials: 'same-origin',
                     signal: AbortSignal.timeout(Number(Config.timeout) || 30000),
                 });
                 if (response.status === 429) {
                     verification.stopped = true;
-                    throw stopForVerification('Talebed: Web đang giới hạn truy cập (HTTP 429). Đã dừng tải; hãy đợi rồi tải lại trang để tiếp tục.');
+                    throw stopForVerification(ndText('Talebed: Web đang giới hạn truy cập (HTTP 429). Đã dừng tải; hãy đợi rồi tải lại trang để tiếp tục.'));
                 }
                 const html = await response.text();
                 let challenge = false;
@@ -88,9 +88,9 @@
                 if (blocked) return waitForVerification(url, selector);
                 if (response.status === 401 || response.status === 403) {
                     verification.stopped = true;
-                    throw stopForVerification(`Talebed: HTTP ${response.status}. Đã dừng tải; hãy kiểm tra đăng nhập/quyền đọc rồi tải lại trang.`);
+                    throw stopForVerification(ndText('Talebed: HTTP {0}. Đã dừng tải; hãy kiểm tra đăng nhập/quyền đọc rồi tải lại trang.', response.status));
                 }
-                if (!response.ok) throw new Error(`Talebed: HTTP ${response.status} khi tải trang.`);
+                if (!response.ok) throw new Error(ndText('Talebed: HTTP {0} khi tải trang.', response.status));
                 return doc;
             };
             const coverSource = (doc) => doc.querySelector('canvas[data-cover]');
@@ -135,7 +135,7 @@
                 },
                 getChapters: async () => {
                     const bookId = bookIdFromUrl();
-                    if (!bookId) throw new Error('Talebed: Hãy mở trang chi tiết, mục lục hoặc trang đọc của một truyện.');
+                    if (!bookId) throw new Error(ndText('Talebed: Hãy mở trang chi tiết, mục lục hoặc trang đọc của một truyện.'));
                     const visitedPages = new Set();
                     const chapters = [];
                     let pageUrl = new URL(`/page/${bookId}?page=1`, location.origin);
@@ -144,7 +144,7 @@
                     while (pageUrl) {
                         const page = Number(pageUrl.searchParams.get('page') || 1);
                         if (!Number.isSafeInteger(page) || page < 1 || visitedPages.has(page) || visitedPages.size >= 1000) {
-                            throw new Error('Talebed: Phân trang mục lục không hợp lệ. Đã dừng để tránh tải lặp.');
+                            throw new Error(ndText('Talebed: Phân trang mục lục không hợp lệ. Đã dừng để tránh tải lặp.'));
                         }
                         visitedPages.add(page);
                         const doc = await loadDoc(pageUrl.href, `a[href^="/read/${bookId}/"]`);
@@ -164,7 +164,7 @@
                             });
                             pageChapters++;
                         }
-                        if (!pageChapters) throw new Error(`Talebed: Không tìm thấy chương ở mục lục trang ${page}. Hãy kiểm tra đăng nhập/xác minh trên web.`);
+                        if (!pageChapters) throw new Error(ndText('Talebed: Không tìm thấy chương ở mục lục trang {0}. Hãy kiểm tra đăng nhập/xác minh trên web.', page));
 
                         const next = Array.from(doc.querySelectorAll('a[href]')).find((link) =>
                             link.getAttribute('rel') === 'next' || /^(?:下一[页頁]|下[页頁]|Next\b)/i.test(link.textContent.trim()));
@@ -172,7 +172,7 @@
                         const nextUrl = parseUrl(next.getAttribute('href'), pageUrl.href);
                         if (!nextUrl || nextUrl.origin !== location.origin || !new RegExp(`^/page/${bookId}/?$`).test(nextUrl.pathname)
                             || Number(nextUrl.searchParams.get('page') || 1) <= page) {
-                            throw new Error('Talebed: Liên kết trang mục lục tiếp theo không hợp lệ.');
+                            throw new Error(ndText('Talebed: Liên kết trang mục lục tiếp theo không hợp lệ.'));
                         }
                         pageUrl = nextUrl;
                         await sleep(300);
@@ -180,7 +180,7 @@
                     const unique = Rule.helpers.uniqueBy(chapters, (chapter) => chapter.url)
                         .sort((a, b) => Number(a.url.split('/').pop()) - Number(b.url.split('/').pop()));
                     if (expectedTotal && unique.length < expectedTotal) {
-                        throw new Error(`Talebed: Mục lục chưa đầy đủ (${unique.length}/${expectedTotal} chương). Hãy lấy lại danh sách chương.`);
+                        throw new Error(ndText('Talebed: Mục lục chưa đầy đủ ({0}/{1} chương). Hãy lấy lại danh sách chương.', unique.length, expectedTotal));
                     }
                     return unique;
                 },
@@ -188,13 +188,13 @@
                 deal: async (chapter) => {
                     const url = parseUrl(chapter.url);
                     if (!url || url.origin !== location.origin || !/^\/read\/[1-9]\d*\/[1-9]\d*\/?$/.test(url.pathname)) {
-                        throw new Error('Talebed: URL chương không hợp lệ.');
+                        throw new Error(ndText('Talebed: URL chương không hợp lệ.'));
                     }
                     const doc = await loadDoc(url.href, '.read-content');
                     const content = doc.querySelector('.read-content')?.cloneNode(true);
-                    if (!content) throw new Error('Talebed: Không tìm thấy nội dung chương. Hãy kiểm tra quyền đọc/đăng nhập/xác minh trên web.');
+                    if (!content) throw new Error(ndText('Talebed: Không tìm thấy nội dung chương. Hãy kiểm tra quyền đọc/đăng nhập/xác minh trên web.'));
                     content.querySelectorAll('script, style, iframe, button, form, ins, .adsbygoogle').forEach((element) => element.remove());
-                    if (!content.textContent.trim()) throw new Error('Talebed: Nội dung chương rỗng.');
+                    if (!content.textContent.trim()) throw new Error(ndText('Talebed: Nội dung chương rỗng.'));
                     return {
                         title: doc.querySelector('h1.read-text, h1')?.textContent.trim() || chapter.title,
                         content: content.innerHTML,

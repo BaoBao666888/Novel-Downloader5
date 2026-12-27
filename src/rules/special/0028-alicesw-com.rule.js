@@ -71,16 +71,16 @@
                     message = (doc.body && doc.body.textContent || '').replace(/\s+/g, ' ').trim();
                 }
                 if (title.includes('提示信息') && /访问异常|请稍后再试|后再试|访问过于频繁|禁止访问|验证/.test(message)) {
-                    return message || 'AliceSW đang chặn truy cập.';
+                    return message || ndText('AliceSW đang chặn truy cập.');
                 }
                 return '';
             },
             raiseAccessBlock: async (doc, chapterUrl) => {
                 const rule = Rule.special.find(item => item.siteName === '爱丽丝书屋');
-                const message = rule.getAccessBlockMessage(doc) || 'AliceSW đang chặn truy cập, cần thử lại sau.';
+                const message = rule.getAccessBlockMessage(doc) || ndText('AliceSW đang chặn truy cập, cần thử lại sau.');
                 await showNovelDownloaderNotice({
-                    title: 'AliceSW đang chặn tải',
-                    message: `${message}\n\nScript đã dừng ở chương hiện tại để tránh ghi lỗi hàng loạt. Khi hết thời gian chặn, mở lại UI và dùng dữ liệu tải dở để tiếp tục.`
+                    title: ndText('AliceSW đang chặn tải'),
+                    message: ndText('{0}\n\nScript đã dừng ở chương hiện tại để tránh ghi lỗi hàng loạt. Khi hết thời gian chặn, mở lại UI và dùng dữ liệu tải dở để tiếp tục.', message)
                 });
                 const error = new Error(message);
                 error.ndVerificationCancelled = true;
@@ -89,15 +89,15 @@
             },
             submitVerifyCode: async (verifyDoc, chapterUrl, attempt = 0) => {
                 const form = verifyDoc.querySelector('form[action*="/home/chapter/check_code"]');
-                if (!form) throw new Error('AliceSW yêu cầu xác minh nhưng không tìm thấy form nhập mã.');
+                if (!form) throw new Error(ndText('AliceSW yêu cầu xác minh nhưng không tìm thấy form nhập mã.'));
                 const actionUrl = Rule.helpers.absoluteUrl(form.getAttribute('action') || '/home/chapter/check_code.html', chapterUrl);
                 const image = form.querySelector('img[src*="/home/chapter/verify"], img[src*="verify"]') || verifyDoc.querySelector('img[src*="/home/chapter/verify"], img[src*="verify"]');
                 const imageUrl = image ? Rule.helpers.absoluteUrl(image.getAttribute('src') || image.src || '', chapterUrl) : '';
                 const code = await requestNovelDownloaderVerificationCode({
-                    title: 'AliceSW yêu cầu mã xác minh',
+                    title: ndText('AliceSW yêu cầu mã xác minh'),
                     message: attempt
-                        ? 'Mã vừa nhập chưa qua được xác minh. Nhập lại mã mới để tiếp tục tải chương hiện tại.'
-                        : 'Web đang chặn đọc/tải nhanh. Nhập mã trong ảnh để script tiếp tục từ chương hiện tại.',
+                        ? ndText('Mã vừa nhập chưa qua được xác minh. Nhập lại mã mới để tiếp tục tải chương hiện tại.')
+                        : ndText('Web đang chặn đọc/tải nhanh. Nhập mã trong ảnh để script tiếp tục từ chương hiện tại.'),
                     imageUrl
                 });
                 const params = new URLSearchParams();
@@ -125,13 +125,13 @@
                 doc.__ndBaseUrl = chapterUrl;
                 if (rule.getAccessBlockMessage(doc)) await rule.raiseAccessBlock(doc, chapterUrl);
                 for (let attempt = 0; attempt < 5 && rule.isVerifyDoc(doc); attempt++) {
-                    console.warn('[AliceSW] Trang yêu cầu mã xác minh, tạm dừng tải để user nhập mã.', { chapterUrl, attempt: attempt + 1 });
+                    console.warn(ndText('[AliceSW] Trang yêu cầu mã xác minh, tạm dừng tải để user nhập mã.'), { chapterUrl, attempt: attempt + 1 });
                     doc = await rule.submitVerifyCode(doc, chapterUrl, attempt);
                     if (rule.getAccessBlockMessage(doc)) await rule.raiseAccessBlock(doc, chapterUrl);
                     if (!rule.isVerifyDoc(doc)) return doc;
                 }
                 if (rule.isVerifyDoc(doc)) {
-                    const error = new Error('AliceSW vẫn yêu cầu mã xác minh sau nhiều lần nhập mã.');
+                    const error = new Error(ndText('AliceSW vẫn yêu cầu mã xác minh sau nhiều lần nhập mã.'));
                     error.ndVerificationCancelled = true;
                     throw error;
                 }
@@ -140,19 +140,19 @@
             deal: async (chapter) => {
                 const rule = Rule.special.find(item => item.siteName === '爱丽丝书屋');
                 const doc = await rule.getVerifiedChapterDoc(chapter.url);
-                if (rule.isVerifyDoc(doc)) throw new Error('AliceSW yêu cầu mã xác minh trước khi tải chương.');
+                if (rule.isVerifyDoc(doc)) throw new Error(ndText('AliceSW yêu cầu mã xác minh trước khi tải chương.'));
                 if (rule.getAccessBlockMessage(doc)) await rule.raiseAccessBlock(doc, chapter.url);
                 const title = $(rule.chapterTitle, doc).first().text().trim() || chapter.title || '';
                 const contentNode = $(rule.content, doc).first().clone();
                 if (!contentNode.length) {
                     if (rule.getAccessBlockMessage(doc)) await rule.raiseAccessBlock(doc, chapter.url);
-                    throw new Error('AliceSW không tìm thấy nội dung chương.');
+                    throw new Error(ndText('AliceSW không tìm thấy nội dung chương.'));
                 }
                 contentNode.find(`${rule.elementRemove},script,style,iframe`).remove();
                 const content = (contentNode.html() || '').trim();
                 if (!content) {
                     if (rule.getAccessBlockMessage(doc)) await rule.raiseAccessBlock(doc, chapter.url);
-                    throw new Error('AliceSW nội dung chương rỗng.');
+                    throw new Error(ndText('AliceSW nội dung chương rỗng.'));
                 }
                 return { title, content };
             },

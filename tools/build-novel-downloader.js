@@ -3,6 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { loadI18n, renderI18n, checkAll } = require('./nd-i18n');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUTPUT_FILE = path.join(ROOT, 'novelDownloaderVietSub.user.js');
@@ -13,6 +14,7 @@ const SPECIAL_RULES_DIR = path.join(RULES_DIR, 'special');
 const TEMPLATE_RULES_DIR = path.join(RULES_DIR, 'template');
 const SPECIAL_MARKER = '@nd-build:rules-special';
 const TEMPLATE_MARKER = '@nd-build:rules-template';
+const I18N_MARKER = '@nd-build:i18n';
 
 function read(file) {
     return fs.readFileSync(file, 'utf8');
@@ -33,7 +35,8 @@ function previousCodeChar(source, index) {
 
 function isRegexStart(source, index) {
     const prev = previousCodeChar(source, index);
-    return !prev || /[({[,:;=!?&|+\-*~^<>]/.test(prev);
+    if (!prev || /[({[,:;=!?&|+\-*~^<>]/.test(prev)) return true;
+    return /(?:^|[^\w$.])(?:return|typeof|case|throw|await|in|of)\s*$/.test(source.slice(Math.max(0, index - 20), index));
 }
 
 function skipQuoted(source, index, quote) {
@@ -59,6 +62,7 @@ function skipTemplate(source, index) {
             continue;
         }
         if (ch === '`') return i;
+        if (ch === '$' && source[i + 1] === '{') i = findMatching(source, i + 1, '{', '}');
         i++;
     }
     throw new Error(`Unclosed template literal at ${index}`);
@@ -245,6 +249,11 @@ function splitTemplateBody(body) {
     return { inlineComment: '', body };
 }
 
+function removeI18n(source) {
+    const pattern = new RegExp(`// ${I18N_MARKER}-begin\\n[\\s\\S]*?// ${I18N_MARKER}-end`);
+    return source.replace(pattern, () => `// ${I18N_MARKER}`);
+}
+
 function makeCore(source, specialBlock, templateBlock, templateInlineComment = '') {
     const withTemplatePlaceholder = source.slice(0, templateBlock.openIndex + 1)
         + templateInlineComment
@@ -268,7 +277,7 @@ function extract(sourceFile = OUTPUT_FILE) {
 
     writeRuleFiles(specialRules, SPECIAL_RULES_DIR, 'special');
     writeRuleFiles(templateRules, TEMPLATE_RULES_DIR, 'template');
-    write(CORE_FILE, makeCore(source, specialBlock, templateBlock, templateBody.inlineComment));
+    write(CORE_FILE, removeI18n(makeCore(source, specialBlock, templateBlock, templateBody.inlineComment)));
 
     return {
         core: path.relative(ROOT, CORE_FILE),
@@ -329,7 +338,10 @@ function replaceMarker(source, marker, body) {
 }
 
 function build() {
+    const i18n = loadI18n();
+    checkAll(i18n).forEach(problem => console.warn(`[nd-i18n] ${problem}`));
     let source = read(CORE_FILE);
+    source = replaceMarker(source, I18N_MARKER, `\n    // ${I18N_MARKER}-begin\n${renderI18n(i18n)}\n    // ${I18N_MARKER}-end\n`);
     source = replaceMarker(source, SPECIAL_MARKER, buildRulesBody(SPECIAL_RULES_DIR));
     source = replaceMarker(source, TEMPLATE_MARKER, buildRulesBody(TEMPLATE_RULES_DIR));
     write(OUTPUT_FILE, source);

@@ -21,6 +21,9 @@ selection, and the optional synopsis in TXT and ZIP.
 `nd-epub.test.cjs` checks EPUB 2 and 3 chapter links in the table of contents,
 package manifest and EPUB 2 NCX, with and without a synopsis (#45).
 
+`nd-i18n.test.cjs` checks that every interface text has English and Chinese
+translations with matching placeholders, and that the build is up to date.
+
 `nd-rule-request.test.cjs` covers the rule request form: telling new sites from
 sites with a rule, redaction, log cleanup, browser names and the GitHub link
 length limit. Page scanning needs a real DOM, so check it in a browser.

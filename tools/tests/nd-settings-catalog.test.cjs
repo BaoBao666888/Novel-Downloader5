@@ -6,6 +6,8 @@ const { test } = require('node:test');
 
 const read = file => fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
 const core = read('src/novelDownloaderVietSub.core.user.js');
+const built = read('novelDownloaderVietSub.user.js');
+const ndText = (text, ...args) => text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
 
 function catalog(chapter, next) {
     const link = (textContent, href) => ({ textContent, getAttribute: () => href, matches: () => false });
@@ -19,7 +21,7 @@ function catalog(chapter, next) {
 
 function xsw(requestDoc) {
     return vm.runInNewContext(read('src/rules/special/0190-m-xsw-tw.rule.js'), {
-        URL, location: new URL('https://m.xsw.tw/1760116/page-1.html'),
+        ndText, URL, location: new URL('https://m.xsw.tw/1760116/page-1.html'),
         Rule: { helpers: { requestDoc, absoluteUrl: (href, base) => new URL(href, base).href } },
     });
 }
@@ -48,8 +50,8 @@ test('xsw.tw rejects an incomplete catalog when the retry also fails', async () 
 });
 
 test('UI language respects manual preference, locale variants and browser priority', () => {
-    const source = core.slice(core.indexOf('    function resolveUiLanguage'), core.indexOf('    function localizeTemplate'));
-    const context = vm.createContext({ Config: { language: 'tc', uiLanguage: 'auto' }, navigator: { languages: ['fr', 'zh-Hant-TW', 'en'] } });
+    const source = built.slice(built.indexOf('    function resolveUiLanguage'), built.indexOf('    function localizeTemplate'));
+    const context = vm.createContext({ GM_getValue: () => ({ language: 'tc', uiLanguage: 'auto' }), navigator: { languages: ['fr', 'zh-Hant-TW', 'en'] } });
     vm.runInContext(source, context);
     assert.equal(context.ndText('Tất cả {0} chương', 12), '全部 12 章');
     assert.equal(context.resolveUiLanguage('vi'), 'vi');
@@ -57,7 +59,6 @@ test('UI language respects manual preference, locale variants and browser priori
     assert.equal(context.resolveUiLanguage('auto', { language: 'en-US' }), 'en');
     assert.equal(context.resolveUiLanguage('auto', { language: 'ja' }), 'vi');
     assert.equal(context.ndText('Book title'), 'Book title');
-    assert.equal(context.Config.language, 'tc');
 });
 
 test('TXT and ZIP omit only the synopsis when disabled and include it by default', async () => {
@@ -66,6 +67,7 @@ test('TXT and ZIP omit only the synopsis when disabled and include it by default
     const Config = {};
     let output;
     const exporters = vm.runInNewContext(source + '\ndownloadTo', {
+        ndText,
         Storage: { book }, Config, window: { Blob }, getDownloadCredit: () => ({}),
         download: data => { output = data; },
         JSZip: class {

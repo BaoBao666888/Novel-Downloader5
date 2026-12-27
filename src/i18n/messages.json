@@ -1,0 +1,3582 @@
+{
+  "Giao diện chính": {
+    "Quy tắc hiện tại:": {
+      "en": "Current rule:",
+      "zh": "当前规则："
+    },
+    "Phản hồi": {
+      "en": "Feedback",
+      "zh": "反馈"
+    },
+    "Tên sách:": {
+      "en": "Title:",
+      "zh": "书名："
+    },
+    "Tác giả:": {
+      "en": "Author:",
+      "zh": "作者："
+    },
+    "Tóm tắt:": {
+      "en": "Synopsis:",
+      "zh": "简介："
+    },
+    "Bìa sách:": {
+      "en": "Cover:",
+      "zh": "封面："
+    },
+    "Lấy lại info": {
+      "en": "Refresh info",
+      "zh": "刷新信息"
+    },
+    "Lấy lại DS chương": {
+      "en": "Refresh chapters",
+      "zh": "刷新目录"
+    },
+    "Hiển thị": {
+      "en": "Show",
+      "zh": "展开"
+    },
+    "Ẩn": {
+      "en": "Hide",
+      "zh": "收起"
+    },
+    "Ngôn ngữ giao diện": {
+      "en": "Interface language",
+      "zh": "界面语言"
+    },
+    "Tự động": {
+      "en": "Auto",
+      "zh": "自动"
+    },
+    "Kèm văn án trong TXT và ZIP": {
+      "en": "Include synopsis in TXT and ZIP",
+      "zh": "TXT 和 ZIP 包含简介"
+    },
+    "Thời gian chờ giữa các chương (ms):": {
+      "en": "Delay between chapters (ms):",
+      "zh": "章节间隔（毫秒）："
+    },
+    "Luồng tải xuống:": {
+      "en": "Threads:",
+      "zh": "下载线程："
+    },
+    "Số lần thử lại:": {
+      "en": "Retries:",
+      "zh": "重试次数："
+    },
+    "Thời gian chờ - timeout:": {
+      "en": "Timeout (ms):",
+      "zh": "超时（毫秒）："
+    },
+    "Chuyển đổi chữ:": {
+      "en": "Text conversion:",
+      "zh": "文字转换："
+    },
+    "Không chuyển đổi": {
+      "en": "No conversion",
+      "zh": "不转换"
+    },
+    "Giản thể": {
+      "en": "Simplified",
+      "zh": "简体"
+    },
+    "Phồn thể": {
+      "en": "Traditional",
+      "zh": "繁体"
+    },
+    "Sắp xếp chương": {
+      "en": "Sort chapters",
+      "zh": "章节排序"
+    },
+    "Hiển thị URL nguồn": {
+      "en": "Include source URL",
+      "zh": "显示来源网址"
+    },
+    "Xử lý văn bản": {
+      "en": "Format text",
+      "zh": "整理文本"
+    },
+    "Sử dụng quy tắc chung": {
+      "en": "Use common rules",
+      "zh": "使用通用规则"
+    },
+    "Xác nhận thủ công mục lục hoặc chương": {
+      "en": "Confirm catalog or chapter manually",
+      "zh": "手动确认目录或章节"
+    },
+    "Sử dụng quy tắc mẫu": {
+      "en": "Use template rules",
+      "zh": "使用模板规则"
+    },
+    "Phân chia chương theo quyển": {
+      "en": "Group chapters by volume",
+      "zh": "按卷分章"
+    },
+    "Đối với TEXT: Đổi tên tiêu đề chương": {
+      "en": "TXT chapter title format",
+      "zh": "TXT 章节标题格式"
+    },
+    "Loại bỏ dòng trống": {
+      "en": "Blank lines",
+      "zh": "空行处理"
+    },
+    "Auto": {
+      "en": "Auto",
+      "zh": "自动"
+    },
+    "Loại bỏ tất cả dòng trống": {
+      "en": "Remove all blank lines",
+      "zh": "删除所有空行"
+    },
+    "Giữ tất cả dòng trống": {
+      "en": "Keep all blank lines",
+      "zh": "保留所有空行"
+    },
+    "Tải xuống liên tục thất bại": {
+      "en": "After",
+      "zh": "连续失败"
+    },
+    "lần, tạm dừng": {
+      "en": "failures, pause for",
+      "zh": "次后暂停"
+    },
+    "giây sau đó tiếp tục tải xuống": {
+      "en": "seconds before resuming",
+      "zh": "秒再继续下载"
+    },
+    "0 để tắt": {
+      "en": "0 to disable",
+      "zh": "0 为禁用"
+    },
+    "0 để tiếp tục thủ công": {
+      "en": "0 to resume manually",
+      "zh": "0 为手动继续"
+    },
+    "Quy tắc tùy chỉnh:": {
+      "en": "Custom rules:",
+      "zh": "自定义规则："
+    },
+    "Quản lý rule": {
+      "en": "Manage rules",
+      "zh": "管理规则"
+    },
+    "Chưa có rule tùy chỉnh": {
+      "en": "No custom rules",
+      "zh": "暂无自定义规则"
+    },
+    "Đang dùng rule tùy chỉnh cũ": {
+      "en": "Using legacy rules",
+      "zh": "使用旧版自定义规则"
+    },
+    "Đang dùng Rule Editor": {
+      "en": "Using Rule Editor",
+      "zh": "使用规则编辑器"
+    },
+    "{0} rule đang bật": {
+      "en": "{0} rules enabled",
+      "zh": "已启用 {0} 条规则"
+    },
+    "Tải xuống chương VIP": {
+      "en": "Download VIP chapters",
+      "zh": "下载 VIP 章节"
+    },
+    "Tự động tăng thêm trước chương": {
+      "en": "Include previous chapters",
+      "zh": "自动添加上一章"
+    },
+    "Tự động tăng thêm sau chương": {
+      "en": "Include next chapters",
+      "zh": "自动添加下一章"
+    },
+    "Chọn chương tải": {
+      "en": "Select chapters",
+      "zh": "选择章节"
+    },
+    "Tất cả chương": {
+      "en": "All chapters",
+      "zh": "全部章节"
+    },
+    "Tải xuống hàng loạt:": {
+      "en": "Batch URLs:",
+      "zh": "批量下载："
+    },
+    "Tất cả các địa chỉ URL sẽ được tải xuống": {
+      "en": "All listed URLs will be downloaded",
+      "zh": "将下载所有列出的网址"
+    },
+    "Tiến độ": {
+      "en": "Progress",
+      "zh": "进度"
+    },
+    "Tải xuống - TXT": {
+      "en": "Download TXT",
+      "zh": "下载 TXT"
+    },
+    "Tải xuống - ZIP": {
+      "en": "Download ZIP",
+      "zh": "下载 ZIP"
+    },
+    "Tải xuống - EPUB": {
+      "en": "Download EPUB",
+      "zh": "下载 EPUB"
+    },
+    "Trong suốt": {
+      "en": "Transparency",
+      "zh": "透明度"
+    },
+    "Tắt console": {
+      "en": "Disable console",
+      "zh": "停用控制台"
+    },
+    "Bật console": {
+      "en": "Enable console",
+      "zh": "启用控制台"
+    },
+    "Console lỗi": {
+      "en": "Console unavailable",
+      "zh": "控制台不可用"
+    },
+    "Mở console": {
+      "en": "Open console",
+      "zh": "打开控制台"
+    },
+    "Thoát": {
+      "en": "Exit",
+      "zh": "退出"
+    },
+    "Buộc lưu": {
+      "en": "Force save",
+      "zh": "强制保存"
+    },
+    "Chọn thư mục lưu": {
+      "en": "Choose folder",
+      "zh": "选择保存目录"
+    },
+    "Thư mục lưu hiện tại (mặc định trình duyệt)": {
+      "en": "Save folder (browser default)",
+      "zh": "保存目录（浏览器默认）"
+    },
+    "Ghi nhớ (Link này)": {
+      "en": "Remember for this URL",
+      "zh": "记住此链接的目录"
+    },
+    "Mặc định trình duyệt": {
+      "en": "Browser default",
+      "zh": "浏览器默认"
+    },
+    "Chế độ mục lục": {
+      "en": "Catalog mode",
+      "zh": "目录模式"
+    },
+    "Chế độ chương": {
+      "en": "Chapter mode",
+      "zh": "章节模式"
+    },
+    "Đang tải...": {
+      "en": "Loading…",
+      "zh": "加载中…"
+    },
+    "Đóng": {
+      "en": "Close",
+      "zh": "关闭"
+    },
+    "Phạm vi tải xuống": {
+      "en": "Chapter range",
+      "zh": "下载范围"
+    },
+    "Ví dụ: 1-25, 35, 50": {
+      "en": "Example: 1-25, 35, 50",
+      "zh": "例如：1-25, 35, 50"
+    },
+    "Chương thường": {
+      "en": "Free chapter",
+      "zh": "普通章节"
+    },
+    "Chương VIP": {
+      "en": "VIP chapter",
+      "zh": "VIP 章节"
+    },
+    "Lấy thử chap": {
+      "en": "Preview",
+      "zh": "预览章节"
+    },
+    "Xong": {
+      "en": "Done",
+      "zh": "完成"
+    },
+    "Nội dung chương xem thử": {
+      "en": "Chapter preview",
+      "zh": "章节预览"
+    },
+    "Copy chương": {
+      "en": "Copy chapter",
+      "zh": "复制章节"
+    },
+    "Đã copy": {
+      "en": "Copied",
+      "zh": "已复制"
+    },
+    "Chương xem thử": {
+      "en": "Chapter preview",
+      "zh": "章节预览"
+    },
+    "Đang lấy nội dung chương...": {
+      "en": "Loading chapter…",
+      "zh": "正在获取章节内容…"
+    },
+    "Đã lấy và xử lý nội dung như file xuất.": {
+      "en": "Preview uses the export format.",
+      "zh": "已按导出格式处理内容。"
+    },
+    "Không lấy được chương: {0}": {
+      "en": "Could not load chapter: {0}",
+      "zh": "无法获取章节：{0}"
+    },
+    "Không copy được: {0}": {
+      "en": "Copy failed: {0}",
+      "zh": "复制失败：{0}"
+    },
+    "Lấy thử chap {0}": {
+      "en": "Preview chapter {0}",
+      "zh": "预览章节 {0}"
+    },
+    "Chương {0}": {
+      "en": "Chapter {0}",
+      "zh": "第 {0} 章"
+    },
+    "Có {0} chương VIP sẽ được bỏ qua vì chưa bật “Tải xuống chương VIP”.": {
+      "en": "Skipping {0} VIP chapters because VIP downloads are off.",
+      "zh": "未开启 VIP 下载，将跳过 {0} 个 VIP 章节。"
+    },
+    "Đang chọn tất cả {0} chương.": {
+      "en": "All {0} chapters selected.",
+      "zh": "已选择全部 {0} 章。"
+    },
+    "Tất cả {0} chương": {
+      "en": "All {0} chapters",
+      "zh": "全部 {0} 章"
+    },
+    "Không có chương hợp lệ. Kiểm tra: {0}.": {
+      "en": "No valid chapters. Check {0}.",
+      "zh": "没有有效章节，请检查 {0}。"
+    },
+    "Không có chương nào được chọn.": {
+      "en": "No chapters selected.",
+      "zh": "未选择章节。"
+    },
+    "Phạm vi không hợp lệ": {
+      "en": "Invalid range",
+      "zh": "范围无效"
+    },
+    "Đã chọn {0} chương, bỏ qua hoặc giới hạn lại {1}.": {
+      "en": "Selected {0} chapters. Skipped or adjusted {1}.",
+      "zh": "已选 {0} 章，已忽略或调整 {1}。"
+    },
+    "{0} chương (có cảnh báo)": {
+      "en": "{0} chapters (warning)",
+      "zh": "{0} 章（警告）"
+    },
+    "Đã chọn {0} chương.": {
+      "en": "Selected {0} chapters.",
+      "zh": "已选 {0} 章。"
+    },
+    "{0} chương": {
+      "en": "{0} chapters",
+      "zh": "{0} 章"
+    },
+    "Mở giao diện tải": {
+      "en": "Open downloader",
+      "zh": "打开下载面板"
+    },
+    "Mở Quản lý tải xuống": {
+      "en": "Open download manager",
+      "zh": "打开下载管理器"
+    },
+    "Quản lý tải xuống": {
+      "en": "Download manager",
+      "zh": "下载管理器"
+    },
+    "Chọn phiên bản EPUB": {
+      "en": "Choose EPUB version",
+      "zh": "选择 EPUB 版本"
+    },
+    "EPUB 2 tương thích rộng với máy đọc cũ. EPUB 3 dùng HTML5 và mục lục nav hiện đại.": {
+      "en": "EPUB 2 works with older readers. EPUB 3 uses HTML5 and modern navigation.",
+      "zh": "EPUB 2 兼容旧设备。EPUB 3 使用 HTML5 和新版导航目录。"
+    },
+    "Tương thích tốt với thiết bị và ứng dụng cũ.": {
+      "en": "Compatible with older devices and apps.",
+      "zh": "兼容旧设备和应用。"
+    },
+    "Cấu trúc hiện đại, mục lục nav và metadata mới.": {
+      "en": "Modern navigation and metadata.",
+      "zh": "新版导航目录和元数据。"
+    },
+    "Hủy": {
+      "en": "Cancel",
+      "zh": "取消"
+    },
+    "Đổi ảnh": {
+      "en": "New image",
+      "zh": "换一张"
+    },
+    "Nhập mã trong ảnh": {
+      "en": "Enter the code in the image",
+      "zh": "请输入图片中的验证码"
+    },
+    "Xác minh truy cập": {
+      "en": "Verify access",
+      "zh": "访问验证"
+    },
+    "Trang yêu cầu nhập mã xác minh trước khi tiếp tục tải.": {
+      "en": "Enter the verification code to continue downloading.",
+      "zh": "请输入验证码后继续下载。"
+    },
+    "Tiếp tục": {
+      "en": "Resume",
+      "zh": "继续"
+    },
+    "Website cần xác minh": {
+      "en": "Verification required",
+      "zh": "网站需要验证"
+    },
+    "Mở cửa sổ xác minh": {
+      "en": "Open verification window",
+      "zh": "打开验证窗口"
+    },
+    "Có dữ liệu tải dở": {
+      "en": "Unfinished download",
+      "zh": "有未完成的下载"
+    },
+    "Sách:": {
+      "en": "Book:",
+      "zh": "书名："
+    },
+    "Tiến độ đã lưu:": {
+      "en": "Saved progress:",
+      "zh": "已保存进度："
+    },
+    "Nguồn:": {
+      "en": "Source:",
+      "zh": "来源："
+    },
+    "Tải mới": {
+      "en": "Start over",
+      "zh": "重新下载"
+    },
+    "Dùng dữ liệu": {
+      "en": "Use saved data",
+      "zh": "使用已存数据"
+    },
+    "Thông báo": {
+      "en": "Notice",
+      "zh": "提示"
+    },
+    "Đã hiểu": {
+      "en": "OK",
+      "zh": "知道了"
+    },
+    "Thêm vào hàng chờ": {
+      "en": "Add to queue",
+      "zh": "加入队列"
+    },
+    "Tải song song": {
+      "en": "Download in parallel",
+      "zh": "并行下载"
+    },
+    "Ghi đè": {
+      "en": "Overwrite",
+      "zh": "覆盖"
+    },
+    "Đổi tên": {
+      "en": "Rename",
+      "zh": "重命名"
+    },
+    "Tệp \"{0}\" đã tồn tại. Bạn muốn làm gì?": {
+      "en": "File \"{0}\" already exists. What would you like to do?",
+      "zh": "文件“{0}”已存在，请选择操作。"
+    },
+    "Đang lấy info...": {
+      "en": "Refreshing info…",
+      "zh": "正在刷新信息…"
+    },
+    "Đang lấy DS...": {
+      "en": "Refreshing chapters…",
+      "zh": "正在刷新目录…"
+    },
+    "Đã lấy lại thông tin sách.": {
+      "en": "Book info refreshed.",
+      "zh": "书籍信息已刷新。"
+    },
+    "Đã lấy lại danh sách chương.": {
+      "en": "Chapter list refreshed.",
+      "zh": "目录已刷新。"
+    },
+    "{0} thất bại: {1}": {
+      "en": "{0} failed: {1}",
+      "zh": "{0}失败：{1}"
+    },
+    "Đã hủy chọn thư mục.": {
+      "en": "Folder selection cancelled.",
+      "zh": "已取消选择目录。"
+    },
+    "Đã bật \"Ghi nhớ thư mục\".": {
+      "en": "Folder preference enabled.",
+      "zh": "已开启记住目录。"
+    },
+    "Đã tắt \"Ghi nhớ thư mục\".": {
+      "en": "Folder preference disabled.",
+      "zh": "已关闭记住目录。"
+    },
+    "Không thể lưu ghi nhớ thư mục.": {
+      "en": "Could not remember folder.",
+      "zh": "无法记住目录。"
+    },
+    "Phạm vi chưa có chương có thể tải. Kiểm tra phạm vi hoặc bật tải chương VIP.": {
+      "en": "No downloadable chapters. Check the range or enable VIP downloads.",
+      "zh": "没有可下载的章节，请检查范围或开启 VIP 下载。"
+    },
+    "Đã hủy task tải xuống.": {
+      "en": "Download cancelled.",
+      "zh": "已取消下载。"
+    },
+    "Đang có task tải xuống trong phiên này.": {
+      "en": "A download is already running in this session.",
+      "zh": "本次会话已有下载任务。"
+    },
+    "Retry chỉ khả dụng khi nút tải đã sẵn sàng.": {
+      "en": "Retry is available when the download button is ready.",
+      "zh": "下载按钮可用后才能重试。"
+    },
+    "Đã chọn tải song song với task đang chạy.": {
+      "en": "Parallel download selected.",
+      "zh": "已选择并行下载。"
+    },
+    "Đã thêm truyện vào hàng chờ. Tab này sẽ tự tải khi tới lượt.": {
+      "en": "Queued. This tab will download the book when it is ready.",
+      "zh": "已加入队列，轮到本书时此标签页会自动下载。"
+    },
+    "Đã tới lượt, bắt đầu tải truyện.": {
+      "en": "Starting queued download.",
+      "zh": "开始下载队列中的书籍。"
+    },
+    "Bỏ qua dữ liệu tải dở vì không cùng URL truyện.": {
+      "en": "Ignored saved data for a different book URL.",
+      "zh": "已忽略其他网址的下载数据。"
+    },
+    "Tiếp tục tải: đã có {0} chương.": {
+      "en": "Resuming with {0} chapters saved.",
+      "zh": "继续下载，已保存 {0} 章。"
+    },
+    "Hướng dẫn": {
+      "en": "Guide",
+      "zh": "使用说明"
+    },
+    "Hướng dẫn Novel Downloader": {
+      "en": "Novel Downloader guide",
+      "zh": "Novel Downloader 使用说明"
+    },
+    "Hướng dẫn & Changelog Novel Downloader": {
+      "en": "Novel Downloader guide & changes",
+      "zh": "Novel Downloader 说明和更新记录"
+    },
+    "Changelog Novel Downloader": {
+      "en": "Novel Downloader changes",
+      "zh": "Novel Downloader 更新记录"
+    },
+    "Danh sách web hỗ trợ": {
+      "en": "Supported sites",
+      "zh": "支持的网站"
+    },
+    "Tìm theo domain hoặc tên rule": {
+      "en": "Search by domain or rule name",
+      "zh": "搜索域名或规则名称"
+    },
+    "Đang tải danh sách từ repo...": {
+      "en": "Loading sites from GitHub…",
+      "zh": "正在从 GitHub 加载列表…"
+    },
+    "Không tìm thấy rule phù hợp.": {
+      "en": "No matching rules.",
+      "zh": "没有匹配的规则。"
+    },
+    "Chưa có dữ liệu.": {
+      "en": "No data yet.",
+      "zh": "暂无数据。"
+    },
+    "Chưa rõ domain": {
+      "en": "Unknown domain",
+      "zh": "未知域名"
+    },
+    "Hiển thị {0} rule": {
+      "en": "Showing {0} rules",
+      "zh": "显示 {0} 条规则"
+    },
+    "cập nhật": {
+      "en": "updated",
+      "zh": "更新于"
+    },
+    "bản cache": {
+      "en": "cached",
+      "zh": "缓存"
+    },
+    "Hàng đợi": {
+      "en": "Queue",
+      "zh": "下载队列"
+    },
+    "Lịch sử": {
+      "en": "History",
+      "zh": "历史"
+    },
+    "Cài đặt": {
+      "en": "Settings",
+      "zh": "设置"
+    },
+    "Nút nổi Novel Downloader": {
+      "en": "Novel Downloader floating button",
+      "zh": "Novel Downloader 悬浮按钮"
+    },
+    "Hiện": {
+      "en": "Show",
+      "zh": "显示"
+    },
+    "Đang chờ": {
+      "en": "Queued",
+      "zh": "排队中"
+    },
+    "Đang tải": {
+      "en": "Downloading",
+      "zh": "下载中"
+    },
+    "Đã hủy": {
+      "en": "Cancelled",
+      "zh": "已取消"
+    },
+    "Không rõ": {
+      "en": "Unknown",
+      "zh": "未知"
+    },
+    "lỗi": {
+      "en": "failed",
+      "zh": "失败"
+    },
+    "Retry": {
+      "en": "Retry",
+      "zh": "重试"
+    },
+    "Lỗi": {
+      "en": "Error",
+      "zh": "错误"
+    },
+    "Ưu tiên: Tải xuống hàng loạt>Phạm vi tải xuống>Tất cả các chương": {
+      "en": "Priority: batch URLs > chapter range > all chapters",
+      "zh": "优先级：批量下载 > 下载范围 > 全部章节"
+    },
+    "Lưu ý về Auto: Nếu chỉ có một đoạn văn bản giữa tất cả các dòng trống thì loại bỏ các dòng trống, nếu không thì giữ nguyên": {
+      "en": "Auto removes blank lines only if they separate single paragraphs.",
+      "zh": "自动模式仅在所有空行之间都只有一段文字时删除空行。"
+    },
+    "Chỉ áp dụng cho các quy tắc chưa thiết lập các key tương ứng\nHỗ trợ key: elementRemove,chapterPrev,chapterNext": {
+      "en": "Applies only to missing rule fields: elementRemove, chapterPrev, chapterNext.",
+      "zh": "仅补充规则中缺少的 elementRemove、chapterPrev、chapterNext。"
+    },
+    "{title} Đại diện cho tiêu đề ban đầu\n{order} đại diện cho chương\neg:#{order} {title}\n Để trống để không đổi tên nó": {
+      "en": "{title} is the original title. {order} is the chapter number. Example: #{order} {title}. Leave blank to keep titles.",
+      "zh": "{title} 为原标题，{order} 为章节序号。例如 #{order} {title}。留空则不改名。"
+    },
+    "Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra": {
+      "en": "Purchase VIP chapters before downloading. If automatic purchases are enabled, you accept responsibility for any charges.",
+      "zh": "请先购买 VIP 章节。如开启自动购买，相关费用由你承担。"
+    },
+    "Dùng cho các trang web chia một chương thành nhiều trang\nTập lệnh sẽ lọc các chương đã tải xuống theo URL\nĐối với 1 số web, nó có thể khiến lặp lại việc tải xuống\nSẽ dẫn tới【Phạm vi tải xuống】、【Tải xuống hàng loạt】không hợp lệ": {
+      "en": "For chapters split across pages. URL filtering may cause repeated downloads and override the range or batch URLs.",
+      "zh": "用于多页章节。按网址去重可能导致重复下载、范围或批量下载失效。"
+    },
+    "Tiến trình hoàn thành chương\nKhi góc phải bên dưới biểu hiện【Tải xuống đã hoàn tất】, nếu thanh tiến trình chưa chạy xong, bạn có thể thử nhấp lại và tập lệnh sẽ thử lại chương bị lỗi trước đó\n（Chỉ hợp lệ đối với các lỗi do sự cố mạng, nếu tập lệnh có vấn đề, vui lòng đưa ra phản hồi hoặc tự mình giải quyết）": {
+      "en": "If progress is incomplete, retry the download to recover network failures. Report rule errors via Feedback.",
+      "zh": "进度未满时，可再次下载以重试网络错误。如有规则问题请反馈。"
+    },
+    "Truyện này có dữ liệu tải dở. Chọn “Dùng dữ liệu”, chọn phạm vi rồi bấm định dạng tải để tiếp tục.": {
+      "en": "Choose “Use saved data”, select a range and click a download format to resume.",
+      "zh": "选择“使用已存数据”，再选择范围和下载格式以继续。"
+    },
+    "Copy": {
+      "en": "Copy",
+      "zh": "复制"
+    },
+    "Console": {
+      "en": "Console",
+      "zh": "控制台"
+    },
+    "Có {0} chương bị lỗi. Bấm tải lại để thử các chương lỗi hoặc chọn Buộc lưu để lưu các chương đã tải.": {
+      "en": "{0} chapters failed. Download again to retry or choose Force save to keep the successful chapters.",
+      "zh": "{0} 章下载失败。再次下载可重试，或选择强制保存已下载的章节。"
+    },
+    "Đang tải \"{0}\" trong tab khác. Thêm vào hàng chờ để giảm nguy cơ bị giới hạn truy cập.": {
+      "en": "Another tab is downloading \"{0}\". Queue this book to reduce the risk of rate limits.",
+      "zh": "其他标签页正在下载“{0}”。建议加入队列以减少访问限制。"
+    },
+    "Chọn OK nếu đây là mục lục, Hủy nếu đây là trang chương.": {
+      "en": "Choose OK for a catalog or Cancel for a chapter.",
+      "zh": "目录页请选择确定，章节页请选择取消。"
+    },
+    "Rule tùy chỉnh": {
+      "en": "Custom rules",
+      "zh": "自定义规则"
+    },
+    "Bật": {
+      "en": "On",
+      "zh": "开启"
+    },
+    "Tắt": {
+      "en": "Off",
+      "zh": "关闭"
+    },
+    "Kiểm tra": {
+      "en": "Validate",
+      "zh": "检查"
+    },
+    "Format Code": {
+      "en": "Format code",
+      "zh": "格式化代码"
+    },
+    "Template": {
+      "en": "Template",
+      "zh": "模板"
+    },
+    "Dữ liệu": {
+      "en": "Data",
+      "zh": "数据"
+    },
+    "Đã áp dụng": {
+      "en": "Applied",
+      "zh": "已应用"
+    },
+    "cột": {
+      "en": "column",
+      "zh": "列"
+    },
+    "Pop-up bị chặn. Hãy cho phép pop-up cho website này rồi bấm lại.": {
+      "en": "Pop-up blocked. Allow pop-ups for this site and try again.",
+      "zh": "弹窗被拦截，请允许此网站弹窗后重试。"
+    },
+    "Mở cửa sổ xác minh, hoàn tất yêu cầu của website và giữ cửa sổ đó để script tiếp tục.": {
+      "en": "Complete the site verification and keep the window open to resume.",
+      "zh": "请打开验证窗口，按要求完成验证并保持窗口开启。"
+    },
+    "Không tải được bản mới, đang dùng cache.": {
+      "en": "Using the cached list because the update failed.",
+      "zh": "无法加载新列表，正在使用缓存。"
+    },
+    "Không tải được danh sách hỗ trợ:": {
+      "en": "Could not load supported sites:",
+      "zh": "无法加载支持网站列表："
+    },
+    "Lỗi khi chọn thư mục:": {
+      "en": "Could not select folder:",
+      "zh": "选择目录出错："
+    },
+    "Trang web được bảo vệ bởi Cloudflare. Một cửa sổ nhỏ sẽ được mở để xác thực. Vui lòng không đóng nó cho đến khi hoàn tất.": {
+      "en": "Keep the Cloudflare verification window open until verification is complete.",
+      "zh": "请保持 Cloudflare 验证窗口开启，直至验证完成。"
+    },
+    "Vui lòng cho phép trang web này mở cửa sổ Pop-up để có thể vượt qua lớp bảo vệ!": {
+      "en": "Allow pop-ups for this site to complete verification.",
+      "zh": "请允许此网站弹窗以完成验证。"
+    },
+    "Bỏ qua dữ liệu tải dở vì khác bản truyện.": {
+      "en": "Skipped saved progress for a different book version.",
+      "zh": "已跳过其他版本的下载进度。"
+    },
+    "Trang chủ web": {
+      "en": "Site home page",
+      "zh": "网站首页"
+    },
+    "Download Novel": {
+      "en": "Download Novel",
+      "zh": "下载小说"
+    },
+    "Web hỗ trợ": {
+      "en": "Supported sites",
+      "zh": "支持的网站"
+    },
+    "Thông tin truyện": {
+      "en": "Book details",
+      "zh": "书籍信息"
+    },
+    "Chương tải": {
+      "en": "Chapters",
+      "zh": "下载章节"
+    },
+    "Nơi lưu file": {
+      "en": "Save location",
+      "zh": "保存位置"
+    },
+    "Giao diện và file xuất": {
+      "en": "Interface and output",
+      "zh": "界面和导出"
+    },
+    "Tốc độ và thử lại": {
+      "en": "Speed and retries",
+      "zh": "速度和重试"
+    },
+    "Quy tắc lấy truyện": {
+      "en": "Extraction rules",
+      "zh": "抓取规则"
+    },
+    "Cài đặt nâng cao": {
+      "en": "Advanced settings",
+      "zh": "高级设置"
+    }
+  },
+  "Yêu cầu rule": {
+    "Loại yêu cầu": {
+      "en": "Request type",
+      "zh": "申请类型"
+    },
+    "Thêm website mới": {
+      "en": "Add a site",
+      "zh": "新增网站"
+    },
+    "Tên website": {
+      "en": "Site name",
+      "zh": "网站名称"
+    },
+    "URL trang truyện *": {
+      "en": "Book URL *",
+      "zh": "小说网址 *"
+    },
+    "Log lỗi": {
+      "en": "Error log",
+      "zh": "错误日志"
+    },
+    "GitHub sẽ mở trang tạo issue với nội dung đã điền. Hãy kiểm tra lại, bổ sung ảnh nếu cần rồi tự nhấn": {
+      "en": "Check the draft on GitHub, add any screenshots and click",
+      "zh": "请在 GitHub 上核对草稿，按需添加截图，然后点击"
+    },
+    ". Script không tự đăng issue.": {
+      "en": ". The script will not submit it for you.",
+      "zh": "。脚本不会自动提交。"
+    },
+    "Mở GitHub issue": {
+      "en": "Open GitHub issue",
+      "zh": "打开 GitHub issue"
+    },
+    "Đã mở GitHub. Kiểm tra nội dung rồi tự nhấn Create issue.": {
+      "en": "Review the draft on GitHub and click Create issue.",
+      "zh": "请在 GitHub 上核对内容并点击 Create issue。"
+    },
+    "Yêu cầu thêm web hoặc báo lỗi rule": {
+      "en": "Request a site or report a rule problem",
+      "zh": "申请新增网站或反馈规则问题"
+    },
+    "Yêu cầu thêm web": {
+      "en": "Request this site",
+      "zh": "申请支持此站"
+    },
+    "Báo lỗi rule": {
+      "en": "Report a rule problem",
+      "zh": "反馈规则问题"
+    },
+    "Báo lỗi rule đã có": {
+      "en": "Report a problem with an existing rule",
+      "zh": "反馈已有规则的问题"
+    },
+    "Website chưa có trong danh sách hỗ trợ.": {
+      "en": "The site is not supported yet.",
+      "zh": "该网站尚未支持。"
+    },
+    "Website đã hỗ trợ nhưng tải bị lỗi hoặc thiếu.": {
+      "en": "The site is supported, but downloads fail or are incomplete.",
+      "zh": "网站已支持，但下载出错或内容缺失。"
+    },
+    "Nhập URL trang truyện để script nhận diện website.": {
+      "en": "Enter a book URL to identify the site.",
+      "zh": "请输入小说网址以识别网站。"
+    },
+    "{0} đã có rule: {1}": {
+      "en": "{0} already has a rule: {1}",
+      "zh": "{0} 已有规则：{1}"
+    },
+    "Nếu tải bị lỗi, hãy báo lỗi rule. Không cần yêu cầu thêm web.": {
+      "en": "If downloads fail, report a rule problem. You do not need to request the site.",
+      "zh": "如下载出错，请反馈规则问题，无需申请新增网站。"
+    },
+    "{0} đang chạy rule tùy chỉnh của bạn: {1}": {
+      "en": "{0} is using your custom rule: {1}",
+      "zh": "{0} 正在使用您的自定义规则：{1}"
+    },
+    "Hãy tắt rule tùy chỉnh trong Quản lý rule và thử lại trước khi gửi.": {
+      "en": "Turn off the custom rule in the rule manager and try again before sending this.",
+      "zh": "提交前请先在规则管理中停用自定义规则并重试。"
+    },
+    "{0} đã có rule ({1}) nhưng rule không nhận trang này": {
+      "en": "{0} has a rule ({1}), but it does not match this page",
+      "zh": "{0} 已有规则（{1}），但规则未匹配此页面"
+    },
+    "Hãy mở trang truyện hoặc trang chương. Nếu đang ở đúng trang, có thể website đã thay đổi: hãy báo lỗi rule.": {
+      "en": "Open a book or chapter page. If you are already on one, the site may have changed, so report a rule problem.",
+      "zh": "请打开小说页或章节页。如页面无误，可能是网站已改版，请反馈规则问题。"
+    },
+    "{0} đã có rule ({1}) ở bản mới": {
+      "en": "{0} has a rule ({1}) in a newer version",
+      "zh": "{0} 的规则（{1}）已在新版本中提供"
+    },
+    "Script bạn đang cài chưa có rule này. Hãy cập nhật script và thử lại trước khi gửi.": {
+      "en": "Your installed script does not include it. Update the script and try again before sending this.",
+      "zh": "当前安装的脚本尚无此规则。提交前请先更新脚本并重试。"
+    },
+    "Cập nhật script": {
+      "en": "Update the script",
+      "zh": "更新脚本"
+    },
+    "{0} chưa có rule riêng": {
+      "en": "{0} has no rule of its own",
+      "zh": "{0} 没有专用规则"
+    },
+    "Script đang dùng rule mẫu chung: {1}. Hãy yêu cầu thêm website mới.": {
+      "en": "The script is using a shared template: {1}. Request a new site.",
+      "zh": "脚本正在使用通用模板：{1}。请申请新增网站。"
+    },
+    "{0} chưa có rule": {
+      "en": "{0} has no rule",
+      "zh": "{0} 暂无规则"
+    },
+    "Hãy yêu cầu thêm website mới.": {
+      "en": "Request a new site.",
+      "zh": "请申请新增网站。"
+    },
+    "Website này chưa có rule để sửa. Hãy chọn \"Thêm website mới\", trừ khi script nhận diện nhầm.": {
+      "en": "This site has no rule to fix. Choose \"Add a site\" unless the detection is wrong.",
+      "zh": "该网站没有可修复的规则。除非识别有误，请选择“新增网站”。"
+    },
+    "Website này đã có rule. Hãy chọn \"Báo lỗi rule đã có\", trừ khi script nhận diện nhầm.": {
+      "en": "This site already has a rule. Choose \"Report a problem with an existing rule\" unless the detection is wrong.",
+      "zh": "该网站已有规则。除非识别有误，请选择“反馈已有规则的问题”。"
+    },
+    "Đã có issue về website này. Nếu trùng lỗi, hãy bình luận vào đó:": {
+      "en": "There are open issues about this site. If yours is the same, comment there:",
+      "zh": "已有关于该网站的 issue，如问题相同，请在其中留言："
+    },
+    "Lỗi bạn gặp *": {
+      "en": "Problem *",
+      "zh": "遇到的问题 *"
+    },
+    "Chọn lỗi": {
+      "en": "Choose a problem",
+      "zh": "请选择问题"
+    },
+    "Không lấy được danh sách chương": {
+      "en": "Chapter list does not load",
+      "zh": "无法获取章节列表"
+    },
+    "Danh sách chương bị thiếu hoặc sai thứ tự": {
+      "en": "Chapters are missing or out of order",
+      "zh": "章节缺失或顺序错误"
+    },
+    "Không tải được nội dung chương": {
+      "en": "Chapter text does not download",
+      "zh": "无法下载章节内容"
+    },
+    "Nội dung chương bị sai, lỗi font hoặc lẫn rác": {
+      "en": "Chapter text is wrong, garbled or contains junk",
+      "zh": "章节内容错误、乱码或含有杂质"
+    },
+    "Thiếu hoặc sai tên chương": {
+      "en": "Chapter titles are missing or wrong",
+      "zh": "章节标题缺失或错误"
+    },
+    "Sai tên truyện, tác giả, bìa hoặc tóm tắt": {
+      "en": "Title, author, cover or synopsis is wrong",
+      "zh": "书名、作者、封面或简介错误"
+    },
+    "Lỗi khác": {
+      "en": "Other problem",
+      "zh": "其他问题"
+    },
+    "URL chương bị lỗi hoặc chương bất kỳ": {
+      "en": "Broken chapter URL, or any chapter",
+      "zh": "出错章节或任意章节网址"
+    },
+    "URL chương mẫu *": {
+      "en": "Sample chapter URL *",
+      "zh": "示例章节网址 *"
+    },
+    "Mô tả thêm": {
+      "en": "More details",
+      "zh": "补充说明"
+    },
+    "Bạn đã làm gì, thấy gì. Có thể bỏ trống.": {
+      "en": "What you did and what happened. Optional.",
+      "zh": "您的操作和结果，可留空。"
+    },
+    "Cần đăng nhập": {
+      "en": "Login required",
+      "zh": "需要登录"
+    },
+    "Có chương VIP hoặc trả phí": {
+      "en": "Has VIP or paid chapters",
+      "zh": "有 VIP 或付费章节"
+    },
+    "Có Cloudflare hoặc captcha": {
+      "en": "Has Cloudflare or a captcha",
+      "zh": "有 Cloudflare 或验证码"
+    },
+    "Thông tin script tự thêm vào issue": {
+      "en": "Information the script adds to the issue",
+      "zh": "脚本自动添加到 issue 的信息"
+    },
+    "Tôi đã kiểm tra: nội dung không chứa cookie, token, mật khẩu hay dữ liệu đăng nhập.": {
+      "en": "I checked that this contains no cookies, tokens, passwords or login data.",
+      "zh": "我已确认内容不含 Cookie、令牌、密码或登录信息。"
+    },
+    "Hãy chọn lỗi bạn gặp.": {
+      "en": "Choose a problem.",
+      "zh": "请选择遇到的问题。"
+    },
+    "Hãy nhập đúng URL trang truyện.": {
+      "en": "Enter a valid book URL.",
+      "zh": "请输入有效的小说网址。"
+    },
+    "Đây là trang chủ. Hãy nhập URL của một truyện cụ thể.": {
+      "en": "This is the home page. Enter the URL of a specific book.",
+      "zh": "这是网站首页，请输入具体小说的网址。"
+    },
+    "URL chương không hợp lệ.": {
+      "en": "The chapter URL is not valid.",
+      "zh": "章节网址无效。"
+    },
+    "Hãy nhập URL của một chương mẫu.": {
+      "en": "Enter a sample chapter URL.",
+      "zh": "请输入示例章节网址。"
+    },
+    "URL chương phải khác URL trang truyện.": {
+      "en": "The chapter URL must differ from the book URL.",
+      "zh": "章节网址不能与小说网址相同。"
+    },
+    "Hãy mô tả lỗi bạn gặp.": {
+      "en": "Describe the problem.",
+      "zh": "请描述遇到的问题。"
+    },
+    "Hãy xác nhận nội dung không chứa dữ liệu nhạy cảm trước khi mở GitHub.": {
+      "en": "Confirm that there is no sensitive data before opening GitHub.",
+      "zh": "打开 GitHub 前，请确认内容不含敏感信息。"
+    },
+    "Nội dung quá dài nên đã rút gọn. Bản đầy đủ đã được copy, bạn có thể dán vào issue.": {
+      "en": "The draft was too long and was shortened. The full text is on your clipboard to paste into the issue.",
+      "zh": "内容过长，已精简。完整内容已复制，可粘贴到 issue 中。"
+    },
+    "Nội dung quá dài nên đã rút gọn phần log. Bạn có thể dán thêm log vào issue.": {
+      "en": "The draft was too long, so the log was shortened. You can paste more of it into the issue.",
+      "zh": "内容过长，日志已精简。您可以在 issue 中补充日志。"
+    },
+    "[ND] Không tải được danh sách hỗ trợ để nhận diện website:": {
+      "en": "[ND] Could not load the supported site list to identify the site:",
+      "zh": "[ND] 无法加载支持列表以识别网站："
+    }
+  },
+  "Quản lý tải xuống, console, lưu file": {
+    "Lỗi copy": {
+      "en": "Copy failed",
+      "zh": "复制失败"
+    },
+    "Trình Quản lý Tải xuống": {
+      "en": "Download manager",
+      "zh": "下载管理器"
+    },
+    "Đang tải & Đang chờ": {
+      "en": "Active and queued",
+      "zh": "下载中和等待中"
+    },
+    "Chưa có gì trong hàng đợi.": {
+      "en": "The queue is empty.",
+      "zh": "队列为空。"
+    },
+    "Lịch sử Tương tác": {
+      "en": "Download history",
+      "zh": "下载历史"
+    },
+    "Chưa có lịch sử.": {
+      "en": "No history yet.",
+      "zh": "暂无历史记录。"
+    },
+    "Hiện nút kéo thả trên web để mở nhanh UI tải hoặc Quản lý tải xuống.": {
+      "en": "Show a draggable button for the downloader and download manager.",
+      "zh": "显示可拖动的按钮，快速打开下载面板和下载管理器。"
+    },
+    "Tài liệu trong script": {
+      "en": "Documentation",
+      "zh": "使用文档"
+    },
+    "Mở hướng dẫn sử dụng hoặc changelog của phiên bản hiện tại.": {
+      "en": "View the guide or changes for this release.",
+      "zh": "查看使用说明或本版更新记录。"
+    },
+    "Mở Hướng dẫn": {
+      "en": "Open guide",
+      "zh": "打开指南"
+    },
+    "Mở Changelog": {
+      "en": "View changes",
+      "zh": "查看更新记录"
+    },
+    "Tải danh sách rule từ repo và tìm nhanh theo domain hoặc tên rule.": {
+      "en": "Search the rule list by domain or name.",
+      "zh": "从仓库加载规则，按域名或名称搜索。"
+    },
+    "Mở danh sách": {
+      "en": "View sites",
+      "zh": "查看列表"
+    },
+    "Kết nối dashboard local để chạy selector, rule và code debug trong môi trường userscript thật.": {
+      "en": "Connect to the local dashboard to test selectors, rules and scripts.",
+      "zh": "连接本地面板，测试选择器、规则和脚本。"
+    },
+    "Mở Debug Bridge": {
+      "en": "Open Debug Bridge",
+      "zh": "打开调试桥"
+    },
+    "Quản lý rule tùy chỉnh theo từng mục riêng, có tìm kiếm, template, kiểm tra cấu trúc và autosave draft.": {
+      "en": "Search, edit and validate rules with templates and automatic drafts.",
+      "zh": "搜索、编辑及检查自定义规则，支持模板与自动保存草稿。"
+    },
+    "Mở Rule Editor": {
+      "en": "Open rule editor",
+      "zh": "打开规则编辑器"
+    },
+    "Xóa lịch sử": {
+      "en": "Clear history",
+      "zh": "清空历史"
+    },
+    "Xóa": {
+      "en": "Delete",
+      "zh": "删除"
+    },
+    "Hoàn thành": {
+      "en": "Completed",
+      "zh": "已完成"
+    },
+    "Hoàn thành có lỗi": {
+      "en": "Completed with errors",
+      "zh": "已完成，有错误"
+    },
+    "Đã buộc lưu": {
+      "en": "Force saved",
+      "zh": "已强制保存"
+    },
+    "Thất bại": {
+      "en": "Failed",
+      "zh": "失败"
+    },
+    "Chờ tiếp tục": {
+      "en": "Ready to resume",
+      "zh": "等待继续"
+    },
+    "Kết thúc:": {
+      "en": "Finished:",
+      "zh": "结束："
+    },
+    "Cập nhật:": {
+      "en": "Updated:",
+      "zh": "更新："
+    },
+    "Trang:": {
+      "en": "Site:",
+      "zh": "网站："
+    },
+    "Trạng thái:": {
+      "en": "Status:",
+      "zh": "状态："
+    },
+    "Lỗi gần nhất:": {
+      "en": "Last error:",
+      "zh": "最近错误："
+    },
+    "Copy summary": {
+      "en": "Copy summary",
+      "zh": "复制摘要"
+    },
+    "Copy lỗi": {
+      "en": "Copy errors",
+      "zh": "复制错误"
+    },
+    "Chưa sẵn sàng": {
+      "en": "Not ready",
+      "zh": "未就绪"
+    },
+    "Không khả dụng": {
+      "en": "Unavailable",
+      "zh": "不可用"
+    },
+    "Không có data": {
+      "en": "No data",
+      "zh": "没有数据"
+    },
+    "Đã mở tab": {
+      "en": "Tab opened",
+      "zh": "已打开标签页"
+    },
+    "Chưa có log.": {
+      "en": "No logs yet.",
+      "zh": "暂无日志。"
+    },
+    "đang tắt": {
+      "en": "off",
+      "zh": "已关闭"
+    },
+    "Xóa task này khỏi Đang tải & Đang chờ?": {
+      "en": "Remove this download from the queue?",
+      "zh": "从队列中移除此任务？"
+    },
+    "Đã chọn thư mục.": {
+      "en": "Folder selected.",
+      "zh": "已选择目录。"
+    },
+    "Đã chọn thư mục và cấp quyền ghi.": {
+      "en": "Folder selected with write permission.",
+      "zh": "已选择目录并授予写入权限。"
+    },
+    "Đã chọn thư mục nhưng chưa cấp quyền ghi. File sẽ dùng Save As.": {
+      "en": "No write permission. Save As will be used.",
+      "zh": "未授予写入权限，将使用另存为。"
+    },
+    "Đã chọn thư mục (không thể kiểm tra quyền).": {
+      "en": "Folder selected. Could not check permissions.",
+      "zh": "已选择目录，无法检查权限。"
+    },
+    "Trình duyệt hiện không hỗ trợ chọn thư mục trực tiếp (File System Access API). Sẽ dùng download mặc định.": {
+      "en": "This browser does not support folder selection. Using the default download method.",
+      "zh": "浏览器不支持直接选择目录，将使用默认下载方式。"
+    },
+    "Đã hủy lưu tệp:": {
+      "en": "Cancelled saving:",
+      "zh": "已取消保存："
+    },
+    "Đã ghi đè tệp:": {
+      "en": "Overwrote:",
+      "zh": "已覆盖："
+    },
+    "Đã lưu tệp với tên mới:": {
+      "en": "Saved as:",
+      "zh": "已另存为："
+    },
+    "Đã lưu vào thư mục đã chọn:": {
+      "en": "Saved to:",
+      "zh": "已保存到："
+    },
+    "Chuyển sang chế độ tải xuống mặc định.": {
+      "en": "Using the default download method.",
+      "zh": "改用默认下载方式。"
+    },
+    "Mở hộp lưu của trình duyệt (Save As)...": {
+      "en": "Opening the browser save dialog…",
+      "zh": "正在打开浏览器保存对话框…"
+    },
+    "Đã lưu": {
+      "en": "Saved",
+      "zh": "已保存"
+    },
+    "Nhấp để xóa mục đã hoàn thành": {
+      "en": "Click to clear completed items",
+      "zh": "点击清除已完成的项目"
+    },
+    "Quá giờ": {
+      "en": "Timeout",
+      "zh": "超时"
+    },
+    "Bị hủy": {
+      "en": "Cancelled",
+      "zh": "已取消"
+    },
+    "{0}\n...({1} ký tự nữa)": {
+      "en": "{0}\n...({1} more characters)",
+      "zh": "{0}\n...（还有 {1} 个字符）"
+    },
+    "Sách: {0}": {
+      "en": "Book: {0}",
+      "zh": "书名：{0}"
+    },
+    "Trang: {0}": {
+      "en": "Site: {0}",
+      "zh": "网站：{0}"
+    },
+    "Định dạng: {0}": {
+      "en": "Format: {0}",
+      "zh": "格式：{0}"
+    },
+    "Trạng thái: {0}": {
+      "en": "Status: {0}",
+      "zh": "状态：{0}"
+    },
+    "Tiến độ: {0}/{1}": {
+      "en": "Progress: {0}/{1}",
+      "zh": "进度：{0}/{1}"
+    },
+    "Lỗi: {0}": {
+      "en": "Errors: {0}",
+      "zh": "错误：{0}"
+    },
+    "Bắt đầu: {0}": {
+      "en": "Started: {0}",
+      "zh": "开始：{0}"
+    },
+    "Kết thúc: {0}": {
+      "en": "Finished: {0}",
+      "zh": "结束：{0}"
+    },
+    "Không có lỗi chương.": {
+      "en": "No chapter errors.",
+      "zh": "没有章节错误。"
+    },
+    "Thời gian: {0}": {
+      "en": "Time: {0}",
+      "zh": "时间：{0}"
+    },
+    "Loại: {0}": {
+      "en": "Type: {0}",
+      "zh": "类型：{0}"
+    },
+    "Tiêu đề: {0}": {
+      "en": "Title: {0}",
+      "zh": "标题：{0}"
+    },
+    "[ND] Không thể cập nhật heartbeat trong Download Manager:": {
+      "en": "[ND] Could not update the Download Manager heartbeat:",
+      "zh": "[ND] 无法更新下载管理器心跳："
+    },
+    "[ND] Lỗi thao tác download manager:": {
+      "en": "[ND] Download manager action failed:",
+      "zh": "[ND] 下载管理器操作出错："
+    },
+    "[ND] Không thể render Download Manager:": {
+      "en": "[ND] Could not render the Download Manager:",
+      "zh": "[ND] 无法显示下载管理器："
+    },
+    "IndexedDB không khả dụng.": {
+      "en": "IndexedDB is unavailable.",
+      "zh": "IndexedDB 不可用。"
+    },
+    "requestPermission lỗi (có thể không cần thiết):": {
+      "en": "requestPermission error (it may not be needed):",
+      "zh": "requestPermission 出错（可能无需处理）："
+    },
+    "Đã lưu cho link này.": {
+      "en": "Saved for this URL.",
+      "zh": "已为此链接保存。"
+    },
+    "Không thể lưu ghi nhớ.": {
+      "en": "Could not save the preference.",
+      "zh": "无法保存设置。"
+    },
+    "Không thể lưu vì thiếu khóa lưu trữ.": {
+      "en": "Could not save because the storage key is missing.",
+      "zh": "缺少存储键，无法保存。"
+    },
+    "Không được cấp quyền ghi vào thư mục.": {
+      "en": "Write access to the folder was not granted.",
+      "zh": "未获得目录写入权限。"
+    },
+    "Lỗi khi ghi bằng File System API, chuyển sang saveAs": {
+      "en": "File System API write failed, switching to saveAs",
+      "zh": "File System API 写入出错，改用 saveAs"
+    },
+    "[ND] Thiếu URL cần tải.": {
+      "en": "[ND] Missing download URL.",
+      "zh": "[ND] 缺少下载网址。"
+    },
+    "Debug Bridge": {
+      "en": "Debug Bridge",
+      "zh": "调试桥"
+    },
+    "Rule Editor": {
+      "en": "Rule Editor",
+      "zh": "规则编辑器"
+    }
+  },
+  "Rule Editor": {
+    "Quản lý quy tắc tùy chỉnh": {
+      "en": "Custom rule manager",
+      "zh": "自定义规则管理"
+    },
+    "Bật hoặc tắt toàn màn hình": {
+      "en": "Toggle fullscreen",
+      "zh": "切换全屏"
+    },
+    "Toàn màn hình": {
+      "en": "Fullscreen",
+      "zh": "全屏"
+    },
+    "Thu nhỏ": {
+      "en": "Restore",
+      "zh": "还原"
+    },
+    "Thu gọn danh sách rule": {
+      "en": "Collapse rules",
+      "zh": "收起规则列表"
+    },
+    "Mở danh sách rule": {
+      "en": "Expand rules",
+      "zh": "展开规则列表"
+    },
+    "Thu gọn công cụ": {
+      "en": "Collapse tools",
+      "zh": "收起工具"
+    },
+    "Mở công cụ": {
+      "en": "Expand tools",
+      "zh": "展开工具"
+    },
+    "Công cụ": {
+      "en": "Tools",
+      "zh": "工具"
+    },
+    "Tạo rule": {
+      "en": "New rule",
+      "zh": "新建规则"
+    },
+    "Tìm rule tự tạo...": {
+      "en": "Search custom rules…",
+      "zh": "搜索自定义规则…"
+    },
+    "Chưa có rule nào.": {
+      "en": "No rules yet.",
+      "zh": "暂无规则。"
+    },
+    "Rule đang bật sẽ được gom vào": {
+      "en": "Enabled rules are saved in",
+      "zh": "已启用的规则将合并到"
+    },
+    "khi bấm": {
+      "en": "when you click",
+      "zh": "，请点击"
+    },
+    "Áp dụng": {
+      "en": "Apply",
+      "zh": "应用"
+    },
+    "Chưa kiểm tra": {
+      "en": "Unchecked",
+      "zh": "未检查"
+    },
+    "Tạo rule đầu tiên": {
+      "en": "Create the first rule",
+      "zh": "创建首条规则"
+    },
+    "Chưa có rule. Tạo rule mới hoặc import rule cũ.": {
+      "en": "Create a rule or import existing rules.",
+      "zh": "请新建或导入规则。"
+    },
+    "Chưa kiểm tra.": {
+      "en": "Not checked yet.",
+      "zh": "尚未检查。"
+    },
+    "Tên rule": {
+      "en": "Rule name",
+      "zh": "规则名称"
+    },
+    "Code rule": {
+      "en": "Rule code",
+      "zh": "规则代码"
+    },
+    "Tìm trong rule": {
+      "en": "Find in rule",
+      "zh": "在规则中查找"
+    },
+    "Kết quả trước": {
+      "en": "Previous match",
+      "zh": "上一个"
+    },
+    "Kết quả sau": {
+      "en": "Next match",
+      "zh": "下一个"
+    },
+    "Chèn nhanh": {
+      "en": "Snippets",
+      "zh": "快速插入"
+    },
+    "Rule gốc": {
+      "en": "Built-in rules",
+      "zh": "内置规则"
+    },
+    "Tìm rule gốc...": {
+      "en": "Search built-in rules…",
+      "zh": "搜索内置规则…"
+    },
+    "Không tìm thấy rule gốc.": {
+      "en": "No built-in rules found.",
+      "zh": "未找到内置规则。"
+    },
+    "Export JSON": {
+      "en": "Export JSON",
+      "zh": "导出 JSON"
+    },
+    "Import JSON": {
+      "en": "Import JSON",
+      "zh": "导入 JSON"
+    },
+    "Autosave lưu draft riêng.": {
+      "en": "Drafts are saved separately.",
+      "zh": "草稿会单独保存。点击"
+    },
+    "mới ghi lại Quy tắc tùy chỉnh để lần reload sau rule được nạp.": {
+      "en": "saves the rules for the next page load.",
+      "zh": "后，规则将在下次加载页面时生效。"
+    },
+    "Đang lưu...": {
+      "en": "Saving…",
+      "zh": "正在保存…"
+    },
+    "Đã kiểm tra": {
+      "en": "Checked",
+      "zh": "已检查"
+    },
+    "Đã format": {
+      "en": "Formatted",
+      "zh": "已格式化"
+    },
+    "Đã copy JSON": {
+      "en": "Copied JSON",
+      "zh": "已复制 JSON"
+    },
+    "Thay code hiện tại bằng template này?": {
+      "en": "Replace the current code with this template?",
+      "zh": "用此模板替换当前代码？"
+    },
+    "Đã áp dụng Quy tắc tùy chỉnh. Reload trang nếu muốn rule mới nhận ngay từ đầu.": {
+      "en": "Rules applied. Reload the page to use them from the start.",
+      "zh": "已应用规则。刷新页面后新规则将从头生效。"
+    },
+    "Dán JSON đã export từ Rule Editor:": {
+      "en": "Paste JSON exported from the rule editor:",
+      "zh": "粘贴从规则编辑器导出的 JSON："
+    },
+    "JSON không có rules.": {
+      "en": "No rules in JSON.",
+      "zh": "JSON 中没有规则。"
+    },
+    "Xóa rule \"{0}\"?": {
+      "en": "Delete rule \"{0}\"?",
+      "zh": "删除规则“{0}”？"
+    },
+    "Chưa áp dụng vì có rule lỗi:": {
+      "en": "Fix rule errors before applying:",
+      "zh": "请先修复以下规则错误："
+    },
+    "Import lỗi:": {
+      "en": "Import failed:",
+      "zh": "导入失败："
+    },
+    "Dòng": {
+      "en": "Line",
+      "zh": "行"
+    },
+    "Cảnh báo:": {
+      "en": "Warnings:",
+      "zh": "警告："
+    },
+    "Code đang trống.": {
+      "en": "Code is empty.",
+      "zh": "代码为空。"
+    },
+    "OK cú pháp, nhưng chưa nhận diện được rule.": {
+      "en": "Valid syntax, but no rule detected.",
+      "zh": "语法正确，但未识别到规则。"
+    },
+    "Không thấy rule object trả về hoặc Rule.special.push(...).": {
+      "en": "No rule returned or registered with Rule.special.push(...).",
+      "zh": "未返回规则对象或调用 Rule.special.push(...)。"
+    },
+    "Không tên": {
+      "en": "Untitled",
+      "zh": "未命名"
+    },
+    "Lấy trang thông tin truyện nếu trang hiện tại là trang chương hoặc trang trung gian.": {
+      "en": "Get book info from a chapter or intermediate page.",
+      "zh": "从章节页或中间页获取书籍信息。"
+    },
+    "Các field cơ bản để lấy tên truyện, tác giả, tóm tắt và bìa.": {
+      "en": "Basic fields for the title, author, synopsis and cover.",
+      "zh": "获取书名、作者、简介与封面的基本字段。"
+    },
+    "Dùng khi link bìa cần xử lý bằng JS thay vì selector đơn giản.": {
+      "en": "Process the cover URL in JavaScript.",
+      "zh": "用 JavaScript 处理封面网址。"
+    },
+    "Tự lấy danh sách chương từ selector link chương.": {
+      "en": "Get chapters with a link selector.",
+      "zh": "通过链接选择器获取目录。"
+    },
+    "Tải nội dung một chương bằng helper requestDoc.": {
+      "en": "Load a chapter with requestDoc.",
+      "zh": "使用 requestDoc 获取章节内容。"
+    },
+    "Kiểm tra nội dung chương đủ hợp lệ trước khi đánh dấu tải xong.": {
+      "en": "Validate a chapter before marking it complete.",
+      "zh": "标记下载完成前检查章节内容。"
+    },
+    "Hook chạy sau khi tải xong toàn bộ chương.": {
+      "en": "Run after all chapters finish downloading.",
+      "zh": "所有章节下载完成后执行。"
+    },
+    "Rule mới": {
+      "en": "New rule",
+      "zh": "新规则"
+    },
+    "Rule cũ từ Quy tắc tùy chỉnh": {
+      "en": "Old rule from Custom rules",
+      "zh": "来自自定义规则的旧规则"
+    },
+    "Được import tự động từ Config.customize cũ.": {
+      "en": "Imported automatically from the old Config.customize.",
+      "zh": "从旧版 Config.customize 自动导入。"
+    },
+    "Helper stub trong validate không gọi network.": {
+      "en": "Helper stubs do not make network calls during validation.",
+      "zh": "检查规则时，helper 桩函数不会发起网络请求。"
+    },
+    "Rule #{0} thiếu siteName.": {
+      "en": "Rule #{0} has no siteName.",
+      "zh": "规则 #{0} 缺少 siteName。"
+    },
+    "Rule #{0} thiếu url/chapterUrl/filter.": {
+      "en": "Rule #{0} has no url/chapterUrl/filter.",
+      "zh": "规则 #{0} 缺少 url/chapterUrl/filter。"
+    }
+  },
+  "Debug Bridge": {
+    "Chạy server local bằng": {
+      "en": "Run the local server with",
+      "zh": "使用以下命令启动本地服务器："
+    },
+    "Luôn tự kết nối server debug": {
+      "en": "Always connect to the debug server",
+      "zh": "始终自动连接调试服务器"
+    },
+    "Tin tưởng tất cả code JS chạy qua bridge": {
+      "en": "Trust all JavaScript sent through the bridge",
+      "zh": "信任通过调试桥运行的所有 JS 代码"
+    },
+    "...({0} item nữa)": {
+      "en": "...({0} more items)",
+      "zh": "...（还有 {0} 项）"
+    },
+    "Rule inject #{0} không phải object": {
+      "en": "Injected rule #{0} is not an object",
+      "zh": "注入的规则 #{0} 不是对象"
+    },
+    "Debug Bridge đang chạy eval JS trên {0}": {
+      "en": "Debug Bridge is running JavaScript on {0}",
+      "zh": "调试桥正在 {0} 上执行 JS"
+    },
+    "[ND Debug Bridge] Không hiển thị được thông báo eval:": {
+      "en": "[ND Debug Bridge] Could not show the eval notice:",
+      "zh": "[ND Debug Bridge] 无法显示执行代码的通知："
+    },
+    "Yêu cầu chạy code Debug Bridge": {
+      "en": "Debug Bridge wants to run code",
+      "zh": "调试桥请求运行代码"
+    },
+    "Lệnh:": {
+      "en": "Command:",
+      "zh": "命令："
+    },
+    "Từ chối": {
+      "en": "Deny",
+      "zh": "拒绝"
+    },
+    "Tin tưởng trang này trong session": {
+      "en": "Trust this site for the session",
+      "zh": "本次会话信任此网站"
+    },
+    "Cho phép lần này": {
+      "en": "Allow once",
+      "zh": "允许一次"
+    },
+    "Code có thể đọc hoặc thay đổi dữ liệu của trang và userscript. Chỉ tiếp tục nếu bạn nhận ra lệnh này.": {
+      "en": "This code can read or change data on the page and in the userscript. Continue only if you recognize the command.",
+      "zh": "代码可以读取或更改页面和脚本的数据。仅在你认得此命令时继续。"
+    },
+    "(không có nội dung code)": {
+      "en": "(no code)",
+      "zh": "（没有代码内容）"
+    },
+    "(trống)": {
+      "en": "(empty)",
+      "zh": "（空）"
+    },
+    "User từ chối chạy {0} qua Debug Bridge.": {
+      "en": "The user refused to run {0} through Debug Bridge.",
+      "zh": "用户拒绝通过调试桥运行 {0}。"
+    },
+    "Bật tin tưởng code từ Debug Bridge": {
+      "en": "Trust code from Debug Bridge",
+      "zh": "信任来自调试桥的代码"
+    },
+    "Cài đặt tin tưởng toàn cục": {
+      "en": "Global trust setting",
+      "zh": "全局信任设置"
+    },
+    "Sau khi bật, mọi eval JS và code inject rule từ bridge sẽ chạy mà không hỏi lại trên tất cả website. Chỉ bật khi server local và token debug hoàn toàn do bạn kiểm soát.": {
+      "en": "JavaScript and injected rules from the bridge will run on every site without asking. Turn this on only if you fully control the local server and debug token.",
+      "zh": "开启后，调试桥发来的 JS 和注入规则将在所有网站上直接运行，不再询问。仅在本地服务器和调试令牌完全由你控制时开启。"
+    },
+    "Bỏ xác nhận cho mọi code JavaScript nhận qua Debug Bridge.": {
+      "en": "Skip confirmation for all JavaScript received through Debug Bridge.",
+      "zh": "通过调试桥收到的所有 JavaScript 代码均不再确认。"
+    },
+    "Bật tin tưởng": {
+      "en": "Turn on trust",
+      "zh": "开启信任"
+    },
+    "Thiếu URL": {
+      "en": "Missing URL",
+      "zh": "缺少网址"
+    },
+    "Browser chặn mở tab mới. Dùng browser.openUrl với newTab=false để chuyển tab hiện tại.": {
+      "en": "The browser blocked the new tab. Use browser.openUrl with newTab=false to reuse the current tab.",
+      "zh": "浏览器阻止打开新标签页。请使用 browser.openUrl 并设置 newTab=false，在当前标签页中打开。"
+    },
+    "Code không trả về rule nào.": {
+      "en": "The code did not return any rules.",
+      "zh": "代码未返回任何规则。"
+    },
+    "Không có Rule.special trong runtime.": {
+      "en": "Rule.special is missing from the runtime.",
+      "zh": "运行环境中没有 Rule.special。"
+    },
+    "Thiếu selector": {
+      "en": "Missing selector",
+      "zh": "缺少选择器"
+    },
+    "Rule hiện tại không có getChapters": {
+      "en": "The current rule has no getChapters",
+      "zh": "当前规则没有 getChapters"
+    },
+    "Không có chương index {0}": {
+      "en": "No chapter at index {0}",
+      "zh": "没有索引为 {0} 的章节"
+    },
+    "Rule hiện tại không có deal": {
+      "en": "The current rule has no deal",
+      "zh": "当前规则没有 deal"
+    },
+    "Không có helpers.requestText": {
+      "en": "helpers.requestText is missing",
+      "zh": "没有 helpers.requestText"
+    },
+    "Thiếu code": {
+      "en": "Missing code",
+      "zh": "缺少代码"
+    },
+    "Command không hỗ trợ: {0}": {
+      "en": "Unsupported command: {0}",
+      "zh": "不支持的命令：{0}"
+    },
+    "Tự nạp bridge và thử kết nối lại khi mở hoặc reload trang. Tắt tùy chọn này để chỉ kết nối thủ công.": {
+      "en": "Load the bridge and reconnect whenever a page opens or reloads. Turn off to connect manually only.",
+      "zh": "打开或刷新页面时自动加载调试桥并尝试重连。关闭后仅可手动连接。"
+    },
+    "Bỏ bước xác nhận cho eval JS và inject rule. Chỉ bật khi server local và token hoàn toàn do bạn kiểm soát.": {
+      "en": "Skip confirmation for eval JS and rule injection. Turn on only if you fully control the local server and token.",
+      "zh": "运行 JS 和注入规则时不再确认。仅在本地服务器和令牌完全由你控制时开启。"
+    },
+    "Kết nối": {
+      "en": "Connect",
+      "zh": "连接"
+    },
+    "Ngắt": {
+      "en": "Disconnect",
+      "zh": "断开"
+    },
+    "Mở dashboard": {
+      "en": "Open dashboard",
+      "zh": "打开控制面板"
+    },
+    "Token mới": {
+      "en": "New token",
+      "zh": "新令牌"
+    },
+    ", mở dashboard rồi dùng cùng token. Command debug sẽ chạy trong môi trường userscript thật của trang hiện tại.": {
+      "en": ", then open the dashboard and use the same token. Debug commands run in this page's real userscript environment.",
+      "zh": "，然后打开控制面板并使用相同的令牌。调试命令会在当前页面的真实脚本环境中运行。"
+    },
+    "Chưa kết nối": {
+      "en": "Not connected",
+      "zh": "未连接"
+    },
+    "Đang kết nối...": {
+      "en": "Connecting…",
+      "zh": "正在连接…"
+    },
+    "Đã kết nối": {
+      "en": "Connected",
+      "zh": "已连接"
+    },
+    "Mất kết nối, sẽ thử lại...": {
+      "en": "Connection lost, retrying…",
+      "zh": "连接已断开，正在重试…"
+    },
+    "Đã ngắt kết nối": {
+      "en": "Disconnected",
+      "zh": "已断开连接"
+    },
+    "Không kết nối được server local": {
+      "en": "Could not connect to the local server",
+      "zh": "无法连接本地服务器"
+    },
+    "Token": {
+      "en": "Token",
+      "zh": "令牌"
+    },
+    "Copy token": {
+      "en": "Copy token",
+      "zh": "复制令牌"
+    },
+    "WebSocket URL": {
+      "en": "WebSocket URL",
+      "zh": "WebSocket 网址"
+    }
+  },
+  "File xuất ra": {
+    "Tạo bởi {0} v{1} ({2}) | {3} | Nguồn: {4}": {
+      "en": "Created by {0} v{1} ({2}) | {3} | Source: {4}",
+      "zh": "由 {0} v{1} ({2}) 制作 | {3} | 来源：{4}"
+    },
+    "Tên sách: {0}": {
+      "en": "Title: {0}",
+      "zh": "书名：{0}"
+    },
+    "Tác giả: {0}": {
+      "en": "Author: {0}",
+      "zh": "作者：{0}"
+    },
+    "Giới thiệu: {0}": {
+      "en": "Synopsis: {0}",
+      "zh": "简介：{0}"
+    },
+    "Lưu ý trước khi đọc: Cuốn sách này được sản xuất bởi user script NovelDownloader": {
+      "en": "Note: this book was produced by the NovelDownloader user script",
+      "zh": "阅读前请注意：本书由用户脚本 NovelDownloader 制作"
+    },
+    "User script được bổ sung và nâng cấp bởi QB.": {
+      "en": "The user script is extended and maintained by QB.",
+      "zh": "用户脚本由 QB 补充和升级。"
+    },
+    "Địa chỉ nguồn: {0}": {
+      "en": "Source URL: {0}",
+      "zh": "来源网址：{0}"
+    },
+    "Giới thiệu": {
+      "en": "Synopsis",
+      "zh": "简介"
+    },
+    "Mục lục": {
+      "en": "Contents",
+      "zh": "目录"
+    },
+    "Bìa": {
+      "en": "Cover",
+      "zh": "封面"
+    }
+  },
+  "Lỗi và log chung": {
+    "Chưa đặt tên": {
+      "en": "Untitled",
+      "zh": "未命名"
+    },
+    "Không thể tải danh sách hỗ trợ.": {
+      "en": "Could not load the supported sites.",
+      "zh": "无法加载支持网站列表。"
+    },
+    "Tải danh sách hỗ trợ quá thời gian chờ.": {
+      "en": "Loading the supported sites timed out.",
+      "zh": "加载支持网站列表超时。"
+    },
+    "Đã hủy nhập mã xác minh.": {
+      "en": "Verification code entry cancelled.",
+      "zh": "已取消输入验证码。"
+    },
+    "Đã hủy mở cửa sổ xác minh.": {
+      "en": "Verification window cancelled.",
+      "zh": "已取消打开验证窗口。"
+    },
+    "Chưa có tên sách": {
+      "en": "Untitled book",
+      "zh": "未知书名"
+    },
+    "Debug Bridge server trả HTTP {0}": {
+      "en": "Debug Bridge server returned HTTP {0}",
+      "zh": "调试桥服务器返回 HTTP {0}"
+    },
+    "Không tải được Debug Bridge client từ server local.": {
+      "en": "Could not load the Debug Bridge client from the local server.",
+      "zh": "无法从本地服务器加载调试桥客户端。"
+    },
+    "Timeout khi tải Debug Bridge client từ server local.": {
+      "en": "Loading the Debug Bridge client from the local server timed out.",
+      "zh": "从本地服务器加载调试桥客户端超时。"
+    },
+    "Debug Bridge client không export đúng API.": {
+      "en": "The Debug Bridge client does not export the expected API.",
+      "zh": "调试桥客户端导出的 API 不正确。"
+    },
+    "Không mở được Debug Bridge.\n\nChạy server trước:\nnode tools/nd-debug-bridge/server.js\n\nChi tiết: {0}": {
+      "en": "Could not open Debug Bridge.\n\nStart the server first:\nnode tools/nd-debug-bridge/server.js\n\nDetails: {0}",
+      "zh": "无法打开调试桥。\n\n请先启动服务器：\nnode tools/nd-debug-bridge/server.js\n\n详情：{0}"
+    },
+    "[ND] Không auto-load được Debug Bridge:": {
+      "en": "[ND] Could not auto-load Debug Bridge:",
+      "zh": "[ND] 无法自动加载调试桥："
+    },
+    "{0} trả HTTP {1}": {
+      "en": "{0} returned HTTP {1}",
+      "zh": "{0} 返回 HTTP {1}"
+    },
+    "Không tải được {0}": {
+      "en": "Could not load {0}",
+      "zh": "无法加载 {0}"
+    },
+    "Timeout khi tải {0}": {
+      "en": "Timed out loading {0}",
+      "zh": "加载 {0} 超时"
+    },
+    "{0} không export đúng API.": {
+      "en": "{0} does not export the expected API.",
+      "zh": "{0} 导出的 API 不正确。"
+    },
+    "Không tải được Rule Editor.": {
+      "en": "Could not load Rule Editor.",
+      "zh": "无法加载规则编辑器。"
+    },
+    "Rule Editor không export đúng API.": {
+      "en": "Rule Editor does not export the expected API.",
+      "zh": "规则编辑器导出的 API 不正确。"
+    },
+    "[ND] Đã áp dụng {0}/{1} rule tùy chỉnh từ Rule Editor.": {
+      "en": "[ND] Applied {0}/{1} custom rules from Rule Editor.",
+      "zh": "[ND] 已从规则编辑器应用 {0}/{1} 条自定义规则。"
+    },
+    "Không mở được Rule Editor.\n\nNếu muốn test bằng server local, chạy:\nnode tools/nd-debug-bridge/server.js\n\nChi tiết: {0}": {
+      "en": "Could not open Rule Editor.\n\nTo test with the local server, run:\nnode tools/nd-debug-bridge/server.js\n\nDetails: {0}",
+      "zh": "无法打开规则编辑器。\n\n如需使用本地服务器测试，请运行：\nnode tools/nd-debug-bridge/server.js\n\n详情：{0}"
+    },
+    "[Model Client] Gửi HTML (dài {0} chars) đến API (dùng GM_xmlhttpRequest)...": {
+      "en": "[Model Client] Sending HTML ({0} chars) to the API (via GM_xmlhttpRequest)...",
+      "zh": "[Model Client] 正在向 API 发送 HTML（{0} 个字符，使用 GM_xmlhttpRequest）..."
+    },
+    "[Model Client] Nhận thành công HTML đã xử lý.": {
+      "en": "[Model Client] Received the processed HTML.",
+      "zh": "[Model Client] 已收到处理后的 HTML。"
+    },
+    "[Model Client] Lỗi: API không trả về \"processed_html\". Response:": {
+      "en": "[Model Client] Error: the API did not return \"processed_html\". Response:",
+      "zh": "[Model Client] 错误：API 未返回 \"processed_html\"。响应："
+    },
+    "[Model Client] Lỗi parse JSON response:": {
+      "en": "[Model Client] Could not parse the JSON response:",
+      "zh": "[Model Client] 解析 JSON 响应出错："
+    },
+    "[Model Client] Lỗi API:": {
+      "en": "[Model Client] API error:",
+      "zh": "[Model Client] API 错误："
+    },
+    "[Model Client] Lỗi GM_xmlhttpRequest (onerror):": {
+      "en": "[Model Client] GM_xmlhttpRequest error (onerror):",
+      "zh": "[Model Client] GM_xmlhttpRequest 出错 (onerror)："
+    },
+    "[Model Client] Lỗi GM_xmlhttpRequest: Request timed out.": {
+      "en": "[Model Client] GM_xmlhttpRequest error: request timed out.",
+      "zh": "[Model Client] GM_xmlhttpRequest 出错：请求超时。"
+    },
+    "[Model Client] Lỗi nghiêm trọng khi gọi GM_xmlhttpRequest:": {
+      "en": "[Model Client] Fatal error calling GM_xmlhttpRequest:",
+      "zh": "[Model Client] 调用 GM_xmlhttpRequest 时发生严重错误："
+    },
+    "[Model Client] Bắt đầu xử lý Model cho chương {0} (Gửi HTML đến server)...": {
+      "en": "[Model Client] Processing chapter {0} with the model (sending HTML to the server)...",
+      "zh": "[Model Client] 开始用模型处理章节 {0}（正在向服务器发送 HTML）..."
+    },
+    "[Model Client] Nguồn {0} chưa cần xử lý model. Đang trả về...": {
+      "en": "[Model Client] Source {0} does not need the model. Returning as is...",
+      "zh": "[Model Client] 来源 {0} 无需模型处理，直接返回..."
+    },
+    "[Model Client] Xử lý thất bại sau {0}s do lỗi API. Trả về HTML gốc.": {
+      "en": "[Model Client] Failed after {0}s because of an API error. Returning the original HTML.",
+      "zh": "[Model Client] API 出错，{0} 秒后处理失败，返回原始 HTML。"
+    },
+    "[Model Client] Hoàn tất xử lý phía server sau {0}s.": {
+      "en": "[Model Client] Server processing finished in {0}s.",
+      "zh": "[Model Client] 服务器处理完成，用时 {0} 秒。"
+    },
+    "Không tải được OCR script: {0}": {
+      "en": "Could not load the OCR script: {0}",
+      "zh": "无法加载 OCR 脚本：{0}"
+    },
+    "[ND OCR] Script tag load lỗi, thử GM_xmlhttpRequest:": {
+      "en": "[ND OCR] Script tag failed to load, trying GM_xmlhttpRequest:",
+      "zh": "[ND OCR] script 标签加载失败，改用 GM_xmlhttpRequest："
+    },
+    "Không tải được {0}: HTTP {1}": {
+      "en": "Could not load {0}: HTTP {1}",
+      "zh": "无法加载 {0}：HTTP {1}"
+    },
+    "OCR script đã tải nhưng chưa expose global: {0}": {
+      "en": "The OCR script loaded but did not expose the global: {0}",
+      "zh": "OCR 脚本已加载，但未提供全局变量：{0}"
+    },
+    "[ND OCR] GM_getValue lỗi:": {
+      "en": "[ND OCR] GM_getValue error:",
+      "zh": "[ND OCR] GM_getValue 出错："
+    },
+    "[ND OCR] GM_setValue lỗi:": {
+      "en": "[ND OCR] GM_setValue error:",
+      "zh": "[ND OCR] GM_setValue 出错："
+    },
+    "HTTP {0} khi tải {1}": {
+      "en": "HTTP {0} while loading {1}",
+      "zh": "加载 {1} 时返回 HTTP {0}"
+    },
+    "TM Extension Helper chưa được phát hiện.": {
+      "en": "TM Extension Helper was not detected.",
+      "zh": "未检测到 TM Extension Helper。"
+    },
+    "TM Extension OCR lỗi không rõ.": {
+      "en": "Unknown TM Extension OCR error.",
+      "zh": "TM Extension OCR 未知错误。"
+    },
+    "[ND OCR] Direct extension OCR lỗi, thử content-script bridge:": {
+      "en": "[ND OCR] Direct extension OCR failed, trying the content script bridge:",
+      "zh": "[ND OCR] 直接调用扩展 OCR 失败，改用 content script 桥接："
+    },
+    "[ND OCR] Loaded ORT WASM từ TM cache.": {
+      "en": "[ND OCR] Loaded ORT WASM from the TM cache.",
+      "zh": "[ND OCR] 已从 TM 缓存加载 ORT WASM。"
+    },
+    "[ND OCR] ORT WASM cache lỗi, tải lại:": {
+      "en": "[ND OCR] ORT WASM cache error, downloading again:",
+      "zh": "[ND OCR] ORT WASM 缓存出错，重新下载："
+    },
+    "[ND OCR] Tải ORT WASM:": {
+      "en": "[ND OCR] Downloading ORT WASM:",
+      "zh": "[ND OCR] 正在下载 ORT WASM："
+    },
+    "[ND OCR] Tải ORT WASM lỗi:": {
+      "en": "[ND OCR] ORT WASM download error:",
+      "zh": "[ND OCR] 下载 ORT WASM 出错："
+    },
+    "Không tải được ORT WASM cho OCR.": {
+      "en": "Could not load ORT WASM for OCR.",
+      "zh": "无法加载 OCR 所需的 ORT WASM。"
+    },
+    "[ND OCR] Đã load model PaddleOCR từ TM cache.": {
+      "en": "[ND OCR] Loaded the PaddleOCR model from the TM cache.",
+      "zh": "[ND OCR] 已从 TM 缓存加载 PaddleOCR 模型。"
+    },
+    "[ND OCR] Tải PaddleOCR model zip:": {
+      "en": "[ND OCR] Downloading the PaddleOCR model zip:",
+      "zh": "[ND OCR] 正在下载 PaddleOCR 模型压缩包："
+    },
+    "[ND OCR] Tải/giải nén model lỗi:": {
+      "en": "[ND OCR] Could not download or unpack the model:",
+      "zh": "[ND OCR] 下载或解压模型出错："
+    },
+    "Không tải được PaddleOCR model.": {
+      "en": "Could not load the PaddleOCR model.",
+      "zh": "无法加载 PaddleOCR 模型。"
+    },
+    "PaddleOCR model zip thiếu file cần thiết.": {
+      "en": "The PaddleOCR model zip is missing required files.",
+      "zh": "PaddleOCR 模型压缩包缺少必要文件。"
+    },
+    "Dictionary PaddleOCR không có trong cache.": {
+      "en": "The PaddleOCR dictionary is not in the cache.",
+      "zh": "缓存中没有 PaddleOCR 字典。"
+    },
+    "OCR runtime chưa sẵn sàng.": {
+      "en": "The OCR runtime is not ready.",
+      "zh": "OCR 运行环境未就绪。"
+    },
+    "[ND OCR] PaddleOCR engine sẵn sàng.": {
+      "en": "[ND OCR] PaddleOCR engine ready.",
+      "zh": "[ND OCR] PaddleOCR 引擎已就绪。"
+    },
+    "[ND OCR] Extension OCR lỗi, fallback local WASM:": {
+      "en": "[ND OCR] Extension OCR failed, falling back to local WASM:",
+      "zh": "[ND OCR] 扩展 OCR 失败，改用本地 WASM："
+    },
+    "OCR engine không tương thích.": {
+      "en": "Incompatible OCR engine.",
+      "zh": "OCR 引擎不兼容。"
+    },
+    "[ND OCR] Batch OCR lỗi, fallback từng chữ:": {
+      "en": "[ND OCR] Batch OCR failed, falling back to single characters:",
+      "zh": "[ND OCR] 批量 OCR 失败，改为逐字识别："
+    },
+    "[ND OCR] OCR từng chữ lỗi:": {
+      "en": "[ND OCR] Single-character OCR failed:",
+      "zh": "[ND OCR] 逐字 OCR 出错："
+    },
+    "[ND OCR] Kiểm tra font JJWXC lỗi:": {
+      "en": "[ND OCR] JJWXC font check failed:",
+      "zh": "[ND OCR] 检查晋江字体出错："
+    },
+    "Danh sách chương ({0})": {
+      "en": "Chapters ({0})",
+      "zh": "章节列表（{0}）"
+    },
+    "Thiếu code rule": {
+      "en": "Missing rule code",
+      "zh": "缺少规则代码"
+    },
+    "[ND] Đã nạp {0} rule tùy chỉnh từ UI (ưu tiên trước rule gốc).": {
+      "en": "[ND] Loaded {0} custom rules from the UI (they take priority over built-in rules).",
+      "zh": "[ND] 已从界面加载 {0} 条自定义规则（优先于内置规则）。"
+    },
+    "[ND] Lỗi khi nạp Quy tắc tùy chỉnh:": {
+      "en": "[ND] Could not load the custom rules:",
+      "zh": "[ND] 加载自定义规则出错："
+    },
+    "[fetchPageContent] Đang thử tải URL: {0}": {
+      "en": "[fetchPageContent] Trying URL: {0}",
+      "zh": "[fetchPageContent] 正在尝试加载网址：{0}"
+    },
+    "[fetchPageContent] Tải qua XHR thành công.": {
+      "en": "[fetchPageContent] Loaded with XHR.",
+      "zh": "[fetchPageContent] 通过 XHR 加载成功。"
+    },
+    "[fetchPageContent] XHR gặp Cloudflare.": {
+      "en": "[fetchPageContent] XHR hit Cloudflare.",
+      "zh": "[fetchPageContent] XHR 遇到 Cloudflare。"
+    },
+    "[fetchPageContent] XHR lỗi:": {
+      "en": "[fetchPageContent] XHR error:",
+      "zh": "[fetchPageContent] XHR 出错："
+    },
+    "[fetchPageContent] Tải qua fetch+cookie thành công.": {
+      "en": "[fetchPageContent] Loaded with fetch+cookie.",
+      "zh": "[fetchPageContent] 通过 fetch+cookie 加载成功。"
+    },
+    "[fetchPageContent] fetch+cookie gặp Cloudflare.": {
+      "en": "[fetchPageContent] fetch+cookie hit Cloudflare.",
+      "zh": "[fetchPageContent] fetch+cookie 遇到 Cloudflare。"
+    },
+    "[fetchPageContent] fetch+cookie lỗi:": {
+      "en": "[fetchPageContent] fetch+cookie error:",
+      "zh": "[fetchPageContent] fetch+cookie 出错："
+    },
+    "[fetchPageContent] Chuyển sang phương thức popup...": {
+      "en": "[fetchPageContent] Switching to a popup window...",
+      "zh": "[fetchPageContent] 改用弹窗方式..."
+    },
+    "Cửa sổ Pop-up đã bị chặn.": {
+      "en": "The pop-up window was blocked.",
+      "zh": "弹窗被拦截。"
+    },
+    "Cửa sổ xác thực đã bị đóng thủ công.": {
+      "en": "The verification window was closed.",
+      "zh": "验证窗口已被手动关闭。"
+    },
+    "[fetchPageContent] Đã lấy nội dung thành công qua popup.": {
+      "en": "[fetchPageContent] Loaded the content through the popup.",
+      "zh": "[fetchPageContent] 已通过弹窗获取内容。"
+    },
+    "Hết thời gian chờ xác thực Cloudflare (30 giây).": {
+      "en": "Cloudflare verification timed out (30 seconds).",
+      "zh": "等待 Cloudflare 验证超时（30 秒）。"
+    },
+    "[ND] Không thể đọc hàng đợi để tìm dữ liệu tải dở:": {
+      "en": "[ND] Could not read the queue to find unfinished downloads:",
+      "zh": "[ND] 无法读取队列以查找未完成的下载："
+    },
+    "[ND] Không thể đọc dữ liệu tải dở:": {
+      "en": "[ND] Could not read the unfinished download:",
+      "zh": "[ND] 无法读取未完成的下载数据："
+    },
+    "Hàm deal không trả về nội dung": {
+      "en": "The rule's deal function returned no content",
+      "zh": "deal 函数未返回内容"
+    },
+    "Trang tải về không có nội dung chương hợp lệ": {
+      "en": "The downloaded page has no valid chapter content",
+      "zh": "下载的页面没有有效的章节内容"
+    },
+    "Không tìm thấy nội dung chương": {
+      "en": "Chapter content not found",
+      "zh": "未找到章节内容"
+    },
+    "[ND] Clipboard API không khả dụng, chuyển sang cách copy dự phòng:": {
+      "en": "[ND] Clipboard API unavailable, using the fallback copy method:",
+      "zh": "[ND] 剪贴板 API 不可用，改用备用复制方式："
+    },
+    "Trình duyệt từ chối quyền copy": {
+      "en": "The browser denied clipboard access",
+      "zh": "浏览器拒绝了复制权限"
+    },
+    "Chọn thư mục bị huỷ hoặc lỗi": {
+      "en": "Folder selection was cancelled or failed",
+      "zh": "选择目录已取消或出错"
+    },
+    "saveDirHandle lỗi:": {
+      "en": "saveDirHandle error:",
+      "zh": "saveDirHandle 出错："
+    },
+    "clearSavedDirHandle lỗi:": {
+      "en": "clearSavedDirHandle error:",
+      "zh": "clearSavedDirHandle 出错："
+    },
+    "[ND] Không thể lưu dữ liệu tiếp tục:": {
+      "en": "[ND] Could not save the resume data:",
+      "zh": "[ND] 无法保存续传数据："
+    },
+    "[ND] Không thể cập nhật download manager:": {
+      "en": "[ND] Could not update the download manager:",
+      "zh": "[ND] 无法更新下载管理器："
+    },
+    "[ND] Không thể ghi lỗi vào download manager:": {
+      "en": "[ND] Could not record the error in the download manager:",
+      "zh": "[ND] 无法将错误写入下载管理器："
+    },
+    "[ND] Không thể hoàn tất download manager:": {
+      "en": "[ND] Could not finish the task in the download manager:",
+      "zh": "[ND] 无法在下载管理器中完成任务："
+    },
+    "[ND] Không thể ghi lịch sử download manager:": {
+      "en": "[ND] Could not write the download manager history:",
+      "zh": "[ND] 无法写入下载管理器历史："
+    },
+    "[ND] Không thể dừng xhr:": {
+      "en": "[ND] Could not stop xhr:",
+      "zh": "[ND] 无法停止 xhr："
+    },
+    "một truyện khác": {
+      "en": "another book",
+      "zh": "另一本书"
+    },
+    "[ND] Không thể tạo task download manager:": {
+      "en": "[ND] Could not create a download manager task:",
+      "zh": "[ND] 无法创建下载管理器任务："
+    },
+    "[ND] Không thể khởi động heartbeat dự phòng:": {
+      "en": "[ND] Could not start the backup heartbeat:",
+      "zh": "[ND] 无法启动备用心跳："
+    },
+    "%cPhát hiện {0} chương tải thất bại. Quá trình tạo file sẽ bị tạm dừng.": {
+      "en": "%c{0} chapters failed. File creation is paused.",
+      "zh": "%c有 {0} 章下载失败，已暂停生成文件。"
+    },
+    "Các chương lỗi:": {
+      "en": "Failed chapters:",
+      "zh": "失败的章节："
+    },
+    "{0} chương tải thất bại": {
+      "en": "{0} chapters failed",
+      "zh": "{0} 章下载失败"
+    },
+    "Gọi hàm onComplete của rule sau khi hoàn tất...": {
+      "en": "Running the rule's onComplete after the download...",
+      "zh": "下载完成，正在执行规则的 onComplete..."
+    },
+    "Lỗi khi thực thi onComplete của rule:": {
+      "en": "Error in the rule's onComplete:",
+      "zh": "执行规则的 onComplete 出错："
+    },
+    "{0} chương chưa tải khi buộc lưu": {
+      "en": "{0} chapters not downloaded when force saved",
+      "zh": "强制保存时有 {0} 章未下载"
+    },
+    "Gọi hàm onComplete của rule khi Force Save...": {
+      "en": "Running the rule's onComplete on Force Save...",
+      "zh": "强制保存，正在执行规则的 onComplete..."
+    },
+    "Lỗi khi thực thi onComplete của rule (Force Save):": {
+      "en": "Error in the rule's onComplete (Force Save):",
+      "zh": "执行规则的 onComplete 出错（强制保存）："
+    },
+    "[ND] Tải chương thất bại:": {
+      "en": "[ND] Chapter download failed:",
+      "zh": "[ND] 章节下载失败："
+    },
+    "Không rõ chương": {
+      "en": "Unknown chapter",
+      "zh": "未知章节"
+    },
+    "%cNội dung chương '{0}' có vẻ rỗng hoặc quá ngắn. Đánh dấu là lỗi.": {
+      "en": "%cThe content of chapter '{0}' looks empty or too short. Marked as failed.",
+      "zh": "%c章节“{0}”的内容为空或过短，已标记为失败。"
+    },
+    "Nội dung rỗng hoặc quá ngắn": {
+      "en": "Content is empty or too short",
+      "zh": "内容为空或过短"
+    },
+    "%cContentCheck thất bại cho chương '{0}'. Đánh dấu là lỗi.": {
+      "en": "%cContentCheck failed for chapter '{0}'. Marked as failed.",
+      "zh": "%c章节“{0}”未通过 ContentCheck，已标记为失败。"
+    },
+    "ContentCheck thất bại": {
+      "en": "ContentCheck failed",
+      "zh": "ContentCheck 未通过"
+    },
+    "Bắt đầu lần tải đầu tiên...": {
+      "en": "Starting the first download pass...",
+      "zh": "开始首次下载..."
+    },
+    "%cTất cả chương đã được tải thành công. Không cần thử lại.": {
+      "en": "%cAll chapters downloaded. No retry needed.",
+      "zh": "%c所有章节均已下载成功，无需重试。"
+    },
+    "%cLần thử lại {0}/{1}: Còn lại {2} chương lỗi.": {
+      "en": "%cRetry {0}/{1}: {2} failed chapters left.",
+      "zh": "%c第 {0}/{1} 次重试：剩余 {2} 个失败章节。"
+    },
+    "%cĐang chờ {0} giây... trước khi tiếp tục.": {
+      "en": "%cWaiting {0} seconds before continuing.",
+      "zh": "%c等待 {0} 秒后继续。"
+    },
+    "Bắt đầu xử lý (deal) {0} chương.": {
+      "en": "Processing {0} chapters (deal).",
+      "zh": "开始处理 {0} 章 (deal)。"
+    },
+    "%cBắt đầu xử lý (deal) chương: {0}": {
+      "en": "%cProcessing chapter (deal): {0}",
+      "zh": "%c开始处理章节 (deal)：{0}"
+    },
+    "%cLỗi khi thực thi deal cho chương: {0}": {
+      "en": "%cdeal failed for chapter: {0}",
+      "zh": "%c章节执行 deal 出错：{0}"
+    },
+    "Đã dừng tải vì user hủy hoặc chưa vượt qua mã xác minh.": {
+      "en": "Download stopped: cancelled by the user or verification not completed.",
+      "zh": "下载已停止：用户取消或未通过验证。"
+    },
+    "Bắt đầu xử lý tải xuống {0} chương theo lô.": {
+      "en": "Downloading {0} chapters in batches.",
+      "zh": "开始分批下载 {0} 章。"
+    },
+    "%cĐang xử lý lô {0} (gồm {1} chương)": {
+      "en": "%cProcessing batch {0} ({1} chapters)",
+      "zh": "%c正在处理第 {0} 批（共 {1} 章）"
+    },
+    "%cĐã hoàn thành lô {0}.": {
+      "en": "%cBatch {0} finished.",
+      "zh": "%c第 {0} 批已完成。"
+    },
+    "Bắt đầu xử lý (iframe) {0} chương.": {
+      "en": "Processing {0} chapters (iframe).",
+      "zh": "开始处理 {0} 章 (iframe)。"
+    },
+    "%cLỗi khi xử lý iframe cho chương: {0}": {
+      "en": "%ciframe processing failed for chapter: {0}",
+      "zh": "%c通过 iframe 处理章节出错：{0}"
+    },
+    "Bắt đầu xử lý (popup) {0} chương.": {
+      "en": "Processing {0} chapters (popup).",
+      "zh": "开始处理 {0} 章（弹窗）。"
+    },
+    "%cLỗi khi xử lý popup cho chương: {0}": {
+      "en": "%cPopup processing failed for chapter: {0}",
+      "zh": "%c通过弹窗处理章节出错：{0}"
+    },
+    "Tất cả các lần tải và thử lại đã hoàn tất. Chuẩn bị lưu file...": {
+      "en": "All downloads and retries finished. Preparing the file...",
+      "zh": "所有下载和重试均已完成，准备保存文件..."
+    },
+    "Không thể lấy trang thông tin sách:": {
+      "en": "Could not load the book info page:",
+      "zh": "无法获取书籍信息页："
+    },
+    "[ND] {0} thất bại:": {
+      "en": "[ND] {0} failed:",
+      "zh": "[ND] {0}失败："
+    },
+    "[ND] User chọn nạp dữ liệu tải dở task {0}: {1}/{2} chương đã có nội dung.": {
+      "en": "[ND] Using saved data from task {0}: {1}/{2} chapters have content.",
+      "zh": "[ND] 用户选择使用任务 {0} 的未完成数据：{1}/{2} 章已有内容。"
+    },
+    "[ND] User chọn tải mới, bỏ qua dữ liệu tải dở task {0}.": {
+      "en": "[ND] Starting over and ignoring saved data from task {0}.",
+      "zh": "[ND] 用户选择重新下载，忽略任务 {0} 的未完成数据。"
+    },
+    "[ND] Bỏ qua dữ liệu tải dở vì URL nguồn không khớp. saved={0}, current={1}": {
+      "en": "[ND] Ignored the unfinished download because the source URL differs. saved={0}, current={1}",
+      "zh": "[ND] 来源网址不一致，已忽略未完成的下载数据。saved={0}, current={1}"
+    },
+    "[ND] Đã nạp dữ liệu tiếp tục task {0}: {1}/{2} chương đã có nội dung.": {
+      "en": "[ND] Loaded resume data from task {0}: {1}/{2} chapters have content.",
+      "zh": "[ND] 已加载任务 {0} 的续传数据：{1}/{2} 章已有内容。"
+    },
+    "[ND] Không thể đọc yêu cầu tiếp tục:": {
+      "en": "[ND] Could not read the resume request:",
+      "zh": "[ND] 无法读取续传请求："
+    },
+    "[ND EPUB] Không tải được bìa gốc, dùng bìa tạo tự động:": {
+      "en": "[ND EPUB] Could not load the original cover, using a generated one:",
+      "zh": "[ND EPUB] 无法加载原封面，使用自动生成的封面："
+    },
+    "[ND EPUB] Bỏ qua URL ảnh không hợp lệ: {0}": {
+      "en": "[ND EPUB] Skipped an invalid image URL: {0}",
+      "zh": "[ND EPUB] 已跳过无效的图片网址：{0}"
+    },
+    "[ND EPUB] Bỏ qua ảnh không tải được: {0}": {
+      "en": "[ND EPUB] Skipped an image that could not be loaded: {0}",
+      "zh": "[ND EPUB] 已跳过无法加载的图片：{0}"
+    },
+    "Không tìm thấy nội dung chương với bộ chọn: {0}": {
+      "en": "Chapter content not found with selector: {0}",
+      "zh": "使用选择器未找到章节内容：{0}"
+    },
+    "[ND] Thay thế văn bản bị lặp vô hạn. Quy tắc: {0}": {
+      "en": "[ND] Text replacement is looping endlessly. Rule: {0}",
+      "zh": "[ND] 替换文本陷入死循环。规则：{0}"
+    },
+    "[ND] {0} chưa được tải đúng cách.": {
+      "en": "[ND] {0} did not load correctly.",
+      "zh": "[ND] {0} 未正确加载。"
+    },
+    "[ND] nd-ui-theme.js chưa được tải đúng cách.": {
+      "en": "[ND] nd-ui-theme.js did not load correctly.",
+      "zh": "[ND] nd-ui-theme.js 未正确加载。"
+    }
+  },
+  "Rule theo website": {
+    "Chọn dữ liệu tải từ WikiCV": {
+      "en": "WikiCV download options",
+      "zh": "WikiCV 下载选项"
+    },
+    "Bạn quản lý truyện này. Bạn muốn tải bản nào?": {
+      "en": "You manage this book. Which version would you like to download?",
+      "zh": "您管理此书。要下载哪个版本？"
+    },
+    "Bản convert tiếng Việt": {
+      "en": "Vietnamese translation",
+      "zh": "越南语译文"
+    },
+    "Raw tiếng Trung": {
+      "en": "Chinese original",
+      "zh": "中文原文"
+    },
+    "Chọn bộ name WikiCV": {
+      "en": "Choose WikiCV name lists",
+      "zh": "选择 WikiCV 名称表"
+    },
+    "Chọn từ 1 đến {0} bộ name cho bản convert.": {
+      "en": "Select 1 to {0} name lists for the translation.",
+      "zh": "请选择 1 至 {0} 个译名表。"
+    },
+    "Đã chọn {0}/{1} bộ name.": {
+      "en": "Selected {0}/{1} name lists.",
+      "zh": "已选 {0}/{1} 个译名表。"
+    },
+    "Không tìm thấy bản convert WikiCV.": {
+      "en": "WikiCV translation unavailable.",
+      "zh": "未找到 WikiCV 译文。"
+    },
+    "Hãy lấy lại danh sách chương WikiCV.": {
+      "en": "Refresh the WikiCV chapter list.",
+      "zh": "请刷新 WikiCV 章节列表。"
+    },
+    "WikiCV đã hết lượt truy cập. Hãy thử lại sau.": {
+      "en": "WikiCV access limit reached. Please try again later.",
+      "zh": "已达 WikiCV 访问上限，请稍后再试。"
+    },
+    "[2wxsi] XHR tải mục lục lỗi:": {
+      "en": "[2wxsi] XHR catalog error:",
+      "zh": "[2wxsi] XHR 加载目录出错："
+    },
+    "[2wxsi] fetch tải mục lục lỗi:": {
+      "en": "[2wxsi] fetch catalog error:",
+      "zh": "[2wxsi] fetch 加载目录出错："
+    },
+    "[2wxsi] XHR tải chương lỗi:": {
+      "en": "[2wxsi] XHR chapter error:",
+      "zh": "[2wxsi] XHR 加载章节出错："
+    },
+    "[2wxsi] fetch tải chương lỗi:": {
+      "en": "[2wxsi] fetch chapter error:",
+      "zh": "[2wxsi] fetch 加载章节出错："
+    },
+    "52书库: Không tìm thấy liên kết mục lục.": {
+      "en": "52书库: Catalog link not found.",
+      "zh": "52书库：未找到目录链接。"
+    },
+    "52书库: Không tìm thấy danh sách chương. Hãy kiểm tra trang hoặc xác minh rồi thử lại.": {
+      "en": "52书库: Chapter list not found. Check the page or complete the verification, then try again.",
+      "zh": "52书库：未找到章节列表。请检查页面或完成验证后重试。"
+    },
+    "Qidian VIP cần tài khoản đã mua/được mở khóa trước khi OCR.": {
+      "en": "Qidian VIP chapters must be purchased or unlocked on this account before OCR.",
+      "zh": "起点 VIP 章节需账号已购买或解锁后才能进行 OCR。"
+    },
+    "Không tìm thấy nội dung Qidian.": {
+      "en": "Qidian content not found.",
+      "zh": "未找到起点章节内容。"
+    },
+    "[Qidian OCR] Bắt đầu decode VIP: {0}": {
+      "en": "[Qidian OCR] Decoding VIP chapter: {0}",
+      "zh": "[Qidian OCR] 开始解码 VIP 章节：{0}"
+    },
+    "Qidian OCR không decode được nội dung VIP.": {
+      "en": "Qidian OCR could not decode the VIP content.",
+      "zh": "起点 OCR 无法解码 VIP 内容。"
+    },
+    "Không tải được script giải mã Shubl: {0}": {
+      "en": "Could not load the Shubl decryption script: {0}",
+      "zh": "无法加载 Shubl 解密脚本：{0}"
+    },
+    "Không khởi tạo được hàm giải mã Shubl.": {
+      "en": "Could not initialize the Shubl decryption function.",
+      "zh": "无法初始化 Shubl 解密函数。"
+    },
+    "Không lấy được ID chương Shubl: {0}": {
+      "en": "Could not get the Shubl chapter ID: {0}",
+      "zh": "无法获取 Shubl 章节 ID：{0}"
+    },
+    "Shubl trả JSON không hợp lệ ({0}): {1}": {
+      "en": "Shubl returned invalid JSON ({0}): {1}",
+      "zh": "Shubl 返回的 JSON 无效 ({0})：{1}"
+    },
+    "Không lấy được access key Shubl cho chương {0}": {
+      "en": "Could not get the Shubl access key for chapter {0}",
+      "zh": "无法获取章节 {0} 的 Shubl access key"
+    },
+    "Shubl không trả nội dung cho chương {0}": {
+      "en": "Shubl returned no content for chapter {0}",
+      "zh": "Shubl 未返回章节 {0} 的内容"
+    },
+    "AliceSW đang chặn truy cập.": {
+      "en": "AliceSW is blocking access.",
+      "zh": "AliceSW 正在限制访问。"
+    },
+    "AliceSW đang chặn truy cập, cần thử lại sau.": {
+      "en": "AliceSW is blocking access. Try again later.",
+      "zh": "AliceSW 正在限制访问，请稍后重试。"
+    },
+    "AliceSW đang chặn tải": {
+      "en": "AliceSW is blocking downloads",
+      "zh": "AliceSW 正在限制下载"
+    },
+    "{0}\n\nScript đã dừng ở chương hiện tại để tránh ghi lỗi hàng loạt. Khi hết thời gian chặn, mở lại UI và dùng dữ liệu tải dở để tiếp tục.": {
+      "en": "{0}\n\nThe script stopped at this chapter to avoid a run of errors. When the block ends, reopen the UI and use the saved data to resume.",
+      "zh": "{0}\n\n脚本已停在当前章节，以免连续出错。限制解除后，请重新打开界面并使用已存数据继续下载。"
+    },
+    "AliceSW yêu cầu xác minh nhưng không tìm thấy form nhập mã.": {
+      "en": "AliceSW asks for verification but the code form was not found.",
+      "zh": "AliceSW 要求验证，但未找到验证码表单。"
+    },
+    "AliceSW yêu cầu mã xác minh": {
+      "en": "AliceSW needs a verification code",
+      "zh": "AliceSW 需要验证码"
+    },
+    "Mã vừa nhập chưa qua được xác minh. Nhập lại mã mới để tiếp tục tải chương hiện tại.": {
+      "en": "The code was not accepted. Enter a new code to continue with this chapter.",
+      "zh": "验证码未通过。请输入新的验证码以继续下载当前章节。"
+    },
+    "Web đang chặn đọc/tải nhanh. Nhập mã trong ảnh để script tiếp tục từ chương hiện tại.": {
+      "en": "The site limits fast reading and downloading. Enter the code in the image to continue from this chapter.",
+      "zh": "网站限制了快速阅读或下载。请输入图片中的验证码，从当前章节继续。"
+    },
+    "[AliceSW] Trang yêu cầu mã xác minh, tạm dừng tải để user nhập mã.": {
+      "en": "[AliceSW] The page asks for a verification code. Paused for the user to enter it.",
+      "zh": "[AliceSW] 页面要求验证码，已暂停下载等待用户输入。"
+    },
+    "AliceSW vẫn yêu cầu mã xác minh sau nhiều lần nhập mã.": {
+      "en": "AliceSW still asks for a code after several attempts.",
+      "zh": "多次输入后，AliceSW 仍要求验证码。"
+    },
+    "AliceSW yêu cầu mã xác minh trước khi tải chương.": {
+      "en": "AliceSW needs a verification code before downloading chapters.",
+      "zh": "AliceSW 要求先输入验证码才能下载章节。"
+    },
+    "AliceSW không tìm thấy nội dung chương.": {
+      "en": "AliceSW: chapter content not found.",
+      "zh": "AliceSW 未找到章节内容。"
+    },
+    "AliceSW nội dung chương rỗng.": {
+      "en": "AliceSW: chapter content is empty.",
+      "zh": "AliceSW 章节内容为空。"
+    },
+    "Đang tải trang mục lục, trang số {0}...": {
+      "en": "Loading catalog page {0}...",
+      "zh": "正在加载目录第 {0} 页..."
+    },
+    "Lỗi khi tải trang mục lục: {0}": {
+      "en": "Could not load the catalog page: {0}",
+      "zh": "加载目录页出错：{0}"
+    },
+    "Không tìm thấy chương nào trên trang này, kết thúc.": {
+      "en": "No chapters found on this page. Done.",
+      "zh": "此页未找到章节，结束。"
+    },
+    "Không tìm thấy trang tiếp theo! Kết thúc!": {
+      "en": "No next page. Done!",
+      "zh": "没有下一页，结束！"
+    },
+    "Không có option nào trong select! Kết thúc!": {
+      "en": "The page selector has no options. Done!",
+      "zh": "下拉框中没有选项，结束！"
+    },
+    "Hoàn tất lấy mục lục!": {
+      "en": "Catalog loaded!",
+      "zh": "目录获取完成！"
+    },
+    "📖 Danh sách chương ({0} chương - tải từ API)": {
+      "en": "📖 Chapters ({0}, loaded from the API)",
+      "zh": "📖 章节列表（{0} 章，来自 API）"
+    },
+    "[xszj.org] URL base error, dùng nguyên chapter.url:": {
+      "en": "[xszj.org] URL base error, using chapter.url as is:",
+      "zh": "[xszj.org] URL base 出错，直接使用 chapter.url："
+    },
+    "Trang đang ở phiên bản mobile. Bạn muốn chuyển sang phiên bản desktop để tải đầy đủ nội dung?\n\n{0}": {
+      "en": "This is the mobile version. Switch to the desktop version to download the full content?\n\n{0}",
+      "zh": "当前为手机版页面。是否切换到电脑版以下载完整内容？\n\n{0}"
+    },
+    "Danh sách chương ({0} chương)": {
+      "en": "Chapters ({0})",
+      "zh": "章节列表（{0} 章）"
+    },
+    "[1qxs] Lỗi khi render danh sách chương:": {
+      "en": "[1qxs] Could not render the chapter list:",
+      "zh": "[1qxs] 显示章节列表出错："
+    },
+    "Catalog page {0} không có chapter list": {
+      "en": "Catalog page {0} has no chapter list",
+      "zh": "目录第 {0} 页没有章节列表"
+    },
+    "Không tải được catalog page {0}": {
+      "en": "Could not load catalog page {0}",
+      "zh": "无法加载目录第 {0} 页"
+    },
+    "[1qxs] Không tải được trang mục lục:": {
+      "en": "[1qxs] Could not load the catalog page:",
+      "zh": "[1qxs] 无法加载目录页："
+    },
+    "[1qxs] Lỗi tải trang mục lục {0}:": {
+      "en": "[1qxs] Error loading catalog page {0}:",
+      "zh": "[1qxs] 加载目录第 {0} 页出错："
+    },
+    "[1qxs.deal] Lỗi tải trang chương:": {
+      "en": "[1qxs.deal] Error loading the chapter page:",
+      "zh": "[1qxs.deal] 加载章节页出错："
+    },
+    "[1qxs.deal] Không lấy được nội dung chương": {
+      "en": "[1qxs.deal] Could not get the chapter content",
+      "zh": "[1qxs.deal] 无法获取章节内容"
+    },
+    "Fanqie Rule: Không thể lấy bookId.": {
+      "en": "Fanqie Rule: could not get the bookId.",
+      "zh": "Fanqie Rule：无法获取 bookId。"
+    },
+    "Fanqie Rule: API sách không trả về dữ liệu.": {
+      "en": "Fanqie Rule: the book API returned no data.",
+      "zh": "Fanqie Rule：书籍 API 未返回数据。"
+    },
+    "Fanqie Rule: Lỗi API sách:": {
+      "en": "Fanqie Rule: book API error:",
+      "zh": "Fanqie Rule：书籍 API 出错："
+    },
+    "Fanqie Deal: Lỗi URL: {0}": {
+      "en": "Fanqie Deal: URL error: {0}",
+      "zh": "Fanqie Deal：网址错误：{0}"
+    },
+    "{0} (Lỗi URL)": {
+      "en": "{0} (URL error)",
+      "zh": "{0}（网址错误）"
+    },
+    "Fanqie Deal: Không tìm thấy rule Fanqie để xử lý.": {
+      "en": "Fanqie Deal: no Fanqie rule available.",
+      "zh": "Fanqie Deal：未找到可用的番茄规则。"
+    },
+    "{0} (Lỗi cấu hình)": {
+      "en": "{0} (configuration error)",
+      "zh": "{0}（配置错误）"
+    },
+    "Fanqie fixQuotes: Phát hiện dấu ＂, chỉnh sửa.": {
+      "en": "Fanqie fixQuotes: found ＂ marks, fixing them.",
+      "zh": "Fanqie fixQuotes：发现 ＂ 引号，正在修正。"
+    },
+    "Fanqie fixQuotes: Phát hiện số lượng dấu ngoặc kép lẻ, chỉ sửa dấu ＂.": {
+      "en": "Fanqie fixQuotes: odd number of double quotes, fixing only the ＂ marks.",
+      "zh": "Fanqie fixQuotes：双引号数量为奇数，仅修正 ＂ 引号。"
+    },
+    "Fanqie Deal: Thử API: {0}": {
+      "en": "Fanqie Deal: trying API: {0}",
+      "zh": "Fanqie Deal：尝试 API：{0}"
+    },
+    "⚠️ Thiếu key (qttoken) cho API {0}!\nVui lòng thêm vào tokenOptions.Fanqie.": {
+      "en": "⚠️ The key (qttoken) for API {0} is missing!\nAdd it to tokenOptions.Fanqie.",
+      "zh": "⚠️ API {0} 缺少密钥 (qttoken)！\n请将其添加到 tokenOptions.Fanqie。"
+    },
+    "Fanqie Deal: Thành công từ {0}": {
+      "en": "Fanqie Deal: loaded from {0}",
+      "zh": "Fanqie Deal：已从 {0} 获取成功"
+    },
+    "Fanqie Deal: Đã sửa lại dấu ngoặc kép trong chương.": {
+      "en": "Fanqie Deal: fixed the quotation marks in the chapter.",
+      "zh": "Fanqie Deal：已修正章节中的引号。"
+    },
+    "Fanqie Deal: Lỗi từ {0}:": {
+      "en": "Fanqie Deal: error from {0}:",
+      "zh": "Fanqie Deal：{0} 出错："
+    },
+    "Fanqie Deal: Không có API hoặc tất cả API thất bại, thử fallback cho chương free {0}...": {
+      "en": "Fanqie Deal: no API or all APIs failed, trying the fallback for free chapter {0}...",
+      "zh": "Fanqie Deal：没有 API 或所有 API 均失败，正在用备用方式获取免费章节 {0}..."
+    },
+    "Fanqie Deal: Fallback thành công!": {
+      "en": "Fanqie Deal: fallback succeeded!",
+      "zh": "Fanqie Deal：备用方式成功！"
+    },
+    "Fanqie Deal: Đã sửa lại dấu ngoặc kép trong chương (fallback).": {
+      "en": "Fanqie Deal: fixed the quotation marks in the chapter (fallback).",
+      "zh": "Fanqie Deal：已修正章节中的引号（备用方式）。"
+    },
+    "Fanqie Deal: Fallback thất bại:": {
+      "en": "Fanqie Deal: fallback failed:",
+      "zh": "Fanqie Deal：备用方式失败："
+    },
+    "Fanqie Deal: Không thể tải nội dung cho chapterId {0}.": {
+      "en": "Fanqie Deal: could not load the content of chapterId {0}.",
+      "zh": "Fanqie Deal：无法加载 chapterId {0} 的内容。"
+    },
+    "{0} (Lỗi tải)": {
+      "en": "{0} (download error)",
+      "zh": "{0}（下载错误）"
+    },
+    "Không tìm thấy danh sách chương.": {
+      "en": "Chapter list not found.",
+      "zh": "未找到章节列表。"
+    },
+    "📖 Danh sách chương (hiển thị riêng)": {
+      "en": "📖 Chapters (separate list)",
+      "zh": "📖 章节列表（单独显示）"
+    },
+    "✅ Tổng số chương: {0}": {
+      "en": "✅ Total chapters: {0}",
+      "zh": "✅ 章节总数：{0}"
+    },
+    "Afdian Deal: URL chương không hợp lệ: {0}": {
+      "en": "Afdian Deal: invalid chapter URL: {0}",
+      "zh": "Afdian Deal：章节网址无效：{0}"
+    },
+    "Afdian Deal: Không có nội dung hoặc chưa mở khóa cho chương {0}": {
+      "en": "Afdian Deal: no content, or chapter {0} is locked",
+      "zh": "Afdian Deal：章节 {0} 没有内容或尚未解锁"
+    },
+    "%cAfdian Deal xử lý {0} thành công!": {
+      "en": "%cAfdian Deal: processed {0}.",
+      "zh": "%cAfdian Deal：{0} 处理成功！"
+    },
+    "Lỗi khi lấy chương từ Afdian: {0}": {
+      "en": "Could not get the chapter from Afdian: {0}",
+      "zh": "从爱发电获取章节出错：{0}"
+    },
+    "WikiCV: Không tìm thấy trang truyện": {
+      "en": "WikiCV: Book page not found",
+      "zh": "WikiCV：未找到作品页面"
+    },
+    "{0}: Không tìm thấy bookId hoặc signKey trên trang truyện": {
+      "en": "{0}: bookId or signKey not found on the book page",
+      "zh": "{0}：作品页面上未找到 bookId 或 signKey"
+    },
+    "{0}: Không tìm thấy SHA256 để tạo sign nội dung": {
+      "en": "{0}: SHA256 not found, cannot sign the content request",
+      "zh": "{0}：未找到 SHA256，无法为内容请求签名"
+    },
+    "{0}: API mục lục trả về rỗng tại start={1}": {
+      "en": "{0}: The catalog API returned nothing at start={1}",
+      "zh": "{0}：目录 API 在 start={1} 处返回为空"
+    },
+    "WikiCV: Không đọc được trang mục lục": {
+      "en": "WikiCV: Could not read the catalog page",
+      "zh": "WikiCV：无法读取目录页"
+    },
+    "WikiCV: Mục lục vượt quá {0} trang": {
+      "en": "WikiCV: The catalog has more than {0} pages",
+      "zh": "WikiCV：目录超过 {0} 页"
+    },
+    "WikiCV: Không áp dụng được bộ name": {
+      "en": "WikiCV: Could not apply the name lists",
+      "zh": "WikiCV：无法应用译名表"
+    },
+    "Bộ name {0}": {
+      "en": "Name list {0}",
+      "zh": "译名表 {0}"
+    },
+    "{0}: Không lấy được raw tiếng Trung. Hãy kiểm tra lại quyền quản lý": {
+      "en": "{0}: Could not get the Chinese original. Check your manager access",
+      "zh": "{0}：无法获取中文原文，请检查管理权限"
+    },
+    "WikiCV: Thiếu thông tin phần chương": {
+      "en": "WikiCV: Chapter part info is missing",
+      "zh": "WikiCV：缺少章节分段信息"
+    },
+    "WikiCV: Không lấy được nội dung phần {0}": {
+      "en": "WikiCV: Could not get the content of part {0}",
+      "zh": "WikiCV：无法获取第 {0} 部分的内容"
+    },
+    "[WikiCV] Không lấy được danh sách bộ name": {
+      "en": "[WikiCV] Could not get the name lists",
+      "zh": "[WikiCV] 无法获取译名表列表"
+    },
+    "[diyibanzhu] Sử dụng fetchPageContent cho: {0}": {
+      "en": "[diyibanzhu] Using fetchPageContent for: {0}",
+      "zh": "[diyibanzhu] 使用 fetchPageContent 加载：{0}"
+    },
+    "Lỗi 1005: Trang web đã chặn IP hoặc nhà mạng của bạn.\n\nVui lòng thử đổi mạng hoặc sử dụng VPN khác và thử lại.": {
+      "en": "Error 1005: the site blocked your IP address or network provider.\n\nSwitch networks or use another VPN, then try again.",
+      "zh": "错误 1005：网站已封锁你的 IP 或网络运营商。\n\n请更换网络或使用其他 VPN 后重试。"
+    },
+    "%c[diyibanzhu] Bắt đầu lấy danh sách chương...": {
+      "en": "%c[diyibanzhu] Loading the chapter list...",
+      "zh": "%c[diyibanzhu] 开始获取章节列表..."
+    },
+    "%c[diyibanzhu] Đang tải trang mục lục số {0}: {1}": {
+      "en": "%c[diyibanzhu] Loading catalog page {0}: {1}",
+      "zh": "%c[diyibanzhu] 正在加载目录第 {0} 页：{1}"
+    },
+    "%c[diyibanzhu] Chờ {0}ms...": {
+      "en": "%c[diyibanzhu] Waiting {0}ms...",
+      "zh": "%c[diyibanzhu] 等待 {0} 毫秒..."
+    },
+    "%c[diyibanzhu] getChapters thất bại: {0}": {
+      "en": "%c[diyibanzhu] getChapters failed: {0}",
+      "zh": "%c[diyibanzhu] getChapters 失败：{0}"
+    },
+    "%c[diyibanzhu] Đã tải xong tất cả các trang mục lục. Tổng số chương: {0}": {
+      "en": "%c[diyibanzhu] All catalog pages loaded. Total chapters: {0}",
+      "zh": "%c[diyibanzhu] 所有目录页已加载完成。章节总数：{0}"
+    },
+    "📖 Danh sách chương (tải từ tất cả các trang)": {
+      "en": "📖 Chapters (from all pages)",
+      "zh": "📖 章节列表（来自所有页面）"
+    },
+    "%c[diyibanzhu Deal] Bắt đầu xử lý chương: \"{0}\"": {
+      "en": "%c[diyibanzhu Deal] Processing chapter: \"{0}\"",
+      "zh": "%c[diyibanzhu Deal] 开始处理章节：“{0}”"
+    },
+    "%c[diyibanzhu Deal] Đang tải trang {0} của chương...": {
+      "en": "%c[diyibanzhu Deal] Loading page {0} of the chapter...",
+      "zh": "%c[diyibanzhu Deal] 正在加载章节第 {0} 页..."
+    },
+    "%c[diyibanzhu Deal] Chờ {0} giây trước khi tải trang tiếp theo...": {
+      "en": "%c[diyibanzhu Deal] Waiting {0} seconds before the next page...",
+      "zh": "%c[diyibanzhu Deal] 等待 {0} 秒后加载下一页..."
+    },
+    "%c[diyibanzhu Deal] thất bại: {0}": {
+      "en": "%c[diyibanzhu Deal] failed: {0}",
+      "zh": "%c[diyibanzhu Deal] 失败：{0}"
+    },
+    "%c[diyibanzhu Deal] Đã ghép nối tất cả các trang. Bắt đầu dọn dẹp HTML...": {
+      "en": "%c[diyibanzhu Deal] All pages joined. Cleaning up the HTML...",
+      "zh": "%c[diyibanzhu Deal] 已合并所有页面，开始清理 HTML..."
+    },
+    "Novel543: Đã tạm dừng mở popup xác minh do popup vừa bị đóng. Hãy tự mở 1 trang Novel543 để xác minh rồi chạy lại.": {
+      "en": "Novel543: Verification popups are paused because one was just closed. Open a Novel543 page yourself, complete the verification and try again.",
+      "zh": "Novel543：验证弹窗刚被关闭，已暂停打开新弹窗。请自行打开一个 Novel543 页面完成验证后重试。"
+    },
+    "Novel543 đang bật xác minh/Cloudflare. Một cửa sổ sẽ mở để bạn xác thực.\nHãy hoàn tất xác minh (đừng đóng cửa sổ) rồi script sẽ tự tiếp tục.": {
+      "en": "Novel543 requires Cloudflare verification. A window will open for it.\nComplete the verification without closing the window and the script will continue.",
+      "zh": "Novel543 需要通过 Cloudflare 验证。即将打开验证窗口。\n请完成验证（不要关闭窗口），脚本会自动继续。"
+    },
+    "[Novel543 Verify] Mở/reuse popup xác thực: {0}": {
+      "en": "[Novel543 Verify] Opening or reusing the verification popup: {0}",
+      "zh": "[Novel543 Verify] 打开或复用验证弹窗：{0}"
+    },
+    "Novel543: Popup xác minh đã bị đóng. Để tránh mở tab liên tục, hãy tự mở 1 trang Novel543 để xác minh rồi chạy lại.": {
+      "en": "Novel543: The verification popup was closed. To avoid opening tabs repeatedly, open a Novel543 page yourself, complete the verification and try again.",
+      "zh": "Novel543：验证弹窗已关闭。为避免反复打开标签页，请自行打开一个 Novel543 页面完成验证后重试。"
+    },
+    "Pop-up bị chặn. Hãy cho phép pop-up cho novel543.com rồi thử lại.": {
+      "en": "Pop-up blocked. Allow pop-ups for novel543.com and try again.",
+      "zh": "弹窗被拦截。请允许 novel543.com 弹窗后重试。"
+    },
+    "Cửa sổ xác thực đã bị đóng trước khi hoàn tất. Tạm dừng mở popup 5 phút.": {
+      "en": "The verification window was closed too early. Popups are paused for 5 minutes.",
+      "zh": "验证窗口在完成前被关闭，5 分钟内暂停打开弹窗。"
+    },
+    "Hết thời gian chờ xác minh ({0}s). Hãy hoàn tất xác minh trong popup/tab Novel543 rồi bấm tải lại.": {
+      "en": "Verification timed out ({0}s). Complete it in the Novel543 popup or tab, then download again.",
+      "zh": "等待验证超时（{0} 秒）。请在 Novel543 弹窗或标签页中完成验证后重新下载。"
+    },
+    "Cần selector để xác thực trang đã tải.": {
+      "en": "A selector is needed to check that the page has loaded.",
+      "zh": "需要选择器来确认页面已加载。"
+    },
+    "[Novel543 Fetch] Bị chặn hoặc chưa sẵn sàng (status={0}, attempt {1}/{2}): {3}": {
+      "en": "[Novel543 Fetch] Blocked or not ready (status={0}, attempt {1}/{2}): {3}",
+      "zh": "[Novel543 Fetch] 被拦截或未就绪 (status={0}, attempt {1}/{2})：{3}"
+    },
+    "[Novel543 Fetch] Lỗi fetch (attempt {0}/{1}): {2}": {
+      "en": "[Novel543 Fetch] fetch error (attempt {0}/{1}): {2}",
+      "zh": "[Novel543 Fetch] fetch 出错 (attempt {0}/{1})：{2}"
+    },
+    "Novel543: Không thể tải nội dung sau {0} lần. Hãy mở một chương trên Novel543 để xác minh rồi thử lại.": {
+      "en": "Novel543: Could not load the content after {0} attempts. Open a chapter on Novel543 to verify, then try again.",
+      "zh": "Novel543：尝试 {0} 次后仍无法加载内容。请在 Novel543 上打开一个章节完成验证后重试。"
+    },
+    "%cNovel543 Deal: Đang tải trang \"{0}\" từ {1}": {
+      "en": "%cNovel543 Deal: Loading page \"{0}\" from {1}",
+      "zh": "%cNovel543 Deal：正在加载页面“{0}”，来源 {1}"
+    },
+    "Novel543 Deal: Không tìm thấy nội dung trên trang": {
+      "en": "Novel543 Deal: No content found on the page",
+      "zh": "Novel543 Deal：页面上未找到内容"
+    },
+    "Novel543: Trang trả về nội dung đang xác minh (giả). Hãy xác minh xong rồi thử lại: {0}": {
+      "en": "Novel543: The page returned placeholder text while verification is pending. Complete the verification and try again: {0}",
+      "zh": "Novel543：页面返回的是验证期间的占位内容。请完成验证后重试：{0}"
+    },
+    "%cNovel543 Deal: Chờ {0} giây trước khi tải trang tiếp theo...": {
+      "en": "%cNovel543 Deal: Waiting {0} seconds before the next page...",
+      "zh": "%cNovel543 Deal：等待 {0} 秒后加载下一页..."
+    },
+    "%cNovel543 Deal: Đã tải xong tất cả các trang cho chương \"{0}\". Bắt đầu giải mã...": {
+      "en": "%cNovel543 Deal: All pages of chapter \"{0}\" loaded. Decoding...",
+      "zh": "%cNovel543 Deal：章节“{0}”的所有页面已加载，开始解码..."
+    },
+    "[Novel543] Dòng đầu content trùng title, xóa: \"{0}\"": {
+      "en": "[Novel543] The first line repeats the title, removed: \"{0}\"",
+      "zh": "[Novel543] 内容首行与标题重复，已删除：“{0}”"
+    },
+    "%cNovel543 Deal: Dọn dẹp và giải mã hoàn tất.": {
+      "en": "%cNovel543 Deal: Cleanup and decoding finished.",
+      "zh": "%cNovel543 Deal：清理和解码完成。"
+    },
+    "Phản hồi rỗng": {
+      "en": "Empty response",
+      "zh": "响应为空"
+    },
+    "Không gọi được API iHuaben: {0}": {
+      "en": "Could not call the iHuaben API: {0}",
+      "zh": "无法调用 iHuaben API：{0}"
+    },
+    "iHuaben: Không tìm thấy bookId trong URL hiện tại": {
+      "en": "iHuaben: bookId not found in the current URL",
+      "zh": "iHuaben：当前网址中未找到 bookId"
+    },
+    "iHuaben: API không trả về danh sách chương hợp lệ": {
+      "en": "iHuaben: The API did not return a valid chapter list",
+      "zh": "iHuaben：API 未返回有效的章节列表"
+    },
+    "iHuaben: URL chương không hợp lệ: {0}": {
+      "en": "iHuaben: Invalid chapter URL: {0}",
+      "zh": "iHuaben：章节网址无效：{0}"
+    },
+    "iHuaben: API không trả về chương {0}": {
+      "en": "iHuaben: The API did not return chapter {0}",
+      "zh": "iHuaben：API 未返回章节 {0}"
+    },
+    "iHuaben: Nội dung chương {0} rỗng hoặc chưa được cấp quyền": {
+      "en": "iHuaben: Chapter {0} is empty or you do not have access",
+      "zh": "iHuaben：章节 {0} 内容为空或没有阅读权限"
+    },
+    "STV getChapters: Đang gọi API QIDIAN...": {
+      "en": "STV getChapters: Calling the QIDIAN API...",
+      "zh": "STV getChapters：正在调用 QIDIAN API..."
+    },
+    "Lỗi lấy info từ QIDIAN:": {
+      "en": "Could not get info from QIDIAN:",
+      "zh": "从 QIDIAN 获取信息出错："
+    },
+    "Lỗi parse JSON JJWXC novelbasicinfo:": {
+      "en": "Could not parse the JJWXC novelbasicinfo JSON:",
+      "zh": "解析 JJWXC novelbasicinfo JSON 出错："
+    },
+    "STV API ChapterList Error: Không thể lấy bookid/sourceId từ URL.": {
+      "en": "STV API ChapterList Error: could not get the bookid/sourceId from the URL.",
+      "zh": "STV API ChapterList Error：无法从网址获取 bookid/sourceId。"
+    },
+    "STV getChapters: Gọi API QIDIAN thành công.": {
+      "en": "STV getChapters: QIDIAN API call succeeded.",
+      "zh": "STV getChapters：调用 QIDIAN API 成功。"
+    },
+    "STV getChapters: Lỗi khi gọi API QIDIAN (bỏ qua):": {
+      "en": "STV getChapters: QIDIAN API call failed (ignored):",
+      "zh": "STV getChapters：调用 QIDIAN API 出错（已忽略）："
+    },
+    "STV getChapters: Đang gọi API JJWXC...": {
+      "en": "STV getChapters: Calling the JJWXC API...",
+      "zh": "STV getChapters：正在调用 JJWXC API..."
+    },
+    "STV getChapters: Gọi API JJWXC thành công.": {
+      "en": "STV getChapters: JJWXC API call succeeded.",
+      "zh": "STV getChapters：调用 JJWXC API 成功。"
+    },
+    "STV getChapters: Lỗi khi gọi API JJWXC (bỏ qua):": {
+      "en": "STV getChapters: JJWXC API call failed (ignored):",
+      "zh": "STV getChapters：调用 JJWXC API 出错（已忽略）："
+    },
+    "%cSTV getChapters Error: Fetch thất bại, Status: {0}": {
+      "en": "%cSTV getChapters Error: fetch failed, status: {0}",
+      "zh": "%cSTV getChapters Error：Fetch 失败，状态：{0}"
+    },
+    "Không phát hiện tiêu đề tiếng Trung, sử dụng cấu trúc tiêu đề thay thế: 第{order}章": {
+      "en": "No Chinese titles found, using the fallback title format: 第{order}章",
+      "zh": "未检测到中文标题，使用替代标题格式：第{order}章"
+    },
+    "%cSTV getChapters: Bỏ chương [{0}] hiện tại, giữ chương sau": {
+      "en": "%cSTV getChapters: Skipped this chapter [{0}], keeping the later one",
+      "zh": "%cSTV getChapters：跳过当前章节 [{0}]，保留后一章"
+    },
+    "STV getChapters Warn: Bỏ qua dòng dữ liệu chương không hợp lệ:": {
+      "en": "STV getChapters Warn: Skipped an invalid chapter row:",
+      "zh": "STV getChapters Warn：已跳过无效的章节数据行："
+    },
+    "STV getChapters: Đã xử lý {0} chương từ API.": {
+      "en": "STV getChapters: Processed {0} chapters from the API.",
+      "zh": "STV getChapters：已处理来自 API 的 {0} 章。"
+    },
+    "%cSTV getChapters Error: API không trả về dữ liệu hợp lệ. Code: {0}": {
+      "en": "%cSTV getChapters Error: the API returned invalid data. Code: {0}",
+      "zh": "%cSTV getChapters Error：API 返回的数据无效。Code：{0}"
+    },
+    "%cSTV getChapters Error: Lỗi fetch hoặc parse JSON:": {
+      "en": "%cSTV getChapters Error: fetch or JSON parsing failed:",
+      "zh": "%cSTV getChapters Error：fetch 或解析 JSON 出错："
+    },
+    "STV Deal Error: Thiếu ID chương/sách/nguồn.": {
+      "en": "STV Deal Error: the chapter, book or source ID is missing.",
+      "zh": "STV Deal Error：缺少章节、书籍或来源 ID。"
+    },
+    "Lỗi nội bộ: Thiếu ID.": {
+      "en": "Internal error: missing ID.",
+      "zh": "内部错误：缺少 ID。"
+    },
+    "[Auto Captcha] Đang reload tab xác minh...": {
+      "en": "[Auto Captcha] Reloading the verification tab...",
+      "zh": "[Auto Captcha] 正在刷新验证标签页..."
+    },
+    "%cSTV Deal (Chương {0}): Mở tab captcha mini...": {
+      "en": "%cSTV Deal (Chapter {0}): Opening the small captcha tab...",
+      "zh": "%cSTV Deal（章节 {0}）：打开验证码小窗口..."
+    },
+    "🌀 Thử lại API lần {0}/{1}": {
+      "en": "🌀 Retrying the API {0}/{1}",
+      "zh": "🌀 第 {0}/{1} 次重试 API"
+    },
+    "✅ Captcha OK! Đã lấy được nội dung chương.": {
+      "en": "✅ Captcha OK! Got the chapter content.",
+      "zh": "✅ 验证码通过！已获取章节内容。"
+    },
+    "❌ API fail lần {0}: {1}": {
+      "en": "❌ API failed, attempt {0}: {1}",
+      "zh": "❌ API 第 {0} 次失败：{1}"
+    },
+    "🌀 Reload lại tab captcha...": {
+      "en": "🌀 Reloading the captcha tab...",
+      "zh": "🌀 正在刷新验证码标签页..."
+    },
+    "Quá thời gian chờ xác nhận captcha!": {
+      "en": "Captcha confirmation timed out!",
+      "zh": "等待验证码确认超时！"
+    },
+    "Thử lại": {
+      "en": "Retry",
+      "zh": "重试"
+    },
+    "Lần đầu": {
+      "en": "First attempt",
+      "zh": "首次"
+    },
+    "%cSTV Deal (Chương {0}): {1} gọi API FETCH...": {
+      "en": "%cSTV Deal (Chapter {0}): {1}, calling the FETCH API...",
+      "zh": "%cSTV Deal（章节 {0}）：{1}调用 FETCH API..."
+    },
+    "Fetch thất bại, Status: {0}": {
+      "en": "Fetch failed, status: {0}",
+      "zh": "Fetch 失败，状态：{0}"
+    },
+    "%cSTV Deal (Chương {0} Error): Phản hồi không phải JSON hợp lệ.": {
+      "en": "%cSTV Deal (Chapter {0} Error): the response is not valid JSON.",
+      "zh": "%cSTV Deal（章节 {0} Error）：响应不是有效的 JSON。"
+    },
+    "Phản hồi API không phải JSON": {
+      "en": "The API response is not JSON",
+      "zh": "API 响应不是 JSON"
+    },
+    "%cSTV Deal (Chương {0} Error): API trả về lỗi. Code: {1}": {
+      "en": "%cSTV Deal (Chapter {0} Error): the API returned an error. Code: {1}",
+      "zh": "%cSTV Deal（章节 {0} Error）：API 返回错误。Code：{1}"
+    },
+    "Dữ liệu không hợp lệ": {
+      "en": "Invalid data",
+      "zh": "数据无效"
+    },
+    "Lỗi API STV (Code: {0}) - {1}": {
+      "en": "STV API error (Code: {0}) - {1}",
+      "zh": "STV API 错误 (Code: {0}) - {1}"
+    },
+    "%cSTV Deal (Chương {0}): Parse JSON thành công. Code: {1}": {
+      "en": "%cSTV Deal (Chapter {0}): JSON parsed. Code: {1}",
+      "zh": "%cSTV Deal（章节 {0}）：JSON 解析成功。Code：{1}"
+    },
+    "[Model Client Call] Bắt đầu xử lý model cho chương {0}...": {
+      "en": "[Model Client Call] Processing chapter {0} with the model...",
+      "zh": "[Model Client Call] 开始用模型处理章节 {0}..."
+    },
+    "[Model Client Call] Xử lý model hoàn tất cho chương {0}.": {
+      "en": "[Model Client Call] Model finished chapter {0}.",
+      "zh": "[Model Client Call] 章节 {0} 模型处理完成。"
+    },
+    "[Model Client Call] Lỗi nghiêm trọng khi chạy processJjwxcTagsWithModel cho chương {0}:": {
+      "en": "[Model Client Call] Fatal error in processJjwxcTagsWithModel for chapter {0}:",
+      "zh": "[Model Client Call] 对章节 {0} 执行 processJjwxcTagsWithModel 时发生严重错误："
+    },
+    "[Fallback] Node word thiếu 't': v='{0}', i='{1}'. Bỏ qua từ này.": {
+      "en": "[Fallback] The word node has no 't': v='{0}', i='{1}'. Skipped this word.",
+      "zh": "[Fallback] 词节点缺少 't'：v='{0}', i='{1}'。已跳过此词。"
+    },
+    "%cSTV Deal (Chương {0}): Tái tạo text gốc hoàn tất.": {
+      "en": "%cSTV Deal (Chapter {0}): Original text rebuilt.",
+      "zh": "%cSTV Deal（章节 {0}）：原文重建完成。"
+    },
+    "%cSTV Deal (Chương {0} Error): API trả về lỗi (FETCH). Code: {1}": {
+      "en": "%cSTV Deal (Chapter {0} Error): the API returned an error (FETCH). Code: {1}",
+      "zh": "%cSTV Deal（章节 {0} Error）：API 返回错误 (FETCH)。Code：{1}"
+    },
+    "STV Deal (Chương {0} Error): Đã thử lại nhưng vẫn thất bại": {
+      "en": "STV Deal (Chapter {0} Error): still failing after a retry",
+      "zh": "STV Deal（章节 {0} Error）：重试后仍然失败"
+    },
+    "Lỗi STV sau khi thử lại: {0}": {
+      "en": "STV error after retrying: {0}",
+      "zh": "重试后 STV 仍出错：{0}"
+    },
+    "NovelDownloader: onComplete được gọi.": {
+      "en": "NovelDownloader: onComplete was called.",
+      "zh": "NovelDownloader：已调用 onComplete。"
+    },
+    "STV Debug: Có {0} lỗi cần ghi vào file.": {
+      "en": "STV Debug: {0} errors to write to the file.",
+      "zh": "STV Debug：有 {0} 个错误需写入文件。"
+    },
+    "Log lỗi bù từ cho truyện: {0}\nChương: {1}\n------------------------------------\n{2}": {
+      "en": "Missing-word log for book: {0}\nChapters: {1}\n------------------------------------\n{2}",
+      "zh": "补词错误日志，书名：{0}\n章节：{1}\n------------------------------------\n{2}"
+    },
+    "STV Debug: Không có lỗi bù từ nào được ghi nhận.": {
+      "en": "STV Debug: no missing-word errors were recorded.",
+      "zh": "STV Debug：没有补词错误记录。"
+    },
+    "[Model Log] {0} dự đoán đã được thực hiện bởi model. Đang tạo file log...": {
+      "en": "[Model Log] The model made {0} predictions. Creating the log file...",
+      "zh": "[Model Log] 模型共进行了 {0} 次预测，正在生成日志文件..."
+    },
+    "Log các dự đoán CỦA MODEL (Bỏ qua 32k/Fallback) cho truyện: {0}": {
+      "en": "MODEL predictions (excluding 32k/Fallback) for book: {0}",
+      "zh": "模型预测日志（不含 32k/Fallback），书名：{0}"
+    },
+    "Nguồn: {0}": {
+      "en": "Source: {0}",
+      "zh": "来源：{0}"
+    },
+    "Định dạng: [Chương ID] Input (p | v | i | t_gốc) => Model Output (t_predicted)": {
+      "en": "Format: [Chapter ID] Input (p | v | i | t_original) => Model Output (t_predicted)",
+      "zh": "格式：[章节 ID] Input (p | v | i | t_原文) => Model Output (t_predicted)"
+    },
+    "(chưa có)": {
+      "en": "(none)",
+      "zh": "（暂无）"
+    },
+    "[{0} - {1}] P:'{2}' | V:'{3}' | I:'{4}' | T_gốc:'{5}' => T_predicted:'{6}'": {
+      "en": "[{0} - {1}] P:'{2}' | V:'{3}' | I:'{4}' | T_original:'{5}' => T_predicted:'{6}'",
+      "zh": "[{0} - {1}] P:'{2}' | V:'{3}' | I:'{4}' | T_原文:'{5}' => T_predicted:'{6}'"
+    },
+    "[Model Log] Đã tạo file {0}_model_predictions.txt": {
+      "en": "[Model Log] Created {0}_model_predictions.txt",
+      "zh": "[Model Log] 已生成文件 {0}_model_predictions.txt"
+    },
+    "[Model Log] Không có dự đoán nào từ model (source='model') được ghi nhận.": {
+      "en": "[Model Log] No model predictions (source='model') were recorded.",
+      "zh": "[Model Log] 没有模型预测记录 (source='model')。"
+    },
+    "[JJWXC] Bỏ qua chương không lấy được ID:": {
+      "en": "[JJWXC] Skipped a chapter without an ID:",
+      "zh": "[JJWXC] 已跳过无法获取 ID 的章节："
+    },
+    "[JJWXC] Đã xử lý {0} chương.": {
+      "en": "[JJWXC] Processed {0} chapters.",
+      "zh": "[JJWXC] 已处理 {0} 章。"
+    },
+    "không rõ": {
+      "en": "unknown",
+      "zh": "未知"
+    },
+    "JJWXC: Chưa hỗ trợ kiểu mã hóa \"{0}\". Không lưu nội dung chưa giải mã.": {
+      "en": "JJWXC: Encryption type \"{0}\" is not supported. Undecoded content was not saved.",
+      "zh": "JJWXC：暂不支持加密类型“{0}”，未保存未解码的内容。"
+    },
+    "Không tìm thấy nội dung JJWXC trên trang.": {
+      "en": "JJWXC content not found on the page.",
+      "zh": "页面上未找到晋江章节内容。"
+    },
+    "[JJWXC OCR] Decode font {0} cho chương {1}": {
+      "en": "[JJWXC OCR] Decoding font {0} for chapter {1}",
+      "zh": "[JJWXC OCR] 正在解码字体 {0}，章节 {1}"
+    },
+    "JJWXC API không trả content.": {
+      "en": "The JJWXC API returned no content.",
+      "zh": "JJWXC API 未返回内容。"
+    },
+    "JJWXC chương bị khóa.": {
+      "en": "This JJWXC chapter is locked.",
+      "zh": "晋江章节已锁定。"
+    },
+    "JJWXC thiếu novelId/chapterId.": {
+      "en": "JJWXC novelId/chapterId is missing.",
+      "zh": "JJWXC 缺少 novelId/chapterId。"
+    },
+    "[JJWXC] API tải chương {0} lỗi, fallback trang web:": {
+      "en": "[JJWXC] API error on chapter {0}, falling back to the web page:",
+      "zh": "[JJWXC] API 加载章节 {0} 出错，改用网页："
+    },
+    "POPO: Không xác định được ID truyện.": {
+      "en": "POPO: Could not find the book ID.",
+      "zh": "POPO：无法确定作品 ID。"
+    },
+    "POPO: Cookie hết hạn hoặc chưa đăng nhập.": {
+      "en": "POPO: The cookie has expired or you are not signed in.",
+      "zh": "POPO：Cookie 已过期或尚未登录。"
+    },
+    "POPO: Chương VIP chưa được mua hoặc tài khoản không có quyền đọc.": {
+      "en": "POPO: This VIP chapter is not purchased or your account cannot read it.",
+      "zh": "POPO：VIP 章节未购买或账号没有阅读权限。"
+    },
+    "POPO: Không tìm thấy nội dung chương.": {
+      "en": "POPO: Chapter content not found.",
+      "zh": "POPO：未找到章节内容。"
+    },
+    "POPO: Nội dung chương rỗng.": {
+      "en": "POPO: Chapter content is empty.",
+      "zh": "POPO：章节内容为空。"
+    },
+    "Cookie PO18 hết hạn / chưa đăng nhập.": {
+      "en": "The PO18 cookie has expired or you are not signed in.",
+      "zh": "PO18 Cookie 已过期或尚未登录。"
+    },
+    "[ND][PO18] Làm sạch nội dung thất bại, trả về raw.": {
+      "en": "[ND][PO18] Content cleanup failed, returning the raw content.",
+      "zh": "[ND][PO18] 清理内容失败，返回原始内容。"
+    },
+    "Phát hiện tác giả có lời muốn nói!": {
+      "en": "Found an author's note!",
+      "zh": "发现作者的话！"
+    },
+    "[ND][PO18] Lấy 作者的話 thất bại": {
+      "en": "[ND][PO18] Could not get the author's note (作者的話)",
+      "zh": "[ND][PO18] 获取作者的話失败"
+    },
+    "Chang Pei: link chương không hợp lệ hoặc khác tên miền đang mở.": {
+      "en": "Chang Pei: The chapter link is invalid or on a different domain.",
+      "zh": "长佩：章节链接无效或与当前域名不同。"
+    },
+    "Chang Pei: tài khoản hiện tại chưa có quyền đọc chương này.": {
+      "en": "Chang Pei: This account cannot read this chapter.",
+      "zh": "长佩：当前账号没有阅读此章节的权限。"
+    },
+    "Dừng tải": {
+      "en": "Stop download",
+      "zh": "停止下载"
+    },
+    "Chang Pei đang tải chương. Nếu được yêu cầu, hãy đăng nhập hoặc xác minh để tải tiếp.": {
+      "en": "Chang Pei is loading chapters. If asked, sign in or verify to continue.",
+      "zh": "正在下载长佩章节。如有提示，请登录或完成验证后继续。"
+    },
+    "Chang Pei: đã dừng tải theo yêu cầu.": {
+      "en": "Chang Pei: Download stopped as requested.",
+      "zh": "长佩：已按要求停止下载。"
+    },
+    "Chang Pei: trình đọc chưa hiện nội dung. Mở chương trên web, đăng nhập hoặc xác minh nếu trang yêu cầu, rồi thử lại.": {
+      "en": "Chang Pei: The reader shows no content yet. Open the chapter on the site, sign in or verify if asked, then try again.",
+      "zh": "长佩：阅读器尚未显示内容。请在网站上打开章节，按提示登录或验证后重试。"
+    },
+    "Không tìm thấy mã truyện từ trang chương": {
+      "en": "The book ID was not found on the chapter page",
+      "zh": "章节页中未找到作品 ID"
+    },
+    "API không trả danh sách chương": {
+      "en": "The API returned no chapter list",
+      "zh": "API 未返回章节列表"
+    },
+    "[Novel Downloader] Chang Pei: Không tải được mục lục.": {
+      "en": "[Novel Downloader] Chang Pei: Could not load the catalog.",
+      "zh": "[Novel Downloader] 长佩：无法加载目录。"
+    },
+    "256文学: Không tìm thấy danh sách chương. Hãy kiểm tra trang hoặc xác minh rồi thử lại.": {
+      "en": "256文学: Chapter list not found. Check the page or complete the verification, then try again.",
+      "zh": "256文学：未找到章节列表。请检查页面或完成验证后重试。"
+    },
+    "69shuba direct reader không trả về nội dung chương hợp lệ": {
+      "en": "The 69shuba direct reader returned no valid chapter content",
+      "zh": "69shuba 直接阅读未返回有效的章节内容"
+    },
+    "69shuba reader không trả về nội dung chương": {
+      "en": "The 69shuba reader returned no chapter content",
+      "zh": "69shuba 阅读器未返回章节内容"
+    },
+    "[69shuba] Tải trực tiếp thất bại, thử fallback r.jina.ai:": {
+      "en": "[69shuba] Direct loading failed, falling back to r.jina.ai:",
+      "zh": "[69shuba] 直接加载失败，改用 r.jina.ai："
+    },
+    "[69shuba] Cloudflare challenge khi tải chương:": {
+      "en": "[69shuba] Cloudflare challenge while loading the chapter:",
+      "zh": "[69shuba] 加载章节时遇到 Cloudflare 验证："
+    },
+    "[69shuba] Không tìm thấy nội dung chương:": {
+      "en": "[69shuba] Chapter content not found:",
+      "zh": "[69shuba] 未找到章节内容："
+    },
+    "XJJXS cần xác minh. Hoàn tất trong cửa sổ vừa mở, script sẽ tự tiếp tục.": {
+      "en": "XJJXS needs verification. Complete it in the new window and the script will continue.",
+      "zh": "XJJXS 需要验证。请在新打开的窗口中完成，脚本会自动继续。"
+    },
+    "XJJXS cần xác minh": {
+      "en": "XJJXS needs verification",
+      "zh": "XJJXS 需要验证"
+    },
+    "Mở cửa sổ XJJXS, hoàn tất Cloudflare nếu được hỏi và giữ cửa sổ để script tiếp tục tải.": {
+      "en": "Open the XJJXS window, complete the Cloudflare check if asked, and keep the window open to continue downloading.",
+      "zh": "请打开 XJJXS 窗口，如有提示请完成 Cloudflare 验证，并保持窗口开启以继续下载。"
+    },
+    "XJJXS: Pop-up bị chặn. Hãy cho phép pop-up rồi thử lại.": {
+      "en": "XJJXS: Pop-up blocked. Allow pop-ups and try again.",
+      "zh": "XJJXS：弹窗被拦截。请允许弹窗后重试。"
+    },
+    "XJJXS: Cửa sổ xác minh đã bị đóng. Đã dừng để không mở tab liên tục.": {
+      "en": "XJJXS: The verification window was closed. Stopped to avoid opening tabs repeatedly.",
+      "zh": "XJJXS：验证窗口已关闭。已停止，以免反复打开标签页。"
+    },
+    "XJJXS: Hết 180 giây chờ xác minh. Hãy xác minh xong rồi tải lại.": {
+      "en": "XJJXS: Verification timed out after 180 seconds. Complete it, then download again.",
+      "zh": "XJJXS：等待验证已超过 180 秒。请完成验证后重新下载。"
+    },
+    "[XJJXS] Request thường thất bại, chuyển sang cửa sổ xác minh:": {
+      "en": "[XJJXS] Normal request failed, switching to the verification window:",
+      "zh": "[XJJXS] 普通请求失败，改用验证窗口："
+    },
+    "XJJXS: Không xác định được ID truyện.": {
+      "en": "XJJXS: Could not find the book ID.",
+      "zh": "XJJXS：无法确定作品 ID。"
+    },
+    "XJJXS: Không tìm thấy nội dung chương tại {0}": {
+      "en": "XJJXS: Chapter content not found at {0}",
+      "zh": "XJJXS：在 {0} 未找到章节内容"
+    },
+    "AZXXS cần xác minh. Hoàn tất trong cửa sổ vừa mở, script sẽ tự tiếp tục.": {
+      "en": "AZXXS needs verification. Complete it in the new window and the script will continue.",
+      "zh": "AZXXS 需要验证。请在新打开的窗口中完成，脚本会自动继续。"
+    },
+    "AZXXS cần xác minh": {
+      "en": "AZXXS needs verification",
+      "zh": "AZXXS 需要验证"
+    },
+    "Mở cửa sổ AZXXS, hoàn tất Cloudflare nếu được hỏi và giữ cửa sổ để script tiếp tục tải.": {
+      "en": "Open the AZXXS window, complete the Cloudflare check if asked, and keep the window open to continue downloading.",
+      "zh": "请打开 AZXXS 窗口，如有提示请完成 Cloudflare 验证，并保持窗口开启以继续下载。"
+    },
+    "AZXXS: Pop-up bị chặn. Hãy cho phép pop-up rồi thử lại.": {
+      "en": "AZXXS: Pop-up blocked. Allow pop-ups and try again.",
+      "zh": "AZXXS：弹窗被拦截。请允许弹窗后重试。"
+    },
+    "AZXXS: Cửa sổ xác minh đã bị đóng. Đã dừng để không mở tab liên tục.": {
+      "en": "AZXXS: The verification window was closed. Stopped to avoid opening tabs repeatedly.",
+      "zh": "AZXXS：验证窗口已关闭。已停止，以免反复打开标签页。"
+    },
+    "AZXXS: Hết 180 giây chờ xác minh. Hãy xác minh xong rồi tải lại.": {
+      "en": "AZXXS: Verification timed out after 180 seconds. Complete it, then download again.",
+      "zh": "AZXXS：等待验证已超过 180 秒。请完成验证后重新下载。"
+    },
+    "[AZXXS] Request thường thất bại, chuyển sang cửa sổ xác minh:": {
+      "en": "[AZXXS] Normal request failed, switching to the verification window:",
+      "zh": "[AZXXS] 普通请求失败，改用验证窗口："
+    },
+    "AZXXS: Không xác định được ID truyện.": {
+      "en": "AZXXS: Could not find the book ID.",
+      "zh": "AZXXS：无法确定作品 ID。"
+    },
+    "AZXXS: Không giải mã được nội dung chương tại {0}": {
+      "en": "AZXXS: Could not decode the chapter content at {0}",
+      "zh": "AZXXS：无法解码 {0} 的章节内容"
+    },
+    "Shuqi: Hết thời gian chờ nội dung chương.": {
+      "en": "Shuqi: Loading the chapter content timed out.",
+      "zh": "书旗：等待章节内容超时。"
+    },
+    "Shuqi: HTTP {0} khi tải nội dung chương.": {
+      "en": "Shuqi: HTTP {0} while loading the chapter content.",
+      "zh": "书旗：加载章节内容时返回 HTTP {0}。"
+    },
+    "Shuqi: Không xác định được ID truyện.": {
+      "en": "Shuqi: Could not find the book ID.",
+      "zh": "书旗：无法确定作品 ID。"
+    },
+    "Shuqi: Không tìm thấy dữ liệu mục lục. Hãy mở trang đọc và kiểm tra xác minh/đăng nhập.": {
+      "en": "Shuqi: Catalog data not found. Open the reader page and check verification or sign-in.",
+      "zh": "书旗：未找到目录数据。请打开阅读页并检查验证或登录状态。"
+    },
+    "Shuqi: Dữ liệu mục lục không khớp truyện.": {
+      "en": "Shuqi: The catalog data belongs to a different book.",
+      "zh": "书旗：目录数据与作品不符。"
+    },
+    "Shuqi: URL chương không hợp lệ.": {
+      "en": "Shuqi: Invalid chapter URL.",
+      "zh": "书旗：章节网址无效。"
+    },
+    "Shuqi: Chương không có trong mục lục hiện tại. Hãy lấy lại danh sách chương.": {
+      "en": "Shuqi: The chapter is not in the current catalog. Refresh the chapter list.",
+      "zh": "书旗：当前目录中没有此章节，请刷新目录。"
+    },
+    "Shuqi: Chương VIP chưa được mở/mua. Hãy đăng nhập, mở quyền đọc trên web rồi lấy lại danh sách chương.": {
+      "en": "Shuqi: This VIP chapter is not unlocked or purchased. Sign in, unlock it on the site, then refresh the chapter list.",
+      "zh": "书旗：VIP 章节尚未解锁或购买。请登录并在网站上开通阅读权限，然后刷新目录。"
+    },
+    "Shuqi: Không tìm thấy địa chỉ nội dung chương.": {
+      "en": "Shuqi: Chapter content address not found.",
+      "zh": "书旗：未找到章节内容地址。"
+    },
+    "Shuqi: Host nội dung chương không hợp lệ.": {
+      "en": "Shuqi: Invalid chapter content host.",
+      "zh": "书旗：章节内容主机无效。"
+    },
+    "Shuqi: Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại trên web.": {
+      "en": "Shuqi: Your session has expired. Sign in again on the site.",
+      "zh": "书旗：登录已过期，请在网站上重新登录。"
+    },
+    "Shuqi: Không lấy được toàn văn chương. Hãy kiểm tra quyền đọc và lấy lại danh sách chương.": {
+      "en": "Shuqi: Could not get the full chapter. Check your reading access and refresh the chapter list.",
+      "zh": "书旗：无法获取章节全文。请检查阅读权限并刷新目录。"
+    },
+    "Shuqi: Nội dung chương rỗng sau khi giải mã.": {
+      "en": "Shuqi: The chapter is empty after decoding.",
+      "zh": "书旗：解码后章节内容为空。"
+    },
+    "Shuqi: Nội dung chương rỗng sau khi xử lý HTML.": {
+      "en": "Shuqi: The chapter is empty after HTML processing.",
+      "zh": "书旗：处理 HTML 后章节内容为空。"
+    },
+    "Fantinovels: HTTP {0} khi tải trang.": {
+      "en": "Fantinovels: HTTP {0} while loading the page.",
+      "zh": "Fantinovels：加载页面时返回 HTTP {0}。"
+    },
+    "Fantinovels: Không xác định được ID truyện.": {
+      "en": "Fantinovels: Could not find the book ID.",
+      "zh": "Fantinovels：无法确定作品 ID。"
+    },
+    "Fantinovels: Không tìm thấy mục lục đầy đủ. Hãy kiểm tra trang truyện/xác minh.": {
+      "en": "Fantinovels: The full catalog was not found. Check the book page or verification.",
+      "zh": "Fantinovels：未找到完整目录。请检查作品页面或验证状态。"
+    },
+    "Fantinovels: URL chương không hợp lệ. Hãy lấy lại danh sách chương.": {
+      "en": "Fantinovels: Invalid chapter URL. Refresh the chapter list.",
+      "zh": "Fantinovels：章节网址无效，请刷新目录。"
+    },
+    "Fantinovels: Không tìm thấy nội dung chương. Hãy kiểm tra trang chương/xác minh.": {
+      "en": "Fantinovels: Chapter content not found. Check the chapter page or verification.",
+      "zh": "Fantinovels：未找到章节内容。请检查章节页面或验证状态。"
+    },
+    "Fantinovels: Nội dung chương rỗng.": {
+      "en": "Fantinovels: Chapter content is empty.",
+      "zh": "Fantinovels：章节内容为空。"
+    },
+    "Talebed cần xác minh": {
+      "en": "Talebed needs verification",
+      "zh": "Talebed 需要验证"
+    },
+    "Mở cửa sổ Talebed và giữ cửa sổ đó. Web thường tự xác minh; script sẽ tiếp tục khi nội dung hiện ra.": {
+      "en": "Open the Talebed window and keep it open. The site usually verifies by itself and the script continues once the content appears.",
+      "zh": "请打开 Talebed 窗口并保持开启。网站通常会自动验证，内容出现后脚本会继续。"
+    },
+    "Talebed: Không mở được cửa sổ xác minh. Hãy cho phép pop-up rồi tải lại trang.": {
+      "en": "Talebed: Could not open the verification window. Allow pop-ups and reload the page.",
+      "zh": "Talebed：无法打开验证窗口。请允许弹窗后刷新页面。"
+    },
+    "Talebed: Cửa sổ xác minh đã bị đóng. Đã dừng tải; hãy xác minh rồi tải lại trang để tiếp tục.": {
+      "en": "Talebed: The verification window was closed and the download stopped. Verify, then reload the page to continue.",
+      "zh": "Talebed：验证窗口已关闭，下载已停止。请完成验证后刷新页面以继续。"
+    },
+    "Talebed: Hết thời gian chờ xác minh. Đã dừng tải; hãy xác minh rồi tải lại trang để tiếp tục.": {
+      "en": "Talebed: Verification timed out and the download stopped. Verify, then reload the page to continue.",
+      "zh": "Talebed：等待验证超时，下载已停止。请完成验证后刷新页面以继续。"
+    },
+    "Talebed: Lượt tải đang dừng vì xác minh. Hãy xác minh xong rồi tải lại trang để tiếp tục.": {
+      "en": "Talebed: The download is stopped for verification. Verify, then reload the page to continue.",
+      "zh": "Talebed：下载因验证而停止。请完成验证后刷新页面以继续。"
+    },
+    "Talebed: Web đang giới hạn truy cập (HTTP 429). Đã dừng tải; hãy đợi rồi tải lại trang để tiếp tục.": {
+      "en": "Talebed: The site is limiting access (HTTP 429) and the download stopped. Wait, then reload the page to continue.",
+      "zh": "Talebed：网站正在限制访问 (HTTP 429)，下载已停止。请稍候再刷新页面以继续。"
+    },
+    "Talebed: HTTP {0}. Đã dừng tải; hãy kiểm tra đăng nhập/quyền đọc rồi tải lại trang.": {
+      "en": "Talebed: HTTP {0}. Download stopped. Check your sign-in or reading access, then reload the page.",
+      "zh": "Talebed：HTTP {0}，下载已停止。请检查登录或阅读权限后刷新页面。"
+    },
+    "Talebed: HTTP {0} khi tải trang.": {
+      "en": "Talebed: HTTP {0} while loading the page.",
+      "zh": "Talebed：加载页面时返回 HTTP {0}。"
+    },
+    "Talebed: Hãy mở trang chi tiết, mục lục hoặc trang đọc của một truyện.": {
+      "en": "Talebed: Open a book's detail, catalog or reader page.",
+      "zh": "Talebed：请打开某部作品的详情页、目录页或阅读页。"
+    },
+    "Talebed: Phân trang mục lục không hợp lệ. Đã dừng để tránh tải lặp.": {
+      "en": "Talebed: Invalid catalog paging. Stopped to avoid a loop.",
+      "zh": "Talebed：目录分页无效，已停止以避免重复加载。"
+    },
+    "Talebed: Không tìm thấy chương ở mục lục trang {0}. Hãy kiểm tra đăng nhập/xác minh trên web.": {
+      "en": "Talebed: No chapters found on catalog page {0}. Check your sign-in or verification on the site.",
+      "zh": "Talebed：目录第 {0} 页未找到章节。请在网站上检查登录或验证状态。"
+    },
+    "Talebed: Liên kết trang mục lục tiếp theo không hợp lệ.": {
+      "en": "Talebed: The link to the next catalog page is invalid.",
+      "zh": "Talebed：下一页目录链接无效。"
+    },
+    "Talebed: Mục lục chưa đầy đủ ({0}/{1} chương). Hãy lấy lại danh sách chương.": {
+      "en": "Talebed: The catalog is incomplete ({0}/{1} chapters). Refresh the chapter list.",
+      "zh": "Talebed：目录不完整（{0}/{1} 章），请刷新目录。"
+    },
+    "Talebed: URL chương không hợp lệ.": {
+      "en": "Talebed: Invalid chapter URL.",
+      "zh": "Talebed：章节网址无效。"
+    },
+    "Talebed: Không tìm thấy nội dung chương. Hãy kiểm tra quyền đọc/đăng nhập/xác minh trên web.": {
+      "en": "Talebed: Chapter content not found. Check your reading access, sign-in or verification on the site.",
+      "zh": "Talebed：未找到章节内容。请在网站上检查阅读权限、登录或验证状态。"
+    },
+    "Talebed: Nội dung chương rỗng.": {
+      "en": "Talebed: Chapter content is empty.",
+      "zh": "Talebed：章节内容为空。"
+    },
+    "xsw.tw: Không tìm thấy chương ở trang mục lục {0}": {
+      "en": "xsw.tw: No chapters found on catalog page {0}",
+      "zh": "xsw.tw：目录页 {0} 未找到章节"
+    },
+    "69shuba.tw: Mục lục chưa hiện đủ liên kết trang. Hãy mở mục lục và hoàn tất bước xác minh của web.": {
+      "en": "69shuba.tw: The catalog does not show all page links yet. Open the catalog and complete the site's verification.",
+      "zh": "69shuba.tw：目录尚未显示全部分页链接。请打开目录并完成网站验证。"
+    },
+    "69shuba.tw: Trang mục lục {0} chưa hiện đủ liên kết chương. Hãy mở mục lục và kiểm tra bước xác minh của web.": {
+      "en": "69shuba.tw: Catalog page {0} does not show all chapter links yet. Open the catalog and check the site's verification.",
+      "zh": "69shuba.tw：目录页 {0} 尚未显示全部章节链接。请打开目录并检查网站验证。"
+    },
+    "69shuba.tw: Liên kết chương không hợp lệ.": {
+      "en": "69shuba.tw: Invalid chapter link.",
+      "zh": "69shuba.tw：章节链接无效。"
+    },
+    "69shuba.tw: Liên kết trang chương bị lặp.": {
+      "en": "69shuba.tw: The chapter page links repeat.",
+      "zh": "69shuba.tw：章节分页链接重复。"
+    },
+    "69shuba.tw: Không tìm thấy nội dung chương.": {
+      "en": "69shuba.tw: Chapter content not found.",
+      "zh": "69shuba.tw：未找到章节内容。"
+    },
+    "69shuba.tw: Nội dung trang chương trống.": {
+      "en": "69shuba.tw: The chapter page is empty.",
+      "zh": "69shuba.tw：章节页内容为空。"
+    },
+    "ilwxs.com: Không tìm thấy chương ở trang mục lục {0}": {
+      "en": "ilwxs.com: No chapters found on catalog page {0}",
+      "zh": "ilwxs.com：目录页 {0} 未找到章节"
+    }
+  }
+}

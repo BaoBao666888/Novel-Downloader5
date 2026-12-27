@@ -12,6 +12,7 @@ const rules = {
     ilwxs: 'src/rules/special/0192-ilwxs-com.rule.js',
 };
 
+const ndText = (text, ...args) => text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
 function declaration(name) {
     const start = core.search(new RegExp(`^    (?:async )?function ${name}\\(`, 'm'));
     assert.notEqual(start, -1);
@@ -34,6 +35,7 @@ function selection(nodes) {
 
 function readerContext(selectors) {
     const context = vm.createContext({
+        ndText,
         console,
         document: { name: 'current-page' },
         $: (value) => selection(typeof value === 'string' ? selectors[value] || [] : [value]),
@@ -82,6 +84,7 @@ function loadRule(kind, url, { links = [], selectors = {}, fetchDoc } = {}) {
         querySelectorAll: () => links,
     };
     const context = vm.createContext({
+        ndText,
         location, window: { location }, document, URL,
         $: (selector) => ({
             length: selectors[selector] ? 1 : 0,
@@ -255,7 +258,7 @@ function changPeiReader(state = {}) {
         },
     };
     const rule = vm.runInNewContext(fs.readFileSync(path.join(root, 'src/rules/special/0076-gongzicp-com.rule.js'), 'utf8'),
-        { window, document, URL, waitFor: async (predicate) => {
+        { ndText, window, document, URL, waitFor: async (predicate) => {
             if (!predicate() && state.verify) {
                 state.verify();
                 predicate();
@@ -321,6 +324,7 @@ test('TXT prints volume headings once and numbers only chapters', async () => {
     const text = core.slice(core.indexOf('text: async (chapters) =>', core.indexOf('const downloadTo =')), core.indexOf('epub: async (chapters, options'));
     let output;
     const save = vm.runInNewContext('({' + text + '}).text', {
+        ndText,
         window: { Blob }, Storage: { book: { title: 'Book' } }, Config: { titleRename: '#{order} {title}' },
         download(blob) { output = blob; },
     });

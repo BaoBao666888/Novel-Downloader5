@@ -57,7 +57,7 @@
                         chapterCount++;
                         if (!chapters.has(path)) chapters.set(path, { title: link.textContent.trim(), url: origin + path });
                     }
-                    if (!chapterCount) throw new Error('ilwxs.com: Không tìm thấy chương ở trang mục lục ' + pageUrl);
+                    if (!chapterCount) throw new Error(ndText('ilwxs.com: Không tìm thấy chương ở trang mục lục {0}', pageUrl));
                 }
                 return Array.from(chapters.values());
             },

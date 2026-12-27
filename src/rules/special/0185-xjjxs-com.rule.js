@@ -26,7 +26,7 @@
                     if (!state.warned) {
                         state.warned = true;
                         if (typeof window.ndShowToast === 'function') {
-                            window.ndShowToast('XJJXS cần xác minh. Hoàn tất trong cửa sổ vừa mở, script sẽ tự tiếp tục.', 'warning', 8000);
+                            window.ndShowToast(ndText('XJJXS cần xác minh. Hoàn tất trong cửa sổ vừa mở, script sẽ tự tiếp tục.'), 'warning', 8000);
                         }
                     }
 
@@ -34,8 +34,8 @@
                     if (!popup || popup.closed) {
                         popup = typeof requestNovelDownloaderVerificationWindow === 'function'
                             ? await requestNovelDownloaderVerificationWindow({
-                                title: 'XJJXS cần xác minh',
-                                message: 'Mở cửa sổ XJJXS, hoàn tất Cloudflare nếu được hỏi và giữ cửa sổ để script tiếp tục tải.',
+                                title: ndText('XJJXS cần xác minh'),
+                                message: ndText('Mở cửa sổ XJJXS, hoàn tất Cloudflare nếu được hỏi và giữ cửa sổ để script tiếp tục tải.'),
                                 url,
                                 windowName: '__ND_XJJXS_Verify__',
                             })
@@ -48,13 +48,13 @@
                         }
                     }
                     state.popup = popup;
-                    if (!popup) throw new Error('XJJXS: Pop-up bị chặn. Hãy cho phép pop-up rồi thử lại.');
+                    if (!popup) throw new Error(ndText('XJJXS: Pop-up bị chặn. Hãy cho phép pop-up rồi thử lại.'));
                     try { popup.focus(); } catch (error) { /* ignore */ }
 
                     const startedAt = Date.now();
                     while (Date.now() - startedAt < 180000) {
                         if (popup.closed) {
-                            throw new Error('XJJXS: Cửa sổ xác minh đã bị đóng. Đã dừng để không mở tab liên tục.');
+                            throw new Error(ndText('XJJXS: Cửa sổ xác minh đã bị đóng. Đã dừng để không mở tab liên tục.'));
                         }
                         try {
                             const popupUrl = new URL(popup.location.href);
@@ -67,7 +67,7 @@
                         }
                         await new Promise((resolve) => setTimeout(resolve, 700));
                     }
-                    throw new Error('XJJXS: Hết 180 giây chờ xác minh. Hãy xác minh xong rồi tải lại.');
+                    throw new Error(ndText('XJJXS: Hết 180 giây chờ xác minh. Hãy xác minh xong rồi tải lại.'));
                 } finally {
                     resolveLoading();
                     state.loading = null;
@@ -83,7 +83,7 @@
                     const doc = parseHtml(html);
                     if (response.ok && isReady(doc, selector)) return doc;
                 } catch (error) {
-                    console.warn('[XJJXS] Request thường thất bại, chuyển sang cửa sổ xác minh:', error);
+                    console.warn(ndText('[XJJXS] Request thường thất bại, chuyển sang cửa sổ xác minh:'), error);
                 }
                 return readPopupPage(absoluteUrl, selector);
             };
@@ -123,7 +123,7 @@
                     const infoMatch = location.pathname.match(/^\/txt(\d+)\.html/);
                     const pathMatch = location.pathname.match(/^\/\d+\/(\d+)/);
                     const bookId = (infoMatch || pathMatch || [])[1];
-                    if (!bookId) throw new Error('XJJXS: Không xác định được ID truyện.');
+                    if (!bookId) throw new Error(ndText('XJJXS: Không xác định được ID truyện.'));
                     const currentListMatch = location.pathname.match(/^\/(\d+)\/(\d+)\/(?:\d+\/?)?$/);
                     const firstUrl = currentListMatch
                         ? `${location.origin}/${currentListMatch[1]}/${bookId}/`
@@ -162,7 +162,7 @@
                         const doc = await loadPage(pageUrl, '#chaptercontent');
                         title = cleanTitle(doc.querySelector('.book.read h1, h1')?.textContent || title);
                         const content = doc.querySelector('#chaptercontent')?.cloneNode(true);
-                        if (!content || !content.textContent.trim()) throw new Error(`XJJXS: Không tìm thấy nội dung chương tại ${pageUrl}`);
+                        if (!content || !content.textContent.trim()) throw new Error(ndText('XJJXS: Không tìm thấy nội dung chương tại {0}', pageUrl));
                         content.querySelectorAll('script,style,iframe,ins').forEach((node) => node.remove());
                         parts.push(content.innerHTML.trim());
 

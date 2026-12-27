@@ -84,7 +84,7 @@
                     const ids = parseIds(absoluteRawUrl);
                     const title = (link.textContent || td?.textContent || '').trim().replace(/\[VIP\]$/, '').trim();
                     if (!ids.novelId || !ids.chapterId) {
-                        console.warn('[JJWXC] Bỏ qua chương không lấy được ID:', rawUrl);
+                        console.warn(ndText('[JJWXC] Bỏ qua chương không lấy được ID:'), rawUrl);
                         return;
                     }
                     link.setAttribute('novel-downloader-chapter', isVip ? 'vip' : '');
@@ -102,7 +102,7 @@
                     });
                 });
 
-                console.log(`[JJWXC] Đã xử lý ${chapters.length} chương.`);
+                console.log(ndText('[JJWXC] Đã xử lý {0} chương.', chapters.length));
                 return chapters;
             },
             deal: async (chapter) => {
@@ -180,7 +180,7 @@
                     if (!value) return '';
                     if (encryptType === 'jj') return decryptContent(value);
                     // Additional decryption (including yw) is kept private and omitted from this public rule.
-                    throw new Error(`JJWXC: Chưa hỗ trợ kiểu mã hóa "${encryptType || 'không rõ'}". Không lưu nội dung chưa giải mã.`);
+                    throw new Error(ndText('JJWXC: Chưa hỗ trợ kiểu mã hóa "{0}". Không lưu nội dung chưa giải mã.', encryptType || ndText('không rõ')));
                 };
                 const getFontName = (doc) => {
                     const noveltext = doc.querySelector('div.noveltext');
@@ -194,7 +194,7 @@
                     const doc = chapter.url === window.location.href ? document : Rule.helpers.parseHtml(html);
                     const title = $('div#oneboolt h2, h2, .noveltext h2', doc).first().text().trim() || chapter.title;
                     const content = doc.querySelector('div.novelbody > div, div.noveltext');
-                    if (!content) return { content: '', error: 'Không tìm thấy nội dung JJWXC trên trang.' };
+                    if (!content) return { content: '', error: ndText('Không tìm thấy nội dung JJWXC trên trang.') };
                     const clone = content.cloneNode(true);
                     const pcc = clone.querySelector('#paragraph_comment_content');
                     if (pcc) {
@@ -212,7 +212,7 @@
                     let contentHtml = clone.innerHTML.replace(/@无限好文，尽在晋江文学城/g, '');
                     const fontName = getFontName(doc);
                     if (fontName) {
-                        console.log(`[JJWXC OCR] Decode font ${fontName} cho chương ${chapter.chapterId || '?'}`);
+                        console.log(ndText('[JJWXC OCR] Decode font {0} cho chương {1}', fontName, chapter.chapterId || '?'));
                         contentHtml = await ndReplaceJjwxcCharacters(fontName, contentHtml);
                     }
                     const root = document.createElement('div');
@@ -256,7 +256,7 @@
                     }
                     if (!result || result.message === 'try again!') throw lastError || new Error('JJWXC API try again');
                     if (result.message && typeof result.content === 'undefined') throw new Error(result.message);
-                    if (typeof result.content === 'undefined') throw new Error('JJWXC API không trả content.');
+                    if (typeof result.content === 'undefined') throw new Error(ndText('JJWXC API không trả content.'));
 
                     const encryptField = Array.isArray(result.encryptField)
                         ? result.encryptField
@@ -271,19 +271,19 @@
                     };
                 };
 
-                if (chapter.locked) return { content: '', error: 'JJWXC chương bị khóa.' };
+                if (chapter.locked) return { content: '', error: ndText('JJWXC chương bị khóa.') };
                 const parsedIds = parseIds(chapter.url);
                 const novelId = chapter.novelId || parsedIds.novelId;
                 const chapterId = chapter.chapterId || parsedIds.chapterId;
                 const isVip = Boolean(chapter.vip || chapter.isVip || chapter.isVIP);
-                if (!novelId || !chapterId) return { content: '', error: 'JJWXC thiếu novelId/chapterId.' };
+                if (!novelId || !chapterId) return { content: '', error: ndText('JJWXC thiếu novelId/chapterId.') };
 
                 const credentials = getCredentials();
                 try {
                     if (!credentials.token) return await publicChapter();
                     return await getChapterByApi(credentials);
                 } catch (apiError) {
-                    console.warn(`[JJWXC] API tải chương ${chapterId} lỗi, fallback trang web:`, apiError);
+                    console.warn(ndText('[JJWXC] API tải chương {0} lỗi, fallback trang web:', chapterId), apiError);
                     try {
                         return await publicChapter();
                     } catch (pageError) {

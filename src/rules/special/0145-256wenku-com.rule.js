@@ -37,7 +37,7 @@
                     seen.add(chapter.url);
                     return true;
                 });
-                if (!chapters.length) throw new Error('256文学: Không tìm thấy danh sách chương. Hãy kiểm tra trang hoặc xác minh rồi thử lại.');
+                if (!chapters.length) throw new Error(ndText('256文学: Không tìm thấy danh sách chương. Hãy kiểm tra trang hoặc xác minh rồi thử lại.'));
                 return chapters;
             },
         }

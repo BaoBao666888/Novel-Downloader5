@@ -41,7 +41,7 @@
                 const pathname = window.location.pathname;
                 const bookMatch = pathname.match(/^\/books\/(\d+)/)
                     || pathname.match(/^\/books\/articles\/(\d+)/);
-                if (!bookMatch) throw new Error('POPO: Không xác định được ID truyện.');
+                if (!bookMatch) throw new Error(ndText('POPO: Không xác định được ID truyện.'));
 
                 const bookId = bookMatch[1];
                 const firstPageUrl = `${window.location.origin}/books/articles/${bookId}?page=1`;
@@ -108,16 +108,16 @@
                 });
                 const pageTitle = $('title', doc).text().trim();
                 if (/會員登入|會員登錄/.test(pageTitle) || $('form[action*="login"], .login_box, .p_sign', doc).length) {
-                    throw new Error('POPO: Cookie hết hạn hoặc chưa đăng nhập.');
+                    throw new Error(ndText('POPO: Cookie hết hạn hoặc chưa đăng nhập.'));
                 }
 
                 const content = $('.read-txt', doc).first().clone();
                 if (!content.length) {
                     const bodyText = $('body', doc).text().replace(/\s+/g, ' ').trim();
                     if (/訂購|購買|餘額不足|尚未購買/.test(bodyText)) {
-                        throw new Error('POPO: Chương VIP chưa được mua hoặc tài khoản không có quyền đọc.');
+                        throw new Error(ndText('POPO: Chương VIP chưa được mua hoặc tài khoản không có quyền đọc.'));
                     }
-                    throw new Error('POPO: Không tìm thấy nội dung chương.');
+                    throw new Error(ndText('POPO: Không tìm thấy nội dung chương.'));
                 }
 
                 const title = content.find('h2, h1').first().text().replace(/\s+/g, ' ').trim()
@@ -129,7 +129,7 @@
                     if (src) $(img).attr('src', helpers.absoluteUrl(src, chapter.url));
                 });
                 const html = (content.html() || '').trim();
-                if (!html) throw new Error('POPO: Nội dung chương rỗng.');
+                if (!html) throw new Error(ndText('POPO: Nội dung chương rỗng.'));
                 return { title, content: html };
             },
             elementRemove: 'blockquote, script, style, iframe',

@@ -38,7 +38,7 @@
                         timeout: Config.timeout
                     });
                     const text = String(response.responseText || response.response || '').trim();
-                    if (!text) throw fetchError || new Error('Phản hồi rỗng');
+                    if (!text) throw fetchError || new Error(ndText('Phản hồi rỗng'));
                     try {
                         return JSON.parse(text);
                     } catch (error) {
@@ -47,7 +47,7 @@
                         return JSON.parse(jsonp[1]);
                     }
                 } catch (error) {
-                    throw new Error(`Không gọi được API iHuaben: ${(fetchError || error).message || error}`);
+                    throw new Error(ndText('Không gọi được API iHuaben: {0}', (fetchError || error).message || error));
                 }
             },
 
@@ -128,15 +128,15 @@
 
             getChapters: async function () {
                 const bookId = this._extractBookId(window.location.href);
-                if (!bookId) throw new Error('iHuaben: Không tìm thấy bookId trong URL hiện tại');
+                if (!bookId) throw new Error(ndText('iHuaben: Không tìm thấy bookId trong URL hiện tại'));
 
                 const data = await this._fetchJson(`https://www.ihuaben.com/book/chapters/${bookId}`);
                 if (!data || data.code !== 0 || !Array.isArray(data.chapters) || !data.chapters.length) {
-                    throw new Error('iHuaben: API không trả về danh sách chương hợp lệ');
+                    throw new Error(ndText('iHuaben: API không trả về danh sách chương hợp lệ'));
                 }
 
                 return data.chapters.map((chapter, index) => {
-                    const rawTitle = String(chapter.title || '').trim() || `Chương ${index + 1}`;
+                    const rawTitle = String(chapter.title || '').trim() || ndText('Chương {0}', index + 1);
                     const title = /^第\d+[章话节卷篇]/.test(rawTitle)
                         ? rawTitle
                         : `第${index + 1}章 ${rawTitle}`;
@@ -150,21 +150,21 @@
 
             deal: async function (chapter) {
                 const match = String(chapter && chapter.url || '').match(/\/book\/(\d+)\/(\d+)\.html/i);
-                if (!match) throw new Error(`iHuaben: URL chương không hợp lệ: ${chapter && chapter.url || ''}`);
+                if (!match) throw new Error(ndText('iHuaben: URL chương không hợp lệ: {0}', chapter && chapter.url || ''));
 
                 const data = await this._fetchJson(
                     `https://www.ihuaben.com/book/app/chapter?bookId=${encodeURIComponent(match[1])}&chapterId=${encodeURIComponent(match[2])}`
                 );
                 const chapterData = data && data.chapter;
                 if (!data || data.code !== 0 || !chapterData) {
-                    throw new Error(`iHuaben: API không trả về chương ${match[2]}`);
+                    throw new Error(ndText('iHuaben: API không trả về chương {0}', match[2]));
                 }
 
                 const marks = chapterData.marks && typeof chapterData.marks === 'object' ? chapterData.marks : {};
                 const content = this._formatContent(
                     chapterData.content || marks.content || marks.contentText || marks.content_text || ''
                 );
-                if (!content) throw new Error(`iHuaben: Nội dung chương ${match[2]} rỗng hoặc chưa được cấp quyền`);
+                if (!content) throw new Error(ndText('iHuaben: Nội dung chương {0} rỗng hoặc chưa được cấp quyền', match[2]));
 
                 return {
                     title: String(chapterData.title || chapter.title || '').trim(),

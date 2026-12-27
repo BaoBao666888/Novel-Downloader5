@@ -57,7 +57,7 @@
                                         const container = document.createElement("div");
                                         container.id = "qimao-chapter-container";
                                         container.style = "padding: 16px; border: 1px solid #ccc; background: #fff; max-width: 800px; margin: 20px auto; box-shadow: 0 2px 4px rgba(0,0,0,0.1);";
-                                        container.innerHTML = `<h2 style="text-align:center; color: #1a73e8;">📖 Danh sách chương (${list.length} chương - tải từ API)</h2>`;
+                                        container.innerHTML = `<h2 style="text-align:center; color: #1a73e8;">${ndText('📖 Danh sách chương ({0} chương - tải từ API)', list.length)}</h2>`;
 
                                         list.forEach((chap, index) => {
                                             const link = document.createElement("a");

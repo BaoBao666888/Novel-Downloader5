@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-debug-bridge
-// @version     1.3.1
+// @version     1.3.2
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -10,7 +10,7 @@
 
     if (window.NDDebugBridge && window.NDDebugBridge.__installed) return;
 
-    const VERSION = '1.3.1';
+    const VERSION = '1.3.2';
     const UI_HOST_ID = 'novel-downloader-shadow-host';
     const PANEL_ID = 'ndDebugBridgePanel';
     const APPROVAL_MODAL_ID = 'ndDebugBridgeCodeApproval';
@@ -22,6 +22,10 @@
     const MAX_STRING = 20000;
     const MAX_ARRAY = 80;
     const MAX_KEYS = 80;
+
+    function t(text, ...args) {
+        return window.NDNovelDownloaderUI?.ndText?.(text, ...args) ?? text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
+    }
 
     let runtimeProvider = null;
     let socket = null;
@@ -136,7 +140,7 @@
     function limitText(value, max = MAX_STRING) {
         const text = String(value);
         if (text.length <= max) return text;
-        return `${text.slice(0, max)}\n...(${text.length - max} ký tự nữa)`;
+        return t('{0}\n...({1} ký tự nữa)', text.slice(0, max), text.length - max);
     }
 
     function serialize(value, depth = 0, seen = new WeakSet()) {
@@ -160,7 +164,7 @@
         seen.add(value);
         if (Array.isArray(value)) {
             const result = value.slice(0, MAX_ARRAY).map(item => serialize(item, depth + 1, seen));
-            if (value.length > MAX_ARRAY) result.push(`...(${value.length - MAX_ARRAY} item nữa)`);
+            if (value.length > MAX_ARRAY) result.push(t('...({0} item nữa)', value.length - MAX_ARRAY));
             seen.delete(value);
             return result;
         }
@@ -384,7 +388,7 @@
     }
 
     function normalizeInjectedRule(rule, index = 0) {
-        if (!rule || typeof rule !== 'object') throw new Error(`Rule inject #${index + 1} không phải object`);
+        if (!rule || typeof rule !== 'object') throw new Error(t('Rule inject #{0} không phải object', index + 1));
         rule.url = [].concat(rule.url || []).filter(Boolean);
         rule.chapterUrl = [].concat(rule.chapterUrl || []).filter(Boolean);
         rule.ignoreUrl = [].concat(rule.ignoreUrl || []).filter(Boolean);
@@ -403,7 +407,7 @@
         const beforeRules = ruleList ? ruleList.slice() : [];
         let result;
         const source = String(code || '').trim();
-        if (!source) throw new Error('Thiếu code rule');
+        if (!source) throw new Error(t('Thiếu code rule'));
         try {
             result = new Function(...names, `"use strict";\nreturn (${source});`)(...values);
         } catch (expressionError) {
@@ -428,9 +432,9 @@
             || context && context.helpers && context.helpers.toast;
         if (typeof toast !== 'function') return;
         try {
-            toast(`Debug Bridge đang chạy eval JS trên ${window.location.host}`, 'warning', 5000);
+            toast(t('Debug Bridge đang chạy eval JS trên {0}', window.location.host), 'warning', 5000);
         } catch (error) {
-            console.warn('[ND Debug Bridge] Không hiển thị được thông báo eval:', error);
+            console.warn(t('[ND Debug Bridge] Không hiển thị được thông báo eval:'), error);
         }
     }
 
@@ -458,19 +462,20 @@
                     '  </footer>',
                     '</section>'
                 ].join('');
+                window.NDNovelDownloaderUI?.localizeTemplate?.(modal);
                 root.appendChild(modal);
             }
 
-            modal.querySelector('[data-role="approval-title"]').textContent = options.title || 'Yêu cầu chạy code Debug Bridge';
+            modal.querySelector('[data-role="approval-title"]').textContent = options.title || t('Yêu cầu chạy code Debug Bridge');
             modal.querySelector('[data-role="approval-warning"]').textContent = options.warning
-                || 'Code có thể đọc hoặc thay đổi dữ liệu của trang và userscript. Chỉ tiếp tục nếu bạn nhận ra lệnh này.';
+                || t('Code có thể đọc hoặc thay đổi dữ liệu của trang và userscript. Chỉ tiếp tục nếu bạn nhận ra lệnh này.');
             modal.querySelector('[data-role="approval-host"]').textContent = window.location.origin;
             modal.querySelector('[data-role="approval-command"]').textContent = options.commandName || 'JavaScript';
-            modal.querySelector('[data-role="approval-code"]').textContent = options.code || '(không có nội dung code)';
+            modal.querySelector('[data-role="approval-code"]').textContent = options.code || t('(không có nội dung code)');
             const sessionButton = modal.querySelector('[data-action="trust-session"]');
             const allowButton = modal.querySelector('[data-action="allow-once"]');
             sessionButton.hidden = options.allowSession === false;
-            allowButton.textContent = options.allowLabel || 'Cho phép lần này';
+            allowButton.textContent = options.allowLabel || t('Cho phép lần này');
 
             const cleanup = (action) => {
                 modal.removeEventListener('click', onClick);
@@ -500,24 +505,24 @@
         const preview = limitText(String(code || '').trim(), 2000);
         const action = await showCodeApprovalDialog({
             commandName,
-            code: preview || '(trống)',
+            code: preview || t('(trống)'),
         });
         if (action === 'trust-session') {
             sessionTrustedOrigins.add(origin);
             return true;
         }
-        if (action !== 'allow-once') throw new Error(`User từ chối chạy ${commandName} qua Debug Bridge.`);
+        if (action !== 'allow-once') throw new Error(t('User từ chối chạy {0} qua Debug Bridge.', commandName));
         return true;
     }
 
     async function requestGlobalTrustApproval() {
         const action = await showCodeApprovalDialog({
-            title: 'Bật tin tưởng code từ Debug Bridge',
-            commandName: 'Cài đặt tin tưởng toàn cục',
-            warning: 'Sau khi bật, mọi eval JS và code inject rule từ bridge sẽ chạy mà không hỏi lại trên tất cả website. Chỉ bật khi server local và token debug hoàn toàn do bạn kiểm soát.',
-            code: 'Bỏ xác nhận cho mọi code JavaScript nhận qua Debug Bridge.',
+            title: t('Bật tin tưởng code từ Debug Bridge'),
+            commandName: t('Cài đặt tin tưởng toàn cục'),
+            warning: t('Sau khi bật, mọi eval JS và code inject rule từ bridge sẽ chạy mà không hỏi lại trên tất cả website. Chỉ bật khi server local và token debug hoàn toàn do bạn kiểm soát.'),
+            code: t('Bỏ xác nhận cho mọi code JavaScript nhận qua Debug Bridge.'),
             allowSession: false,
-            allowLabel: 'Bật tin tưởng',
+            allowLabel: t('Bật tin tưởng'),
         });
         return action === 'allow-once';
     }
@@ -557,7 +562,7 @@
         }
         if (command === 'browser.openUrl') {
             const rawUrl = String(payload.url || '').trim();
-            if (!rawUrl) throw new Error('Thiếu URL');
+            if (!rawUrl) throw new Error(t('Thiếu URL'));
             const targetUrl = new URL(rawUrl, window.location.href).href;
             const newTab = payload.newTab !== false;
             if (newTab) {
@@ -575,7 +580,7 @@
                     };
                 }
                 const opened = window.open(targetUrl, '_blank', 'noopener');
-                if (!opened) throw new Error('Browser chặn mở tab mới. Dùng browser.openUrl với newTab=false để chuyển tab hiện tại.');
+                if (!opened) throw new Error(t('Browser chặn mở tab mới. Dùng browser.openUrl với newTab=false để chuyển tab hiện tại.'));
                 return {
                     opened: true,
                     method: 'window.open',
@@ -601,8 +606,8 @@
             const mode = payload.mode || 'prepend';
             const result = evaluateRuleCode(code, context);
             const rules = [].concat(result || []).filter(Boolean).map(normalizeInjectedRule);
-            if (!rules.length) throw new Error('Code không trả về rule nào.');
-            if (!context.Rule || !Array.isArray(context.Rule.special)) throw new Error('Không có Rule.special trong runtime.');
+            if (!rules.length) throw new Error(t('Code không trả về rule nào.'));
+            if (!context.Rule || !Array.isArray(context.Rule.special)) throw new Error(t('Không có Rule.special trong runtime.'));
             if (payload.clearPrevious !== false) {
                 context.Rule.special = context.Rule.special.filter(rule => !(rule && rule.__ndDebugRule));
             }
@@ -636,7 +641,7 @@
         }
         if (command === 'selector.test') {
             const selector = String(payload.selector || '').trim();
-            if (!selector) throw new Error('Thiếu selector');
+            if (!selector) throw new Error(t('Thiếu selector'));
             const nodes = Array.from(document.querySelectorAll(selector));
             return {
                 selector,
@@ -665,7 +670,7 @@
         }
         if (command === 'rule.getChapters') {
             const rule = context.Storage && context.Storage.rule || {};
-            if (!rule || typeof rule.getChapters !== 'function') throw new Error('Rule hiện tại không có getChapters');
+            if (!rule || typeof rule.getChapters !== 'function') throw new Error(t('Rule hiện tại không có getChapters'));
             const result = await withTimeout(Promise.resolve(rule.getChapters(document, context)), payload.timeout || COMMAND_TIMEOUT_MS);
             const chapters = Array.isArray(result) ? result : [];
             return {
@@ -679,9 +684,9 @@
             const chapters = Array.isArray(book.chapters) ? book.chapters : [];
             const index = Math.max(0, Math.min(chapters.length - 1, Number(payload.index || 0)));
             const chapter = chapters[index];
-            if (!chapter) throw new Error(`Không có chương index ${index}`);
+            if (!chapter) throw new Error(t('Không có chương index {0}', index));
             const rule = context.Storage && context.Storage.rule || {};
-            if (!rule || typeof rule.deal !== 'function') throw new Error('Rule hiện tại không có deal');
+            if (!rule || typeof rule.deal !== 'function') throw new Error(t('Rule hiện tại không có deal'));
             const chapterCopy = Object.assign({}, chapter);
             const result = await withTimeout(Promise.resolve(rule.deal(chapterCopy)), payload.timeout || COMMAND_TIMEOUT_MS);
             return {
@@ -693,9 +698,9 @@
         }
         if (command === 'request.text') {
             const url = String(payload.url || '').trim();
-            if (!url) throw new Error('Thiếu URL');
+            if (!url) throw new Error(t('Thiếu URL'));
             const helpers = context.helpers || context.utils || context.Rule && context.Rule.helpers;
-            if (!helpers || typeof helpers.requestText !== 'function') throw new Error('Không có helpers.requestText');
+            if (!helpers || typeof helpers.requestText !== 'function') throw new Error(t('Không có helpers.requestText'));
             const text = await withTimeout(Promise.resolve(helpers.requestText(url, payload.options || {})), payload.timeout || COMMAND_TIMEOUT_MS);
             return {
                 url,
@@ -705,7 +710,7 @@
         }
         if (command === 'eval.js') {
             const code = String(payload.code || '');
-            if (!code.trim()) throw new Error('Thiếu code');
+            if (!code.trim()) throw new Error(t('Thiếu code'));
             await requireRemoteCodeApproval('eval.js', code);
             showEvalToast(context);
             const names = Object.keys(context).filter(name => /^[A-Za-z_$][\w$]*$/.test(name));
@@ -714,7 +719,7 @@
             const result = await withTimeout(Promise.resolve(fn(...values)), payload.timeout || COMMAND_TIMEOUT_MS);
             return serialize(result);
         }
-        throw new Error(`Command không hỗ trợ: ${command}`);
+        throw new Error(t('Command không hỗ trợ: {0}', command));
     }
 
     async function handleCommand(message) {
@@ -791,7 +796,7 @@
         if (statusNode) {
             statusNode.dataset.state = status.state;
             statusNode.dataset.tone = { connected: 'success', connecting: 'warning', error: 'error' }[status.state] || 'info';
-            statusNode.innerHTML = `<strong>${escapeHtml(status.state)}</strong> ${escapeHtml(status.message)}`;
+            statusNode.innerHTML = `<strong>${escapeHtml(t(status.message))}</strong>`;
         }
         const urlInput = panel.querySelector('[name="ws-url"]');
         const tokenInput = panel.querySelector('[name="token"]');
@@ -903,12 +908,14 @@
                     openDashboard();
                 } else if (action === 'copy-token') {
                     await copyToken();
-                    button.textContent = 'Đã copy';
-                    window.setTimeout(() => { button.textContent = 'Copy token'; }, 1000);
+                    button.textContent = t('Đã copy');
+                    window.setTimeout(() => { button.textContent = t('Copy token'); }, 1000);
                 } else if (action === 'new-token') {
                     saveSettings({ token: createToken() });
                 }
             });
+            window.NDNovelDownloaderUI?.localizeTemplate?.(panel);
+            panel.addEventListener('nd-language-change', renderPanel);
             root.appendChild(panel);
         }
         renderPanel();

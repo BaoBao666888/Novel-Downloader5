@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        download
-// @version     1.3.5
+// @version     1.3.6
 // @include     *
 // ==/UserScript==
 // TODO: 支持fetch,xhr
@@ -40,6 +40,7 @@
         '#gmDownloadDialog>.task>div>[name="status"]{flex:none;font-size:12px;font-weight:600;color:var(--nd-ui-danger,#b3323a);}',
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="status"]{color:var(--nd-ui-accent,#4b5a94);}',
         '#gmDownloadDialog>.task>div[status="load"]>[name="status"]{color:var(--nd-ui-ok,#1f7047);}',
+        // i18n-ignore-start: fallback labels, translateStatus() sets the variables.
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="status"]::before{content:var(--nd-downloading, "Đang tải");}',
         '#gmDownloadDialog>.task>div[status="error"]>[name="status"]::before{content:var(--nd-error, "Lỗi");}',
         '#gmDownloadDialog>.task>div[status="timeout"]>[name="status"]::before{content:var(--nd-timeout, "Quá giờ");}',
@@ -49,6 +50,7 @@
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]{flex:none;font-size:12px;font-weight:600;color:var(--nd-ui-danger,#b3323a);cursor:pointer;}',
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]:hover{text-decoration:underline;}',
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]::before{content:var(--nd-cancel, "Hủy");}',
+        // i18n-ignore-end
         '@media(max-width:640px){#gmDownloadDialog{bottom:200px;}}'
       ].join(''),
       progress: '{order}{title}{progress}{status}{abort}',
@@ -255,7 +257,7 @@
       const optionThis = Object.assign({}, option);
       let request = typeof url === 'string' ? { url: url } : Object.assign({}, url);
       if (!request.url) {
-        console.error('user-download: 缺少参数url');
+        console.error(window.NDNovelDownloaderUI?.ndText?.('[ND] Thiếu URL cần tải.') ?? '[ND] Thiếu URL cần tải.');
         continue;
       }
       request = Object.assign(optionThis, request);

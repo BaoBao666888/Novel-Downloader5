@@ -67,7 +67,8 @@ function fixture({ manager = false, choose = 'translated', reader = '<p>Tiếng 
     };
     const context = {
         location, document, URL, URLSearchParams, TextDecoder, fetch, window: {}, unsafeWindow: {},
-        CryptoJS: { SHA256: () => 'signature', enc: {} }, ndText: s => s,
+        CryptoJS: { SHA256: () => 'signature', enc: {} },
+        ndText: (text, ...args) => text.replace(/\{(\d+)\}/g, (_, i) => args[i]),
         Rule: { helpers: { parseHtml, absoluteUrl: (url, base) => new URL(url, base).href } },
         choose,
     };
