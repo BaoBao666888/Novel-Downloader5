@@ -5,7 +5,7 @@
   <li>Chọn <b>Tải xuống - TXT</b>, <b>Tải xuống - ZIP</b> hoặc <b>Tải xuống - EPUB</b> để bắt đầu tải. Khi chọn EPUB, script sẽ hỏi dùng EPUB 2 hay EPUB 3.</li>
   <li>Nếu một tab khác đang tải trong cùng phiên trình duyệt, script sẽ đề nghị thêm truyện mới vào hàng chờ để giảm nguy cơ website giới hạn truy cập; vẫn có thể chọn tải song song.</li>
   <li>Dùng <b>Lấy lại info</b> hoặc <b>Lấy lại DS chương</b> để gọi lại rule và cập nhật dữ liệu ngay trong UI.</li>
-  <li>Dùng <b>Yêu cầu rule</b> để điền thông tin website/lỗi rồi mở sẵn GitHub issue. Kiểm tra nội dung và tự nhấn <b>Create issue</b> trên GitHub.</li>
+  <li>Nút <b>Yêu cầu thêm web</b> hiện khi website chưa có rule, nút <b>Báo lỗi rule</b> hiện khi website đã có rule. Script tự điền link, thông tin trang và log vào GitHub issue. Kiểm tra nội dung rồi tự nhấn <b>Create issue</b>.</li>
   <li>Bấm <b>Chọn chương tải</b> để mở danh sách chương. Nhập phạm vi như <code>1-25, 35, 50</code>; trạng thái bên dưới sẽ báo số chương hợp lệ được chọn.</li>
   <li>Trong danh sách, chương thường và VIP có màu riêng. Bấm một thẻ rồi chọn <b>Lấy thử chap</b>, hoặc nhấp đúp thẻ để xem ngay title/nội dung và copy nguyên chương.</li>
   <li><b>Tải xuống hàng loạt</b> vẫn dùng khi muốn dán danh sách URL riêng và được ưu tiên hơn phạm vi đã chọn.</li>
@@ -54,7 +54,7 @@
 <h3>Khi gặp lỗi</h3>
 <ul>
   <li>Mở Quản lý tải xuống để copy summary/lỗi, đồng thời mở bảng Console để xem log chi tiết.</li>
-  <li>Với lỗi web đổi HTML, thử <b>Lấy lại info</b>/<b>Lấy lại DS chương</b>, lấy thử một chương rồi gửi log bằng <b>Yêu cầu rule</b>.</li>
+  <li>Với lỗi web đổi HTML, thử <b>Lấy lại info</b>/<b>Lấy lại DS chương</b>, lấy thử một chương rồi bấm <b>Báo lỗi rule</b> để gửi kèm log.</li>
   <li>JJWXC nhận token app qua <code>window.tokenOptions.Jjwxc</code>. Nếu tài khoản cần thêm key, dùng <code>Jjwxc: { token: "...", user_key: "..." }</code>; <code>user_key</code> có thể để trống và cấu hình chuỗi token cũ vẫn dùng được.</li>
   <li>Shuqi nhận trang <code>/book/ID</code>, <code>/chapter?bid=ID</code> và <code>/reader?bid=ID&amp;cid=ID</code>. Chương VIP cần quyền đọc trên tài khoản hiện tại; sau khi đăng nhập/mở chương, lấy lại danh sách trước khi tải.</li>
   <li>Với web chặn request, thử tăng delay giữa chương hoặc tải qua chế độ thủ công nếu rule hỗ trợ.</li>

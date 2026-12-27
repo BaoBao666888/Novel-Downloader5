@@ -1,6 +1,6 @@
 [
   {
-    "version": "3.5.448.30",
+    "version": "3.5.448.31",
     "vi": [
       "Hoàn tất đa ngôn ngữ: thông báo, lỗi, log, Debug Bridge, Hướng dẫn, Changelog và thông tin trong file TXT/ZIP/EPUB đều theo <b>Ngôn ngữ giao diện</b> đã chọn."
     ],
@@ -10,6 +10,12 @@
     "zh": [
       "完善多语言支持：提示、错误、日志、调试桥、使用说明、更新记录以及 TXT/ZIP/EPUB 文件中的标签，均会使用所选的<b>界面语言</b>。"
     ]
+  },
+  {
+    "version": "3.5.448.30",
+    "vi": ["Nút yêu cầu rule tự nhận diện website đã có rule hay chưa, tách riêng thêm web mới và báo lỗi rule, tự điền link, thông tin trang và log."],
+    "en": ["The rule request button now detects whether a site has a rule, separates new sites from rule problems, and fills in links, page details and logs."],
+    "zh": ["规则申请按钮现可识别网站是否已有规则，区分新增网站与反馈问题，并自动填写链接、页面信息和日志。"]
   },
   {
     "version": "3.5.448.29",

@@ -32,10 +32,6 @@
       "en": "Refresh chapters",
       "zh": "刷新目录"
     },
-    "Yêu cầu rule": {
-      "en": "Request a rule",
-      "zh": "申请规则"
-    },
     "Hiển thị": {
       "en": "Show",
       "zh": "展开"
@@ -834,10 +830,6 @@
     }
   },
   "Yêu cầu rule": {
-    "Yêu cầu thêm hoặc sửa rule": {
-      "en": "Request a new rule or fix",
-      "zh": "申请新增或修复规则"
-    },
     "Loại yêu cầu": {
       "en": "Request type",
       "zh": "申请类型"
@@ -845,10 +837,6 @@
     "Thêm website mới": {
       "en": "Add a site",
       "zh": "新增网站"
-    },
-    "Sửa rule hiện có": {
-      "en": "Fix a rule",
-      "zh": "修复已有规则"
     },
     "Tên website": {
       "en": "Site name",
@@ -858,53 +846,9 @@
       "en": "Book URL *",
       "zh": "小说网址 *"
     },
-    "URL chương mẫu": {
-      "en": "Sample chapter URL",
-      "zh": "示例章节网址"
-    },
-    "Một chương đọc được hoặc đang lỗi": {
-      "en": "A working or broken chapter",
-      "zh": "正常或出错的章节"
-    },
-    "Mô tả ngắn *": {
-      "en": "Summary *",
-      "zh": "简述 *"
-    },
-    "Ví dụ: Không lấy được mục lục sau khi website đổi giao diện": {
-      "en": "Example: Catalog missing after site redesign",
-      "zh": "例如：网站改版后无法获取目录"
-    },
-    "Hiện trạng": {
-      "en": "Actual behavior",
-      "zh": "当前情况"
-    },
-    "Kết quả hiện tại, thông báo lỗi, bước tái hiện": {
-      "en": "Result, errors and steps to reproduce",
-      "zh": "当前结果、报错和复现步骤"
-    },
-    "Kết quả mong muốn": {
-      "en": "Expected behavior",
-      "zh": "预期结果"
-    },
-    "Script cần lấy được thông tin/chương như thế nào": {
-      "en": "What book info or chapters should be loaded",
-      "zh": "应获取哪些书籍信息或章节"
-    },
-    "Xác minh, đăng nhập, VIP và ghi chú khác": {
-      "en": "Verification, login, VIP and other notes",
-      "zh": "验证、登录、VIP 及其他说明"
-    },
-    "Có Cloudflare/captcha, cần đăng nhập, chương VIP đã mua...": {
-      "en": "Cloudflare, captcha, login required, purchased VIP chapters…",
-      "zh": "Cloudflare、验证码、需要登录、已购买 VIP 章节等"
-    },
     "Log lỗi": {
       "en": "Error log",
       "zh": "错误日志"
-    },
-    "Dán phần ERROR liên quan; có thể bổ sung ảnh trên GitHub": {
-      "en": "Paste relevant errors. You can attach screenshots on GitHub.",
-      "zh": "粘贴相关错误，可在 GitHub 上添加截图。"
     },
     "GitHub sẽ mở trang tạo issue với nội dung đã điền. Hãy kiểm tra lại, bổ sung ảnh nếu cần rồi tự nhấn": {
       "en": "Check the draft on GitHub, add any screenshots and click",
@@ -914,25 +858,221 @@
       "en": ". The script will not submit it for you.",
       "zh": "。脚本不会自动提交。"
     },
-    "Tôi đã xóa cookie, token, mật khẩu và dữ liệu đăng nhập khỏi nội dung gửi.": {
-      "en": "I removed all cookies, tokens, passwords and login data.",
-      "zh": "我已移除 Cookie、令牌、密码及登录信息。"
-    },
     "Mở GitHub issue": {
       "en": "Open GitHub issue",
       "zh": "打开 GitHub issue"
     },
-    "Cần nhập URL trang truyện và mô tả ngắn.": {
-      "en": "Enter a book URL and summary.",
-      "zh": "请输入小说网址和简述。"
-    },
-    "Hãy xác nhận đã xóa dữ liệu nhạy cảm trước khi mở GitHub.": {
-      "en": "Confirm that sensitive data has been removed.",
-      "zh": "请确认已移除敏感信息。"
-    },
     "Đã mở GitHub. Kiểm tra nội dung rồi tự nhấn Create issue.": {
       "en": "Review the draft on GitHub and click Create issue.",
       "zh": "请在 GitHub 上核对内容并点击 Create issue。"
+    },
+    "Yêu cầu thêm web hoặc báo lỗi rule": {
+      "en": "Request a site or report a rule problem",
+      "zh": "申请新增网站或反馈规则问题"
+    },
+    "Yêu cầu thêm web": {
+      "en": "Request this site",
+      "zh": "申请支持此站"
+    },
+    "Báo lỗi rule": {
+      "en": "Report a rule problem",
+      "zh": "反馈规则问题"
+    },
+    "Báo lỗi rule đã có": {
+      "en": "Report a problem with an existing rule",
+      "zh": "反馈已有规则的问题"
+    },
+    "Website chưa có trong danh sách hỗ trợ.": {
+      "en": "The site is not supported yet.",
+      "zh": "该网站尚未支持。"
+    },
+    "Website đã hỗ trợ nhưng tải bị lỗi hoặc thiếu.": {
+      "en": "The site is supported, but downloads fail or are incomplete.",
+      "zh": "网站已支持，但下载出错或内容缺失。"
+    },
+    "Nhập URL trang truyện để script nhận diện website.": {
+      "en": "Enter a book URL to identify the site.",
+      "zh": "请输入小说网址以识别网站。"
+    },
+    "{0} đã có rule: {1}": {
+      "en": "{0} already has a rule: {1}",
+      "zh": "{0} 已有规则：{1}"
+    },
+    "Nếu tải bị lỗi, hãy báo lỗi rule. Không cần yêu cầu thêm web.": {
+      "en": "If downloads fail, report a rule problem. You do not need to request the site.",
+      "zh": "如下载出错，请反馈规则问题，无需申请新增网站。"
+    },
+    "{0} đang chạy rule tùy chỉnh của bạn: {1}": {
+      "en": "{0} is using your custom rule: {1}",
+      "zh": "{0} 正在使用您的自定义规则：{1}"
+    },
+    "Hãy tắt rule tùy chỉnh trong Quản lý rule và thử lại trước khi gửi.": {
+      "en": "Turn off the custom rule in the rule manager and try again before sending this.",
+      "zh": "提交前请先在规则管理中停用自定义规则并重试。"
+    },
+    "{0} đã có rule ({1}) nhưng rule không nhận trang này": {
+      "en": "{0} has a rule ({1}), but it does not match this page",
+      "zh": "{0} 已有规则（{1}），但规则未匹配此页面"
+    },
+    "Hãy mở trang truyện hoặc trang chương. Nếu đang ở đúng trang, có thể website đã thay đổi: hãy báo lỗi rule.": {
+      "en": "Open a book or chapter page. If you are already on one, the site may have changed, so report a rule problem.",
+      "zh": "请打开小说页或章节页。如页面无误，可能是网站已改版，请反馈规则问题。"
+    },
+    "{0} đã có rule ({1}) ở bản mới": {
+      "en": "{0} has a rule ({1}) in a newer version",
+      "zh": "{0} 的规则（{1}）已在新版本中提供"
+    },
+    "Script bạn đang cài chưa có rule này. Hãy cập nhật script và thử lại trước khi gửi.": {
+      "en": "Your installed script does not include it. Update the script and try again before sending this.",
+      "zh": "当前安装的脚本尚无此规则。提交前请先更新脚本并重试。"
+    },
+    "Cập nhật script": {
+      "en": "Update the script",
+      "zh": "更新脚本"
+    },
+    "{0} chưa có rule riêng": {
+      "en": "{0} has no rule of its own",
+      "zh": "{0} 没有专用规则"
+    },
+    "Script đang dùng rule mẫu chung: {1}. Hãy yêu cầu thêm website mới.": {
+      "en": "The script is using a shared template: {1}. Request a new site.",
+      "zh": "脚本正在使用通用模板：{1}。请申请新增网站。"
+    },
+    "{0} chưa có rule": {
+      "en": "{0} has no rule",
+      "zh": "{0} 暂无规则"
+    },
+    "Hãy yêu cầu thêm website mới.": {
+      "en": "Request a new site.",
+      "zh": "请申请新增网站。"
+    },
+    "Website này chưa có rule để sửa. Hãy chọn \"Thêm website mới\", trừ khi script nhận diện nhầm.": {
+      "en": "This site has no rule to fix. Choose \"Add a site\" unless the detection is wrong.",
+      "zh": "该网站没有可修复的规则。除非识别有误，请选择“新增网站”。"
+    },
+    "Website này đã có rule. Hãy chọn \"Báo lỗi rule đã có\", trừ khi script nhận diện nhầm.": {
+      "en": "This site already has a rule. Choose \"Report a problem with an existing rule\" unless the detection is wrong.",
+      "zh": "该网站已有规则。除非识别有误，请选择“反馈已有规则的问题”。"
+    },
+    "Đã có issue về website này. Nếu trùng lỗi, hãy bình luận vào đó:": {
+      "en": "There are open issues about this site. If yours is the same, comment there:",
+      "zh": "已有关于该网站的 issue，如问题相同，请在其中留言："
+    },
+    "Lỗi bạn gặp *": {
+      "en": "Problem *",
+      "zh": "遇到的问题 *"
+    },
+    "Chọn lỗi": {
+      "en": "Choose a problem",
+      "zh": "请选择问题"
+    },
+    "Không lấy được danh sách chương": {
+      "en": "Chapter list does not load",
+      "zh": "无法获取章节列表"
+    },
+    "Danh sách chương bị thiếu hoặc sai thứ tự": {
+      "en": "Chapters are missing or out of order",
+      "zh": "章节缺失或顺序错误"
+    },
+    "Không tải được nội dung chương": {
+      "en": "Chapter text does not download",
+      "zh": "无法下载章节内容"
+    },
+    "Nội dung chương bị sai, lỗi font hoặc lẫn rác": {
+      "en": "Chapter text is wrong, garbled or contains junk",
+      "zh": "章节内容错误、乱码或含有杂质"
+    },
+    "Thiếu hoặc sai tên chương": {
+      "en": "Chapter titles are missing or wrong",
+      "zh": "章节标题缺失或错误"
+    },
+    "Sai tên truyện, tác giả, bìa hoặc tóm tắt": {
+      "en": "Title, author, cover or synopsis is wrong",
+      "zh": "书名、作者、封面或简介错误"
+    },
+    "Lỗi khác": {
+      "en": "Other problem",
+      "zh": "其他问题"
+    },
+    "URL chương bị lỗi hoặc chương bất kỳ": {
+      "en": "Broken chapter URL, or any chapter",
+      "zh": "出错章节或任意章节网址"
+    },
+    "URL chương mẫu *": {
+      "en": "Sample chapter URL *",
+      "zh": "示例章节网址 *"
+    },
+    "Mô tả thêm": {
+      "en": "More details",
+      "zh": "补充说明"
+    },
+    "Bạn đã làm gì, thấy gì. Có thể bỏ trống.": {
+      "en": "What you did and what happened. Optional.",
+      "zh": "您的操作和结果，可留空。"
+    },
+    "Cần đăng nhập": {
+      "en": "Login required",
+      "zh": "需要登录"
+    },
+    "Có chương VIP hoặc trả phí": {
+      "en": "Has VIP or paid chapters",
+      "zh": "有 VIP 或付费章节"
+    },
+    "Có Cloudflare hoặc captcha": {
+      "en": "Has Cloudflare or a captcha",
+      "zh": "有 Cloudflare 或验证码"
+    },
+    "Thông tin script tự thêm vào issue": {
+      "en": "Information the script adds to the issue",
+      "zh": "脚本自动添加到 issue 的信息"
+    },
+    "Tôi đã kiểm tra: nội dung không chứa cookie, token, mật khẩu hay dữ liệu đăng nhập.": {
+      "en": "I checked that this contains no cookies, tokens, passwords or login data.",
+      "zh": "我已确认内容不含 Cookie、令牌、密码或登录信息。"
+    },
+    "Hãy chọn lỗi bạn gặp.": {
+      "en": "Choose a problem.",
+      "zh": "请选择遇到的问题。"
+    },
+    "Hãy nhập đúng URL trang truyện.": {
+      "en": "Enter a valid book URL.",
+      "zh": "请输入有效的小说网址。"
+    },
+    "Đây là trang chủ. Hãy nhập URL của một truyện cụ thể.": {
+      "en": "This is the home page. Enter the URL of a specific book.",
+      "zh": "这是网站首页，请输入具体小说的网址。"
+    },
+    "URL chương không hợp lệ.": {
+      "en": "The chapter URL is not valid.",
+      "zh": "章节网址无效。"
+    },
+    "Hãy nhập URL của một chương mẫu.": {
+      "en": "Enter a sample chapter URL.",
+      "zh": "请输入示例章节网址。"
+    },
+    "URL chương phải khác URL trang truyện.": {
+      "en": "The chapter URL must differ from the book URL.",
+      "zh": "章节网址不能与小说网址相同。"
+    },
+    "Hãy mô tả lỗi bạn gặp.": {
+      "en": "Describe the problem.",
+      "zh": "请描述遇到的问题。"
+    },
+    "Hãy xác nhận nội dung không chứa dữ liệu nhạy cảm trước khi mở GitHub.": {
+      "en": "Confirm that there is no sensitive data before opening GitHub.",
+      "zh": "打开 GitHub 前，请确认内容不含敏感信息。"
+    },
+    "Nội dung quá dài nên đã rút gọn. Bản đầy đủ đã được copy, bạn có thể dán vào issue.": {
+      "en": "The draft was too long and was shortened. The full text is on your clipboard to paste into the issue.",
+      "zh": "内容过长，已精简。完整内容已复制，可粘贴到 issue 中。"
+    },
+    "Nội dung quá dài nên đã rút gọn phần log. Bạn có thể dán thêm log vào issue.": {
+      "en": "The draft was too long, so the log was shortened. You can paste more of it into the issue.",
+      "zh": "内容过长，日志已精简。您可以在 issue 中补充日志。"
+    },
+    "[ND] Không tải được danh sách hỗ trợ để nhận diện website:": {
+      "en": "[ND] Could not load the supported site list to identify the site:",
+      "zh": "[ND] 无法加载支持列表以识别网站："
     }
   },
   "Quản lý tải xuống, console, lưu file": {

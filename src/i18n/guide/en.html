@@ -5,11 +5,11 @@
   <li>Choose <b>Download TXT</b>, <b>Download ZIP</b> or <b>Download EPUB</b> to start. For EPUB, the script asks whether to use EPUB 2 or EPUB 3.</li>
   <li>If another tab is downloading in the same browser session, the script offers to queue the new book to reduce the risk of rate limits. You can still download in parallel.</li>
   <li>Use <b>Refresh info</b> or <b>Refresh chapters</b> to run the rule again and update the data in the UI.</li>
-  <li>Use <b>Request a rule</b> to fill in the site or error details and open a drafted GitHub issue. Check the text, then click <b>Create issue</b> on GitHub yourself.</li>
+  <li><b>Request this site</b> appears when the site has no rule. <b>Report a rule problem</b> appears when it has one. The script fills in links, page details and logs in a GitHub issue draft. Check the text, then click <b>Create issue</b> yourself.</li>
   <li>Click <b>Select chapters</b> to open the chapter list. Enter a range such as <code>1-25, 35, 50</code>. The status below shows how many valid chapters are selected.</li>
   <li>Free and VIP chapters have different colors in the list. Click a card and choose <b>Preview</b>, or double-click it to see the title and content and copy the whole chapter.</li>
   <li><b>Batch URLs</b> lets you paste your own list of URLs. It takes priority over the selected range.</li>
-  <li>Click <b>Sites</b> to load the rule list from the repository and search it by domain or rule name.</li>
+  <li>Click <b>Supported sites</b> to load the rule list from the repository and search it by domain or rule name.</li>
   <li>You can choose a save folder through the File System Access API. With <b>Remember for this URL</b> on, the script tries to reuse that folder for the same book link.</li>
 </ul>
 <h3>Novel Downloader floating button</h3>
@@ -54,7 +54,7 @@
 <h3>When something goes wrong</h3>
 <ul>
   <li>Open the download manager to copy the summary or errors, and open the Console panel for detailed logs.</li>
-  <li>If a site changed its HTML, try <b>Refresh info</b> or <b>Refresh chapters</b>, preview a chapter, then send the log with <b>Request a rule</b>.</li>
+  <li>If a site changed its HTML, try <b>Refresh info</b> or <b>Refresh chapters</b>, preview a chapter, then click <b>Report a rule problem</b> to send the log.</li>
   <li>JJWXC reads the app token from <code>window.tokenOptions.Jjwxc</code>. If your account needs another key, use <code>Jjwxc: { token: "...", user_key: "..." }</code>. <code>user_key</code> can be left empty, and the old plain token string still works.</li>
   <li>Shuqi supports <code>/book/ID</code>, <code>/chapter?bid=ID</code> and <code>/reader?bid=ID&amp;cid=ID</code>. VIP chapters need reading access on the current account. After signing in or unlocking a chapter, refresh the chapter list before downloading.</li>
   <li>If a site blocks requests, increase the delay between chapters or use manual mode if the rule supports it.</li>

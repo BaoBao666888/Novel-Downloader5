@@ -28,7 +28,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   Greasemonkey (Chủ yếu cho Firefox phiên bản cũ hơn)
     *   [ScriptCat](https://scriptcat.org/) (Đã dùng thử, khá mượt nhưng chưa hỗ trợ :>)
 2.  **Cài đặt script:** Nhấn vào link sau và làm theo hướng dẫn của trình quản lý userscript:
-    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.30)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
+    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.31)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
 
 ## Hướng dẫn sử dụng
 
@@ -38,7 +38,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   **Cách 2:** Nhấp đúp chuột vào cạnh **trái** của trang web.
     *   **Cách 3:** Nhấp vào biểu tượng của trình quản lý userscript (ví dụ: Tampermonkey) trên thanh công cụ trình duyệt, tìm đến `novelDownloaderVietSub` và chọn "Download Novel".
     *   *(Lưu ý: Xem phần "Vấn đề đã biết" nếu gặp khó khăn khi mở bảng điều khiển).*
-3.  **Kiểm tra thông tin:** Script sẽ cố gắng tự động lấy thông tin truyện (tên, tác giả, bìa, tóm tắt) nếu rule cho trang đó hỗ trợ. Ô `Tóm tắt` là vùng nhiều dòng để bạn xem và chỉnh đúng bố cục xuống dòng. Dùng `Lấy lại info` hoặc `Lấy lại DS chương` khi cần gọi lại rule mà không đóng UI. Nút `Yêu cầu rule` mở form tạo sẵn GitHub issue. Bạn vẫn cần kiểm tra và tự nhấn `Create issue` trên GitHub.
+3.  **Kiểm tra thông tin:** Script sẽ cố gắng tự động lấy thông tin truyện (tên, tác giả, bìa, tóm tắt) nếu rule cho trang đó hỗ trợ. Ô `Tóm tắt` là vùng nhiều dòng để bạn xem và chỉnh đúng bố cục xuống dòng. Dùng `Lấy lại info` hoặc `Lấy lại DS chương` khi cần gọi lại rule mà không đóng UI. Nút ở hàng đầu bảng là `Yêu cầu thêm web` nếu website chưa có rule, hoặc `Báo lỗi rule` nếu đã có. Nút mở form tạo sẵn GitHub issue. Bạn vẫn cần kiểm tra và tự nhấn `Create issue` trên GitHub.
     *   Trên **WikiCV**, script lấy bản convert tiếng Việt. Chủ truyện và đồng quản lý có thể chọn **Bản convert tiếng Việt** hoặc **Raw tiếng Trung**. Nếu có nhiều bộ name, chọn tối đa 3 bộ cho bản convert. Bấm **Lấy lại DS chương** để đổi lựa chọn. Sau khi cập nhật từ bản cũ, hãy tải lại EPUB và mở file mới.
 4.  **Cấu hình (Tùy chọn):** Điều chỉnh các tùy chọn tải xuống như định dạng file, số luồng, thời gian chờ, có tải chương VIP hay không, v.v.
     *   Trong **Cài đặt nâng cao → Ngôn ngữ giao diện**, chọn Tiếng Việt, 中文, English hoặc Tự động. Script ưu tiên ngôn ngữ được hỗ trợ đầu tiên của trình duyệt và dùng tiếng Việt nếu không khớp. Lựa chọn này áp dụng cho giao diện, thông báo, log, Debug Bridge, Hướng dẫn, Changelog và nhãn trong file TXT/ZIP/EPUB. Mục này độc lập với chuyển đổi chữ Giản thể/Phồn thể.
@@ -288,7 +288,12 @@ Mọi đóng góp để cải thiện script (sửa lỗi, thêm rule mới, t�
 
 ## Phản hồi & Báo lỗi
 
-Nếu bạn gặp lỗi hoặc cần thêm/sửa rule, có thể bấm `Yêu cầu rule` ở đầu bảng tải để điền form và mở sẵn trang tạo issue. Hãy kiểm tra nội dung, bổ sung ảnh nếu cần rồi tự nhấn **Create issue**. Bạn cũng có thể mở trực tiếp trang GitHub của dự án:
+Mở UI tải trên trang truyện rồi bấm nút ở hàng đầu bảng tải. Script tự nhận diện website:
+
+*   `Yêu cầu thêm web`: website chưa có rule.
+*   `Báo lỗi rule`: website đã có rule nhưng tải bị lỗi hoặc thiếu.
+
+Form tự điền link truyện, link chương, thông tin trang và log lỗi, đồng thời báo nếu rule đã có ở bản mới hoặc đã có issue về website đó. Script ẩn các giá trị giống cookie, token, mật khẩu và email, nhưng bạn vẫn nên đọc lại. Kiểm tra nội dung, bổ sung ảnh nếu cần rồi tự nhấn **Create issue**. Bạn cũng có thể mở trực tiếp trang GitHub của dự án:
 [https://github.com/BaoBao666888/Novel-Downloader5/issues](https://github.com/BaoBao666888/Novel-Downloader5/issues)
 
 Khi báo lỗi, vui lòng cung cấp các thông tin sau:
