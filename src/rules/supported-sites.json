@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24",
+  "updatedAt": "2026-12-27",
   "source": "src/rules/special",
   "sites": [
     {
@@ -1736,6 +1736,16 @@
       "domains": [
         "69shuba.tw",
         "www.69shuba.tw"
+      ]
+    },
+    {
+      "name": "乐文小说 (ilwxs.com)",
+      "ruleName": "乐文小说 (ilwxs.com)",
+      "file": "src/rules/special/0192-ilwxs-com.rule.js",
+      "kind": "special",
+      "domains": [
+        "m.ilwxs.com",
+        "www.ilwxs.com"
       ]
     }
   ]
