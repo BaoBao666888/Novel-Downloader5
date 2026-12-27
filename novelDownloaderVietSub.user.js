@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.28
+// @version     3.5.448.29
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -212,7 +212,7 @@ function decryptDES(encrypted, key, iv) {
     // ============================================================================
 
     function getNovelDownloaderScriptVersion() {
-        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.28';
+        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.29';
     }
 
     function docList(items) {
@@ -304,6 +304,11 @@ function decryptDES(encrypted, key, iv) {
             vi: 'Nút yêu cầu rule tự nhận diện website đã có rule hay chưa, tách riêng thêm web mới và báo lỗi rule, tự điền link, thông tin trang và log.',
             en: 'The rule request button now detects whether a site has a rule, separates new sites from rule problems, and fills in links, page details and logs.',
             zh: '规则申请按钮现可识别网站是否已有规则，区分新增网站与反馈问题，并自动填写链接、页面信息和日志。'
+        };
+        const ilwxsChanges = {
+            vi: 'Thêm hỗ trợ 乐文小说 (ilwxs.com, cả bản di động và máy tính). Chương web chưa có nội dung sẽ báo lỗi thay vì lưu trang thông báo (#46).',
+            en: 'Added support for 乐文小说 (ilwxs.com, mobile and desktop). Chapters the site has not published yet fail instead of saving its notice page (#46).',
+            zh: '新增支持乐文小说 (ilwxs.com，手机版和电脑版)。网站尚无正文的章节会报错，不再保存提示页 (#46)。'
         };
         const epubChanges = {
             vi: 'Sửa liên kết chương trong mục lục EPUB 2 và 3 (#45). Hãy tải lại EPUB để dùng mục lục mới.',
@@ -14007,6 +14012,66 @@ function decryptDES(encrypted, key, iv) {
                 return { title, content: parts.join('<br>') };
             },
             thread: 1,
+        },
+        { // https://m.ilwxs.com https://www.ilwxs.com
+            siteName: '乐文小说 (ilwxs.com)',
+            filter: () => {
+                if (!/^(?:m|www)\.ilwxs\.com$/.test(location.hostname)) return 0;
+                if (/^\/shu\/\d+\/\d+\.html$/.test(location.pathname)) return 2;
+                return /^\/(?:shu\/\d+(?:_\d+)?\/?|info-\d+\.html)$/.test(location.pathname) ? 1 : 0;
+            },
+            infoPage: () => {
+                const path = '/info-' + location.pathname.match(/\d+/)[0] + '.html';
+                return path === location.pathname ? '' : location.origin + path;
+            },
+            // Mobile uses .detail, desktop uses .box_intro. The desktop h1 also contains the author.
+            title: (doc) => (doc.querySelector('.detail .name') || doc.querySelector('.box_info h1')?.firstChild)?.textContent.trim() || '',
+            writer: '.detail .author a, .box_info h1 em a',
+            intro: (doc) => {
+                const intro = doc.querySelector('.box .intro p, .box_info .intro');
+                return intro ? intro.innerHTML.replace(/^\s*关于[^<]*：\s*<br\s*\/?>/, '') : '';
+            },
+            cover: '.detail img, .box_intro .pic img',
+            chapterTitle: 'h1',
+            content: '.content, #content',
+            // The site serves a "still being typed" notice with HTTP 200 for chapters it does not have yet.
+            contentCheck: (doc) => {
+                const content = doc.querySelector('.content, #content');
+                return Boolean(content) && !content.textContent.includes('本章节内容正在手打中');
+            },
+            elementRemove: 'script, style, iframe, ins, .bottem',
+            chapterPrev: 'a:contains("上一章")',
+            chapterNext: 'a:contains("下一章")',
+            getChapters: async (doc = document) => {
+                const { origin, pathname } = location;
+                const bookId = pathname.match(/\d+/)[0];
+                const chapterPattern = new RegExp('^/shu/' + bookId + '/\\d+\\.html$');
+                const pagePattern = new RegExp('^/shu/' + bookId + '_(\\d+)/?$');
+                const resolve = (href, base) => {
+                    const url = new URL(href, base);
+                    return url.origin === origin ? url.pathname : '';
+                };
+                const chapters = new Map();
+                let lastPage = 1;
+                for (let number = 1; number <= lastPage; number++) {
+                    const pageUrl = origin + '/shu/' + bookId + (number > 1 ? '_' + number : '') + '/';
+                    const page = pageUrl === origin + pathname ? doc : await Rule.helpers.requestDoc(pageUrl);
+                    for (const option of page.querySelectorAll('.pagelist option[value]')) {
+                        const target = resolve(option.getAttribute('value'), pageUrl).match(pagePattern);
+                        if (target) lastPage = Math.max(lastPage, Number(target[1]));
+                    }
+                    let chapterCount = 0;
+                    // Desktop lists the newest chapters under the first dt and the full catalog under the last one.
+                    for (const link of page.querySelectorAll('ul.read li a[href], dl > dt:last-of-type ~ dd a[href]')) {
+                        const path = resolve(link.getAttribute('href'), pageUrl);
+                        if (!chapterPattern.test(path)) continue;
+                        chapterCount++;
+                        if (!chapters.has(path)) chapters.set(path, { title: link.textContent.trim(), url: origin + path });
+                    }
+                    if (!chapterCount) throw new Error('ilwxs.com: Không tìm thấy chương ở trang mục lục ' + pageUrl);
+                }
+                return Array.from(chapters.values());
+            },
         },
     ];
     Rule.template = [ // 模板网站

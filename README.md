@@ -28,7 +28,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   Greasemonkey (Chủ yếu cho Firefox phiên bản cũ hơn)
     *   [ScriptCat](https://scriptcat.org/) (Đã dùng thử, khá mượt nhưng chưa hỗ trợ :>)
 2.  **Cài đặt script:** Nhấn vào link sau và làm theo hướng dẫn của trình quản lý userscript:
-    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.28)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
+    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.29)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
 
 ## Hướng dẫn sử dụng
 
@@ -160,6 +160,7 @@ Script hỗ trợ một danh sách lớn các trang web. Trong UI tải chính h
 *   久久小说网 (xjjxs.com)
 *   晚安小说网 (azxxs.com)
 *   洋柿子书城 (talebed.com)
+*   乐文小说 (ilwxs.com)
 *   Và nhiều trang khác...
 
 *(Bạn có thể tự thêm hoặc sửa rule trong `src/rules`, sau đó chạy build để sinh lại userscript chính).*
