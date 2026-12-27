@@ -1,5 +1,23 @@
 [
   {
+    "version": "3.5.448.35",
+    "vi": [
+      "Phần Thông tin truyện hiện <b>ảnh bìa</b> thay cho ô link, có nút tải ảnh bìa và nút đổi link ngay bên dưới.",
+      "Gọn chữ hơn: các nút dùng icon hoặc icon kèm chữ ngắn. Đưa chuột vào nút để xem tên đầy đủ.",
+      "Nút <b>Buộc lưu</b> chỉ hiện khi dùng được."
+    ],
+    "en": [
+      "Book details now show the <b>cover</b> instead of its link, with buttons below it to download the cover or change the link.",
+      "Less text: buttons use icons, or an icon with a short label. Hover over a button to see its full name.",
+      "<b>Force save</b> appears only when it can be used."
+    ],
+    "zh": [
+      "作品信息直接显示<b>封面</b>，不再显示链接框。封面下方有下载封面和更换链接的按钮。",
+      "界面文字更少：按钮改为图标，或图标加简短文字。将鼠标移到按钮上可查看完整名称。",
+      "<b>强制保存</b>仅在可用时显示。"
+    ]
+  },
+  {
     "version": "3.5.448.34",
     "vi": [
       "Truyện dài tải nhẹ máy hơn: sau mỗi chương, script chỉ lưu phần mới thay vì ghi lại cả truyện.",

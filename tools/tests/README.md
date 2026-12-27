@@ -26,6 +26,9 @@ selection, and the optional synopsis in TXT and ZIP.
 package manifest and EPUB 2 NCX, with and without a synopsis (#45). It also checks
 XML escaping. Chapter cleanup needs a real DOM, so check it in a browser.
 
+`nd-cover.test.cjs` covers the book cover shared by the preview, the cover download and
+EPUB: image types, relative and inline links, and links that do not return an image.
+
 `nd-resume-storage.test.cjs` covers unfinished downloads: only changed parts are
 written, two tabs do not mix chapters, cleanup is complete and old data still loads.
 

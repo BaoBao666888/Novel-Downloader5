@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-download-manager
-// @version     1.0.14
+// @version     1.0.15
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -313,13 +313,8 @@
         textarea.remove();
     }
 
-    function flashButton(button, text) {
-        if (!button) return;
-        const oldText = button.textContent;
-        button.textContent = t(text);
-        window.setTimeout(() => {
-            button.textContent = oldText;
-        }, 1000);
+    function flashButton(button, text, ok = true) {
+        window.NDUITheme.flash(button, t(text), ok);
     }
 
     const TaskManager = {
@@ -745,6 +740,7 @@
 
         ensureStyle(uiRoot);
 
+        const { icon } = window.NDUITheme;
         const overlay = document.createElement('div');
         overlay.id = OVERLAY_ID;
         overlay.innerHTML = `
@@ -754,9 +750,9 @@
                     <button type="button" id="nd-manager-close" class="nd-close" aria-label="Đóng">&times;</button>
                 </header>
                 <div id="nd-manager-tabs">
-                    <button type="button" class="nd-manager-tab active" data-tab="queue">Hàng đợi</button>
-                    <button type="button" class="nd-manager-tab" data-tab="history">Lịch sử</button>
-                    <button type="button" class="nd-manager-tab" data-tab="settings">Cài đặt</button>
+                    <button type="button" class="nd-manager-tab active" data-tab="queue">${icon('queue')}<span>Hàng đợi</span></button>
+                    <button type="button" class="nd-manager-tab" data-tab="history">${icon('history')}<span>Lịch sử</span></button>
+                    <button type="button" class="nd-manager-tab" data-tab="settings">${icon('sliders')}<span>Cài đặt</span></button>
                 </div>
                 <div id="nd-manager-content" class="nd-window-body">
                     <div class="nd-manager-page active" id="nd-manager-page-queue">
@@ -766,7 +762,7 @@
                     <div class="nd-manager-page" id="nd-manager-page-history">
                         <div class="nd-manager-toolbar">
                             <h3>Lịch sử Tương tác</h3>
-                            <button type="button" data-action="clear-history" hidden>Xóa lịch sử</button>
+                            <button type="button" class="danger nd-icon-btn" data-action="clear-history" title="Xóa lịch sử" aria-label="Xóa lịch sử" hidden>${icon('trash')}</button>
                         </div>
                         <div id="nd-history-list" class="nd-list">Chưa có lịch sử.</div>
                     </div>
@@ -788,8 +784,8 @@
                                     <div class="nd-muted">Mở hướng dẫn sử dụng hoặc changelog của phiên bản hiện tại.</div>
                                 </div>
                                 <div class="nd-manager-doc-actions">
-                                    <button type="button" data-action="open-guide">Mở Hướng dẫn</button>
-                                    <button type="button" data-action="open-changelog">Mở Changelog</button>
+                                    <button type="button" data-action="open-guide" title="Mở Hướng dẫn">${icon('book')}<span>Hướng dẫn</span></button>
+                                    <button type="button" data-action="open-changelog" title="Mở Changelog">${icon('history')}<span>Changelog</span></button>
                                 </div>
                             </div>
                             <div class="nd-manager-setting-row">
@@ -798,7 +794,7 @@
                                     <div class="nd-muted">Tải danh sách rule từ repo và tìm nhanh theo domain hoặc tên rule.</div>
                                 </div>
                                 <div class="nd-manager-doc-actions">
-                                    <button type="button" data-action="open-supported-sites">Mở danh sách</button>
+                                    <button type="button" data-action="open-supported-sites" title="Mở danh sách">${icon('globe')}<span>Mở</span></button>
                                 </div>
                             </div>
                             <div class="nd-manager-setting-row">
@@ -807,7 +803,7 @@
                                     <div class="nd-muted">Kết nối dashboard local để chạy selector, rule và code debug trong môi trường userscript thật.</div>
                                 </div>
                                 <div class="nd-manager-doc-actions">
-                                    <button type="button" data-action="open-debug-bridge">Mở Debug Bridge</button>
+                                    <button type="button" data-action="open-debug-bridge" title="Mở Debug Bridge">${icon('terminal')}<span>Mở</span></button>
                                 </div>
                             </div>
                             <div class="nd-manager-setting-row">
@@ -816,7 +812,7 @@
                                     <div class="nd-muted">Quản lý rule tùy chỉnh theo từng mục riêng, có tìm kiếm, template, kiểm tra cấu trúc và autosave draft.</div>
                                 </div>
                                 <div class="nd-manager-doc-actions">
-                                    <button type="button" data-action="open-rule-editor">Mở Rule Editor</button>
+                                    <button type="button" data-action="open-rule-editor" title="Mở Rule Editor">${icon('code')}<span>Mở</span></button>
                                 </div>
                             </div>
                         </div>
@@ -834,22 +830,21 @@
 
         const renderActions = (task, location, runtime) => {
             const errors = taskErrors(task);
-            const buttons = [
-                `<button type="button" data-action="copy-summary" data-task-id="${escapeHtml(task.id)}">${t('Copy summary')}</button>`
-            ];
-            if (errors.length) {
-                buttons.push(`<button type="button" data-action="copy-errors" data-task-id="${escapeHtml(task.id)}">${t('Copy lỗi')} (${errors.length})</button>`);
-            }
-            if (location === 'queue' && TaskManager.hasRuntimeAction(task.id, 'cancel')) {
-                buttons.push(`<button type="button" class="danger" data-action="cancel-task" data-task-id="${escapeHtml(task.id)}">${t('Hủy')}</button>`);
-            } else if (location === 'queue') {
-                buttons.push(`<button type="button" class="danger" data-action="delete-task" data-task-id="${escapeHtml(task.id)}">${t('Xóa')}</button>`);
-            }
-            if (TaskManager.hasRuntimeAction(task.id, 'retry')) {
-                buttons.push(`<button type="button" data-action="retry-task" data-task-id="${escapeHtml(task.id)}">${t('Retry')}</button>`);
-            }
+            const button = (action, iconName, label, { text = '', className = '' } = {}) => {
+                const name = escapeHtml(t(label));
+                return `<button type="button" class="${text ? '' : 'nd-icon-btn'} ${className}" data-action="${action}" data-task-id="${escapeHtml(task.id)}" title="${name}" aria-label="${name}">${icon(iconName)}${escapeHtml(text)}</button>`;
+            };
+            const buttons = [];
             if (location === 'queue' && !TaskManager.hasRuntimeAction(task.id, 'cancel') && !runtime && task.meta && task.meta.resumeAvailable) {
-                buttons.push(`<button type="button" class="primary" data-action="resume-task" data-task-id="${escapeHtml(task.id)}">${t('Tiếp tục')}</button>`);
+                buttons.push(button('resume-task', 'play', 'Tiếp tục', { text: t('Tiếp tục'), className: 'primary' }));
+            }
+            if (TaskManager.hasRuntimeAction(task.id, 'retry')) buttons.push(button('retry-task', 'refresh', 'Retry'));
+            buttons.push(button('copy-summary', 'copy', 'Copy summary'));
+            if (errors.length) buttons.push(button('copy-errors', 'alert', 'Copy lỗi', { text: String(errors.length) }));
+            if (location === 'queue' && TaskManager.hasRuntimeAction(task.id, 'cancel')) {
+                buttons.push(button('cancel-task', 'x', 'Hủy', { className: 'danger' }));
+            } else if (location === 'queue') {
+                buttons.push(button('delete-task', 'trash', 'Xóa', { className: 'danger' }));
             }
             return `<div class="nd-manager-actions">${buttons.join('')}</div>`;
         };
@@ -959,7 +954,7 @@
                     if (api && typeof api[method] === 'function') {
                         api[method]();
                     } else {
-                        flashButton(button, 'Chưa sẵn sàng');
+                        flashButton(button, 'Chưa sẵn sàng', false);
                     }
                     return;
                 }
@@ -978,11 +973,11 @@
                     await TaskManager.removeTask(task.id);
                 } else if (action === 'retry-task') {
                     const handled = await TaskManager.runRuntimeAction(task.id, 'retry', task);
-                    if (!handled) flashButton(button, 'Không khả dụng');
+                    if (!handled) flashButton(button, 'Không khả dụng', false);
                 } else if (action === 'resume-task') {
                     const resumeTask = await TaskManager.requestResume(task.id);
                     if (!resumeTask) {
-                        flashButton(button, 'Không có data');
+                        flashButton(button, 'Không có data', false);
                         return;
                     }
                     window.open(resumeTask.sourceUrl || task.sourceUrl, '_blank', 'noopener');
@@ -990,7 +985,7 @@
                 }
             } catch (error) {
                 console.error(t('[ND] Lỗi thao tác download manager:'), error);
-                flashButton(button, 'Lỗi');
+                flashButton(button, 'Lỗi', false);
             }
         });
 
