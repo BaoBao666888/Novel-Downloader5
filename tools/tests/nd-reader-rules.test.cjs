@@ -9,6 +9,7 @@ const core = fs.readFileSync(path.join(root, 'src/novelDownloaderVietSub.core.us
 const rules = {
     shuku: 'src/rules/special/0006-52shuku-vip.rule.js',
     wenku: 'src/rules/special/0145-256wenku-com.rule.js',
+    ilwxs: 'src/rules/special/0192-ilwxs-com.rule.js',
 };
 
 const ndText = (text, ...args) => text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
@@ -358,4 +359,53 @@ test('stripping the book title for TXT never erases a nonempty chapter title', (
     assert.equal(resolve('  ', 'Chapter 901', 'Browser title', 'Novel title'), 'Chapter 901');
     assert.equal(resolve('Novel title Chapter 901', 'Alt', 'Browser title', 'Novel title'), 'Chapter 901');
     assert.equal(resolve('Novel title', '', '', 'Novel title'), 'Novel title');
+});
+
+test('ilwxs.com recognizes book, catalog and chapter pages on the mobile and desktop hosts only', () => {
+    for (const host of ['m.ilwxs.com', 'www.ilwxs.com']) {
+        const load = (page) => loadRule('ilwxs', `https://${host}${page}`).rule;
+        assert.equal(load('/info-422135.html').filter(), 1);
+        assert.equal(load('/shu/422135/').filter(), 1);
+        assert.equal(load('/shu/422135_11/').filter(), 1);
+        assert.equal(load('/shu/422135/210509633.html').filter(), 2);
+        assert.equal(load('/').filter(), 0);
+        assert.equal(load('/shu/422135_11/').infoPage(), `https://${host}/info-422135.html`);
+        assert.equal(load('/info-422135.html').infoPage(), '');
+    }
+    assert.equal(loadRule('ilwxs', 'https://m.ilwxs.com.example/shu/422135/').rule.filter(), 0);
+});
+
+test('ilwxs.com reads every catalog page in order, including from a chapter or later page', async () => {
+    const pages = {
+        '/shu/7/': [['第1章', '/shu/7/11.html'], ['第2章', '/shu/7/12.html'], ['Other book', '/shu/8/13.html']],
+        '/shu/7_2/': [['第3章', '/shu/7/9.html']],
+        '/shu/7_3/': [['第4章', '/shu/7/14.html']],
+    };
+    const page = (path) => ({
+        querySelectorAll: (selector) => selector.includes('option')
+            ? ['/shu/7_1/', '/shu/7_2/', '/shu/7_3/'].map((value) => anchor('', value))
+            : pages[path].map(([title, href]) => anchor(title, href)),
+    });
+    for (const start of ['/shu/7_2/', '/shu/7/9.html', '/info-7.html']) {
+        const requested = [];
+        const { rule } = loadRule('ilwxs', `https://m.ilwxs.com${start}`, {
+            fetchDoc: async (url) => {
+                requested.push(new URL(url).pathname);
+                return page(new URL(url).pathname);
+            },
+        });
+        const chapters = await rule.getChapters(pages[start] ? page(start) : undefined);
+        assert.deepEqual(Array.from(chapters, (chapter) => chapter.title), ['第1章', '第2章', '第3章', '第4章']);
+        assert.equal(chapters[2].url, 'https://m.ilwxs.com/shu/7/9.html');
+        assert.equal(requested.includes(start), false);
+    }
+});
+
+test('ilwxs.com fails on an empty catalog page and on the "still being typed" notice', async () => {
+    const { rule } = loadRule('ilwxs', 'https://m.ilwxs.com/shu/7/');
+    await assert.rejects(rule.getChapters(), /Không tìm thấy chương ở trang mục lục/);
+    const chapter = (textContent) => ({ querySelector: () => textContent === null ? null : { textContent } });
+    assert.equal(rule.contentCheck(chapter('晶莹剔透的露水')), true);
+    assert.equal(rule.contentCheck(chapter('本章节内容正在手打中，当您看到这段文字')), false);
+    assert.equal(rule.contentCheck(chapter(null)), false);
 });

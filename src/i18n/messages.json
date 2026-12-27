@@ -3409,6 +3409,10 @@
     "69shuba.tw: Nội dung trang chương trống.": {
       "en": "69shuba.tw: The chapter page is empty.",
       "zh": "69shuba.tw：章节页内容为空。"
+    },
+    "ilwxs.com: Không tìm thấy chương ở trang mục lục {0}": {
+      "en": "ilwxs.com: No chapters found on catalog page {0}",
+      "zh": "ilwxs.com：目录页 {0} 未找到章节"
     }
   }
 }

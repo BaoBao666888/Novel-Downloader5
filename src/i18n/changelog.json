@@ -1,6 +1,6 @@
 [
   {
-    "version": "3.5.448.28",
+    "version": "3.5.448.29",
     "vi": [
       "Hoàn tất đa ngôn ngữ: thông báo, lỗi, log, Debug Bridge, Hướng dẫn, Changelog và thông tin trong file TXT/ZIP/EPUB đều theo <b>Ngôn ngữ giao diện</b> đã chọn."
     ],
@@ -10,6 +10,12 @@
     "zh": [
       "完善多语言支持：提示、错误、日志、调试桥、使用说明、更新记录以及 TXT/ZIP/EPUB 文件中的标签，均会使用所选的<b>界面语言</b>。"
     ]
+  },
+  {
+    "version": "3.5.448.28",
+    "vi": ["Thêm hỗ trợ 乐文小说 (ilwxs.com, cả bản di động và máy tính). Chương web chưa có nội dung sẽ báo lỗi thay vì lưu trang thông báo (#46)."],
+    "en": ["Added support for 乐文小说 (ilwxs.com, mobile and desktop). Chapters the site has not published yet fail instead of saving its notice page (#46)."],
+    "zh": ["新增支持乐文小说 (ilwxs.com，手机版和电脑版)。网站尚无正文的章节会报错，不再保存提示页 (#46)。"]
   },
   {
     "version": "3.5.448.27",
