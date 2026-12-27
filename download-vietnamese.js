@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        download
-// @version     1.3.4
+// @version     1.3.5
 // @include     *
 // ==/UserScript==
 // TODO: 支持fetch,xhr
@@ -12,37 +12,44 @@
       mode: 'gm_xhr', // one of gm_xhr,fetch,xhr
       retry: 5,
       css: [
-        '#gmDownloadDialog{position:fixed;bottom:0;right:0;z-index:999999;background-color:white;border:1px solid black;text-align:center;color:black;overflow-x:hidden;overflow-y:auto;display:none;}',
+        // Biến --nd-ui-* lấy từ nd-ui-theme.js, giá trị sau dấu phẩy dùng khi thư viện chạy riêng.
+        '#gmDownloadDialog{position:fixed;right:16px;bottom:100px;z-index:var(--nd-ui-z-dock,999999);display:none;width:min(360px,max(280px,calc(50vw - 342px)),calc(100vw - 32px));border-radius:var(--nd-ui-radius-lg,12px);background:var(--nd-ui-bg,#fff);color:var(--nd-ui-text,#20253a);box-shadow:var(--nd-ui-shadow,0 18px 48px rgba(32,37,58,.26));overflow:hidden;pointer-events:auto;font:13px/1.5 var(--nd-ui-font,Arial,sans-serif);}',
 
-        '#gmDownloadDialog>.nav-bar>button{width:24px;height:24px;z-index:1000001;padding:0;margin:0;}',
-        '#gmDownloadDialog>.nav-bar>[name="pause"]{float:left;}',
-        '#gmDownloadDialog>.nav-bar>[name="pause"][value="pause"]::before{content:"⏸️"}',
-        '#gmDownloadDialog>.nav-bar>[name="pause"][value="resume"]::before{content:"▶"}',
-        '#gmDownloadDialog>.nav-bar>[name="hide"]{float:right;}',
-        '#gmDownloadDialog>.nav-bar>[name="hide"]::before{content:"×";color:red;}',
-        '#gmDownloadDialog>.nav-bar>[name="total-progress"]{cursor:pointer;width:calc(100% - 65px);margin:4px;}',
-        '#gmDownloadDialog>.nav-bar>[name="total-progress"]::before{content:attr(value)" / "attr(max);}',
+        '#gmDownloadDialog>.nav-bar{display:grid;grid-template-columns:32px minmax(0,1fr) auto 32px;align-items:center;gap:8px;padding:8px;border-bottom:1px solid var(--nd-ui-line,#dcdfea);}',
+        '#gmDownloadDialog>.nav-bar>button{width:32px;height:32px;min-height:0;margin:0;padding:0;border:1px solid transparent;border-radius:var(--nd-ui-radius,6px);background:transparent;color:var(--nd-ui-accent,#4b5a94);font-size:14px;line-height:1;cursor:pointer;}',
+        '#gmDownloadDialog>.nav-bar>button:hover{background:var(--nd-ui-accent-soft,#e9ecf6);}',
+        '#gmDownloadDialog>.nav-bar>[name="pause"][value="pause"]::before{width:10px;height:12px;border:solid currentColor;border-width:0 3px;content:"";}',
+        '#gmDownloadDialog>.nav-bar>[name="pause"][value="resume"]::before{border:solid transparent;border-width:6px 0 6px 10px;border-left-color:currentColor;content:"";}',
+        '#gmDownloadDialog>.nav-bar>[name="hide"]{color:var(--nd-ui-muted,#5c647f);font-size:20px;}',
+        '#gmDownloadDialog>.nav-bar>[name="hide"]::before{content:"×";}',
+        '#gmDownloadDialog>.nav-bar>[name="total-progress"]{width:100%;cursor:pointer;}',
+        '#gmDownloadDialog>.nav-bar>[name="total-text"]{font-weight:700;font-variant-numeric:tabular-nums;}',
 
-        '#gmDownloadDialog>.task{overflow-x:hidden;overflow-y:auto;width:300px;height:40vh;}', // display:flex;flex-direction:column;
-        '#gmDownloadDialog>.task>div{display:flex;}',
-        '#gmDownloadDialog>.task>div>*{margin:0 2px;white-space:nowrap;display:inline-block;}',
+        '#gmDownloadDialog>.task{max-height:34vh;overflow:hidden auto;}',
+        '#gmDownloadDialog>.task>div{display:flex;align-items:center;gap:8px;padding:6px 14px;border-bottom:1px solid var(--nd-ui-line,#dcdfea);white-space:nowrap;}',
+        '#gmDownloadDialog>.task>div:last-child{border-bottom:0;}',
+        '#gmDownloadDialog>.task>div>span:first-child{min-width:22px;color:var(--nd-ui-muted,#5c647f);font-variant-numeric:tabular-nums;}',
 
-        '#gmDownloadDialog>.task>div>a[name="title"]{width:206px;overflow:hidden;text-overflow:ellipsis;text-align:justify;}',
+        '#gmDownloadDialog>.task>div>a[name="title"]{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:inherit;text-decoration:none;}',
+        '#gmDownloadDialog>.task>div>a[name="title"]:hover{text-decoration:underline;}',
         '#gmDownloadDialog>.task>div>a[name="title"]:empty::before{content:attr(href)}',
 
-        '#gmDownloadDialog>.task>div[status="downloading"]>progress{width:120px;display:inline-block!important;}',
-        '#gmDownloadDialog>.task>div[status="downloading"]>progress::before{content:attr(value)" / "attr(max);}',
+        '#gmDownloadDialog>.task>div>progress{flex:none;width:56px;}',
+        '#gmDownloadDialog>.task>div[status="downloading"]>progress{display:block!important;}',
 
-        '#gmDownloadDialog>.task>div>[name="status"]{width:32px;}',
-        '#gmDownloadDialog>.task>div[status="downloading"]>[name="status"]{width:48px;}',
-        '#gmDownloadDialog>.task>div[status="downloading"]>[name="status"]::before{content:var(--nd-downloading, "Đang tải");color:#00f;}',
-        '#gmDownloadDialog>.task>div[status="error"]>[name="status"]::before{content:var(--nd-error, "Lỗi");color:#f00;}',
-        '#gmDownloadDialog>.task>div[status="timeout"]>[name="status"]::before{content:var(--nd-timeout, "Quá giờ");color:#f00;}',
-        '#gmDownloadDialog>.task>div[status="abort"]>[name="status"]::before{content:var(--nd-abort, "Bị hủy");color:#f00;}',
-        '#gmDownloadDialog>.task>div[status="load"]>[name="status"]::before{content:var(--nd-load, "Hoàn thành");color:#0f0;}',
+        '#gmDownloadDialog>.task>div>[name="status"]{flex:none;font-size:12px;font-weight:600;color:var(--nd-ui-danger,#b3323a);}',
+        '#gmDownloadDialog>.task>div[status="downloading"]>[name="status"]{color:var(--nd-ui-accent,#4b5a94);}',
+        '#gmDownloadDialog>.task>div[status="load"]>[name="status"]{color:var(--nd-ui-ok,#1f7047);}',
+        '#gmDownloadDialog>.task>div[status="downloading"]>[name="status"]::before{content:var(--nd-downloading, "Đang tải");}',
+        '#gmDownloadDialog>.task>div[status="error"]>[name="status"]::before{content:var(--nd-error, "Lỗi");}',
+        '#gmDownloadDialog>.task>div[status="timeout"]>[name="status"]::before{content:var(--nd-timeout, "Quá giờ");}',
+        '#gmDownloadDialog>.task>div[status="abort"]>[name="status"]::before{content:var(--nd-abort, "Bị hủy");}',
+        '#gmDownloadDialog>.task>div[status="load"]>[name="status"]::before{content:var(--nd-load, "Hoàn thành");}',
 
-        '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]{width:32px;cursor:pointer;}',
-        '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]::before{content:var(--nd-cancel, "Hủy");color:#f00;}'
+        '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]{flex:none;font-size:12px;font-weight:600;color:var(--nd-ui-danger,#b3323a);cursor:pointer;}',
+        '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]:hover{text-decoration:underline;}',
+        '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]::before{content:var(--nd-cancel, "Hủy");}',
+        '@media(max-width:640px){#gmDownloadDialog{bottom:200px;}}'
       ].join(''),
       progress: '{order}{title}{progress}{status}{abort}',
       thread: 5,
@@ -85,9 +92,8 @@
 
   const UI_HOST_ID = 'novel-downloader-shadow-host';
   const SHADOW_BASE_CSS = [
-    ':host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:Arial,sans-serif;}',
-    '*,*:before,*:after{box-sizing:border-box;}',
-    '#gmDownloadDialog{pointer-events:auto;font-family:Arial,sans-serif;}'
+    ':host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;}',
+    '*,*:before,*:after{box-sizing:border-box;}'
   ].join('');
   const getUiRoot = (create = false) => {
     let host = document.getElementById(UI_HOST_ID);
@@ -107,6 +113,12 @@
     return root ? root.querySelector('#gmDownloadDialog') : document.getElementById('gmDownloadDialog');
   };
   window.__novelDownloaderGetUIRoot = getUiRoot;
+
+  const setTotalProgress = (attr, value) => {
+    const progress = storage.element.dialog.querySelector('[name="total-progress"]');
+    progress.setAttribute(attr, value);
+    storage.element.dialog.querySelector('[name="total-text"]').textContent = `${progress.getAttribute('value')} / ${progress.getAttribute('max')}`;
+  };
 
   const updateProgress = (task, res = {}) => {
     let elem;
@@ -156,7 +168,7 @@
     }
     elem.setAttribute('status', task.status);
     elem.scrollIntoView({ behavior: 'smooth', block: 'end', inline: 'nearest' });
-    storage.element.dialog.querySelector('[name="total-progress"]').setAttribute('value', storage.list.filter(i => i.status && i.status !== 'downloading').length);
+    setTotalProgress('value', storage.list.filter(i => i.status && i.status !== 'downloading').length);
   };
 
   const main = xhr;
@@ -167,6 +179,7 @@
     storage = Object.assign({}, JSON.parse(JSON.stringify(storageInit)));
     storage.config = Object.assign(storage.default, option);
     storage.element.root = getUiRoot(true) || document.body;
+    window.NDUITheme?.ensure(storage.element.root);
     for (const listener of ['onComplete', 'onfailed', 'onfailedEvery', 'checkLoad',
       'onabort', 'onerror', 'onload', 'onprogress', 'onreadystatechange', 'ontimeout']) {
       if (typeof storage.config[listener] !== 'function') storage.config[listener] = function () {};
@@ -174,7 +187,7 @@
 
     const style = document.createElement('style');
     style.id = 'gmDownloadStyle';
-    style.textContent = `${SHADOW_BASE_CSS}\n${storage.config.css}`;
+    style.textContent = `${window.NDUITheme ? '' : SHADOW_BASE_CSS}\n${storage.config.css}`;
     storage.element.root.querySelector('#gmDownloadStyle')?.remove();
     storage.element.root.appendChild(style);
     storage.element.style = style;
@@ -187,6 +200,7 @@
       '<div class="nav-bar">',
       '  <button name="pause" value="pause"></button>',
       '  <progress name="total-progress" value="0" max="1" title="Nhấp để xóa mục đã hoàn thành"></progress>',
+      '  <span name="total-text"></span>',
       '  <button name="hide"></button>',
       '</div>',
       '<div class="task"></div>',
@@ -254,7 +268,7 @@
         storage.list.push({ request });
       }
     }
-    storage.element.dialog.querySelector('[name="total-progress"]').setAttribute('max', storage.list.length);
+    setTotalProgress('max', storage.list.length);
     if (start && !storage.downloading) main.start();
   };
   main.add = (url, option, index, start) => main.list([url], option, index, start);
@@ -480,7 +494,7 @@
       const task = { request: req, status: 'downloading' };
       storage.list.push(task);
       try {
-        storage.element.dialog.querySelector('[name="total-progress"]').setAttribute('max', storage.list.length);
+        setTotalProgress('max', storage.list.length);
       } catch (e) {}
       updateProgress(task, { lengthComputable: true, total: 100, loaded: 0, statusText: '' });
       return req.index;

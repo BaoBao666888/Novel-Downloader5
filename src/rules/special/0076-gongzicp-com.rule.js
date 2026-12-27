@@ -46,9 +46,10 @@
                 if (!result) {
                     // A new popup per chapter loses user activation after the first download.
                     const panel = document.createElement('div');
-                    panel.style.cssText = 'position:fixed;inset:3%;z-index:2147483647;background:white;color:#222;padding:12px;visibility:hidden;pointer-events:auto';
+                    panel.style.cssText = 'position:fixed;inset:3%;z-index:2147483647;background:#fff;color:#20253a;padding:12px;border-radius:12px;box-shadow:0 18px 48px rgba(32,37,58,.26);font:13px/1.5 "Segoe UI",system-ui,Arial,sans-serif;visibility:hidden;pointer-events:auto';
                     const stop = document.createElement('button');
                     stop.textContent = 'Dừng tải';
+                    stop.style.cssText = 'min-height:32px;margin-right:8px;padding:5px 12px;border:1px solid #b3323a;border-radius:6px;background:#fff;color:#b3323a;font:inherit;font-weight:600;cursor:pointer';
                     let cancelled = false;
                     stop.onclick = () => { cancelled = true; };
                     const frame = document.createElement('iframe');
