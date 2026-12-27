@@ -688,9 +688,9 @@
       "en": "Purchase VIP chapters before downloading. If automatic purchases are enabled, you accept responsibility for any charges.",
       "zh": "请先购买 VIP 章节。如开启自动购买，相关费用由你承担。"
     },
-    "Dùng cho các trang web chia một chương thành nhiều trang\nTập lệnh sẽ lọc các chương đã tải xuống theo URL\nĐối với 1 số web, nó có thể khiến lặp lại việc tải xuống\nSẽ dẫn tới【Phạm vi tải xuống】、【Tải xuống hàng loạt】không hợp lệ": {
-      "en": "For chapters split across pages. URL filtering may cause repeated downloads and override the range or batch URLs.",
-      "zh": "用于多页章节。按网址去重可能导致重复下载、范围或批量下载失效。"
+    "Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề": {
+      "en": "For chapters split across pages. Chapters listed in the catalog are only downloaded when they are in the selected range. When opened from a chapter page without a catalog, the adjacent chapters are downloaded one after another.",
+      "zh": "用于多页章节。目录中的章节仅在所选范围内时才会下载。若从章节页打开且规则无法获取目录，则会依次下载相邻章节。"
     },
     "Tiến trình hoàn thành chương\nKhi góc phải bên dưới biểu hiện【Tải xuống đã hoàn tất】, nếu thanh tiến trình chưa chạy xong, bạn có thể thử nhấp lại và tập lệnh sẽ thử lại chương bị lỗi trước đó\n（Chỉ hợp lệ đối với các lỗi do sự cố mạng, nếu tập lệnh có vấn đề, vui lòng đưa ra phản hồi hoặc tự mình giải quyết）": {
       "en": "If progress is incomplete, retry the download to recover network failures. Report rule errors via Feedback.",

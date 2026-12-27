@@ -104,7 +104,8 @@ Rule **JJWXC** có thể tải chương public/no-VIP trực tiếp từ web. V�
     // @version      0.1
     // @description  Tự động cung cấp token và API endpoint cho Novel Downloader
     // @author       You
-    // @match        *://*/*
+    // @match        *://*.jjwxc.net/*
+    // @match        *://fanqienovel.com/*
     // @grant        none
     // @run-at       document-start // Chạy sớm để đảm bảo biến có sẵn
     // ==/UserScript==
@@ -139,7 +140,7 @@ Rule **JJWXC** có thể tải chương public/no-VIP trực tiếp từ web. V�
     *   Điền **token JJWXC thực tế** vào `Jjwxc.token` nếu cần tải chương VIP đã mua. Nếu tài khoản yêu cầu, điền thêm `Jjwxc.user_key` từ cùng phiên app Android, lấy giá trị tham số `user_key` trong request `androidapi/chapterContent`. Nếu chỉ tải public/no-VIP thì có thể để trống. Cấu hình cũ `Jjwxc: "token"` vẫn dùng được. **Không chia sẻ token hoặc user_key cho người khác.**
     *   Tìm dòng `Fanqie: "..."`. Bạn có thể thay thế bằng một địa chỉ API Fanqie khác nếu bạn có.
 6.  **Lưu Script:** Nhấn "File" -> "Save" hoặc nút Lưu tương ứng. Đảm bảo script này được **bật (enabled)** trong trình quản lý userscript.
-7.  **Hoàn tất:** Script phụ trợ này sẽ tự động chạy trên mọi trang và tạo ra biến `window.tokenOptions`. Script `novelDownloaderVietSub` sẽ tự động tìm và sử dụng biến này khi tải truyện từ JJWXC (VIP) hoặc Fanqie.
+7.  **Hoàn tất:** Script phụ trợ này chỉ chạy trên JJWXC và Fanqie rồi tạo ra biến `window.tokenOptions`. Nếu bạn đang dùng bản cũ có `@match *://*/*`, hãy đổi thành hai dòng `@match` ở trên, vì bản cũ để mọi website đọc được token. Script `novelDownloaderVietSub` sẽ tự động tìm và sử dụng biến này khi tải truyện từ JJWXC (VIP) hoặc Fanqie.
 
 *(Lưu ý: Việc lấy token JJWXC có thể phức tạp và nằm ngoài phạm vi hỗ trợ của script này. Hãy đảm bảo bạn hiểu rõ về token và cách sử dụng nó.)*
 

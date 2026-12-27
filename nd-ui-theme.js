@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-ui-theme
-// @version     1.0.0
+// @version     1.0.1
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -163,5 +163,4 @@
 
     const api = { __installed: true, VERSION, LOGO, ensure };
     window.NDUITheme = api;
-    if (typeof unsafeWindow !== 'undefined') unsafeWindow.NDUITheme = api;
 })(window);

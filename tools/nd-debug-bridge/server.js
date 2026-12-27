@@ -165,7 +165,17 @@ label{display:grid;gap:4px;color:#cbd5e1;font-weight:700;font-size:12px}
     var div = document.createElement('div');
     div.className = 'console-entry ' + (entry.type || 'log');
     var time = entry.time ? new Date(entry.time).toLocaleTimeString() : new Date().toLocaleTimeString();
-    div.innerHTML = '<span class="meta">' + time + ' ' + String(entry.type || 'LOG').toUpperCase() + '</span>' + (entry.html || escapeHtml(entry.text || ''));
+    var meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = time + ' ' + String(entry.type || 'LOG').toUpperCase();
+    div.appendChild(meta);
+    // Any website can connect as a userscript, so keep only the text and the %c styles.
+    new DOMParser().parseFromString(String(entry.html || escapeHtml(entry.text || '')), 'text/html').body.childNodes.forEach(function(node){
+      var part = document.createElement('span');
+      if (node.style) part.style.cssText = node.style.cssText;
+      part.textContent = node.textContent;
+      div.appendChild(part);
+    });
     consoleEl.appendChild(div);
     consoleEl.scrollTop = consoleEl.scrollHeight;
   }
@@ -422,6 +432,32 @@ function routeFromUserscript(client, message) {
     })));
 }
 
+// Browsers always send Origin, so a website cannot pose as the dashboard. The CLI sends none.
+function isLocalController(req) {
+    const { host, origin } = req.headers;
+    if (!origin) return true;
+    try {
+        return new URL(origin).host === host;
+    } catch (error) {
+        return false;
+    }
+}
+
+// Blocks DNS rebinding, where a website points its own domain at this server.
+function isAllowedHost(req) {
+    const loopback = ['127.0.0.1', 'localhost', '[::1]'];
+    if (!loopback.includes(HOST) && HOST !== '::1') return true;
+    try {
+        return loopback.includes(new URL(`http://${req.headers.host}`).hostname);
+    } catch (error) {
+        return false;
+    }
+}
+
+function getAllowedRole(client, role) {
+    return client.canControl ? role : 'userscript';
+}
+
 function routeMessage(client, rawText) {
     let message = null;
     try {
@@ -432,7 +468,7 @@ function routeMessage(client, rawText) {
     }
     if (!message || typeof message !== 'object') return;
     if (message.type === 'hello') {
-        client.role = message.role || client.role;
+        client.role = getAllowedRole(client, message.role || client.role);
         if (message.payload) {
             if (message.payload.pageUrl) client.page = message.payload.pageUrl;
             if (message.payload.title) client.title = message.payload.title;
@@ -537,7 +573,7 @@ const server = http.createServer((req, res) => {
 
 server.on('upgrade', (req, socket) => {
     const url = new URL(req.url, `http://${req.headers.host || `${HOST}:${PORT}`}`);
-    if (url.pathname !== '/ws') {
+    if (url.pathname !== '/ws' || !isAllowedHost(req)) {
         socket.destroy();
         return;
     }
@@ -567,8 +603,10 @@ server.on('upgrade', (req, socket) => {
         page: url.searchParams.get('page') || '',
         connectedAt: new Date().toISOString(),
         buffer: Buffer.alloc(0),
-        closed: false
+        closed: false,
+        canControl: isLocalController(req)
     };
+    client.role = getAllowedRole(client, client.role);
     clients.add(client);
     socket.on('data', chunk => handleFrameData(client, chunk));
     socket.on('close', () => closeClient(client));

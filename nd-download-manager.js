@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-download-manager
-// @version     1.0.12
+// @version     1.0.13
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -24,8 +24,7 @@
 
     function getUiRoot(create = false) {
         if (typeof window.__novelDownloaderGetUIRoot === 'function') {
-            const root = window.__novelDownloaderGetUIRoot(create);
-            if (root) return root;
+            return window.__novelDownloaderGetUIRoot(create);
         }
         let host = document.getElementById(UI_HOST_ID);
         if (!host && create) {
@@ -77,9 +76,7 @@
     }
 
     function getMainUiApi() {
-        return window.NDNovelDownloaderUI
-            || (typeof unsafeWindow !== 'undefined' && unsafeWindow.NDNovelDownloaderUI)
-            || null;
+        return window.NDNovelDownloaderUI || null;
     }
 
     function t(text, ...args) {
@@ -945,7 +942,4 @@
     };
 
     window.NDDownloadManager = api;
-    if (typeof unsafeWindow !== 'undefined') {
-        unsafeWindow.NDDownloadManager = api;
-    }
 })(window, document);

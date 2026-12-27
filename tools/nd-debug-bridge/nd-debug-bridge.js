@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-debug-bridge
-// @version     1.3.2
+// @version     1.3.3
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -10,7 +10,7 @@
 
     if (window.NDDebugBridge && window.NDDebugBridge.__installed) return;
 
-    const VERSION = '1.3.2';
+    const VERSION = '1.3.3';
     const UI_HOST_ID = 'novel-downloader-shadow-host';
     const PANEL_ID = 'ndDebugBridgePanel';
     const APPROVAL_MODAL_ID = 'ndDebugBridgeCodeApproval';
@@ -45,8 +45,7 @@
 
     function getUiRoot(create = false) {
         if (typeof window.__novelDownloaderGetUIRoot === 'function') {
-            const root = window.__novelDownloaderGetUIRoot(create);
-            if (root) return root;
+            return window.__novelDownloaderGetUIRoot(create);
         }
         let host = document.getElementById(UI_HOST_ID);
         if (!host && create) {
@@ -954,9 +953,6 @@
     };
 
     window.NDDebugBridge = api;
-    if (typeof unsafeWindow !== 'undefined') {
-        unsafeWindow.NDDebugBridge = api;
-    }
 
     window.setTimeout(() => {
         attachConsoleStream();

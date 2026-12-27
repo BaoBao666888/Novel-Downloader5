@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        download
-// @version     1.3.7
+// @version     1.3.8
 // @include     *
 // ==/UserScript==
 // TODO: 支持fetch,xhr
@@ -97,18 +97,22 @@
     ':host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;}',
     '*,*:before,*:after{box-sizing:border-box;}'
   ].join('');
+  // The settings here include custom rule code, so the page must not reach them:
+  // keep the root closed and never adopt a host element that the page created.
+  let uiHost = null;
+  let uiRoot = null;
   const getUiRoot = (create = false) => {
-    let host = document.getElementById(UI_HOST_ID);
-    if (!host && create) {
-      host = document.createElement('div');
-      host.id = UI_HOST_ID;
-      (document.body || document.documentElement).appendChild(host);
+    if (!uiHost && create) {
+      uiHost = document.createElement('div');
+      uiHost.id = UI_HOST_ID;
+      uiRoot = uiHost.attachShadow({ mode: 'closed' });
     }
-    if (!host) return null;
-    if (!host.shadowRoot && create && typeof host.attachShadow === 'function') {
-      host.attachShadow({ mode: 'open' });
+    if (!uiHost) return null;
+    if (!uiHost.isConnected) {
+      if (!create) return null;
+      (document.body || document.documentElement).appendChild(uiHost);
     }
-    return host.shadowRoot || host;
+    return uiRoot;
   };
   const getMountedDialog = () => {
     const root = storage.element.root || getUiRoot(false);
@@ -154,8 +158,7 @@
         if ($1 === 'order') {
           return `<span>${task.request.index + 1}</span>`;
         } else if ($1 === 'title') {
-          const title = task.request.title || '';
-          return `<a name="title" href="${task.request.url}" target="_blank">${title}</a>`;
+          return '<a name="title" target="_blank"></a>';
         } else if ($1 === 'progress') {
           return `<progress value="${value}" max="${max}" style="display:none;"></progress>`;
         } else if ($1 === 'status') {
@@ -166,6 +169,11 @@
           return '';
         }
       });
+      const link = elem.querySelector('[name="title"]');
+      if (link) {
+        link.setAttribute('href', task.request.url);
+        link.textContent = task.request.title || '';
+      }
       storage.element.dialog.querySelector('.task').appendChild(elem);
     }
     elem.setAttribute('status', task.status);
