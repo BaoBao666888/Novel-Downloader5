@@ -4,17 +4,20 @@
     "vi": [
       "Truyện dài tải nhẹ máy hơn: sau mỗi chương, script chỉ lưu phần mới thay vì ghi lại cả truyện.",
       "EPUB không còn hỏng trang khi tên sách có dấu ngoặc kép hoặc nội dung có ký tự lạ.",
-      "Ở vài trang phải mở chương trong khung ẩn (như 99csw, ciweimao), chương bị kẹt sẽ được báo lỗi và thử lại thay vì treo mãi."
+      "Ở vài trang phải mở chương trong khung ẩn (như 99csw, ciweimao), chương bị kẹt sẽ được báo lỗi và thử lại thay vì treo mãi.",
+      "Mặc định tải <b>1 luồng</b>, nghỉ 2 giây giữa các chương. Nếu đã lưu cài đặt thì số luồng cũ được giữ nguyên."
     ],
     "en": [
       "Long novels are lighter to download: after each chapter, only the new part is saved instead of the whole book.",
       "EPUB pages no longer break when the title has quotation marks or the text has unusual characters.",
-      "On sites whose chapters open in a hidden frame (such as 99csw and ciweimao), a stuck chapter is now reported and retried instead of hanging forever."
+      "On sites whose chapters open in a hidden frame (such as 99csw and ciweimao), a stuck chapter is now reported and retried instead of hanging forever.",
+      "The default is now <b>1 thread</b> with a 2-second pause between chapters. If you have saved settings, your thread count is kept."
     ],
     "zh": [
       "下载长篇小说更省资源：每章下载后只保存新增部分，不再重写整本书。",
       "书名含引号或正文含特殊字符时，EPUB 页面不再损坏。",
-      "在需要用隐藏框架打开章节的网站（如 99csw、刺猬猫），卡住的章节会报错并重试，不再一直挂起。"
+      "在需要用隐藏框架打开章节的网站（如 99csw、刺猬猫），卡住的章节会报错并重试，不再一直挂起。",
+      "默认改为 <b>1 线程</b>，每章间隔 2 秒。已保存过设置的，线程数保持不变。"
     ]
   },
   {

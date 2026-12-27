@@ -1945,7 +1945,7 @@ function decryptDES(encrypted, key, iv) {
         GM_setValue('config', savedConfig);
     }
     const Config = {
-        thread: 5,
+        thread: 1,
         retry: 3,
         timeout: 60000,
         reference: true,
