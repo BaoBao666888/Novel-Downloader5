@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.31
+// @version     3.5.448.32
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -12,7 +12,7 @@
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jquery/3.1.0/jquery.js
 
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.0.0
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.6
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.7
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.7
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.12
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.2
@@ -271,7 +271,7 @@ function decryptDES(encrypted, key, iv) {
     // ============================================================================
 
     function getNovelDownloaderScriptVersion() {
-        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.31';
+        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.32';
     }
 
     function docList(items) {
@@ -1863,9 +1863,9 @@ function decryptDES(encrypted, key, iv) {
         }
         const mainVisible = isNovelDownloaderMainVisible();
         const managerVisible = isNovelDownloaderManagerVisible();
+        // Bảng tải đã có sẵn lối sang Quản lý tải xuống, ẩn nút nổi để nhường góc cho bảng tiến độ.
         // Màn hình hẹp không còn chỗ trống, nút nổi sẽ đè lên các nút trong bảng đang mở.
-        const coversPanel = window.innerWidth <= 640 && (mainVisible || managerVisible);
-        if ((mainVisible && managerVisible) || coversPanel) {
+        if (mainVisible || (window.innerWidth <= 640 && managerVisible)) {
             if (existingLauncher) {
                 existingLauncher.style.display = 'none';
                 existingLauncher.classList.remove('is-open');
@@ -4897,8 +4897,11 @@ function decryptDES(encrypted, key, iv) {
 
                 const currentRunList = classifyChapters(chaptersToProcess);
 
+                const hasPendingChapters = Object.values(currentRunList).some((list) => list.length > 0);
+
                 // Init xhr dialog once per attempt so progress UI works for both download + deal flows
-                try {
+                // Không còn chương nào cần tải thì giữ nguyên danh sách của lượt trước.
+                if (hasPendingChapters || !xhr.storage.getSelf().config) try {
                     const baseThread = Storage.rule.thread && Storage.rule.thread < Config.thread ? Storage.rule.thread : Config.thread;
                     xhr.init({
                         retry: 0,
@@ -4908,7 +4911,7 @@ function decryptDES(encrypted, key, iv) {
                         onfailedEvery: onChapterFailedEvery,
                         checkLoad: async (res) => (res.status >= 200 && res.status < 300),
                     });
-                    xhr.showDialog();
+                    if (hasPendingChapters) xhr.showDialog();
                 } catch (e) {
                     // ignore: some environments might not have xhr dialog
                 }
@@ -5017,6 +5020,13 @@ function decryptDES(encrypted, key, iv) {
                             await sleepWithPause(Config.delayBetweenChapters);
                         }
                     }
+
+                    // retry: 0 khiến thư viện báo xong lô ngay khi chương vừa bắt đầu tải.
+                    // Đợi các chương còn dở để không bị tính nhầm là lỗi và tải lại.
+                    while (!downloadManagerCancelled && xhr.storage.get('list').some((task) => task.status === 'downloading')) {
+                        await sleep(100);
+                    }
+                    await waitIfPaused();
                 }
 
                 // 3. Xử lý 'iframe'

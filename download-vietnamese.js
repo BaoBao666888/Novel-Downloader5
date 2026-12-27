@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        download
-// @version     1.3.6
+// @version     1.3.7
 // @include     *
 // ==/UserScript==
 // TODO: 支持fetch,xhr
@@ -13,7 +13,7 @@
       retry: 5,
       css: [
         // Biến --nd-ui-* lấy từ nd-ui-theme.js, giá trị sau dấu phẩy dùng khi thư viện chạy riêng.
-        '#gmDownloadDialog{position:fixed;right:16px;bottom:100px;z-index:var(--nd-ui-z-dock,999999);display:none;width:min(360px,max(280px,calc(50vw - 342px)),calc(100vw - 32px));border-radius:var(--nd-ui-radius-lg,12px);background:var(--nd-ui-bg,#fff);color:var(--nd-ui-text,#20253a);box-shadow:var(--nd-ui-shadow,0 18px 48px rgba(32,37,58,.26));overflow:hidden;pointer-events:auto;font:13px/1.5 var(--nd-ui-font,Arial,sans-serif);}',
+        '#gmDownloadDialog{position:fixed;right:16px;bottom:16px;z-index:var(--nd-ui-z-dock,999999);display:none;width:min(360px,max(280px,calc(50vw - 342px)),calc(100vw - 32px));border-radius:var(--nd-ui-radius-lg,12px);background:var(--nd-ui-bg,#fff);color:var(--nd-ui-text,#20253a);box-shadow:var(--nd-ui-shadow,0 18px 48px rgba(32,37,58,.26));overflow:hidden;pointer-events:auto;font:13px/1.5 var(--nd-ui-font,Arial,sans-serif);}',
 
         '#gmDownloadDialog>.nav-bar{display:grid;grid-template-columns:32px minmax(0,1fr) auto 32px;align-items:center;gap:8px;padding:8px;border-bottom:1px solid var(--nd-ui-line,#dcdfea);}',
         '#gmDownloadDialog>.nav-bar>button{width:32px;height:32px;min-height:0;margin:0;padding:0;border:1px solid transparent;border-radius:var(--nd-ui-radius,6px);background:transparent;color:var(--nd-ui-accent,#4b5a94);font-size:14px;line-height:1;cursor:pointer;}',
