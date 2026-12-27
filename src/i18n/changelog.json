@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.5.448.32",
+    "vi": [
+      "Bảng tiến độ giữ nguyên danh sách chương sau khi tải xong và nằm sát góc dưới bên phải. Chương cuối đang tải không còn bị tính nhầm là lỗi rồi tải lại."
+    ],
+    "en": [
+      "The progress list keeps its chapters after a download finishes and sits in the bottom right corner. The last chapters are no longer counted as failed and downloaded again while still loading."
+    ],
+    "zh": [
+      "下载完成后，进度面板会保留章节列表，并固定在右下角。仍在下载的最后几章不再被误判为失败而重复下载。"
+    ]
+  },
+  {
     "version": "3.5.448.31",
     "vi": [
       "Hoàn tất đa ngôn ngữ: thông báo, lỗi, log, Debug Bridge, Hướng dẫn, Changelog và thông tin trong file TXT/ZIP/EPUB đều theo <b>Ngôn ngữ giao diện</b> đã chọn."
