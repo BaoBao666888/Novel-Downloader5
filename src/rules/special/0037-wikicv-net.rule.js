@@ -254,37 +254,27 @@
                 document.getElementById(DIALOG_HOST_ID)?.remove();
                 const host = document.createElement('div');
                 host.id = DIALOG_HOST_ID;
-                host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;display:block;pointer-events:none;';
                 const root = host.attachShadow({ mode: 'open' });
                 root.innerHTML = `
                     <style>
-                        :host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none}
-                        .backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.62);font-family:Arial,sans-serif;color:#111827;pointer-events:auto}
-                        .dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #64748b;border-radius:8px;background:#f8fafc;box-shadow:0 24px 70px rgba(0,0,0,.38)}
-                        header{padding:13px 16px;background:#1f2937;color:#fff;font-size:16px;font-weight:700}
-                        main{overflow:auto;padding:15px 16px}
-                        p{margin:0 0 12px;line-height:1.5;color:#334155;font-size:13px}
                         .choices{display:grid;gap:8px}
-                        .mode{min-height:48px;padding:10px 12px;border:1px solid #64748b;border-radius:6px;background:#fff;color:#111827;text-align:left;cursor:pointer;font-size:14px;font-weight:700}
-                        .mode:hover{border-color:#2563eb;background:#eff6ff}
-                        .name-list{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer}
-                        .name-list:hover{border-color:#2563eb}
-                        .name-list input{width:17px;height:17px;margin:0}
-                        .name-list strong{min-width:0;overflow-wrap:anywhere;font-size:13px}
-                        .name-list span{color:#64748b;font-size:12px;white-space:nowrap}
-                        .status{min-height:20px;margin-top:10px;color:#475569;font-size:12px}
-                        .status.error{color:#b91c1c;font-weight:700}
-                        footer{display:flex;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid #cbd5e1;background:#fff}
-                        footer button{min-height:34px;padding:6px 12px;border:1px solid #64748b;border-radius:6px;background:#fff;color:#111827;cursor:pointer;font-weight:700}
-                        footer .primary{border-color:#166534;background:#166534;color:#fff}
+                        .mode{justify-content:flex-start;min-height:46px;padding:10px 14px;font-size:14px}
+                        .mode:hover{border-color:var(--nd-ui-accent);background:var(--nd-ui-accent-soft)}
+                        .name-list{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:42px;padding:7px 12px;border:1px solid var(--nd-ui-line);border-radius:var(--nd-ui-radius);cursor:pointer}
+                        .name-list:hover{border-color:var(--nd-ui-accent)}
+                        .name-list strong{min-width:0;overflow-wrap:anywhere}
+                        .name-list span{color:var(--nd-ui-muted);font-size:12px;white-space:nowrap}
+                        .status{min-height:20px;color:var(--nd-ui-muted)}
+                        .status.error{color:var(--nd-ui-danger);font-weight:600}
                     </style>
-                    <div class="backdrop" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
-                        <section class="dialog">
-                            <header>${escapeHtml(title)}</header>
-                            <main>${bodyHtml}</main>
-                            <footer></footer>
+                    <div class="nd-modal is-prompt is-visible" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+                        <section class="nd-window is-small">
+                            <header class="nd-window-head"><h2 class="nd-window-title">${escapeHtml(title)}</h2></header>
+                            <main class="nd-window-body is-stack">${bodyHtml}</main>
+                            <footer class="nd-window-foot"></footer>
                         </section>
                     </div>`;
+                window.NDUITheme?.ensure(root);
                 (document.body || document.documentElement).appendChild(host);
                 return { host, root };
             }
@@ -293,7 +283,7 @@
                 return new Promise((resolve) => {
                     const { host, root } = createDialog(
                         ndText('Chọn dữ liệu tải từ WikiCV'),
-                        `<p>${ndText('Bạn quản lý truyện này. Bạn muốn tải bản nào?')}</p>
+                        `<div>${ndText('Bạn quản lý truyện này. Bạn muốn tải bản nào?')}</div>
                          <div class="choices">
                             <button type="button" class="mode" data-mode="translated">${ndText('Bản convert tiếng Việt')}</button>
                             <button type="button" class="mode" data-mode="raw">${ndText('Raw tiếng Trung')}</button>
@@ -332,7 +322,7 @@
                         </label>`).join('');
                     const { host, root } = createDialog(
                         ndText('Chọn bộ name WikiCV'),
-                        `<p>${ndText('Chọn từ 1 đến {0} bộ name cho bản convert.', MAX_NAME_LISTS)}</p>
+                        `<div>${ndText('Chọn từ 1 đến {0} bộ name cho bản convert.', MAX_NAME_LISTS)}</div>
                          <div class="choices">${rows}</div>
                          <div class="status" aria-live="polite"></div>`
                     );

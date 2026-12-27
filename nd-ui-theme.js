@@ -77,7 +77,7 @@
         button.ghost:hover,input[type="button"].ghost:hover{background:var(--nd-ui-accent-soft);}
         button:disabled,input[type="button"]:disabled{border-color:var(--nd-ui-line);background:var(--nd-ui-bg-soft);color:var(--nd-ui-muted);cursor:not-allowed;opacity:.7;}
 
-        input:not([type="checkbox"]):not([type="radio"]):not([type="button"]),select,textarea{
+        input:where(:not([type="checkbox"],[type="radio"],[type="button"])),select,textarea{
             width:100%;min-height:34px;padding:6px 10px;border:1px solid var(--nd-ui-line-strong);border-radius:var(--nd-ui-radius);
             background:var(--nd-ui-bg);color:var(--nd-ui-text);
         }
@@ -141,7 +141,7 @@
             .nd-window-body{padding:14px;}
             .nd-window-foot{padding:10px 14px;}
             button,input[type="button"]{min-height:36px;}
-            input:not([type="checkbox"]):not([type="radio"]):not([type="button"]),select,textarea{font-size:16px;}
+            input:where(:not([type="checkbox"],[type="radio"],[type="button"])),select,textarea{font-size:16px;}
         }
     `;
 
