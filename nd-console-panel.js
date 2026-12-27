@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-console-panel
-// @version     1.0.5
+// @version     1.0.6
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -69,6 +69,7 @@
     }
 
     function ensureStyle(root) {
+        window.NDUITheme?.ensure(root);
         let style = root.querySelector(`#${STYLE_ID}`);
         if (!style) {
             style = document.createElement('style');
@@ -76,27 +77,20 @@
             root.appendChild(style);
         }
         style.textContent = [
-            ':host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:Arial,sans-serif;}',
-            '*,*:before,*:after{box-sizing:border-box;}',
-            `#${PANEL_ID}{position:fixed;left:8px;bottom:8px;width:320px;max-width:calc(100vw - 16px);max-height:42vh;display:none;flex-direction:column;z-index:1000003;pointer-events:auto;background:#111827;color:#e5e7eb;border:1px solid #374151;box-shadow:0 12px 28px rgba(0,0,0,.35);font-family:Arial,sans-serif;font-size:12px;line-height:1.35;}`,
+            `#${PANEL_ID}{position:fixed;left:16px;bottom:16px;width:min(360px,max(280px,calc(50vw - 342px)),calc(100vw - 32px));max-height:42vh;display:none;flex-direction:column;z-index:var(--nd-ui-z-console);pointer-events:auto;border-radius:var(--nd-ui-radius-lg);background:var(--nd-ui-bg);color:var(--nd-ui-text);box-shadow:var(--nd-ui-shadow);overflow:hidden;}`,
             `#${PANEL_ID}.is-visible{display:flex;}`,
-            `#${PANEL_ID} button{appearance:none;border:1px solid #4b5563;background:#1f2937;color:#f9fafb;cursor:pointer;font:12px/1.2 Arial,sans-serif;margin:0;padding:4px 8px;border-radius:3px;}`,
-            `#${PANEL_ID} button:hover{background:#374151;}`,
-            `#${PANEL_ID} button[name="hide"]{color:#fecaca;border-color:#7f1d1d;background:#3f1d1d;font-weight:700;padding:4px 7px;}`,
-            `#${PANEL_ID} .nd-console-nav{display:flex;align-items:center;gap:6px;padding:6px;border-bottom:1px solid #374151;background:#0f172a;}`,
-            `#${PANEL_ID} .nd-console-title{font-weight:700;color:#f9fafb;white-space:nowrap;}`,
-            `#${PANEL_ID} .nd-console-state{color:#9ca3af;font-size:11px;white-space:nowrap;}`,
-            `#${PANEL_ID} .nd-console-spacer{flex:1 1 auto;}`,
-            `#${PANEL_ID} .nd-console-list{overflow:auto;min-height:56px;max-height:calc(42vh - 39px);font:12px/1.45 Consolas,Menlo,Monaco,"Courier New",monospace;background:#111827;}`,
-            `#${PANEL_ID} .nd-console-empty{padding:10px;color:#9ca3af;font-family:Arial,sans-serif;}`,
-            `#${PANEL_ID} .nd-console-entry{padding:6px 8px;border-bottom:1px solid rgba(75,85,99,.65);white-space:pre-wrap;overflow-wrap:anywhere;}`,
-            `#${PANEL_ID} .nd-console-entry[data-type="error"]{background:#2b161a;color:#fecaca;}`,
-            `#${PANEL_ID} .nd-console-entry[data-type="warn"]{background:#2a2112;color:#fde68a;}`,
-            `#${PANEL_ID} .nd-console-entry[data-type="info"]{background:#122033;color:#bfdbfe;}`,
-            `#${PANEL_ID} .nd-console-entry[data-type="debug"]{color:#c4b5fd;}`,
-            `#${PANEL_ID} .nd-console-entry-meta{display:block;margin-bottom:2px;color:#9ca3af;font-size:11px;}`,
-            `#${PANEL_ID} .nd-console-entry[data-type="error"] .nd-console-entry-meta{color:#fca5a5;}`,
-            `#${PANEL_ID} .nd-console-entry[data-type="warn"] .nd-console-entry-meta{color:#fbbf24;}`
+            `#${PANEL_ID} .nd-console-nav{flex:none;display:flex;align-items:center;gap:4px;padding:6px 6px 6px 14px;border-bottom:1px solid var(--nd-ui-line);}`,
+            `#${PANEL_ID} .nd-console-title{font-weight:700;}`,
+            `#${PANEL_ID} .nd-console-state{flex:1 1 auto;white-space:nowrap;}`,
+            `#${PANEL_ID} .nd-console-list{flex:1 1 auto;min-height:56px;overflow:auto;font:12px/1.5 var(--nd-ui-mono);}`,
+            `#${PANEL_ID} .nd-console-empty{padding:12px 14px;color:var(--nd-ui-muted);font-family:var(--nd-ui-font);}`,
+            `#${PANEL_ID} .nd-console-entry{padding:7px 14px;border-bottom:1px solid var(--nd-ui-line);white-space:pre-wrap;overflow-wrap:anywhere;}`,
+            `#${PANEL_ID} .nd-console-entry[data-type="error"]{background:var(--nd-ui-danger-soft);color:var(--nd-ui-danger);}`,
+            `#${PANEL_ID} .nd-console-entry[data-type="warn"]{background:var(--nd-ui-warn-soft);color:var(--nd-ui-warn);}`,
+            `#${PANEL_ID} .nd-console-entry[data-type="info"]{background:var(--nd-ui-accent-soft);}`,
+            `#${PANEL_ID} .nd-console-entry[data-type="debug"]{color:var(--nd-ui-muted);}`,
+            `#${PANEL_ID} .nd-console-entry-meta{display:block;color:var(--nd-ui-muted);font-size:11px;}`,
+            `@media(max-width:640px){#${PANEL_ID}{top:64px;bottom:auto;}}`
         ].join('\n');
     }
 
@@ -112,11 +106,10 @@
         panel.innerHTML = [
             '<div class="nd-console-nav">',
             '  <span class="nd-console-title">Console</span>',
-            '  <span class="nd-console-state" data-role="state"></span>',
-            '  <span class="nd-console-spacer"></span>',
-            '  <button type="button" name="copy">Copy</button>',
-            '  <button type="button" name="clear">Xóa</button>',
-            '  <button type="button" name="hide">X</button>',
+            '  <span class="nd-console-state nd-muted" data-role="state"></span>',
+            '  <button type="button" name="copy" class="ghost">Copy</button>',
+            '  <button type="button" name="clear" class="ghost">Xóa</button>',
+            '  <button type="button" name="hide" class="nd-close" aria-label="Đóng">×</button>',
             '</div>',
             '<div class="nd-console-list" data-role="list"></div>'
         ].join('');
@@ -445,7 +438,7 @@
         } else {
             list.innerHTML = entries.map((entry) => [
                 `<div class="nd-console-entry" data-type="${entry.type}">`,
-                `  <span class="nd-console-entry-meta">${formatTime(entry.time)} ${TYPE_LABEL[entry.type]}</span>`,
+                `<span class="nd-console-entry-meta">${formatTime(entry.time)} ${TYPE_LABEL[entry.type]}</span>`,
                 entry.html || escapeHtml(entry.text),
                 '</div>'
             ].join('')).join('');

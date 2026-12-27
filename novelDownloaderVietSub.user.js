@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.29
+// @version     3.5.448.30
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -11,11 +11,12 @@
 // @updateURL   https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jquery/3.1.0/jquery.js
 
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.4
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.5
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.10
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.0.0
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.5
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.6
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.11
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.1
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.1
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.2
 
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/chs2cht.js
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jszip/3.0.0/jszip.min.js
@@ -144,9 +145,9 @@ function decryptDES(encrypted, key, iv) {
     const ND_VERSION_NOTICE_KEY = 'ND_MAIN_LAST_VERSION';
     const ND_LAUNCHER_ENABLED_KEY = 'ND_LAUNCHER_ENABLED';
     const ND_LAUNCHER_POSITION_KEY = 'ND_LAUNCHER_POSITION';
-    const ND_DEBUG_BRIDGE_CLIENT_URL = 'http://127.0.0.1:17888/nd-debug-bridge.js?v=1.3.0';
+    const ND_DEBUG_BRIDGE_CLIENT_URL = 'http://127.0.0.1:17888/nd-debug-bridge.js?v=1.3.1';
     const ND_RULE_EDITOR_CLIENT_URL = 'http://127.0.0.1:17888/nd-rule-editor.js';
-    const ND_RULE_EDITOR_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.1';
+    const ND_RULE_EDITOR_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.2';
     const ND_SUPPORTED_SITES_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/src/rules/supported-sites.json?v=1';
     const ND_SUPPORTED_SITES_CACHE_KEY = 'ND_SUPPORTED_SITES_CACHE_V1';
     function getNovelDownloaderUIRoot(create = false) {
@@ -170,8 +171,16 @@ function decryptDES(encrypted, key, iv) {
         const root = getNovelDownloaderUIRoot(false);
         return root ? $(selector, root) : $();
     }
+    function ensureNovelDownloaderUITheme(root) {
+        const theme = window.NDUITheme;
+        if (!theme || typeof theme.ensure !== 'function') {
+            throw new Error('[ND] nd-ui-theme.js chưa được tải đúng cách.');
+        }
+        return theme.ensure(root);
+    }
     function ensureNovelDownloaderUIStyle(id, css) {
         const root = getNovelDownloaderUIRoot(true) || document.head;
+        ensureNovelDownloaderUITheme(root);
         let style = root.querySelector(`#${id}`);
         if (!style) {
             style = document.createElement('style');
@@ -212,7 +221,7 @@ function decryptDES(encrypted, key, iv) {
     // ============================================================================
 
     function getNovelDownloaderScriptVersion() {
-        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.29';
+        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.30';
     }
 
     function docList(items) {
@@ -223,20 +232,20 @@ function decryptDES(encrypted, key, iv) {
         if (uiLanguage === 'en') return docList([
             'Open Novel Downloader from the floating button, the userscript menu or by double-clicking the left edge.',
             'Check the book details, select chapters (for example 1-25, 35, 50), and double-click a chapter to preview it. Batch URLs override the range.',
-            'Under Show, change the interface language or turn off the synopsis for TXT and ZIP. Text conversion is separate. EPUB keeps the synopsis.',
+            'Under Advanced settings, change the interface language or turn off the synopsis for TXT and ZIP. Text conversion is separate. EPUB keeps the synopsis.',
             'Choose TXT, ZIP or EPUB to download. In the download manager, resume unfinished books, view history or change the floating button settings.',
             'Use Request this site or Report a rule problem to draft a GitHub issue. The button shown depends on whether the site has a rule. Remove private data before submitting it.'
         ]);
         if (uiLanguage === 'zh') return docList([
             '通过悬浮按钮、脚本菜单或双击页面左边缘打开下载面板。',
             '检查书籍信息，选择章节（例如 1-25, 35, 50），双击章节可预览。批量下载的网址优先于章节范围。',
-            '展开更多设置可切换界面语言，或取消在 TXT 和 ZIP 中包含简介。文字转换单独设置。EPUB 保留简介。',
+            '展开高级设置可切换界面语言，或取消在 TXT 和 ZIP 中包含简介。文字转换单独设置。EPUB 保留简介。',
             '选择 TXT、ZIP 或 EPUB 开始下载。在下载管理器中可继续未完成的任务、查看历史或设置悬浮按钮。',
             '使用“申请支持此站”或“反馈规则问题”填写 GitHub 问题草稿，按钮会根据网站是否已有规则显示。提交前请移除隐私信息。'
         ]);
         return [
             '<h3>Luồng thao tác cơ bản</h3>',
-            '<p>Trong phần <b>Hiển thị</b>, chọn ngôn ngữ giao diện hoặc để tự động theo trình duyệt. Bỏ chọn <b>Kèm văn án trong TXT và ZIP</b> để bỏ phần giới thiệu khi xuất hai định dạng này. EPUB vẫn giữ văn án.</p>',
+            '<p>Mở <b>Cài đặt nâng cao</b> để chọn ngôn ngữ giao diện hoặc để tự động theo trình duyệt. Bỏ chọn <b>Kèm văn án trong TXT và ZIP</b> để bỏ phần giới thiệu khi xuất hai định dạng này. EPUB vẫn giữ văn án.</p>',
             docList([
                 'Mở UI bằng nút nổi <b>Novel Downloader</b>, menu Tampermonkey <b>Download Novel</b>, hoặc nhấp đúp cạnh trái trang.',
                 'Chọn <b>Tải xuống - TXT</b>, <b>Tải xuống - ZIP</b> hoặc <b>Tải xuống - EPUB</b> để bắt đầu tải. Khi chọn EPUB, script sẽ hỏi dùng EPUB 2 hay EPUB 3.',
@@ -254,7 +263,7 @@ function decryptDES(encrypted, key, iv) {
                 'Nút nổi có thể kéo thả, tự nhớ vị trí và nằm trong Shadow Root để ít bị CSS của web ảnh hưởng.',
                 'Khi chưa mở bảng nào, bấm nút sẽ hiện hai lựa chọn: mở giao diện tải hoặc mở Quản lý tải xuống.',
                 'Khi UI tải chính đang mở, bấm nút sẽ mở Quản lý tải xuống. Khi Quản lý tải xuống đang mở, bấm nút sẽ mở UI tải chính.',
-                'Khi cả hai bảng cùng mở, nút tự ẩn. Có thể bật/tắt nút trong tab <b>Cài đặt</b> của Quản lý tải xuống.'
+                'Khi cả hai bảng cùng mở, hoặc khi đang mở một bảng trên màn hình điện thoại, nút tự ẩn. Có thể bật/tắt nút trong tab <b>Cài đặt</b> của Quản lý tải xuống.'
             ]),
             '<h3>Quản lý tải xuống</h3>',
             docList([
@@ -300,6 +309,11 @@ function decryptDES(encrypted, key, iv) {
     }
 
     function getNovelDownloaderChangelogHtml() {
+        const uiChanges = {
+            vi: 'Làm lại giao diện: mọi bảng dùng chung một kiểu nút, ô nhập, màu và chữ. Bảng tải chia theo từng mục, nút tải và tiến độ luôn hiện ở cuối bảng, có lối tắt sang Quản lý tải xuống. Dùng được trên màn hình điện thoại.',
+            en: 'Redesigned interface: every panel now shares the same buttons, fields, colors and type. The downloader is grouped into sections, keeps progress and download buttons in view, links to the download manager and fits phone screens.',
+            zh: '界面全新改版：所有面板统一按钮、输入框、颜色和字体。下载面板按项目分组，进度和下载按钮始终可见，可直接打开下载管理器，并适配手机屏幕。'
+        };
         const changes = {
             vi: 'Nút yêu cầu rule tự nhận diện website đã có rule hay chưa, tách riêng thêm web mới và báo lỗi rule, tự điền link, thông tin trang và log.',
             en: 'The rule request button now detects whether a site has a rule, separates new sites from rule problems, and fills in links, page details and logs.',
@@ -326,13 +340,14 @@ function decryptDES(encrypted, key, iv) {
             zh: '修复 xsw.tw 目录页为空的问题 (#43)。更多设置中可选择界面语言和 TXT/ZIP 是否包含简介。'
         };
         const latest = `<h3>v${ndEscapeHtml(getNovelDownloaderScriptVersion())}</h3>${docList([changes[uiLanguage]])}`;
+        const uiVersion = `<h3>v3.5.448.29</h3>${docList([uiChanges[uiLanguage]])}`;
         const ilwxsVersion = `<h3>v3.5.448.28</h3>${docList([ilwxsChanges[uiLanguage]])}`;
         const epubVersion = `<h3>v3.5.448.27</h3>${docList([epubChanges[uiLanguage]])}`;
         const wikiVersion = `<h3>v3.5.448.26</h3>${docList([wikiChanges[uiLanguage]])}`;
         const lastVersion = `<h3>v3.5.448.25</h3>${docList([previous[uiLanguage]])}`;
-        if (uiLanguage !== 'vi') return latest + ilwxsVersion + epubVersion + wikiVersion + lastVersion;
+        if (uiLanguage !== 'vi') return latest + uiVersion + ilwxsVersion + epubVersion + wikiVersion + lastVersion;
         return [
-            latest, ilwxsVersion, epubVersion, wikiVersion, lastVersion,
+            latest, uiVersion, ilwxsVersion, epubVersion, wikiVersion, lastVersion,
             '<h3>v3.5.448.21</h3>',
             docList([
                 'Sửa tải truyện trên <b>52书库</b> và thêm tên miền <b>256wx.org</b> cho <b>256文学</b>. Cập nhật thông tin truyện, mục lục và vùng nội dung theo bố cục hiện tại (<b>#32</b>).',
@@ -356,34 +371,26 @@ function decryptDES(encrypted, key, iv) {
     function ensureNovelDownloaderDocsModal() {
         const root = getNovelDownloaderUIRoot(true) || document.body;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderDocsStyle', [
-            `#${ND_DOC_MODAL_ID}{position:fixed;inset:0;z-index:1000005;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.54);pointer-events:auto;font-family:Arial,sans-serif;color:#111827;}`,
-            `#${ND_DOC_MODAL_ID}.is-visible{display:flex;}`,
-            `#${ND_DOC_MODAL_ID} .nd-doc-window{width:min(760px,calc(100vw - 28px));max-height:min(780px,calc(100vh - 28px));display:flex;flex-direction:column;background:#f8fafc;border:1px solid rgba(148,163,184,.55);border-radius:12px;box-shadow:0 22px 60px rgba(15,23,42,.34);overflow:hidden;}`,
-            `#${ND_DOC_MODAL_ID} .nd-doc-header{display:flex;align-items:center;gap:12px;padding:13px 16px;background:linear-gradient(135deg,#0f172a,#14532d 52%,#7f1d1d);color:#fff;}`,
-            `#${ND_DOC_MODAL_ID} .nd-doc-title{font-weight:700;font-size:16px;line-height:1.25;}`,
-            `#${ND_DOC_MODAL_ID} .nd-doc-spacer{flex:1 1 auto;}`,
-            `#${ND_DOC_MODAL_ID} button{border:1px solid rgba(255,255,255,.35);border-radius:7px;background:rgba(255,255,255,.12);color:#fff;padding:6px 10px;cursor:pointer;font-size:12px;}`,
-            `#${ND_DOC_MODAL_ID} button:hover{background:rgba(255,255,255,.22);}`,
-            `#${ND_DOC_MODAL_ID} .nd-doc-body{overflow:auto;padding:16px 18px 20px;font-size:13px;line-height:1.55;}`,
-            `#${ND_DOC_MODAL_ID} h3{margin:14px 0 7px;font-size:15px;line-height:1.3;color:#0f172a;}`,
+            `#${ND_DOC_MODAL_ID} .nd-window-body{font-size:14px;line-height:1.6;}`,
+            `#${ND_DOC_MODAL_ID} h3{margin:22px 0 8px;font-size:15px;}`,
             `#${ND_DOC_MODAL_ID} h3:first-child{margin-top:0;}`,
-            `#${ND_DOC_MODAL_ID} ul{margin:0 0 8px 18px;padding:0;}`,
-            `#${ND_DOC_MODAL_ID} li{margin:4px 0;}`,
-            `#${ND_DOC_MODAL_ID} code{background:#e2e8f0;border:1px solid #cbd5e1;border-radius:4px;padding:1px 4px;font-family:Consolas,Menlo,Monaco,"Courier New",monospace;font-size:12px;}`
+            `#${ND_DOC_MODAL_ID} p{margin:0 0 10px;}`,
+            `#${ND_DOC_MODAL_ID} ul{margin:0;padding-left:20px;}`,
+            `#${ND_DOC_MODAL_ID} li{margin:5px 0;}`
         ].join(''));
         let modal = root.querySelector(`#${ND_DOC_MODAL_ID}`);
         if (!modal) {
             modal = document.createElement('div');
             modal.id = ND_DOC_MODAL_ID;
+            modal.className = 'nd-modal is-top';
             modal.innerHTML = [
-                '<div class="nd-doc-window" role="dialog" aria-modal="true">',
-                '  <div class="nd-doc-header">',
-                '    <span class="nd-doc-title" data-role="title">Hướng dẫn</span>',
-                '    <span class="nd-doc-spacer"></span>',
-                '    <button type="button" data-action="close-doc">Đóng</button>',
-                '  </div>',
-                '  <div class="nd-doc-body" data-role="body"></div>',
-                '</div>'
+                '<section class="nd-window" role="dialog" aria-modal="true">',
+                '  <header class="nd-window-head">',
+                '    <h2 class="nd-window-title" data-role="title">Hướng dẫn</h2>',
+                '    <button type="button" class="nd-close" data-action="close-doc" aria-label="Đóng">×</button>',
+                '  </header>',
+                '  <div class="nd-window-body" data-role="body"></div>',
+                '</section>'
             ].join('');
             modal.addEventListener('click', (event) => {
                 if (event.target === modal || event.target.closest('[data-action="close-doc"]')) {
@@ -490,46 +497,32 @@ function decryptDES(encrypted, key, iv) {
     function ensureNovelDownloaderSupportedSitesModal() {
         const root = getNovelDownloaderUIRoot(true) || document.body;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderSupportedSitesStyle', [
-            `#${ND_SUPPORTED_SITES_MODAL_ID}{position:fixed;inset:0;z-index:1000006;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.54);pointer-events:auto;font-family:Arial,sans-serif;color:#111827;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID}.is-visible{display:flex;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-window{width:min(820px,calc(100vw - 28px));max-height:min(780px,calc(100vh - 28px));display:flex;flex-direction:column;background:#f8fafc;border:1px solid rgba(148,163,184,.55);border-radius:12px;box-shadow:0 22px 60px rgba(15,23,42,.34);overflow:hidden;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-header{display:flex;align-items:center;gap:12px;padding:13px 16px;background:#0f172a;color:#fff;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-title{font-weight:700;font-size:16px;line-height:1.25;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-spacer{flex:1 1 auto;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} button{border:1px solid rgba(255,255,255,.35);border-radius:7px;background:rgba(255,255,255,.12);color:#fff;padding:6px 10px;cursor:pointer;font-size:12px;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} button:hover{background:rgba(255,255,255,.22);}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-toolbar{display:grid;gap:8px;padding:12px 14px;border-bottom:1px solid #e2e8f0;background:#eef2ff;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} input{width:100%;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;padding:8px 10px;font-size:13px;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-meta{font-size:12px;color:#475569;line-height:1.4;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-body{overflow:auto;padding:12px 14px 16px;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-status{font-size:13px;color:#475569;padding:10px;border:1px dashed #cbd5e1;border-radius:8px;background:#fff;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-list{display:grid;gap:8px;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-row{display:grid;gap:5px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-name{font-size:14px;font-weight:700;color:#0f172a;}`,
+            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-toolbar{flex:none;display:grid;gap:6px;padding:14px 18px;border-bottom:1px solid var(--nd-ui-line);}`,
+            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-row{display:grid;gap:5px;}`,
+            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-name{font-size:14px;font-weight:700;}`,
             `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-domains{display:flex;flex-wrap:wrap;gap:5px;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-domain{display:inline-flex;align-items:center;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;color:#334155;padding:2px 7px;font-size:12px;line-height:1.4;}`,
-            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-file{font-size:12px;color:#64748b;word-break:break-all;font-family:Consolas,Menlo,Monaco,"Courier New",monospace;}`
+            `#${ND_SUPPORTED_SITES_MODAL_ID} .nd-supported-file{font-family:var(--nd-ui-mono);word-break:break-all;}`
         ].join(''));
         let modal = root.querySelector(`#${ND_SUPPORTED_SITES_MODAL_ID}`);
         if (!modal) {
             modal = document.createElement('div');
             modal.id = ND_SUPPORTED_SITES_MODAL_ID;
+            modal.className = 'nd-modal is-top';
             modal.innerHTML = [
-                '<div class="nd-supported-window" role="dialog" aria-modal="true">',
-                '  <div class="nd-supported-header">',
-                '    <span class="nd-supported-title">Danh sách web hỗ trợ</span>',
-                '    <span class="nd-supported-spacer"></span>',
-                '    <button type="button" data-action="close-supported-sites">Đóng</button>',
-                '  </div>',
+                '<section class="nd-window" role="dialog" aria-modal="true" aria-label="Danh sách web hỗ trợ">',
+                '  <header class="nd-window-head">',
+                '    <h2 class="nd-window-title">Danh sách web hỗ trợ</h2>',
+                '    <button type="button" class="nd-close" data-action="close-supported-sites" aria-label="Đóng">×</button>',
+                '  </header>',
                 '  <div class="nd-supported-toolbar">',
-                '    <input data-role="search" autocomplete="off" placeholder="Tìm theo domain hoặc tên rule">',
-                '    <div class="nd-supported-meta" data-role="meta">Đang tải danh sách từ repo...</div>',
+                '    <input data-role="search" autocomplete="off" placeholder="Tìm theo domain hoặc tên rule" aria-label="Tìm theo domain hoặc tên rule">',
+                '    <div class="nd-muted" data-role="meta">Đang tải danh sách từ repo...</div>',
                 '  </div>',
-                '  <div class="nd-supported-body">',
-                '    <div class="nd-supported-status" data-role="status">Đang tải...</div>',
-                '    <div class="nd-supported-list" data-role="list"></div>',
+                '  <div class="nd-window-body">',
+                '    <div class="nd-note" data-role="status">Đang tải...</div>',
+                '    <div class="nd-list" data-role="list"></div>',
                 '  </div>',
-                '</div>'
+                '</section>'
             ].join('');
             modal.addEventListener('click', (event) => {
                 if (event.target === modal || event.target.closest('[data-action="close-supported-sites"]')) {
@@ -565,12 +558,12 @@ function decryptDES(encrypted, key, iv) {
             status.style.display = matched.length ? 'none' : 'block';
             status.textContent = state.sites.length ? ndText('Không tìm thấy rule phù hợp.') : ndText('Chưa có dữ liệu.');
             list.innerHTML = matched.map((site) => {
-                const domains = (site.domains || []).map(domain => `<span class="nd-supported-domain">${ndEscapeHtml(domain)}</span>`).join('');
+                const domains = (site.domains || []).map(domain => `<span class="nd-tag">${ndEscapeHtml(domain)}</span>`).join('');
                 return [
                     '<div class="nd-supported-row">',
                     `  <div class="nd-supported-name">${ndEscapeHtml(site.name)}</div>`,
-                    `  <div class="nd-supported-domains">${domains || '<span class="nd-supported-domain">Chưa rõ domain</span>'}</div>`,
-                    `  <div class="nd-supported-file">${ndEscapeHtml(site.file || site.kind || '')}</div>`,
+                    `  <div class="nd-supported-domains">${domains || '<span class="nd-tag">Chưa rõ domain</span>'}</div>`,
+                    `  <div class="nd-supported-file nd-muted">${ndEscapeHtml(site.file || site.kind || '')}</div>`,
                     '</div>'
                 ].join('');
             }).join('');
@@ -1243,34 +1236,28 @@ function decryptDES(encrypted, key, iv) {
     function ensureNovelDownloaderEpubVersionModal() {
         const root = getNovelDownloaderUIRoot(true) || document.body;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderEpubVersionStyle', [
-            `#${ND_EPUB_VERSION_MODAL_ID}{position:fixed;inset:0;z-index:1000015;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.58);pointer-events:auto;font-family:"Segoe UI",Arial,sans-serif;color:#0f172a;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID}.is-visible{display:flex;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID} .nd-epub-version-window{width:min(520px,calc(100vw - 28px));background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 24px 70px rgba(15,23,42,.38);overflow:hidden;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID} .nd-epub-version-header{padding:12px 15px;background:#134e4a;color:#fff;font-size:15px;font-weight:800;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID} .nd-epub-version-body{display:grid;gap:10px;padding:15px;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID} .nd-epub-version-help{font-size:12px;line-height:1.5;color:#475569;}`,
             `#${ND_EPUB_VERSION_MODAL_ID} .nd-epub-version-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID} button{border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;padding:10px;cursor:pointer;text-align:left;font-size:13px;font-weight:800;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID} button:hover{background:#ecfdf5;border-color:#14b8a6;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID} button span{display:block;margin-top:4px;color:#64748b;font-size:11px;font-weight:500;line-height:1.4;}`,
-            `#${ND_EPUB_VERSION_MODAL_ID} .nd-epub-version-cancel{justify-self:end;padding:7px 10px;text-align:center;}`,
+            `#${ND_EPUB_VERSION_MODAL_ID} [data-version]{display:block;padding:12px 14px;border-color:var(--nd-ui-line-strong);text-align:left;font-size:14px;}`,
+            `#${ND_EPUB_VERSION_MODAL_ID} [data-version]:hover{border-color:var(--nd-ui-accent);background:var(--nd-ui-accent-soft);}`,
+            `#${ND_EPUB_VERSION_MODAL_ID} [data-version] span{display:block;margin-top:4px;font-weight:400;}`,
             `@media(max-width:480px){#${ND_EPUB_VERSION_MODAL_ID} .nd-epub-version-options{grid-template-columns:1fr;}}`
         ].join(''));
         let modal = root.querySelector(`#${ND_EPUB_VERSION_MODAL_ID}`);
         if (modal) return modal;
         modal = document.createElement('div');
         modal.id = ND_EPUB_VERSION_MODAL_ID;
+        modal.className = 'nd-modal is-prompt';
         modal.innerHTML = [
-            '<section class="nd-epub-version-window" role="dialog" aria-modal="true" aria-label="Chọn phiên bản EPUB">',
-            '  <header class="nd-epub-version-header">Chọn phiên bản EPUB</header>',
-            '  <div class="nd-epub-version-body">',
-            '    <div class="nd-epub-version-help">EPUB 2 tương thích rộng với máy đọc cũ. EPUB 3 dùng HTML5 và mục lục nav hiện đại.</div>',
+            '<section class="nd-window is-small" role="dialog" aria-modal="true" aria-label="Chọn phiên bản EPUB">',
+            '  <header class="nd-window-head"><h2 class="nd-window-title">Chọn phiên bản EPUB</h2></header>',
+            '  <div class="nd-window-body is-stack">',
+            '    <div>EPUB 2 tương thích rộng với máy đọc cũ. EPUB 3 dùng HTML5 và mục lục nav hiện đại.</div>',
             '    <div class="nd-epub-version-options">',
-            '      <button type="button" data-version="2">EPUB 2<span>Tương thích tốt với thiết bị và ứng dụng cũ.</span></button>',
-            '      <button type="button" data-version="3">EPUB 3<span>Cấu trúc hiện đại, mục lục nav và metadata mới.</span></button>',
+            '      <button type="button" data-version="2">EPUB 2<span class="nd-muted">Tương thích tốt với thiết bị và ứng dụng cũ.</span></button>',
+            '      <button type="button" data-version="3">EPUB 3<span class="nd-muted">Cấu trúc hiện đại, mục lục nav và metadata mới.</span></button>',
             '    </div>',
-            '    <button type="button" class="nd-epub-version-cancel" data-action="cancel">Hủy</button>',
             '  </div>',
+            '  <footer class="nd-window-foot"><button type="button" data-action="cancel">Hủy</button></footer>',
             '</section>'
         ].join('');
         localizeTemplate(modal);
@@ -1302,42 +1289,30 @@ function decryptDES(encrypted, key, iv) {
     function ensureNovelDownloaderVerifyModal() {
         const root = getNovelDownloaderUIRoot(true) || document.body;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderVerifyStyle', [
-            `#${ND_VERIFY_MODAL_ID}{position:fixed;inset:0;z-index:1000008;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55);pointer-events:auto;font-family:"Segoe UI",Arial,"Noto Sans",sans-serif;color:#111827;}`,
-            `#${ND_VERIFY_MODAL_ID}.is-visible{display:flex;}`,
-            `#${ND_VERIFY_MODAL_ID} .nd-verify-window{width:min(430px,calc(100vw - 28px));background:#f8fafc;border:1px solid rgba(148,163,184,.65);border-radius:12px;box-shadow:0 22px 60px rgba(15,23,42,.34);overflow:hidden;}`,
-            `#${ND_VERIFY_MODAL_ID} .nd-verify-header{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(135deg,#111827,#0f766e);color:#fff;}`,
-            `#${ND_VERIFY_MODAL_ID} .nd-verify-title{font-size:15px;font-weight:800;line-height:1.3;}`,
-            `#${ND_VERIFY_MODAL_ID} .nd-verify-body{display:grid;gap:12px;padding:15px;}`,
-            `#${ND_VERIFY_MODAL_ID} .nd-verify-message{font-size:13px;line-height:1.5;color:#334155;}`,
             `#${ND_VERIFY_MODAL_ID} .nd-verify-image-row{display:flex;gap:8px;align-items:center;}`,
-            `#${ND_VERIFY_MODAL_ID} .nd-verify-image{height:46px;min-width:112px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;object-fit:contain;}`,
-            `#${ND_VERIFY_MODAL_ID} input{width:100%;height:40px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;padding:0 10px;font-size:15px;}`,
-            `#${ND_VERIFY_MODAL_ID} .nd-verify-actions{display:flex;justify-content:flex-end;gap:8px;}`,
-            `#${ND_VERIFY_MODAL_ID} button{border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;padding:7px 10px;cursor:pointer;font-size:12px;font-weight:700;}`,
-            `#${ND_VERIFY_MODAL_ID} button:hover{background:#eff6ff;border-color:#93c5fd;}`,
-            `#${ND_VERIFY_MODAL_ID} button.primary{background:#0f766e;border-color:#14b8a6;color:#fff;}`
+            `#${ND_VERIFY_MODAL_ID} .nd-verify-image{height:48px;min-width:120px;border:1px solid var(--nd-ui-line);border-radius:var(--nd-ui-radius);background:var(--nd-ui-bg);object-fit:contain;}`,
+            `#${ND_VERIFY_MODAL_ID} [data-role="code"]{font-size:16px;}`
         ].join(''));
         let modal = root.querySelector(`#${ND_VERIFY_MODAL_ID}`);
         if (!modal) {
             modal = document.createElement('div');
             modal.id = ND_VERIFY_MODAL_ID;
+            modal.className = 'nd-modal is-prompt';
             modal.innerHTML = [
-                '<form class="nd-verify-window" data-role="form">',
-                '  <div class="nd-verify-header">',
-                '    <span class="nd-verify-title" data-role="title">Xác minh truy cập</span>',
-                '  </div>',
-                '  <div class="nd-verify-body">',
-                '    <div class="nd-verify-message" data-role="message"></div>',
+                '<form class="nd-window is-small" role="dialog" aria-modal="true" data-role="form">',
+                '  <header class="nd-window-head"><h2 class="nd-window-title" data-role="title">Xác minh truy cập</h2></header>',
+                '  <div class="nd-window-body is-stack">',
+                '    <div data-role="message"></div>',
                 '    <div class="nd-verify-image-row">',
                 '      <img class="nd-verify-image" data-role="image" alt="captcha">',
                 '      <button type="button" data-action="refresh">Đổi ảnh</button>',
                 '    </div>',
-                '    <input data-role="code" autocomplete="off" placeholder="Nhập mã trong ảnh">',
-                '    <div class="nd-verify-actions">',
-                '      <button type="button" data-action="cancel">Hủy</button>',
-                '      <button type="submit" class="primary">Tiếp tục</button>',
-                '    </div>',
+                '    <input data-role="code" autocomplete="off" placeholder="Nhập mã trong ảnh" aria-label="Nhập mã trong ảnh">',
                 '  </div>',
+                '  <footer class="nd-window-foot">',
+                '    <button type="button" data-action="cancel">Hủy</button>',
+                '    <button type="submit" class="primary">Tiếp tục</button>',
+                '  </footer>',
                 '</form>'
             ].join('');
             localizeTemplate(modal);
@@ -1463,39 +1438,29 @@ function decryptDES(encrypted, key, iv) {
     function ensureNovelDownloaderResumeChoiceModal() {
         const root = getNovelDownloaderUIRoot(true) || document.body;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderResumeChoiceStyle', [
-            `#${ND_RESUME_CHOICE_MODAL_ID}{position:fixed;inset:0;z-index:1000007;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.52);pointer-events:auto;font-family:"Segoe UI",Arial,"Noto Sans",sans-serif;color:#111827;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID}.is-visible{display:flex;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} .nd-resume-window{width:min(460px,calc(100vw - 28px));background:#f8fafc;border:1px solid rgba(148,163,184,.7);border-radius:12px;box-shadow:0 22px 60px rgba(15,23,42,.32);overflow:hidden;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} .nd-resume-header{padding:12px 14px;background:linear-gradient(135deg,#0f172a,#2563eb);color:#fff;font-size:15px;font-weight:800;line-height:1.35;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} .nd-resume-body{display:grid;gap:10px;padding:15px;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} .nd-resume-message{font-size:13px;line-height:1.5;color:#334155;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} .nd-resume-meta{display:grid;gap:5px;padding:10px;border:1px solid #dbeafe;border-radius:8px;background:#eff6ff;color:#1e3a8a;font-size:12px;line-height:1.45;word-break:break-word;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} .nd-resume-meta b{color:#0f172a;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} .nd-resume-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} button{border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;padding:8px 11px;cursor:pointer;font-size:12px;font-weight:800;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} button:hover{background:#eff6ff;border-color:#93c5fd;}`,
-            `#${ND_RESUME_CHOICE_MODAL_ID} button.primary{background:#2563eb;border-color:#2563eb;color:#fff;}`
+            `#${ND_RESUME_CHOICE_MODAL_ID} .nd-resume-meta{display:grid;gap:4px;padding:10px 12px;border-radius:var(--nd-ui-radius);background:var(--nd-ui-bg-soft);overflow-wrap:anywhere;}`
         ].join(''));
         let modal = root.querySelector(`#${ND_RESUME_CHOICE_MODAL_ID}`);
         if (!modal) {
             modal = document.createElement('div');
             modal.id = ND_RESUME_CHOICE_MODAL_ID;
+            modal.className = 'nd-modal is-prompt';
             modal.innerHTML = [
-                '<div class="nd-resume-window" role="dialog" aria-modal="true">',
-                '  <div class="nd-resume-header">Có dữ liệu tải dở</div>',
-                '  <div class="nd-resume-body">',
-                '    <div class="nd-resume-message" data-role="message"></div>',
+                '<section class="nd-window is-small" role="dialog" aria-modal="true" aria-label="Có dữ liệu tải dở">',
+                '  <header class="nd-window-head"><h2 class="nd-window-title">Có dữ liệu tải dở</h2></header>',
+                '  <div class="nd-window-body is-stack">',
+                '    <div data-role="message"></div>',
                 '    <div class="nd-resume-meta">',
                 '      <div><b>Sách:</b> <span data-role="book"></span></div>',
                 '      <div><b>Tiến độ đã lưu:</b> <span data-role="progress"></span></div>',
                 '      <div><b>Nguồn:</b> <span data-role="source"></span></div>',
                 '    </div>',
-                '    <div class="nd-resume-actions">',
-                '      <button type="button" data-action="new">Tải mới</button>',
-                '      <button type="button" class="primary" data-action="use">Dùng dữ liệu</button>',
-                '    </div>',
                 '  </div>',
-                '</div>'
+                '  <footer class="nd-window-foot">',
+                '    <button type="button" data-action="new">Tải mới</button>',
+                '    <button type="button" class="primary" data-action="use">Dùng dữ liệu</button>',
+                '  </footer>',
+                '</section>'
             ].join('');
             localizeTemplate(modal);
             root.appendChild(modal);
@@ -1534,31 +1499,19 @@ function decryptDES(encrypted, key, iv) {
     function ensureNovelDownloaderNoticeModal() {
         const root = getNovelDownloaderUIRoot(true) || document.body;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderNoticeStyle', [
-            `#${ND_NOTICE_MODAL_ID}{position:fixed;inset:0;z-index:1000009;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55);pointer-events:auto;font-family:"Segoe UI",Arial,"Noto Sans",sans-serif;color:#111827;}`,
-            `#${ND_NOTICE_MODAL_ID}.is-visible{display:flex;}`,
-            `#${ND_NOTICE_MODAL_ID} .nd-notice-window{width:min(460px,calc(100vw - 28px));background:#f8fafc;border:1px solid rgba(148,163,184,.7);border-radius:12px;box-shadow:0 22px 60px rgba(15,23,42,.34);overflow:hidden;}`,
-            `#${ND_NOTICE_MODAL_ID} .nd-notice-header{padding:12px 14px;background:linear-gradient(135deg,#7f1d1d,#b45309);color:#fff;font-size:15px;font-weight:800;line-height:1.35;}`,
-            `#${ND_NOTICE_MODAL_ID} .nd-notice-body{display:grid;gap:12px;padding:15px;}`,
-            `#${ND_NOTICE_MODAL_ID} .nd-notice-message{font-size:13px;line-height:1.55;color:#334155;white-space:pre-wrap;word-break:break-word;}`,
-            `#${ND_NOTICE_MODAL_ID} .nd-notice-actions{display:flex;justify-content:flex-end;gap:8px;}`,
-            `#${ND_NOTICE_MODAL_ID} button{border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;padding:8px 11px;cursor:pointer;font-size:12px;font-weight:800;}`,
-            `#${ND_NOTICE_MODAL_ID} button:hover{background:#fffbeb;border-color:#f59e0b;}`,
-            `#${ND_NOTICE_MODAL_ID} button.primary{background:#b45309;border-color:#b45309;color:#fff;}`
+            `#${ND_NOTICE_MODAL_ID} [data-role="message"]{white-space:pre-wrap;overflow-wrap:anywhere;}`
         ].join(''));
         let modal = root.querySelector(`#${ND_NOTICE_MODAL_ID}`);
         if (!modal) {
             modal = document.createElement('div');
             modal.id = ND_NOTICE_MODAL_ID;
+            modal.className = 'nd-modal is-prompt';
             modal.innerHTML = [
-                '<div class="nd-notice-window" role="dialog" aria-modal="true">',
-                '  <div class="nd-notice-header" data-role="title">Thông báo</div>',
-                '  <div class="nd-notice-body">',
-                '    <div class="nd-notice-message" data-role="message"></div>',
-                '    <div class="nd-notice-actions">',
-                '      <button type="button" class="primary" data-action="ok">Đã hiểu</button>',
-                '    </div>',
-                '  </div>',
-                '</div>'
+                '<section class="nd-window is-small" role="dialog" aria-modal="true">',
+                '  <header class="nd-window-head"><h2 class="nd-window-title" data-role="title">Thông báo</h2></header>',
+                '  <div class="nd-window-body" data-role="message"></div>',
+                '  <footer class="nd-window-foot"><button type="button" class="primary" data-action="ok">Đã hiểu</button></footer>',
+                '</section>'
             ].join('');
             localizeTemplate(modal);
             root.appendChild(modal);
@@ -1865,16 +1818,15 @@ function decryptDES(encrypted, key, iv) {
     function ensureNovelDownloaderLauncher() {
         const root = getNovelDownloaderUIRoot(true) || document.body;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderLauncherStyle', [
-            `#${ND_LAUNCHER_ID}{position:fixed;left:18px;top:18px;z-index:1000004;display:none;pointer-events:auto;font-family:Arial,sans-serif;user-select:none;}`,
-            `#${ND_LAUNCHER_ID}.is-open .nd-launcher-menu{display:flex;}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-main{display:flex;align-items:center;gap:8px;min-width:178px;height:42px;border:1px solid rgba(255,255,255,.32);border-radius:999px;background:linear-gradient(135deg,#0ea5e9 0%,#16a34a 48%,#f97316 100%);color:#fff;box-shadow:0 12px 28px rgba(15,23,42,.28),inset 0 1px 0 rgba(255,255,255,.28);cursor:grab;padding:0 14px 0 8px;font-size:13px;font-weight:700;letter-spacing:0;}`,
+            `#${ND_LAUNCHER_ID}{position:fixed;left:18px;top:18px;z-index:var(--nd-ui-z-launcher);display:none;pointer-events:auto;user-select:none;}`,
+            `#${ND_LAUNCHER_ID} .nd-launcher-main{height:42px;gap:8px;padding:0 16px 0 10px;border-color:var(--nd-ui-accent);border-radius:99px;background:var(--nd-ui-accent);color:var(--nd-ui-on-accent);box-shadow:var(--nd-ui-shadow-sm);cursor:grab;touch-action:none;white-space:nowrap;}`,
+            `#${ND_LAUNCHER_ID} .nd-launcher-main:hover{background:var(--nd-ui-accent-hover);}`,
             `#${ND_LAUNCHER_ID}.is-dragging .nd-launcher-main{cursor:grabbing;}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-main:hover{filter:saturate(1.08) brightness(1.02);}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-mark{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:rgba(15,23,42,.28);border:1px solid rgba(255,255,255,.38);font-size:12px;font-weight:800;}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-menu{display:none;position:absolute;right:0;top:50px;min-width:220px;flex-direction:column;gap:6px;padding:8px;background:rgba(248,250,252,.97);border:1px solid rgba(148,163,184,.58);border-radius:10px;box-shadow:0 16px 36px rgba(15,23,42,.28);}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-menu:before{content:"";position:absolute;right:24px;top:-7px;width:12px;height:12px;background:rgba(248,250,252,.97);border-left:1px solid rgba(148,163,184,.58);border-top:1px solid rgba(148,163,184,.58);transform:rotate(45deg);}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-menu button{position:relative;border:1px solid #dbeafe;border-radius:8px;background:#fff;color:#0f172a;text-align:left;padding:9px 10px;cursor:pointer;font-size:13px;font-weight:600;}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-menu button:hover{background:#eff6ff;border-color:#93c5fd;}`
+            `#${ND_LAUNCHER_ID} .nd-launcher-menu{display:none;position:absolute;right:0;top:calc(100% + 8px);width:max-content;min-width:100%;flex-direction:column;padding:6px;border-radius:var(--nd-ui-radius-lg);background:var(--nd-ui-bg);box-shadow:var(--nd-ui-shadow);}`,
+            `#${ND_LAUNCHER_ID}.is-open .nd-launcher-menu{display:flex;}`,
+            `#${ND_LAUNCHER_ID}.opens-up .nd-launcher-menu{top:auto;bottom:calc(100% + 8px);}`,
+            `#${ND_LAUNCHER_ID}.opens-right .nd-launcher-menu{right:auto;left:0;}`,
+            `#${ND_LAUNCHER_ID} .nd-launcher-menu button{justify-content:flex-start;min-height:38px;border-color:transparent;}`
         ].join(''));
         let launcher = root.querySelector(`#${ND_LAUNCHER_ID}`);
         if (launcher) return launcher;
@@ -1883,7 +1835,7 @@ function decryptDES(encrypted, key, iv) {
         launcher.id = ND_LAUNCHER_ID;
         launcher.innerHTML = [
             '<button type="button" class="nd-launcher-main" title="Novel Downloader">',
-            '  <span class="nd-launcher-mark">ND</span>',
+            `  ${window.NDUITheme.LOGO}`,
             '  <span>Novel Downloader</span>',
             '</button>',
             '<div class="nd-launcher-menu">',
@@ -1955,6 +1907,9 @@ function decryptDES(encrypted, key, iv) {
             } else if (managerVisible) {
                 await openNovelDownloaderMainUi();
             } else {
+                const rect = launcher.getBoundingClientRect();
+                launcher.classList.toggle('opens-up', rect.top > window.innerHeight / 2);
+                launcher.classList.toggle('opens-right', rect.left < window.innerWidth / 2);
                 launcher.classList.toggle('is-open');
             }
         });
@@ -1983,7 +1938,9 @@ function decryptDES(encrypted, key, iv) {
         }
         const mainVisible = isNovelDownloaderMainVisible();
         const managerVisible = isNovelDownloaderManagerVisible();
-        if (mainVisible && managerVisible) {
+        // Màn hình hẹp không còn chỗ trống, nút nổi sẽ đè lên các nút trong bảng đang mở.
+        const coversPanel = window.innerWidth <= 640 && (mainVisible || managerVisible);
+        if ((mainVisible && managerVisible) || coversPanel) {
             if (existingLauncher) {
                 existingLauncher.style.display = 'none';
                 existingLauncher.classList.remove('is-open');
@@ -2105,15 +2062,20 @@ function decryptDES(encrypted, key, iv) {
     const uiMessages = new Map([
         ["Quy tắc hiện tại:", ["Current rule:", "当前规则："]],
         ["Phản hồi", ["Feedback", "反馈"]],
-        ["HD", ["Guide", "帮助"]],
-        ["DS hỗ trợ", ["Sites", "支持网站"]],
+        ["Web hỗ trợ", ["Supported sites", "支持的网站"]],
+        ["Thông tin truyện", ["Book details", "书籍信息"]],
+        ["Chương tải", ["Chapters", "下载章节"]],
+        ["Nơi lưu file", ["Save location", "保存位置"]],
+        ["Giao diện và file xuất", ["Interface and output", "界面和导出"]],
+        ["Tốc độ và thử lại", ["Speed and retries", "速度和重试"]],
+        ["Quy tắc lấy truyện", ["Extraction rules", "抓取规则"]],
         ["Tên sách:", ["Title:", "书名："]],
         ["Tác giả:", ["Author:", "作者："]],
         ["Tóm tắt:", ["Synopsis:", "简介："]],
         ["Bìa sách:", ["Cover:", "封面："]],
         ["Lấy lại info", ["Refresh info", "刷新信息"]],
         ["Lấy lại DS chương", ["Refresh chapters", "刷新目录"]],
-        ["Nhiều cài đặt hơn:", ["More settings:", "更多设置："]],
+        ["Cài đặt nâng cao", ["Advanced settings", "高级设置"]],
         ["Hiển thị", ["Show", "展开"]],
         ["Ẩn", ["Hide", "收起"]],
         ["Ngôn ngữ giao diện", ["Interface language", "界面语言"]],
@@ -3553,26 +3515,18 @@ function decryptDES(encrypted, key, iv) {
 
     (function initNovelDownloaderToast() {
         const uiRoot = getNovelDownloaderUIRoot(true) || document.body;
-        // tạo style nếu chưa có
-        if (!uiRoot.querySelector('#nd-toast-style')) {
-            const style = document.createElement('style');
-            style.id = 'nd-toast-style';
-            // FIX: THAY ĐỔI VỊ TRÍ TỪ BOTTOM SANG TOP
-            style.textContent = `
-            :host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:Arial,sans-serif;}
-            *,*:before,*:after{box-sizing:border-box;}
-            #nd-toast-container{position:fixed;right:16px;top:18px;z-index:999999;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;font-family:Arial,sans-serif;}
-            .nd-toast{min-width:220px;max-width:360px;padding:10px 14px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.18);font-size:13px;color:#fff;opacity:0;transform:translateY(-10px);transition:all .22s ease;display:flex;align-items:center;gap:10px}
-            .nd-toast-show{opacity:1;transform:translateY(0)}
-            .nd-toast-success{background:linear-gradient(90deg,#2ecc71,#27ae60)}
-            .nd-toast-info{background:linear-gradient(90deg,#3498db,#2c82c9)}
-            .nd-toast-warn{background:linear-gradient(90deg,#f1c40f,#e0ac00);color:#222}
-            .nd-toast-error{background:linear-gradient(90deg,#e74c3c,#c0392b)}
-            .nd-toast{pointer-events:auto;}
-            .nd-toast .nd-toast-close{margin-left:auto;cursor:pointer;opacity:0.85}
-            `;
-            uiRoot.appendChild(style);
-        }
+        ensureNovelDownloaderUIStyle('nd-toast-style', [
+            '#nd-toast-container{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:var(--nd-ui-z-toast);display:flex;flex-direction:column;align-items:center;gap:8px;width:calc(100vw - 32px);pointer-events:none;}',
+            '.nd-toast{display:flex;align-items:flex-start;gap:10px;width:max-content;max-width:min(380px,100%);padding:10px 8px 10px 12px;border-radius:var(--nd-ui-radius);background:var(--nd-ui-bg);box-shadow:var(--nd-ui-shadow-sm);opacity:0;transform:translateY(-8px);transition:opacity .2s ease,transform .2s ease;pointer-events:auto;}',
+            '.nd-toast-show{opacity:1;transform:none;}',
+            '.nd-toast:before{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--nd-ui-accent);color:var(--nd-ui-on-accent);font-size:12px;font-weight:700;line-height:1;content:"i";}',
+            '.nd-toast-success:before{background:var(--nd-ui-ok);content:"✓";}',
+            '.nd-toast-warn:before{background:var(--nd-ui-warn);content:"!";}',
+            '.nd-toast-error:before{background:var(--nd-ui-danger);content:"×";}',
+            '.nd-toast-message{min-width:0;overflow-wrap:anywhere;}',
+            '.nd-toast .nd-toast-close{width:24px;height:24px;min-height:0;margin:-2px 0;font-size:16px;}',
+            '@media(prefers-reduced-motion:reduce){.nd-toast{transition:none;}}'
+        ].join(''));
 
         // container
         if (!uiRoot.querySelector('#nd-toast-container')) {
@@ -3594,7 +3548,7 @@ function decryptDES(encrypted, key, iv) {
                 if (!cont) return;
                 const el = document.createElement('div');
                 el.className = 'nd-toast nd-toast-' + (type === 'warning' ? 'warn' : (type || 'info'));
-                el.innerHTML = '<span class="nd-toast-message"></span><span class="nd-toast-close">✕</span>';
+                el.innerHTML = '<span class="nd-toast-message"></span><button type="button" class="nd-toast-close nd-close">×</button>';
                 el.querySelector('.nd-toast-message').textContent = message;
                 cont.appendChild(el);
                 // show
@@ -6837,37 +6791,27 @@ function decryptDES(encrypted, key, iv) {
                 document.getElementById(DIALOG_HOST_ID)?.remove();
                 const host = document.createElement('div');
                 host.id = DIALOG_HOST_ID;
-                host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;display:block;pointer-events:none;';
                 const root = host.attachShadow({ mode: 'open' });
                 root.innerHTML = `
                     <style>
-                        :host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none}
-                        .backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.62);font-family:Arial,sans-serif;color:#111827;pointer-events:auto}
-                        .dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #64748b;border-radius:8px;background:#f8fafc;box-shadow:0 24px 70px rgba(0,0,0,.38)}
-                        header{padding:13px 16px;background:#1f2937;color:#fff;font-size:16px;font-weight:700}
-                        main{overflow:auto;padding:15px 16px}
-                        p{margin:0 0 12px;line-height:1.5;color:#334155;font-size:13px}
                         .choices{display:grid;gap:8px}
-                        .mode{min-height:48px;padding:10px 12px;border:1px solid #64748b;border-radius:6px;background:#fff;color:#111827;text-align:left;cursor:pointer;font-size:14px;font-weight:700}
-                        .mode:hover{border-color:#2563eb;background:#eff6ff}
-                        .name-list{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer}
-                        .name-list:hover{border-color:#2563eb}
-                        .name-list input{width:17px;height:17px;margin:0}
-                        .name-list strong{min-width:0;overflow-wrap:anywhere;font-size:13px}
-                        .name-list span{color:#64748b;font-size:12px;white-space:nowrap}
-                        .status{min-height:20px;margin-top:10px;color:#475569;font-size:12px}
-                        .status.error{color:#b91c1c;font-weight:700}
-                        footer{display:flex;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid #cbd5e1;background:#fff}
-                        footer button{min-height:34px;padding:6px 12px;border:1px solid #64748b;border-radius:6px;background:#fff;color:#111827;cursor:pointer;font-weight:700}
-                        footer .primary{border-color:#166534;background:#166534;color:#fff}
+                        .mode{justify-content:flex-start;min-height:46px;padding:10px 14px;font-size:14px}
+                        .mode:hover{border-color:var(--nd-ui-accent);background:var(--nd-ui-accent-soft)}
+                        .name-list{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:42px;padding:7px 12px;border:1px solid var(--nd-ui-line);border-radius:var(--nd-ui-radius);cursor:pointer}
+                        .name-list:hover{border-color:var(--nd-ui-accent)}
+                        .name-list strong{min-width:0;overflow-wrap:anywhere}
+                        .name-list span{color:var(--nd-ui-muted);font-size:12px;white-space:nowrap}
+                        .status{min-height:20px;color:var(--nd-ui-muted)}
+                        .status.error{color:var(--nd-ui-danger);font-weight:600}
                     </style>
-                    <div class="backdrop" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
-                        <section class="dialog">
-                            <header>${escapeHtml(title)}</header>
-                            <main>${bodyHtml}</main>
-                            <footer></footer>
+                    <div class="nd-modal is-prompt is-visible" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+                        <section class="nd-window is-small">
+                            <header class="nd-window-head"><h2 class="nd-window-title">${escapeHtml(title)}</h2></header>
+                            <main class="nd-window-body is-stack">${bodyHtml}</main>
+                            <footer class="nd-window-foot"></footer>
                         </section>
                     </div>`;
+                window.NDUITheme?.ensure(root);
                 (document.body || document.documentElement).appendChild(host);
                 return { host, root };
             }
@@ -6876,7 +6820,7 @@ function decryptDES(encrypted, key, iv) {
                 return new Promise((resolve) => {
                     const { host, root } = createDialog(
                         ndText('Chọn dữ liệu tải từ WikiCV'),
-                        `<p>${ndText('Bạn quản lý truyện này. Bạn muốn tải bản nào?')}</p>
+                        `<div>${ndText('Bạn quản lý truyện này. Bạn muốn tải bản nào?')}</div>
                          <div class="choices">
                             <button type="button" class="mode" data-mode="translated">${ndText('Bản convert tiếng Việt')}</button>
                             <button type="button" class="mode" data-mode="raw">${ndText('Raw tiếng Trung')}</button>
@@ -6915,7 +6859,7 @@ function decryptDES(encrypted, key, iv) {
                         </label>`).join('');
                     const { host, root } = createDialog(
                         ndText('Chọn bộ name WikiCV'),
-                        `<p>${ndText('Chọn từ 1 đến {0} bộ name cho bản convert.', MAX_NAME_LISTS)}</p>
+                        `<div>${ndText('Chọn từ 1 đến {0} bộ name cho bản convert.', MAX_NAME_LISTS)}</div>
                          <div class="choices">${rows}</div>
                          <div class="status" aria-live="polite"></div>`
                     );
@@ -9752,9 +9696,10 @@ function decryptDES(encrypted, key, iv) {
                 if (!result) {
                     // A new popup per chapter loses user activation after the first download.
                     const panel = document.createElement('div');
-                    panel.style.cssText = 'position:fixed;inset:3%;z-index:2147483647;background:white;color:#222;padding:12px;visibility:hidden;pointer-events:auto';
+                    panel.style.cssText = 'position:fixed;inset:3%;z-index:2147483647;background:#fff;color:#20253a;padding:12px;border-radius:12px;box-shadow:0 18px 48px rgba(32,37,58,.26);font:13px/1.5 "Segoe UI",system-ui,Arial,sans-serif;visibility:hidden;pointer-events:auto';
                     const stop = document.createElement('button');
                     stop.textContent = 'Dừng tải';
+                    stop.style.cssText = 'min-height:32px;margin-right:8px;padding:5px 12px;border:1px solid #b3323a;border-radius:6px;background:#fff;color:#b3323a;font:inherit;font-weight:600;cursor:pointer';
                     let cancelled = false;
                     stop.onclick = () => { cancelled = true; };
                     const frame = document.createElement('iframe');
@@ -14164,15 +14109,15 @@ function decryptDES(encrypted, key, iv) {
         makeChapterListContainer: (chapters = [], options = {}) => {
             const container = document.createElement('div');
             container.id = options.id || 'novel-downloader-custom-chapter-container';
-            container.style = options.style || 'padding:16px;border:1px solid #ccc;background:#fff;max-width:800px;margin:20px auto;box-shadow:0 2px 4px rgba(0,0,0,.1);';
-            container.innerHTML = `<h2 style="text-align:center;color:#1a73e8;">${options.title || `Danh sách chương (${chapters.length})`}</h2>`;
+            container.style = options.style || 'padding:16px 18px;border:1px solid #dcdfea;border-radius:12px;background:#fff;color:#20253a;max-width:800px;margin:20px auto;';
+            container.innerHTML = `<h2 style="margin:0 0 10px;color:#20253a;font-size:18px;">${options.title || `Danh sách chương (${chapters.length})`}</h2>`;
             chapters.forEach((chapter, index) => {
                 const link = document.createElement('a');
                 link.href = chapter.url;
                 link.textContent = chapter.title || chapter.url;
                 link.setAttribute('novel-downloader-chapter', chapter.vip ? 'vip' : '');
                 link.setAttribute('order', index + 1);
-                link.style = options.linkStyle || 'display:block;padding:8px 12px;margin:5px 0;border-left:4px solid #2196F3;text-decoration:none;color:#333;background:#f9f9f9;border-radius:4px;';
+                link.style = options.linkStyle || 'display:block;padding:8px 0;border-top:1px solid #dcdfea;text-decoration:none;color:#20253a;';
                 container.appendChild(link);
             });
             return container;
@@ -14537,108 +14482,140 @@ function decryptDES(encrypted, key, iv) {
 
         // ui
         const html = [
-            '<div name="info">',
-            `  Quy tắc hiện tại: <span name="rule"></span><span name="mode"></span><sup><a href="https://github.com/BaoBao666888/Novel-Downloader5/issues/new?body=${encodeURIComponent(issueBody.join('\u000a'))}" target="_blank">Phản hồi</a></sup><sup><button type="button" name="open-guide" class="nd-doc-link" data-nd-action="open-guide">HD</button></sup><sup><button type="button" name="open-supported-sites" class="nd-doc-link" data-nd-action="open-supported-sites">DS hỗ trợ</button></sup>`,
-            '  <br>',
-            '  Tên sách: <input type="text" name="title">',
-            '  <br>',
-            '  Tác giả: <input type="text" name="writer">',
-            '  <br>',
-            '  <label class="nd-intro-field">Tóm tắt: <textarea name="intro" rows="2"></textarea></label>',
-            '  <br>',
-            '  Bìa sách: <input type="text" name="cover">',
-            '  <br>',
-            `  <span class="nd-info-actions"><button type="button" name="refresh-info" data-nd-action="refresh-info" disabled>Lấy lại info</button><button type="button" name="refresh-chapters" data-nd-action="refresh-chapters" disabled>Lấy lại DS chương</button><button type="button" name="request-rule" data-nd-action="request-rule">${getRuleRequestButtonLabel()}</button></span>`,
+            '<header class="nd-window-head">',
+            `  ${window.NDUITheme.LOGO}`,
+            '  <div class="nd-main-heading">',
+            '    <h2 class="nd-window-title">Novel Downloader</h2>',
+            '    <div class="nd-muted"><span>Quy tắc hiện tại:</span> <span name="rule"></span> · <span name="mode"></span></div>',
+            '  </div>',
+            '  <button type="button" name="exit" class="nd-close" aria-label="Thoát" title="Thoát">×</button>',
+            '</header>',
+
+            '<div class="nd-window-body">',
+            '<nav class="nd-main-links">',
+            '  <button type="button" name="open-manager" class="ghost" data-nd-action="open-manager">Quản lý tải xuống</button>',
+            '  <button type="button" name="open-guide" class="ghost" data-nd-action="open-guide">Hướng dẫn</button>',
+            '  <button type="button" name="open-supported-sites" class="ghost" data-nd-action="open-supported-sites">Web hỗ trợ</button>',
+            `  <button type="button" name="request-rule" class="ghost" data-nd-action="request-rule">${getRuleRequestButtonLabel()}</button>`,
+            `  <a href="https://github.com/BaoBao666888/Novel-Downloader5/issues/new?body=${encodeURIComponent(issueBody.join('\u000a'))}" target="_blank">Phản hồi</a>`,
+            '</nav>',
+
+            '<section class="nd-main-section">',
+            '  <div class="nd-main-section-head">',
+            '    <h3>Thông tin truyện</h3>',
+            '    <button type="button" name="refresh-info" class="ghost" data-nd-action="refresh-info" disabled>Lấy lại info</button>',
+            '  </div>',
+            '  <div name="info" class="nd-main-grid">',
+            '    <label for="ndBookTitle">Tên sách:</label><input id="ndBookTitle" type="text" name="title">',
+            '    <label for="ndBookWriter">Tác giả:</label><input id="ndBookWriter" type="text" name="writer">',
+            '    <label for="ndBookIntro">Tóm tắt:</label><textarea id="ndBookIntro" name="intro" rows="2"></textarea>',
+            '    <label for="ndBookCover">Bìa sách:</label><input id="ndBookCover" type="text" name="cover">',
+            '  </div>',
+            '</section>',
+
+            '<section class="nd-main-section">',
+            '  <h3>Chương tải</h3>',
+            '  <div name="limit" title="Ưu tiên: Tải xuống hàng loạt>Phạm vi tải xuống>Tất cả các chương">',
+            '    <div class="nd-main-row">',
+            '      <button type="button" name="open-chapter-picker">Chọn chương tải</button>',
+            '      <button type="button" name="refresh-chapters" data-nd-action="refresh-chapters" disabled>Lấy lại DS chương</button>',
+            '      <span name="range-summary" class="nd-tag" data-tone="info">Tất cả chương</span>',
+            '    </div>',
+            '    <input name="range" type="hidden">',
+            '    <label class="nd-field"><span>Tải xuống hàng loạt:</span><textarea name="batch" rows="1" placeholder="Tất cả các địa chỉ URL sẽ được tải xuống"></textarea></label>',
+            '  </div>',
+            '  <div name="config" class="nd-main-checks">',
+            '    <label class="nd-check"><input type="checkbox" name="vip" confirm="Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra"><span>Tải xuống chương VIP</span></label>',
+            '    <label class="nd-check"><input type="checkbox" name="addChapterPrev"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nTập lệnh sẽ lọc các chương đã tải xuống theo URL\nĐối với 1 số web, nó có thể khiến lặp lại việc tải xuống\nSẽ dẫn tới【Phạm vi tải xuống】、【Tải xuống hàng loạt】không hợp lệ">Tự động tăng thêm trước chương</span></label>',
+            '    <label class="nd-check"><input type="checkbox" name="addChapterNext"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nTập lệnh sẽ lọc các chương đã tải xuống theo URL\nĐối với 1 số web, nó có thể khiến lặp lại việc tải xuống\nSẽ dẫn tới【Phạm vi tải xuống】、【Tải xuống hàng loạt】không hợp lệ">Tự động tăng thêm sau chương</span></label>',
+            '  </div>',
+            '</section>',
+
+            '<section class="nd-main-section">',
+            '  <h3>Nơi lưu file</h3>',
+            '  <div class="nd-main-row">',
+            '    <button type="button" name="choose-download-dir">Chọn thư mục lưu</button>',
+            '    <input type="text" name="downloadDirDisplay" readonly placeholder="Thư mục lưu hiện tại (mặc định trình duyệt)" aria-label="Thư mục lưu hiện tại (mặc định trình duyệt)">',
+            '    <label class="nd-check"><input type="checkbox" name="rememberDownloadDir"> Ghi nhớ (Link này)</label>',
+            '  </div>',
+            '</section>',
+
+            '<section class="nd-main-section">',
+            '  <button type="button" name="toggle" class="nd-main-toggle" aria-expanded="false"><span>Cài đặt nâng cao</span><span data-role="toggle-state">Hiển thị</span></button>',
+            '  <div class="useless" name="config">',
+            '    <h3>Giao diện và file xuất</h3>',
+            '    <div class="nd-main-fields">',
+            '      <label class="nd-field"><span>Ngôn ngữ giao diện</span><select name="uiLanguage">',
+            '        <option value="auto">Tự động</option>',
+            '        <option value="vi">Tiếng Việt</option>',
+            '        <option value="zh">中文</option>',
+            '        <option value="en">English</option>',
+            '      </select></label>',
+            '      <label class="nd-field"><span>Chuyển đổi chữ:</span><select name="language">',
+            '        <option value="">Không chuyển đổi</option>',
+            '        <option value="sc">Giản thể</option>',
+            '        <option value="tc">Phồn thể</option>',
+            '      </select></label>',
+            '      <label class="nd-field"><span title="{title} Đại diện cho tiêu đề ban đầu\n{order} đại diện cho chương\neg:#{order} {title}\n Để trống để không đổi tên nó">Đối với TEXT: Đổi tên tiêu đề chương</span><input type="text" name="titleRename"></label>',
+            '      <label class="nd-field"><span title="Lưu ý về Auto: Nếu chỉ có một đoạn văn bản giữa tất cả các dòng trống thì loại bỏ các dòng trống, nếu không thì giữ nguyên">Loại bỏ dòng trống</span><select name="removeEmptyLine">',
+            '        <option value="auto">Auto</option>',
+            '        <option value="remove">Loại bỏ tất cả dòng trống</option>',
+            '        <option value="keep">Giữ tất cả dòng trống</option>',
+            '      </select></label>',
+            '    </div>',
+            '    <div class="nd-main-checks">',
+            '      <label class="nd-check"><input type="checkbox" name="includeIntro"><span>Kèm văn án trong TXT và ZIP</span></label>',
+            '      <label class="nd-check"><input type="checkbox" name="reference"><span>Hiển thị URL nguồn</span></label>',
+            '      <label class="nd-check"><input type="checkbox" name="format"><span>Xử lý văn bản</span></label>',
+            '      <label class="nd-check"><input type="checkbox" name="volume"><span>Phân chia chương theo quyển</span></label>',
+            '      <label class="nd-check"><input type="checkbox" name="sort"><span>Sắp xếp chương</span></label>',
+            '    </div>',
+            '    <h3>Tốc độ và thử lại</h3>',
+            '    <div class="nd-main-fields is-numbers">',
+            '      <label class="nd-field"><span>Thời gian chờ giữa các chương (ms):</span><input type="number" name="delayBetweenChapters" min="0" placeholder="2000"></label>',
+            '      <label class="nd-field"><span>Thời gian chờ - timeout:</span><input type="number" name="timeout"></label>',
+            '      <label class="nd-field"><span>Luồng tải xuống:</span><input type="number" name="thread"></label>',
+            '      <label class="nd-field"><span>Số lần thử lại:</span><input type="number" name="retry"></label>',
+            '    </div>',
+            '    <div class="nd-main-sentence">',
+            '      <span>Tải xuống liên tục thất bại</span> <input type="number" name="failedCount" min="0" title="0 để tắt"> <span>lần, tạm dừng</span> <input type="number" name="failedWait" min="0" title="0 để tiếp tục thủ công"> <span>giây sau đó tiếp tục tải xuống</span>',
+            '    </div>',
+            '    <h3>Quy tắc lấy truyện</h3>',
+            '    <div class="nd-main-checks">',
+            '      <label class="nd-check"><input type="checkbox" name="useCommon"><span title="Chỉ áp dụng cho các quy tắc chưa thiết lập các key tương ứng\nHỗ trợ key: elementRemove,chapterPrev,chapterNext">Sử dụng quy tắc chung</span></label>',
+            '      <label class="nd-check"><input type="checkbox" name="templateRule"><span>Sử dụng quy tắc mẫu</span></label>',
+            '      <label class="nd-check"><input type="checkbox" name="modeManual"><span>Xác nhận thủ công mục lục hoặc chương</span></label>',
+            '    </div>',
+            '    <div class="nd-main-row">',
+            '      <span>Quy tắc tùy chỉnh:</span>',
+            '      <button type="button" name="open-rule-editor" data-nd-action="open-rule-editor">Quản lý rule</button>',
+            '      <span name="customize-summary" class="nd-muted">Chưa có rule tùy chỉnh</span>',
+            '      <input type="hidden" name="customize">',
+            '    </div>',
+            '  </div>',
+            '</section>',
             '</div>',
 
-            '<div name="config">',
-            '  Nhiều cài đặt hơn: <button type="button" name="toggle" aria-expanded="false">Hiển thị</button>',
-            '</div>',
-            '<div class="useless" name="config">',
-            '  <label>Ngôn ngữ giao diện <select name="uiLanguage">',
-            '    <option value="auto">Tự động</option>',
-            '    <option value="vi">Tiếng Việt</option>',
-            '    <option value="zh">中文</option>',
-            '    <option value="en">English</option>',
-            '  </select></label>',
-            '  <br>',
-            '  <label><input type="checkbox" name="includeIntro"> Kèm văn án trong TXT và ZIP</label>',
-            '  <br>',
-            '  Thời gian chờ giữa các chương (ms): <input type="number" name="delayBetweenChapters" min="0" placeholder="2000" style="width:60px;">',
-            '  <br>',
-            '  Luồng tải xuống: <input type="number" name="thread">',
-            '  Số lần thử lại: <input type="number" name="retry">',
-            '  <br>',
-            '  Thời gian chờ - timeout: <input type="number" name="timeout">',
-            '  Chuyển đổi chữ: <select name="language">',
-            '    <option value="">Không chuyển đổi</option>',
-            '    <option value="sc">Giản thể</option>',
-            '    <option value="tc">Phồn thể</option>',
-            '  </select>',
-            '  <br>',
-            '  <input type="checkbox" name="sort">Sắp xếp chương',
-            '  <input type="checkbox" name="reference">Hiển thị URL nguồn',
-            '  <br>',
-            '  <input type="checkbox" name="format">Xử lý văn bản',
-            '  <input type="checkbox" name="useCommon"><span title="Chỉ áp dụng cho các quy tắc chưa thiết lập các key tương ứng\nHỗ trợ key: elementRemove,chapterPrev,chapterNext">Sử dụng quy tắc chung</span>',
-            '  <br>',
-            '  <input type="checkbox" name="modeManual">Xác nhận thủ công mục lục hoặc chương',
-            '  <br>',
-            '  <input type="checkbox" name="templateRule">Sử dụng quy tắc mẫu',
-            '  <input type="checkbox" name="volume">Phân chia chương theo quyển',
-            '  <br>',
-            '  <span title="{title} Đại diện cho tiêu đề ban đầu\n{order} đại diện cho chương\neg:#{order} {title}\n Để trống để không đổi tên nó">Đối với TEXT: Đổi tên tiêu đề chương</span> <input type="text" name="titleRename">',
-            '  <br><span title="Lưu ý về Auto: Nếu chỉ có một đoạn văn bản giữa tất cả các dòng trống thì loại bỏ các dòng trống, nếu không thì giữ nguyên">Loại bỏ dòng trống</span>: <select name="removeEmptyLine">',
-            '    <option value="auto">Auto</option>',
-            '    <option value="remove">Loại bỏ tất cả dòng trống</option>',
-            '    <option value="keep">Giữ tất cả dòng trống</option>',
-            '  </select>',
-            '  <br>',
-            '  Tải xuống liên tục thất bại<input type="number" name="failedCount" min="0" title="0 để tắt"> lần, tạm dừng <input type="number" name="failedWait" min="0" title="0 để tiếp tục thủ công"> giây sau đó tiếp tục tải xuống',
-            '  <br>',
-            '  Quy tắc tùy chỉnh: <button type="button" name="open-rule-editor" data-nd-action="open-rule-editor">Quản lý rule</button>',
-            '  <span name="customize-summary" class="nd-customize-summary">Chưa có rule tùy chỉnh</span>',
-            '  <input type="hidden" name="customize">',
-            '</div>',
-
-            '<div name="config">',
-            '  <input type="checkbox" name="vip" confirm="Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra"><span>Tải xuống chương VIP</span>',
-            '  <br>',
-            '  <input type="checkbox" name="addChapterPrev"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nTập lệnh sẽ lọc các chương đã tải xuống theo URL\nĐối với 1 số web, nó có thể khiến lặp lại việc tải xuống\nSẽ dẫn tới【Phạm vi tải xuống】、【Tải xuống hàng loạt】không hợp lệ">Tự động tăng thêm trước chương</span>',
-            '  <input type="checkbox" name="addChapterNext"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nTập lệnh sẽ lọc các chương đã tải xuống theo URL\nĐối với 1 số web, nó có thể khiến lặp lại việc tải xuống\nSẽ dẫn tới【Phạm vi tải xuống】、【Tải xuống hàng loạt】không hợp lệ">Tự động tăng thêm sau chương</span>',
-            '</div>',
-
-            '<div name="limit" title="Ưu tiên: Tải xuống hàng loạt>Phạm vi tải xuống>Tất cả các chương">',
-            '  <button type="button" name="open-chapter-picker">Chọn chương tải</button>',
-            '  <span name="range-summary" class="nd-range-summary">Tất cả chương</span>',
-            '  <input name="range" type="hidden">',
-            '  <br>',
-            '  Tải xuống hàng loạt: <textarea name="batch" placeholder="Tất cả các địa chỉ URL sẽ được tải xuống" style="line-height:1;resize:both;"></textarea>',
-            '</div>',
-
-            '<div name="progress">',
-            '  <span title="Tiến trình hoàn thành chương\nKhi góc phải bên dưới biểu hiện【Tải xuống đã hoàn tất】, nếu thanh tiến trình chưa chạy xong, bạn có thể thử nhấp lại và tập lệnh sẽ thử lại chương bị lỗi trước đó\n（Chỉ hợp lệ đối với các lỗi do sự cố mạng, nếu tập lệnh có vấn đề, vui lòng đưa ra phản hồi hoặc tự mình giải quyết）">Tiến độ</span>: ',
-            '  <span name="progress-text">0 / 0</span>',
-            '  <progress max="0" value="0"></progress>',
-            '</div>',
-
-            '<div name="buttons">',
-            '  <span class="nd-download-actions">',
-            '    <input type="button" name="download" format="text" value="Tải xuống - TXT">',
-            '    <input type="button" name="download" format="zip" value="Tải xuống - ZIP">',
-            '    <input type="button" name="download" format="epub" value="Tải xuống - EPUB">',
-            '  </span>',
-            '  <br>',
-            '  <input type="button" name="toggle-opacity" value="Trong suốt">',
-            '  <input type="button" name="toggle-console" value="Tắt console">',
-            '  <input type="button" name="show-console" value="Mở console">',
-            '  <input type="button" name="exit" value="Thoát">',
-            '  <input type="button" name="force-save" value="Buộc lưu" raw-disabled="disabled">',
-            '  <br>',
-            '  <button type="button" name="choose-download-dir" style="border:2px solid #2ecc71;padding:4px 8px;border-radius:4px;margin-right:6px;">Chọn thư mục lưu</button>',
-            '  <input type="text" name="downloadDirDisplay" readonly placeholder="Thư mục lưu hiện tại (mặc định trình duyệt)" style="min-width:260px;"/>',
-            '  <label style="margin-left:6px;"><input type="checkbox" name="rememberDownloadDir"> Ghi nhớ (Link này)</label>',
-            '</div>',
+            '<footer class="nd-main-foot">',
+            '  <div name="progress">',
+            '    <span title="Tiến trình hoàn thành chương\nKhi góc phải bên dưới biểu hiện【Tải xuống đã hoàn tất】, nếu thanh tiến trình chưa chạy xong, bạn có thể thử nhấp lại và tập lệnh sẽ thử lại chương bị lỗi trước đó\n（Chỉ hợp lệ đối với các lỗi do sự cố mạng, nếu tập lệnh có vấn đề, vui lòng đưa ra phản hồi hoặc tự mình giải quyết）">Tiến độ</span>',
+            '    <progress max="0" value="0"></progress>',
+            '    <span name="progress-text">0 / 0</span>',
+            '  </div>',
+            '  <div name="buttons">',
+            '    <div class="nd-main-downloads">',
+            '      <input type="button" name="download" class="primary" format="text" value="Tải xuống - TXT">',
+            '      <input type="button" name="download" class="primary" format="zip" value="Tải xuống - ZIP">',
+            '      <input type="button" name="download" class="primary" format="epub" value="Tải xuống - EPUB">',
+            '    </div>',
+            '    <div class="nd-main-tools">',
+            '      <input type="button" name="toggle-opacity" class="ghost" value="Trong suốt">',
+            '      <input type="button" name="toggle-console" class="ghost" value="Tắt console">',
+            '      <input type="button" name="show-console" class="ghost" value="Mở console">',
+            '      <input type="button" name="force-save" value="Buộc lưu" raw-disabled="disabled">',
+            '    </div>',
+            '  </div>',
+            '</footer>',
         ].join('');
         const container = $('<div class="novel-downloader-v3"></div>').html(html);
         localizeTemplate(container[0]);
@@ -14647,9 +14624,9 @@ function decryptDES(encrypted, key, iv) {
             const advancedConfig = container.find('.useless[name="config"]');
             const isExpanded = typeof expanded === 'boolean' ? expanded : !advancedConfig.hasClass('is-visible');
             advancedConfig.toggleClass('is-visible', isExpanded).attr('aria-hidden', isExpanded ? 'false' : 'true');
-            container.find('[name="config"] button[name="toggle"]')
-                .text(ndText(isExpanded ? 'Ẩn' : 'Hiển thị'))
-                .attr('aria-expanded', isExpanded ? 'true' : 'false');
+            const toggleButton = container.find('button[name="toggle"]');
+            toggleButton.attr('aria-expanded', isExpanded ? 'true' : 'false');
+            toggleButton.find('[data-role="toggle-state"]').text(ndText(isExpanded ? 'Ẩn' : 'Hiển thị'));
         };
         toggleAdvancedConfig(false);
         container[0].addEventListener('click', async (event) => {
@@ -14657,6 +14634,7 @@ function decryptDES(encrypted, key, iv) {
             if (actionButton && container[0].contains(actionButton)) {
                 event.preventDefault();
                 event.stopPropagation();
+                if (actionButton.dataset.ndAction === 'open-manager') await openNovelDownloaderManagerUi();
                 if (actionButton.dataset.ndAction === 'open-guide') openNovelDownloaderGuide();
                 if (actionButton.dataset.ndAction === 'open-supported-sites') openNovelDownloaderSupportedSites();
                 if (actionButton.dataset.ndAction === 'open-rule-editor') openNovelDownloaderRuleEditor({ container });
@@ -14687,8 +14665,8 @@ function decryptDES(encrypted, key, iv) {
         const updateMainProgress = (completed = 0, total = 0) => {
             const safeCompleted = Math.max(0, Number(completed) || 0);
             const safeTotal = Math.max(0, Number(total) || 0);
-            container.find('[name="progress"]>progress').val(Math.min(safeCompleted, safeTotal || safeCompleted)).attr('max', safeTotal || 1);
-            container.find('[name="progress"]>[name="progress-text"]').text(`${safeCompleted} / ${safeTotal}`);
+            container.find('[name="progress"] progress').val(Math.min(safeCompleted, safeTotal || safeCompleted)).attr('max', safeTotal || 1);
+            container.find('[name="progress-text"]').text(`${safeCompleted} / ${safeTotal}`);
         };
         const parseChapterRange = (value, total) => {
             const source = String(value || '').trim();
@@ -14789,29 +14767,29 @@ function decryptDES(encrypted, key, iv) {
             root.querySelectorAll('.nd-chapter-picker-modal,.nd-chapter-preview-modal').forEach((node) => node.remove());
 
             const picker = document.createElement('div');
-            picker.className = 'nd-chapter-picker-modal';
+            picker.className = 'nd-chapter-picker-modal nd-modal';
             picker.innerHTML = [
-                '<section class="nd-chapter-picker-window" role="dialog" aria-modal="true" aria-label="Chọn chương tải">',
-                '  <header><strong>Chọn chương tải</strong><button type="button" data-action="close-picker" aria-label="Đóng">×</button></header>',
+                '<section class="nd-window is-large" role="dialog" aria-modal="true" aria-label="Chọn chương tải">',
+                '  <header class="nd-window-head"><h2 class="nd-window-title">Chọn chương tải</h2><button type="button" class="nd-close" data-action="close-picker" aria-label="Đóng">×</button></header>',
                 '  <div class="nd-chapter-picker-controls">',
                 '    <label for="ndChapterRangeInput">Phạm vi tải xuống</label>',
                 '    <input id="ndChapterRangeInput" type="text" placeholder="Ví dụ: 1-25, 35, 50">',
-                '    <div class="nd-chapter-range-status" data-tone="info"></div>',
+                '    <div class="nd-chapter-range-status nd-note" data-tone="info"></div>',
                 '  </div>',
                 '  <div class="nd-chapter-legend"><span class="is-normal">Chương thường</span><span class="is-vip">Chương VIP</span></div>',
                 '  <div class="nd-chapter-card-list"></div>',
-                '  <footer><button type="button" data-action="preview-chapter" hidden>Lấy thử chap</button><button type="button" data-action="apply-picker">Xong</button></footer>',
+                '  <footer class="nd-window-foot"><button type="button" data-action="preview-chapter" hidden>Lấy thử chap</button><button type="button" class="primary" data-action="apply-picker">Xong</button></footer>',
                 '</section>'
             ].join('');
 
             const preview = document.createElement('div');
-            preview.className = 'nd-chapter-preview-modal';
+            preview.className = 'nd-chapter-preview-modal nd-modal is-top';
             preview.innerHTML = [
-                '<section class="nd-chapter-preview-window" role="dialog" aria-modal="true" aria-label="Nội dung chương xem thử">',
-                '  <header><strong data-role="preview-title">Lấy thử chap</strong><button type="button" data-action="close-preview" aria-label="Đóng">×</button></header>',
-                '  <div class="nd-chapter-preview-state" data-role="preview-state">Đang tải...</div>',
+                '<section class="nd-window" role="dialog" aria-modal="true" aria-label="Nội dung chương xem thử">',
+                '  <header class="nd-window-head"><h2 class="nd-window-title" data-role="preview-title">Lấy thử chap</h2><button type="button" class="nd-close" data-action="close-preview" aria-label="Đóng">×</button></header>',
+                '  <div class="nd-chapter-preview-state nd-note" data-role="preview-state">Đang tải...</div>',
                 '  <pre data-role="preview-content"></pre>',
-                '  <footer><button type="button" data-action="copy-chapter" disabled>Copy chương</button></footer>',
+                '  <footer class="nd-window-foot"><button type="button" class="primary" data-action="copy-chapter" disabled>Copy chương</button></footer>',
                 '</section>'
             ].join('');
             localizeTemplate(picker);
@@ -14824,7 +14802,7 @@ function decryptDES(encrypted, key, iv) {
             const list = picker.querySelector('.nd-chapter-card-list');
             const previewButton = picker.querySelector('[data-action="preview-chapter"]');
             const copyChapterButton = preview.querySelector('[data-action="copy-chapter"]');
-            const hiddenRange = container.find('[name="limit"]>[name="range"]');
+            const hiddenRange = container.find('[name="limit"] [name="range"]');
             let previewIndex = -1;
             let previewCopyValue = '';
 
@@ -15067,7 +15045,7 @@ function decryptDES(encrypted, key, iv) {
         })();
 
         // Bắt event cho nút Chọn thư mục
-        container.find('[name="buttons"]').find('[name="choose-download-dir"]').on('click', async () => {
+        container.find('[name="choose-download-dir"]').on('click', async () => {
             try {
                 const result = await fileSave.chooseDirectory({
                     keySuffix: downloadDirStorageKey,
@@ -15122,8 +15100,8 @@ function decryptDES(encrypted, key, iv) {
 
         container.find('[name="buttons"]').find('[name="download"]').on('click', async (e) => {
             const format = $(e.target).attr('format');
-            const rangeValue = String(container.find('[name="limit"]>[name="range"]').val() || '').trim();
-            const batchValue = String(container.find('[name="limit"]>[name="batch"]').val() || '').trim();
+            const rangeValue = String(container.find('[name="limit"] [name="range"]').val() || '').trim();
+            const batchValue = String(container.find('[name="limit"] [name="batch"]').val() || '').trim();
             if (!batchValue && rangeValue) {
                 const parsedRange = parseChapterRange(rangeValue, chapters.length);
                 const downloadableCount = parsedRange.indexes
@@ -15156,15 +15134,15 @@ function decryptDES(encrypted, key, iv) {
             Storage.rule.vip = { ...Storage.rule, ...Storage.rule.vip || {} };
 
             // 限制下载范围
-            if (container.find('[name="limit"]>[name="range"]').val()) {
-                const parsedRange = parseChapterRange(container.find('[name="limit"]>[name="range"]').val(), chapters.length);
+            if (container.find('[name="limit"] [name="range"]').val()) {
+                const parsedRange = parseChapterRange(container.find('[name="limit"] [name="range"]').val(), chapters.length);
                 selectedForDownload = parsedRange.indexes.map((index) => chapters[index]).filter(Boolean);
             }
             Storage.book.chapters = Config.vip
                 ? selectedForDownload
                 : selectedForDownload.filter((chapter) => !chapterIsVip(chapter));
-            if (container.find('[name="limit"]>[name="batch"]').val()) {
-                Storage.book.chapters = container.find('[name="limit"]>[name="batch"]').val().split('\n').filter((i) => i)
+            if (container.find('[name="limit"] [name="batch"]').val()) {
+                Storage.book.chapters = container.find('[name="limit"] [name="batch"]').val().split('\n').filter((i) => i)
                     .map((i) => {
                         const url = new URL(i, window.location.href).href;
                         return chaptersDownloaded.find((i) => i.url === url)
@@ -15500,7 +15478,7 @@ function decryptDES(encrypted, key, iv) {
                     const choice = await showCustomConfirm(
                         ndText('Đang tải "{0}" trong tab khác. Thêm vào hàng chờ để giảm nguy cơ bị giới hạn truy cập.', activeTitle),
                         ['Thêm vào hàng chờ', 'Tải song song'],
-                        { buttonClasses: ['safe', 'primary'] }
+                        { buttonClasses: ['primary', ''] }
                     );
                     downloadInParallel = choice === 'tải song song';
                 }
@@ -16145,7 +16123,7 @@ function decryptDES(encrypted, key, iv) {
                 if (element) element.classList.toggle('nd-follow-main-opacity', Boolean(transparent));
             });
         };
-        container.find('[name="buttons"]').find('[type="button"]:not([name="download"])').on('click', async (e) => {
+        container.find('[name="exit"],[name="toggle-opacity"],[name="toggle-console"],[name="show-console"]').on('click', async (e) => {
             const name = $(e.target).attr('name');
             if (name === 'exit') {
                 if (window.NDConsole && typeof window.NDConsole.setUiActive === 'function') {
@@ -16175,109 +16153,82 @@ function decryptDES(encrypted, key, iv) {
                 if (window.NDConsole) window.NDConsole.show();
             }
         });
-        container.find('[name="info"]>input[type="text"],[name="info"]>label>textarea').on('change input', (e) => (Storage.book[$(e.target).attr('name')] = e.target.value));
+        container.find('[name="info"] :is(input,textarea)').on('change input', (e) => (Storage.book[$(e.target).attr('name')] = e.target.value));
 
         // style
         const style = [
-            ':host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:Arial,sans-serif;}',
-            '*,*:before,*:after{box-sizing:border-box;}',
-            '.novel-downloader-v3>div *,.novel-downloader-v3>div *:before,.novel-downloader-v3>div *:after{margin:1px;}',
-            '.novel-downloader-v3,.novel-downloader-v3 *{font-family:Arial,sans-serif;font-size:13px;line-height:1.35;}',
-            '.novel-downloader-v3 input,.novel-downloader-v3 textarea,.novel-downloader-v3 select{border:1px solid #000;opacity: 1;color:#000;background:#fff;}',
-            '.novel-downloader-v3 input[type="checkbox"]{position:relative;top:0;opacity:1;appearance:checkbox;}',
-            '.novel-downloader-v3 input[type="button"],.novel-downloader-v3 button{border:1px solid #000;cursor:pointer;padding:2px 3px;}',
-            '.novel-downloader-v3 input[type=number]{width:36px;}',
-            '.novel-downloader-v3 input[type=number]{width:36px;}',
-            '.novel-downloader-v3 input:not([disabled="disabled"]),.novel-downloader-v3 button:not([disabled="disabled"]){color:#000;background-color:#fff;}',
-            '.novel-downloader-v3 input[disabled="disabled"],.novel-downloader-v3 button[disabled="disabled"]{color:#fff;cursor:default!important;background-color:#545454;text-decoration:line-through double;}',
-            '.novel-downloader-v3 span[title]::after{content:"(?)";text-decoration:underline;font-size:x-small;vertical-align:super;cursor:pointer;}',
-            '.novel-downloader-v3 .nd-doc-link{border:0!important;background:transparent!important;color:#0645ad!important;text-decoration:underline;padding:0!important;margin:0 0 0 4px!important;font:inherit!important;cursor:pointer;}',
-            '.novel-downloader-v3 .nd-intro-field{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;}',
-            '.novel-downloader-v3 .nd-intro-field textarea{width:min(330px,65vw);min-height:46px;resize:vertical;line-height:1.4;padding:3px 5px;white-space:pre-wrap;}',
-            '.novel-downloader-v3 .nd-info-actions{display:inline-flex;gap:5px;margin-top:2px;}',
-            '.novel-downloader-v3 .nd-info-actions button{border:1px solid #64748b!important;border-radius:5px;background:#f8fafc!important;color:#1f2937!important;padding:3px 7px;}',
-            '.novel-downloader-v3 .nd-info-actions button:disabled{background:#e5e7eb!important;color:#6b7280!important;cursor:wait;}',
-            '.novel-downloader-v3 .nd-download-actions{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;}',
-            '.novel-downloader-v3 .nd-download-actions input{min-width:104px;padding:4px 7px;}',
-            '.novel-downloader-v3 button[name="open-chapter-picker"]{border:1px solid #166534!important;background:#f0fdf4!important;color:#14532d!important;border-radius:5px;padding:4px 9px;font-weight:700;}',
-            '.novel-downloader-v3 .nd-range-summary{display:inline-block;margin-left:6px;color:#374151;font-size:12px;}',
+            '.novel-downloader-v3{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:var(--nd-ui-z-main);display:flex;flex-direction:column;width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 24px);border-radius:var(--nd-ui-radius-lg);background:var(--nd-ui-bg);box-shadow:var(--nd-ui-shadow);overflow:hidden;pointer-events:auto;}',
+            '.novel-downloader-v3.opacity01,.nd-follow-main-opacity{opacity:.1!important;}',
+            '.novel-downloader-v3.opacity01:hover,.nd-follow-main-opacity:hover{opacity:.6!important;}',
+            '.novel-downloader-v3 .nd-logo{flex:none;width:28px;height:28px;color:var(--nd-ui-accent);}',
+            '.novel-downloader-v3 .nd-main-heading{flex:1 1 auto;min-width:0;}',
+            '.novel-downloader-v3 span[title]{cursor:help;text-decoration:underline dotted var(--nd-ui-line-strong);text-underline-offset:3px;}',
+            '.novel-downloader-v3 .nd-main-links{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:-8px 0 10px -12px;}',
+            '.novel-downloader-v3 .nd-main-links a{padding:5px 12px;font-weight:600;text-decoration:none;}',
+            '.novel-downloader-v3 .nd-main-links a:hover{border-radius:var(--nd-ui-radius);background:var(--nd-ui-accent-soft);}',
+            '.novel-downloader-v3 .nd-main-section{padding:12px 0;border-top:1px solid var(--nd-ui-line);}',
+            '.novel-downloader-v3 .nd-main-section:last-child{padding-bottom:0;}',
+            '.novel-downloader-v3 .nd-main-section-head{display:flex;align-items:center;justify-content:space-between;margin:-6px -12px 6px 0;}',
+            '.novel-downloader-v3 .nd-main-section-head h3{margin:0;}',
+            '.novel-downloader-v3 .nd-main-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:8px 12px;}',
+            '.novel-downloader-v3 [name="limit"]{display:grid;gap:10px;}',
+            '.novel-downloader-v3 textarea[name="batch"]{min-height:34px;}',
+            '.novel-downloader-v3 .nd-main-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}',
+            '.novel-downloader-v3 [name="downloadDirDisplay"]{flex:1 1 200px;width:auto;}',
+            '.novel-downloader-v3 .nd-main-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 16px;}',
+            '.novel-downloader-v3 .nd-main-section>.nd-main-checks{margin-top:12px;}',
+            '.novel-downloader-v3 [name="vip"]:checked+span{color:var(--nd-ui-warn);font-weight:600;}',
+            '.novel-downloader-v3 .nd-main-toggle{justify-content:space-between;width:100%;border-color:transparent;background:var(--nd-ui-bg-soft);}',
+            '.novel-downloader-v3 .nd-main-toggle:hover{background:var(--nd-ui-bg-hover);}',
+            '.novel-downloader-v3 [data-role="toggle-state"]{color:var(--nd-ui-accent);}',
+            '.novel-downloader-v3 .useless{display:none;gap:12px;padding-top:16px;}',
+            '.novel-downloader-v3 .useless.is-visible{display:grid;}',
+            '.novel-downloader-v3 .useless h3{margin:0;}',
+            '.novel-downloader-v3 .useless h3:not(:first-child){margin-top:8px;padding-top:16px;border-top:1px solid var(--nd-ui-line);}',
+            '.novel-downloader-v3 .nd-main-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));align-items:end;gap:10px 16px;}',
+            '.novel-downloader-v3 .nd-main-sentence input{display:inline-block;width:64px;margin:0 2px;}',
+            '.novel-downloader-v3 .nd-main-foot{flex:none;display:grid;gap:12px;padding:12px 18px;border-top:1px solid var(--nd-ui-line);background:var(--nd-ui-bg-soft);}',
+            '.novel-downloader-v3 [name="progress"]{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;}',
+            '.novel-downloader-v3 [name="progress-text"]{font-weight:700;font-variant-numeric:tabular-nums;}',
+            '.novel-downloader-v3 [name="buttons"]{display:grid;gap:8px;}',
+            '.novel-downloader-v3 .nd-main-downloads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}',
+            '.novel-downloader-v3 .nd-main-downloads input{min-height:38px;padding:5px 6px;white-space:normal;}',
+            '.novel-downloader-v3 .nd-main-tools{display:flex;flex-wrap:wrap;gap:4px;}',
+            '.novel-downloader-v3 [name="force-save"]{margin-left:auto;}',
 
-            '.novel-downloader-v3{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:99999;background:white;border:1px solid black;max-height:99vh;overflow:auto;text-align:center;}',
-            '.novel-downloader-v3{pointer-events:auto;color:#000;}',
-            '.novel-downloader-v3.opacity01{opacity:0.1;}',
-            '.novel-downloader-v3.opacity01:hover{opacity:0.6;}',
-            '#ndConsolePanel.nd-follow-main-opacity,#gmDownloadDialog.nd-follow-main-opacity{opacity:0.1!important;}',
-            '#ndConsolePanel.nd-follow-main-opacity:hover,#gmDownloadDialog.nd-follow-main-opacity:hover{opacity:0.6!important;}',
-            '.novel-downloader-v3>div{margin:2px 0px;}',
-            '.novel-downloader-v3>div:nth-child(2n){background-color:#DADADA;}',
-            '.novel-downloader-v3>div:nth-child(2n+1){background-color:#FAFAFA;}',
+            '.nd-chapter-picker-controls{flex:none;display:grid;gap:6px;padding:14px 18px 10px;}',
+            '.nd-chapter-picker-controls label{font-weight:600;}',
+            '.nd-chapter-legend{flex:none;display:flex;gap:16px;padding:0 18px 10px;border-bottom:1px solid var(--nd-ui-line);color:var(--nd-ui-muted);font-size:12px;}',
+            '.nd-chapter-legend span:before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px;vertical-align:-1px;background:var(--nd-ui-line-strong);}',
+            '.nd-chapter-legend .is-vip:before{background:var(--nd-ui-warn);}',
+            '.nd-chapter-card-list{flex:1 1 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:6px;min-height:120px;padding:12px 18px;overflow:auto;align-content:start;}',
+            '.nd-chapter-card{display:grid;grid-template-columns:46px minmax(0,1fr);justify-content:stretch;align-items:stretch;gap:0;min-height:42px;padding:0;border-color:var(--nd-ui-line);font-weight:400;text-align:left;overflow:hidden;}',
+            '.nd-chapter-card:hover{border-color:var(--nd-ui-accent);}',
+            '.nd-chapter-card.is-in-range{border-color:var(--nd-ui-accent);background:var(--nd-ui-accent-soft);}',
+            '.nd-chapter-card.is-preview-selected{box-shadow:0 0 0 2px var(--nd-ui-accent);}',
+            '.nd-chapter-number{display:flex;align-items:center;justify-content:center;background:var(--nd-ui-bg-hover);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;}',
+            '.nd-chapter-card.is-in-range .nd-chapter-number{background:var(--nd-ui-accent);color:var(--nd-ui-on-accent);}',
+            '.nd-chapter-card.is-vip .nd-chapter-number{background:var(--nd-ui-warn-soft);color:var(--nd-ui-warn);}',
+            '.nd-chapter-card.is-vip.is-in-range .nd-chapter-number{background:var(--nd-ui-warn);color:var(--nd-ui-on-accent);}',
+            '.nd-chapter-title{display:flex;align-items:center;min-width:0;padding:7px 10px;overflow-wrap:anywhere;}',
+            '.nd-chapter-preview-state{flex:none;margin:12px 18px 0;}',
+            '.nd-chapter-preview-modal pre{flex:1 1 auto;min-height:180px;margin:0;padding:16px 18px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.75 var(--nd-ui-font);}',
 
-            '.novel-downloader-v3>.useless[name="config"]{display:none;}',
-            '.novel-downloader-v3>.useless[name="config"].is-visible{display:block;}',
-            '.novel-downloader-v3>[name="config"] [name="vip"]:checked+span{color:red;}',
-            '.novel-downloader-v3 .nd-customize-summary{display:inline-block;margin-left:6px;color:#475569;font-size:12px;vertical-align:middle;}',
-            '.novel-downloader-v3 button[name="open-rule-editor"]{border:1px solid #0f766e!important;background:#ecfdf5!important;color:#134e4a!important;border-radius:5px;padding:3px 8px;font-weight:700;}',
-            '.novel-downloader-v3 button[name="open-rule-editor"]:hover{background:#ccfbf1!important;border-color:#14b8a6!important;}',
-
-            '.novel-downloader-v3>[name="progress"]{display:block;position:sticky;top:0;z-index:3;padding:3px 4px;border:1px solid #93c5fd;background:#eff6ff!important;}',
-            '.novel-downloader-v3>[name="progress"]>[name="progress-text"]{display:inline-block;min-width:48px;text-align:right;font-weight:bold;}',
-            '.novel-downloader-v3>[name="progress"]>progress{width:240px;height:14px;vertical-align:middle;}',
-
-            '.nd-chapter-picker-modal,.nd-chapter-preview-modal{position:fixed;inset:0;z-index:1000010;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(17,24,39,.58);pointer-events:auto;color:#111827;font-family:Arial,sans-serif;}',
-            '.nd-chapter-picker-modal.is-visible,.nd-chapter-preview-modal.is-visible{display:flex;}',
-            '.nd-chapter-picker-window,.nd-chapter-preview-window{width:min(980px,calc(100vw - 24px));max-height:calc(100vh - 24px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #9ca3af;border-radius:8px;background:#f9fafb;box-shadow:0 24px 64px rgba(0,0,0,.35);}',
-            '.nd-chapter-picker-window>header,.nd-chapter-preview-window>header{display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 12px;background:#1f2937;color:#fff;}',
-            '.nd-chapter-picker-window>header strong,.nd-chapter-preview-window>header strong{min-width:0;flex:1;overflow-wrap:anywhere;font-size:15px;line-height:1.35;}',
-            '.nd-chapter-picker-window>header button,.nd-chapter-preview-window>header button{width:30px;height:30px;flex:0 0 30px;border:1px solid #6b7280;border-radius:5px;background:#374151;color:#fff;cursor:pointer;font-size:20px;line-height:1;}',
-            '.nd-chapter-picker-controls{padding:12px 14px 8px;background:#fff;border-bottom:1px solid #d1d5db;}',
-            '.nd-chapter-picker-controls label{display:block;margin-bottom:5px;font-size:12px;font-weight:700;color:#374151;}',
-            '.nd-chapter-picker-controls input{width:100%;height:36px;border:1px solid #6b7280;border-radius:5px;background:#fff;color:#111827;padding:6px 9px;font-size:14px;}',
-            '.nd-chapter-range-status{min-height:22px;margin-top:7px;padding:5px 7px;border-left:4px solid #2563eb;background:#eff6ff;color:#1e3a8a;font-size:12px;line-height:1.4;}',
-            '.nd-chapter-range-status[data-tone="success"]{border-color:#15803d;background:#f0fdf4;color:#14532d;}',
-            '.nd-chapter-range-status[data-tone="warning"]{border-color:#d97706;background:#fffbeb;color:#78350f;}',
-            '.nd-chapter-range-status[data-tone="error"]{border-color:#dc2626;background:#fef2f2;color:#7f1d1d;}',
-            '.nd-chapter-legend{display:flex;gap:16px;padding:7px 14px;background:#f3f4f6;border-bottom:1px solid #d1d5db;color:#4b5563;font-size:12px;}',
-            '.nd-chapter-legend span:before{content:"";display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px;vertical-align:-1px;}',
-            '.nd-chapter-legend .is-normal:before{background:#16a34a;}',
-            '.nd-chapter-legend .is-vip:before{background:#dc2626;}',
-            '.nd-chapter-card-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:6px;min-height:120px;overflow:auto;padding:10px 12px;align-content:start;}',
-            '.nd-chapter-card{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:stretch;min-height:48px;padding:0;border:1px solid #d1d5db;border-left:5px solid #16a34a;border-radius:6px;background:#fff;color:#1f2937;text-align:left;cursor:pointer;overflow:hidden;}',
-            '.nd-chapter-card.is-vip{border-left-color:#dc2626;background:#fff7f7;}',
-            '.nd-chapter-card:hover{border-color:#2563eb;}',
-            '.nd-chapter-card.is-in-range{box-shadow:inset 0 0 0 2px #16a34a;}',
-            '.nd-chapter-card.is-vip.is-in-range{box-shadow:inset 0 0 0 2px #dc2626;}',
-            '.nd-chapter-card.is-preview-selected{outline:3px solid #2563eb;outline-offset:-3px;}',
-            '.nd-chapter-number{display:flex;align-items:center;justify-content:center;background:#e5e7eb;color:#111827;font-weight:700;font-size:12px;}',
-            '.nd-chapter-card.is-vip .nd-chapter-number{background:#fee2e2;color:#991b1b;}',
-            '.nd-chapter-title{display:flex;align-items:center;min-width:0;padding:7px 9px;overflow-wrap:anywhere;font-size:12px;line-height:1.35;}',
-            '.nd-chapter-picker-window>footer{display:flex;justify-content:flex-end;gap:8px;padding:9px 12px;border-top:1px solid #d1d5db;background:#fff;}',
-            '.nd-chapter-picker-window>footer button{min-height:34px;border:1px solid #4b5563;border-radius:5px;background:#fff;color:#111827;padding:6px 12px;cursor:pointer;font-weight:700;}',
-            '.nd-chapter-picker-window>footer [data-action="preview-chapter"]{border-color:#1d4ed8;background:#eff6ff;color:#1e3a8a;}',
-            '.nd-chapter-picker-window>footer [data-action="apply-picker"]{border-color:#166534;background:#166534;color:#fff;}',
-            '.nd-chapter-preview-modal{z-index:1000012;}',
-            '.nd-chapter-preview-window{width:min(860px,calc(100vw - 24px));}',
-            '.nd-chapter-preview-state{padding:7px 12px;border-bottom:1px solid #d1d5db;background:#eff6ff;color:#1e3a8a;font-size:12px;}',
-            '.nd-chapter-preview-state[data-tone="success"]{background:#f0fdf4;color:#14532d;}',
-            '.nd-chapter-preview-state[data-tone="error"]{background:#fef2f2;color:#7f1d1d;}',
-            '.nd-chapter-preview-window pre{min-height:180px;margin:0;overflow:auto;padding:16px;background:#fff;color:#111827;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 Arial,sans-serif;}',
-            '.nd-chapter-preview-window>footer{display:flex;justify-content:flex-end;padding:9px 12px;border-top:1px solid #d1d5db;background:#f9fafb;}',
-            '.nd-chapter-preview-window>footer button{min-width:112px;min-height:34px;border:1px solid #1d4ed8;border-radius:5px;background:#1d4ed8;color:#fff;padding:6px 12px;cursor:pointer;font-weight:700;}',
-            '.nd-chapter-preview-window>footer button:hover:not(:disabled){background:#1e40af;}',
-            '.nd-chapter-preview-window>footer button:disabled{border-color:#9ca3af;background:#e5e7eb;color:#6b7280;cursor:not-allowed;}',
+            '@media(max-width:640px){.novel-downloader-v3{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);}.novel-downloader-v3 .nd-main-foot{padding:10px 14px;}.nd-chapter-picker-controls,.nd-chapter-legend,.nd-chapter-card-list{padding-left:14px;padding-right:14px;}}',
         ].join('');
         ensureNovelDownloaderUIStyle('novel-downloader-style', style).className = 'novel-downloader-style';
 
         const chapterMarkerStyle = [
             '[novel-downloader-chapter]:before{content:attr(order)"-"!important;}',
-            '[novel-downloader-chapter]:before{color:blue!important;}',
-            '[novel-downloader-chapter="vip"]:before{color:red!important;}',
+            '[novel-downloader-chapter]:before{color:#4b5a94!important;}',
+            '[novel-downloader-chapter="vip"]:before{color:#8a5200!important;}',
         ].join('');
         $('<style class="novel-downloader-style novel-downloader-style-chapter-base">').text(chapterMarkerStyle).appendTo('head');
 
         container.find('label:has([name="rememberDownloadDir"])').hide();
 
         // rule
-        container.find('[name="info"]>[name="rule"]').html(`<a href="${window.location.origin}" target="_blank">${Storage.rule.siteName}</a>`);
+        container.find('[name="rule"]').html(`<a href="${window.location.origin}" target="_blank">${Storage.rule.siteName}</a>`);
 
         const loadBookInfo = async () => {
             let infoPage = await getFromRule(Storage.rule.infoPage, { attr: 'href' }, [], null);
@@ -16321,7 +16272,7 @@ function decryptDES(encrypted, key, iv) {
             let loadedChapters = [];
             let loadedVipChapters = [];
             if (Storage.mode === 1) {
-                container.find('[name="info"]>[name="mode"]').text(ndText('Chế độ mục lục'));
+                container.find('[name="mode"]').text(ndText('Chế độ mục lục'));
                 $('.novel-downloader-style-chapter').remove();
                 const styleChapter = '[novel-downloader-chapter]:before{display:none;}';
                 $('<style class="novel-downloader-style-chapter">').text(styleChapter).attr('media', 'max-width: 1px').appendTo('head');
@@ -16351,7 +16302,7 @@ function decryptDES(encrypted, key, iv) {
                 loadedVipChapters = [].concat(loadedVipChapters || []);
                 if (typeof Storage.rule.volume === 'function' && Storage.rule.volume.length > 1) loadedChapters = await Storage.rule.volume(document, loadedChapters);
             } else if (Storage.mode === 2) {
-                container.find('[name="info"]>[name="mode"]').text(ndText('Chế độ chương'));
+                container.find('[name="mode"]').text(ndText('Chế độ chương'));
                 loadedChapters = [window.location.href];
             }
             if (typeof Storage.rule.getChapters === 'function') loadedChapters = await Storage.rule.getChapters(document);
@@ -16500,8 +16451,8 @@ function decryptDES(encrypted, key, iv) {
             chapters = mergeResumeChapters(pendingResumeData.chapters, chapters);
             vipChapters = Array.isArray(pendingResumeData.vipChapters) ? pendingResumeData.vipChapters.slice() : vipChapters;
             chaptersDownloaded.splice(0, chaptersDownloaded.length, ...chapters.filter(chapter => chapter.contentRaw || chapter.content));
-            container.find('[name="limit"]>[name="range"]').val('');
-            container.find('[name="limit"]>[name="batch"]').val('');
+            container.find('[name="limit"] [name="range"]').val('');
+            container.find('[name="limit"] [name="batch"]').val('');
             for (const name of ['title', 'writer', 'intro', 'cover']) {
                 container.find(`[name="info"] [name="${name}"]`).first().val(Storage.book[name] || '');
             }
@@ -17073,44 +17024,32 @@ function decryptDES(encrypted, key, iv) {
 
     async function showCustomConfirm(message, buttons, options = {}) {
         const uiRoot = getNovelDownloaderUIRoot(true) || document.body;
-        // Tạo style nếu chưa có
-        if (!uiRoot.querySelector('#nd-custom-confirm-style')) {
-            const style = document.createElement('style');
-            style.id = 'nd-custom-confirm-style';
-            style.textContent = `
-                :host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:Arial,sans-serif;}
-                *,*:before,*:after{box-sizing:border-box;}
-                .nd-confirm-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000000; display: flex; align-items: center; justify-content: center; pointer-events:auto; }
-                .nd-confirm-box { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); text-align: center; max-width: 400px; font-family: sans-serif; }
-                .nd-confirm-message { margin-bottom: 20px; font-size: 16px; color: #333; white-space: pre-line; }
-                .nd-confirm-buttons button { border: none; padding: 10px 18px; margin: 0 8px; border-radius: 5px; cursor: pointer; font-size: 14px; font-weight: bold; }
-                .nd-confirm-buttons button.primary { background-color: #e74c3c; color: white; }
-                .nd-confirm-buttons button.secondary { background-color: #3498db; color: white; }
-                .nd-confirm-buttons button.safe { background-color: #15803d; color: white; }
-                .nd-confirm-buttons button.default { background-color: #bdc3c7; color: #2c3e50; }
-            `;
-            uiRoot.appendChild(style);
-        }
+        ensureNovelDownloaderUITheme(uiRoot);
 
         return new Promise(resolve => {
             const overlay = document.createElement('div');
-            overlay.className = 'nd-confirm-overlay';
+            overlay.className = 'nd-modal is-prompt is-visible';
 
-            const box = document.createElement('div');
-            box.className = 'nd-confirm-box';
+            const box = document.createElement('section');
+            box.className = 'nd-window is-small';
+            box.setAttribute('role', 'dialog');
+            box.setAttribute('aria-modal', 'true');
 
             const msg = document.createElement('div');
-            msg.className = 'nd-confirm-message';
+            msg.className = 'nd-window-body';
+            msg.style.whiteSpace = 'pre-line';
+            msg.style.fontSize = '14px';
             msg.textContent = message;
 
-            const btnContainer = document.createElement('div');
-            btnContainer.className = 'nd-confirm-buttons';
+            const btnContainer = document.createElement('footer');
+            btnContainer.className = 'nd-window-foot';
 
-            const buttonClasses = options.buttonClasses || ['primary', 'secondary', 'default'];
+            const buttonClasses = options.buttonClasses || ['danger', 'primary', ''];
             buttons.forEach((btnText, index) => {
                 const btn = document.createElement('button');
                 btn.textContent = ndText(btnText);
-                btn.className = buttonClasses[index] || 'default';
+                btn.type = 'button';
+                btn.className = buttonClasses[index] || '';
                 btn.onclick = () => {
                     overlay.remove();
                     resolve(btnText.toLowerCase());
