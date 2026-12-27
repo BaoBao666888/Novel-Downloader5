@@ -8,14 +8,6 @@
       "en": "Feedback",
       "zh": "反馈"
     },
-    "HD": {
-      "en": "Guide",
-      "zh": "帮助"
-    },
-    "DS hỗ trợ": {
-      "en": "Sites",
-      "zh": "支持网站"
-    },
     "Tên sách:": {
       "en": "Title:",
       "zh": "书名："
@@ -43,10 +35,6 @@
     "Yêu cầu rule": {
       "en": "Request a rule",
       "zh": "申请规则"
-    },
-    "Nhiều cài đặt hơn:": {
-      "en": "More settings:",
-      "zh": "更多设置："
     },
     "Hiển thị": {
       "en": "Show",
@@ -811,6 +799,38 @@
     "Download Novel": {
       "en": "Download Novel",
       "zh": "下载小说"
+    },
+    "Web hỗ trợ": {
+      "en": "Supported sites",
+      "zh": "支持的网站"
+    },
+    "Thông tin truyện": {
+      "en": "Book details",
+      "zh": "书籍信息"
+    },
+    "Chương tải": {
+      "en": "Chapters",
+      "zh": "下载章节"
+    },
+    "Nơi lưu file": {
+      "en": "Save location",
+      "zh": "保存位置"
+    },
+    "Giao diện và file xuất": {
+      "en": "Interface and output",
+      "zh": "界面和导出"
+    },
+    "Tốc độ và thử lại": {
+      "en": "Speed and retries",
+      "zh": "速度和重试"
+    },
+    "Quy tắc lấy truyện": {
+      "en": "Extraction rules",
+      "zh": "抓取规则"
+    },
+    "Cài đặt nâng cao": {
+      "en": "Advanced settings",
+      "zh": "高级设置"
     }
   },
   "Yêu cầu rule": {
@@ -2271,6 +2291,10 @@
     "[ND] {0} chưa được tải đúng cách.": {
       "en": "[ND] {0} did not load correctly.",
       "zh": "[ND] {0} 未正确加载。"
+    },
+    "[ND] nd-ui-theme.js chưa được tải đúng cách.": {
+      "en": "[ND] nd-ui-theme.js did not load correctly.",
+      "zh": "[ND] nd-ui-theme.js 未正确加载。"
     }
   },
   "Rule theo website": {

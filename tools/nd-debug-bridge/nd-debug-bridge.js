@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-debug-bridge
-// @version     1.3.1
+// @version     1.3.2
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -10,7 +10,7 @@
 
     if (window.NDDebugBridge && window.NDDebugBridge.__installed) return;
 
-    const VERSION = '1.3.1';
+    const VERSION = '1.3.2';
     const UI_HOST_ID = 'novel-downloader-shadow-host';
     const PANEL_ID = 'ndDebugBridgePanel';
     const APPROVAL_MODAL_ID = 'ndDebugBridgeCodeApproval';
@@ -446,17 +446,18 @@
             if (!modal) {
                 modal = document.createElement('div');
                 modal.id = APPROVAL_MODAL_ID;
+                modal.className = 'nd-modal is-prompt';
                 modal.innerHTML = [
-                    '<section class="nd-debug-approval-window" role="dialog" aria-modal="true">',
-                    '  <header data-role="approval-title">Yêu cầu chạy code Debug Bridge</header>',
-                    '  <div class="nd-debug-approval-body">',
-                    '    <div class="nd-debug-approval-warning" data-role="approval-warning"></div>',
+                    '<section class="nd-window" role="dialog" aria-modal="true">',
+                    '  <header class="nd-window-head"><h2 class="nd-window-title" data-role="approval-title">Yêu cầu chạy code Debug Bridge</h2></header>',
+                    '  <div class="nd-window-body is-stack">',
+                    '    <div class="nd-note" data-tone="error" data-role="approval-warning"></div>',
                     '    <div class="nd-debug-approval-meta"><b>Trang:</b> <span data-role="approval-host"></span><br><b>Lệnh:</b> <span data-role="approval-command"></span></div>',
                     '    <pre data-role="approval-code"></pre>',
                     '  </div>',
-                    '  <footer>',
+                    '  <footer class="nd-window-foot">',
                     '    <button type="button" data-action="deny">Từ chối</button>',
-                    '    <button type="button" class="session" data-action="trust-session">Tin tưởng trang này trong session</button>',
+                    '    <button type="button" data-action="trust-session">Tin tưởng trang này trong session</button>',
                     '    <button type="button" class="primary" data-action="allow-once">Cho phép lần này</button>',
                     '  </footer>',
                     '</section>'
@@ -767,6 +768,7 @@
     }
 
     function ensureStyle(root) {
+        window.NDUITheme?.ensure(root);
         let style = root.querySelector(`#${STYLE_ID}`);
         if (!style) {
             style = document.createElement('style');
@@ -774,48 +776,15 @@
             root.appendChild(style);
         }
         style.textContent = [
-            ':host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:Arial,sans-serif;}',
-            '*,*:before,*:after{box-sizing:border-box;}',
-            `#${PANEL_ID}{position:fixed;inset:0;z-index:1000006;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.56);pointer-events:auto;color:#111827;font-family:Arial,sans-serif;}`,
-            `#${PANEL_ID}.is-visible{display:flex;}`,
-            `#${PANEL_ID} .nd-debug-window{width:min(620px,calc(100vw - 28px));background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 22px 60px rgba(15,23,42,.34);overflow:hidden;}`,
-            `#${PANEL_ID} .nd-debug-header{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(135deg,#111827,#1d4ed8 58%,#7c2d12);color:#fff;}`,
-            `#${PANEL_ID} .nd-debug-title{font-size:15px;font-weight:700;}`,
-            `#${PANEL_ID} .nd-debug-spacer{flex:1 1 auto;}`,
-            `#${PANEL_ID} .nd-debug-close{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:6px;padding:4px 8px;cursor:pointer;}`,
-            `#${PANEL_ID} .nd-debug-body{display:grid;gap:11px;padding:14px;}`,
-            `#${PANEL_ID} label{display:grid;gap:4px;font-size:12px;color:#475569;font-weight:700;}`,
-            `#${PANEL_ID} input{width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:7px 8px;font:13px Consolas,Menlo,monospace;color:#0f172a;background:#fff;}`,
-            `#${PANEL_ID} .nd-debug-toggle{grid-template-columns:18px minmax(0,1fr);align-items:start;column-gap:8px;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;}`,
-            `#${PANEL_ID} .nd-debug-toggle input{width:16px;height:16px;margin:1px 0 0;padding:0;accent-color:#2563eb;}`,
-            `#${PANEL_ID} .nd-debug-toggle span{color:#0f172a;font-size:12px;line-height:1.35;}`,
-            `#${PANEL_ID} .nd-debug-toggle small{grid-column:2;color:#64748b;font-size:11px;font-weight:400;line-height:1.4;}`,
-            `#${PANEL_ID} .nd-debug-toggle.is-danger{border-color:#fecaca;background:#fff7f7;}`,
-            `#${PANEL_ID} .nd-debug-toggle.is-danger span{color:#991b1b;}`,
-            `#${PANEL_ID} .nd-debug-status{padding:10px 11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:13px;}`,
-            `#${PANEL_ID} .nd-debug-status strong{display:inline-block;min-width:82px;}`,
-            `#${PANEL_ID} .nd-debug-status[data-state="connected"]{border-color:#86efac;background:#f0fdf4;color:#14532d;}`,
-            `#${PANEL_ID} .nd-debug-status[data-state="connecting"]{border-color:#fde68a;background:#fffbeb;color:#92400e;}`,
-            `#${PANEL_ID} .nd-debug-status[data-state="error"]{border-color:#fecaca;background:#fff1f2;color:#991b1b;}`,
+            `#${PANEL_ID} .nd-window{max-width:620px;}`,
+            `#${PANEL_ID} .nd-debug-toggle{display:grid;grid-template-columns:16px minmax(0,1fr);gap:2px 10px;cursor:pointer;}`,
+            `#${PANEL_ID} .nd-debug-toggle input{margin-top:2px;}`,
+            `#${PANEL_ID} .nd-debug-toggle span{font-weight:600;}`,
+            `#${PANEL_ID} .nd-debug-toggle small{grid-column:2;}`,
+            `#${PANEL_ID} .nd-debug-toggle.is-danger span{color:var(--nd-ui-danger);}`,
             `#${PANEL_ID} .nd-debug-actions{display:flex;flex-wrap:wrap;gap:8px;}`,
-            `#${PANEL_ID} button{border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;padding:7px 10px;cursor:pointer;font-size:12px;font-weight:700;}`,
-            `#${PANEL_ID} button:hover{background:#eff6ff;border-color:#93c5fd;}`,
-            `#${PANEL_ID} button[data-action="connect"]{background:#ecfdf5;border-color:#86efac;color:#166534;}`,
-            `#${PANEL_ID} button[data-action="disconnect"]{background:#fff1f2;border-color:#fecaca;color:#991b1b;}`,
-            `#${PANEL_ID} .nd-debug-note{font-size:12px;line-height:1.45;color:#64748b;}`,
-            `#${APPROVAL_MODAL_ID}{position:fixed;inset:0;z-index:1000015;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.64);pointer-events:auto;color:#111827;font-family:Arial,sans-serif;}`,
-            `#${APPROVAL_MODAL_ID}.is-visible{display:flex;}`,
-            `#${APPROVAL_MODAL_ID} .nd-debug-approval-window{width:min(680px,calc(100vw - 24px));max-height:calc(100vh - 24px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #fca5a5;border-radius:8px;background:#f8fafc;box-shadow:0 24px 70px rgba(15,23,42,.45);}`,
-            `#${APPROVAL_MODAL_ID} header{padding:12px 14px;background:#991b1b;color:#fff;font-size:15px;font-weight:800;line-height:1.35;}`,
-            `#${APPROVAL_MODAL_ID} .nd-debug-approval-body{display:grid;gap:10px;overflow:auto;padding:14px;}`,
-            `#${APPROVAL_MODAL_ID} .nd-debug-approval-warning{padding:9px 10px;border-left:4px solid #dc2626;background:#fef2f2;color:#7f1d1d;font-size:12px;line-height:1.5;}`,
-            `#${APPROVAL_MODAL_ID} .nd-debug-approval-meta{color:#334155;font-size:12px;line-height:1.55;word-break:break-word;}`,
-            `#${APPROVAL_MODAL_ID} pre{max-height:260px;margin:0;overflow:auto;border:1px solid #cbd5e1;border-radius:6px;background:#0f172a;color:#e2e8f0;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 Consolas,Menlo,monospace;}`,
-            `#${APPROVAL_MODAL_ID} footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid #cbd5e1;background:#fff;}`,
-            `#${APPROVAL_MODAL_ID} button{min-height:34px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;padding:7px 11px;cursor:pointer;font-size:12px;font-weight:800;}`,
-            `#${APPROVAL_MODAL_ID} button:hover{background:#f1f5f9;}`,
-            `#${APPROVAL_MODAL_ID} button.session{border-color:#d97706;background:#fffbeb;color:#92400e;}`,
-            `#${APPROVAL_MODAL_ID} button.primary{border-color:#166534;background:#166534;color:#fff;}`
+            `#${APPROVAL_MODAL_ID} .nd-debug-approval-meta{overflow-wrap:anywhere;}`,
+            `#${APPROVAL_MODAL_ID} pre{max-height:260px;margin:0;padding:12px;border-radius:var(--nd-ui-radius);background:var(--nd-ui-bg-soft);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--nd-ui-mono);}`
         ].join('\n');
     }
 
@@ -826,6 +795,7 @@
         const statusNode = panel.querySelector('[data-role="status"]');
         if (statusNode) {
             statusNode.dataset.state = status.state;
+            statusNode.dataset.tone = { connected: 'success', connecting: 'warning', error: 'error' }[status.state] || 'info';
             statusNode.innerHTML = `<strong>${escapeHtml(t(status.message))}</strong>`;
         }
         const urlInput = panel.querySelector('[name="ws-url"]');
@@ -867,29 +837,29 @@
         if (!panel) {
             panel = document.createElement('div');
             panel.id = PANEL_ID;
+            panel.className = 'nd-modal';
             panel.innerHTML = [
-                '<div class="nd-debug-window" role="dialog" aria-modal="true">',
-                '  <div class="nd-debug-header">',
-                '    <span class="nd-debug-title">Debug Bridge</span>',
-                '    <span class="nd-debug-spacer"></span>',
-                '    <button type="button" class="nd-debug-close" data-action="close">Đóng</button>',
-                '  </div>',
-                '  <div class="nd-debug-body">',
-                '    <div class="nd-debug-status" data-role="status"></div>',
-                '    <label>WebSocket URL<input name="ws-url" autocomplete="off"></label>',
-                '    <label>Token<input name="token" autocomplete="off"></label>',
-                '    <label class="nd-debug-toggle"><input type="checkbox" name="auto-connect"><span>Luôn tự kết nối server debug</span><small>Tự nạp bridge và thử kết nối lại khi mở hoặc reload trang. Tắt tùy chọn này để chỉ kết nối thủ công.</small></label>',
-                '    <label class="nd-debug-toggle is-danger"><input type="checkbox" name="trust-remote-code"><span>Tin tưởng tất cả code JS chạy qua bridge</span><small>Bỏ bước xác nhận cho eval JS và inject rule. Chỉ bật khi server local và token hoàn toàn do bạn kiểm soát.</small></label>',
+                '<section class="nd-window" role="dialog" aria-modal="true" aria-label="Debug Bridge">',
+                '  <header class="nd-window-head">',
+                '    <h2 class="nd-window-title">Debug Bridge</h2>',
+                '    <button type="button" class="nd-debug-close nd-close" data-action="close" aria-label="Đóng">×</button>',
+                '  </header>',
+                '  <div class="nd-window-body is-stack">',
+                '    <div class="nd-debug-status nd-note" data-role="status"></div>',
+                '    <label class="nd-field">WebSocket URL<input name="ws-url" autocomplete="off"></label>',
+                '    <label class="nd-field">Token<input name="token" autocomplete="off"></label>',
+                '    <label class="nd-debug-toggle"><input type="checkbox" name="auto-connect"><span>Luôn tự kết nối server debug</span><small class="nd-muted">Tự nạp bridge và thử kết nối lại khi mở hoặc reload trang. Tắt tùy chọn này để chỉ kết nối thủ công.</small></label>',
+                '    <label class="nd-debug-toggle is-danger"><input type="checkbox" name="trust-remote-code"><span>Tin tưởng tất cả code JS chạy qua bridge</span><small class="nd-muted">Bỏ bước xác nhận cho eval JS và inject rule. Chỉ bật khi server local và token hoàn toàn do bạn kiểm soát.</small></label>',
                 '    <div class="nd-debug-actions">',
-                '      <button type="button" data-action="connect">Kết nối</button>',
-                '      <button type="button" data-action="disconnect">Ngắt</button>',
+                '      <button type="button" class="primary" data-action="connect">Kết nối</button>',
+                '      <button type="button" class="danger" data-action="disconnect">Ngắt</button>',
                 '      <button type="button" data-action="dashboard">Mở dashboard</button>',
                 '      <button type="button" data-action="copy-token">Copy token</button>',
                 '      <button type="button" data-action="new-token">Token mới</button>',
                 '    </div>',
-                '    <div class="nd-debug-note">Chạy server local bằng <code>node tools/nd-debug-bridge/server.js</code>, mở dashboard rồi dùng cùng token. Command debug sẽ chạy trong môi trường userscript thật của trang hiện tại.</div>',
+                '    <div class="nd-muted">Chạy server local bằng <code>node tools/nd-debug-bridge/server.js</code>, mở dashboard rồi dùng cùng token. Command debug sẽ chạy trong môi trường userscript thật của trang hiện tại.</div>',
                 '  </div>',
-                '</div>'
+                '</section>'
             ].join('');
             panel.addEventListener('change', async (event) => {
                 const input = event.target;

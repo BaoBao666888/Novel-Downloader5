@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-download-manager
-// @version     1.0.11
+// @version     1.0.12
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -41,6 +41,7 @@
     }
 
     function ensureStyle(root) {
+        window.NDUITheme?.ensure(root);
         let style = root.querySelector(`#${STYLE_ID}`);
         if (!style) {
             style = document.createElement('style');
@@ -48,44 +49,30 @@
             root.appendChild(style);
         }
         style.textContent = `
-            :host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:Arial,sans-serif;}
-            *,*:before,*:after{box-sizing:border-box;}
-            #nd-manager-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 9999998; display: flex; align-items: center; justify-content: center; font-family: sans-serif; pointer-events:auto; }
-            #nd-manager-window { background: #f4f4f4; width: 80%; max-width: 900px; height: 80%; max-height: 700px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); display: flex; flex-direction: column; overflow: hidden; }
-            #nd-manager-header { padding: 15px 20px; background: #333; color: white; display: flex; justify-content: space-between; align-items: center; }
-            #nd-manager-header h2 { margin: 0; font-size: 18px; }
-            #nd-manager-close { background: none; border: none; color: white; font-size: 24px; cursor: pointer; opacity: 0.8; }
-            #nd-manager-tabs { display: flex; background: #e0e0e0; padding: 0 10px; }
-            .nd-manager-tab { padding: 12px 18px; cursor: pointer; border-bottom: 3px solid transparent; }
-            .nd-manager-tab.active { border-bottom-color: #3498db; background: #f4f4f4; font-weight: bold; }
-            #nd-manager-content { flex-grow: 1; padding: 20px; overflow-y: auto; color: #333; }
-            .nd-manager-page { display: none; }
-            .nd-manager-page.active { display: block; }
-            .nd-manager-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
-            .nd-manager-item { background: white; padding: 10px; border-radius: 5px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-            .nd-manager-title { font-weight: bold; word-break: break-word; }
-            .nd-manager-meta { font-size: 12px; color: #666; margin-top: 3px; word-break: break-word; }
-            .nd-manager-status { font-size: 12px; color: #888; margin-top: 5px; }
-            .nd-manager-progress { display: flex; align-items: center; gap: 10px; margin-top: 5px; }
-            .nd-manager-progress progress { width: 100%; }
-            .nd-manager-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-            .nd-manager-actions button, .nd-manager-toolbar button { border: 1px solid #cbd5e1; background: #f8fafc; color: #111827; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 12px; }
-            .nd-manager-actions button:hover, .nd-manager-toolbar button:hover { background: #e2e8f0; }
-            .nd-manager-actions button[data-action="cancel-task"] { color: #b91c1c; border-color: #fecaca; background: #fff1f2; }
-            .nd-manager-actions button[data-action="delete-task"] { color: #991b1b; border-color: #fecaca; background: #fff7ed; }
-            .nd-manager-actions button[data-action="retry-task"] { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
-            .nd-manager-actions button[data-action="resume-task"] { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
-            .nd-manager-errors { margin-top: 6px; color: #b91c1c; font-size: 12px; }
-            .nd-manager-settings { display: grid; gap: 12px; max-width: 620px; }
-            .nd-manager-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; background: white; border: 1px solid #e2e8f0; border-radius: 8px; }
-            .nd-manager-setting-main { display: grid; gap: 3px; }
-            .nd-manager-setting-title { font-weight: 700; color: #111827; }
-            .nd-manager-setting-desc { font-size: 12px; color: #64748b; line-height: 1.4; }
-            .nd-manager-switch { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; color: #111827; }
-            .nd-manager-switch input { width: 18px; height: 18px; }
-            .nd-manager-doc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-            .nd-manager-doc-actions button { border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 12px; font-weight: 600; }
-            .nd-manager-doc-actions button:hover { background: #dbeafe; }
+            #nd-manager-overlay{position:fixed;inset:0;z-index:var(--nd-ui-z-manager);display:flex;align-items:center;justify-content:center;padding:14px;background:var(--nd-ui-backdrop);pointer-events:auto;}
+            #nd-manager-window{height:min(720px,100%);}
+            #nd-manager-tabs{flex:none;display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--nd-ui-line);}
+            .nd-manager-tab{min-height:44px;margin-bottom:-1px;padding:0 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--nd-ui-muted);}
+            .nd-manager-tab:hover{background:transparent;color:var(--nd-ui-text);}
+            .nd-manager-tab.active{border-bottom-color:var(--nd-ui-accent);color:var(--nd-ui-accent);}
+            .nd-manager-page{display:none;}
+            .nd-manager-page.active{display:block;}
+            .nd-manager-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;}
+            .nd-manager-toolbar h3{margin:0;}
+            .nd-manager-item{display:grid;gap:8px;}
+            .nd-manager-item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+            .nd-manager-title{min-width:0;font-size:14px;font-weight:700;overflow-wrap:anywhere;}
+            .nd-manager-item-head .nd-tag{flex:none;}
+            .nd-manager-progress{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;font-variant-numeric:tabular-nums;}
+            .nd-manager-actions{display:flex;flex-wrap:wrap;gap:6px;}
+            .nd-manager-errors{color:var(--nd-ui-danger);overflow-wrap:anywhere;}
+            .nd-manager-setting-row{display:flex;align-items:center;justify-content:space-between;gap:16px;}
+            .nd-manager-setting-title{font-weight:700;}
+            .nd-manager-doc-actions{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;}
+            @media(max-width:640px){
+                #nd-manager-overlay{padding:8px;}
+                .nd-manager-setting-row:has(.nd-manager-doc-actions){flex-direction:column;align-items:flex-start;gap:8px;}
+            }
         `;
     }
 
@@ -669,42 +656,44 @@
         const overlay = document.createElement('div');
         overlay.id = OVERLAY_ID;
         overlay.innerHTML = `
-            <div id="nd-manager-window">
-                <div id="nd-manager-header">
-                    <h2>Trình Quản lý Tải xuống</h2>
-                    <button id="nd-manager-close">&times;</button>
-                </div>
+            <section id="nd-manager-window" class="nd-window is-large" role="dialog" aria-modal="true" aria-label="Trình Quản lý Tải xuống">
+                <header class="nd-window-head">
+                    <h2 class="nd-window-title">Trình Quản lý Tải xuống</h2>
+                    <button type="button" id="nd-manager-close" class="nd-close" aria-label="Đóng">&times;</button>
+                </header>
                 <div id="nd-manager-tabs">
-                    <div class="nd-manager-tab active" data-tab="queue">Hàng đợi</div>
-                    <div class="nd-manager-tab" data-tab="history">Lịch sử</div>
-                    <div class="nd-manager-tab" data-tab="settings">Cài đặt</div>
+                    <button type="button" class="nd-manager-tab active" data-tab="queue">Hàng đợi</button>
+                    <button type="button" class="nd-manager-tab" data-tab="history">Lịch sử</button>
+                    <button type="button" class="nd-manager-tab" data-tab="settings">Cài đặt</button>
                 </div>
-                <div id="nd-manager-content">
+                <div id="nd-manager-content" class="nd-window-body">
                     <div class="nd-manager-page active" id="nd-manager-page-queue">
                         <h3>Đang tải & Đang chờ</h3>
-                        <div id="nd-queue-list">Chưa có gì trong hàng đợi.</div>
+                        <div id="nd-queue-list" class="nd-list">Chưa có gì trong hàng đợi.</div>
                     </div>
                     <div class="nd-manager-page" id="nd-manager-page-history">
-                        <h3>Lịch sử Tương tác</h3>
-                        <div id="nd-history-list">Chưa có lịch sử.</div>
+                        <div class="nd-manager-toolbar">
+                            <h3>Lịch sử Tương tác</h3>
+                            <button type="button" data-action="clear-history" hidden>Xóa lịch sử</button>
+                        </div>
+                        <div id="nd-history-list" class="nd-list">Chưa có lịch sử.</div>
                     </div>
                     <div class="nd-manager-page" id="nd-manager-page-settings">
-                        <h3>Cài đặt</h3>
-                        <div class="nd-manager-settings">
+                        <div class="nd-list">
                             <div class="nd-manager-setting-row">
-                                <div class="nd-manager-setting-main">
+                                <div>
                                     <div class="nd-manager-setting-title">Nút nổi Novel Downloader</div>
-                                    <div class="nd-manager-setting-desc">Hiện nút kéo thả trên web để mở nhanh UI tải hoặc Quản lý tải xuống.</div>
+                                    <div class="nd-muted">Hiện nút kéo thả trên web để mở nhanh UI tải hoặc Quản lý tải xuống.</div>
                                 </div>
-                                <label class="nd-manager-switch">
+                                <label class="nd-check">
                                     <input type="checkbox" id="nd-manager-launcher-toggle">
                                     Hiện
                                 </label>
                             </div>
                             <div class="nd-manager-setting-row">
-                                <div class="nd-manager-setting-main">
+                                <div>
                                     <div class="nd-manager-setting-title">Tài liệu trong script</div>
-                                    <div class="nd-manager-setting-desc">Mở hướng dẫn sử dụng hoặc changelog của phiên bản hiện tại.</div>
+                                    <div class="nd-muted">Mở hướng dẫn sử dụng hoặc changelog của phiên bản hiện tại.</div>
                                 </div>
                                 <div class="nd-manager-doc-actions">
                                     <button type="button" data-action="open-guide">Mở Hướng dẫn</button>
@@ -712,27 +701,27 @@
                                 </div>
                             </div>
                             <div class="nd-manager-setting-row">
-                                <div class="nd-manager-setting-main">
+                                <div>
                                     <div class="nd-manager-setting-title">Danh sách web hỗ trợ</div>
-                                    <div class="nd-manager-setting-desc">Tải danh sách rule từ repo và tìm nhanh theo domain hoặc tên rule.</div>
+                                    <div class="nd-muted">Tải danh sách rule từ repo và tìm nhanh theo domain hoặc tên rule.</div>
                                 </div>
                                 <div class="nd-manager-doc-actions">
                                     <button type="button" data-action="open-supported-sites">Mở danh sách</button>
                                 </div>
                             </div>
                             <div class="nd-manager-setting-row">
-                                <div class="nd-manager-setting-main">
+                                <div>
                                     <div class="nd-manager-setting-title">Debug Bridge</div>
-                                    <div class="nd-manager-setting-desc">Kết nối dashboard local để chạy selector, rule và code debug trong môi trường userscript thật.</div>
+                                    <div class="nd-muted">Kết nối dashboard local để chạy selector, rule và code debug trong môi trường userscript thật.</div>
                                 </div>
                                 <div class="nd-manager-doc-actions">
                                     <button type="button" data-action="open-debug-bridge">Mở Debug Bridge</button>
                                 </div>
                             </div>
                             <div class="nd-manager-setting-row">
-                                <div class="nd-manager-setting-main">
+                                <div>
                                     <div class="nd-manager-setting-title">Rule Editor</div>
-                                    <div class="nd-manager-setting-desc">Quản lý rule tùy chỉnh theo từng mục riêng, có tìm kiếm, template, kiểm tra cấu trúc và autosave draft.</div>
+                                    <div class="nd-muted">Quản lý rule tùy chỉnh theo từng mục riêng, có tìm kiếm, template, kiểm tra cấu trúc và autosave draft.</div>
                                 </div>
                                 <div class="nd-manager-doc-actions">
                                     <button type="button" data-action="open-rule-editor">Mở Rule Editor</button>
@@ -741,7 +730,7 @@
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
         `;
         getMainUiApi()?.localizeTemplate?.(overlay);
         uiRoot.appendChild(overlay);
@@ -760,15 +749,15 @@
                 buttons.push(`<button type="button" data-action="copy-errors" data-task-id="${escapeHtml(task.id)}">${t('Copy lỗi')} (${errors.length})</button>`);
             }
             if (location === 'queue' && TaskManager.hasRuntimeAction(task.id, 'cancel')) {
-                buttons.push(`<button type="button" data-action="cancel-task" data-task-id="${escapeHtml(task.id)}">${t('Hủy')}</button>`);
+                buttons.push(`<button type="button" class="danger" data-action="cancel-task" data-task-id="${escapeHtml(task.id)}">${t('Hủy')}</button>`);
             } else if (location === 'queue') {
-                buttons.push(`<button type="button" data-action="delete-task" data-task-id="${escapeHtml(task.id)}">${t('Xóa')}</button>`);
+                buttons.push(`<button type="button" class="danger" data-action="delete-task" data-task-id="${escapeHtml(task.id)}">${t('Xóa')}</button>`);
             }
             if (TaskManager.hasRuntimeAction(task.id, 'retry')) {
                 buttons.push(`<button type="button" data-action="retry-task" data-task-id="${escapeHtml(task.id)}">${t('Retry')}</button>`);
             }
             if (location === 'queue' && !TaskManager.hasRuntimeAction(task.id, 'cancel') && !runtime && task.meta && task.meta.resumeAvailable) {
-                buttons.push(`<button type="button" data-action="resume-task" data-task-id="${escapeHtml(task.id)}">${t('Tiếp tục')}</button>`);
+                buttons.push(`<button type="button" class="primary" data-action="resume-task" data-task-id="${escapeHtml(task.id)}">${t('Tiếp tục')}</button>`);
             }
             return `<div class="nd-manager-actions">${buttons.join('')}</div>`;
         };
@@ -779,19 +768,28 @@
             const statusText = !runtime && task.status === 'downloading'
                 ? 'Chờ tiếp tục'
                 : formatStatus(task.status);
+            const statusTone = {
+                downloading: runtime ? 'info' : 'warning',
+                completed: 'success',
+                completed_with_errors: 'warning',
+                forced_saved: 'warning',
+                failed: 'error'
+            }[task.status] || '';
             const progressText = `${progress.completed} / ${progress.total}${progress.failed ? `, ${t('lỗi')} ${progress.failed}` : ''}`;
             const timeText = location === 'history'
                 ? `${t('Kết thúc:')} ${formatDateTime(task.finishedAt)}`
                 : `${t('Cập nhật:')} ${formatDateTime(task.updatedAt)}`;
             return `
                 <div class="nd-manager-item" data-task-id="${escapeHtml(task.id)}">
-                    <div class="nd-manager-title">${escapeHtml(task.bookTitle)}</div>
-                    <div class="nd-manager-meta">${t('Trang:')} ${escapeHtml(task.domain)}${task.format ? ` - ${escapeHtml(task.format)}` : ''}</div>
+                    <div class="nd-manager-item-head">
+                        <div class="nd-manager-title">${escapeHtml(task.bookTitle)}</div>
+                        <span class="nd-tag" data-tone="${statusTone}">${escapeHtml(t(statusText))}</span>
+                    </div>
                     <div class="nd-manager-progress">
                         <progress value="${progress.completed}" max="${progress.total || 1}"></progress>
                         <span>${escapeHtml(progressText)}</span>
                     </div>
-                    <div class="nd-manager-status">${t('Trạng thái:')} ${escapeHtml(t(statusText))}${timeText ? ` - ${escapeHtml(timeText)}` : ''}</div>
+                    <div class="nd-muted">${t('Trang:')} ${escapeHtml(task.domain)}${task.format ? ` · ${escapeHtml(task.format.toUpperCase())}` : ''} · ${escapeHtml(timeText)}</div>
                     ${errors.length ? `<div class="nd-manager-errors">${t('Lỗi gần nhất:')} ${escapeHtml(errors[errors.length - 1].message || errors[errors.length - 1].url)}</div>` : ''}
                     ${renderActions(task, location, runtime)}
                 </div>
@@ -837,13 +835,11 @@
             }
 
             const historyList = overlay.querySelector('#nd-history-list');
+            overlay.querySelector('[data-action="clear-history"]').hidden = !(state.history && state.history.length);
             if (!state.history || state.history.length === 0) {
                 historyList.innerHTML = t('Chưa có lịch sử.');
             } else {
-                historyList.innerHTML = `
-                    <div class="nd-manager-toolbar"><button type="button" data-action="clear-history">${t('Xóa lịch sử')}</button></div>
-                    ${state.history.map(task => renderTask(task, 'history')).join('')}
-                `;
+                historyList.innerHTML = state.history.map(task => renderTask(task, 'history')).join('');
             }
             syncSettingsUI(overlay);
         };

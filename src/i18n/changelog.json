@@ -1,6 +1,6 @@
 [
   {
-    "version": "3.5.448.29",
+    "version": "3.5.448.30",
     "vi": [
       "Hoàn tất đa ngôn ngữ: thông báo, lỗi, log, Debug Bridge, Hướng dẫn, Changelog và thông tin trong file TXT/ZIP/EPUB đều theo <b>Ngôn ngữ giao diện</b> đã chọn."
     ],
@@ -10,6 +10,12 @@
     "zh": [
       "完善多语言支持：提示、错误、日志、调试桥、使用说明、更新记录以及 TXT/ZIP/EPUB 文件中的标签，均会使用所选的<b>界面语言</b>。"
     ]
+  },
+  {
+    "version": "3.5.448.29",
+    "vi": ["Làm lại giao diện: mọi bảng dùng chung một kiểu nút, ô nhập, màu và chữ. Bảng tải chia theo từng mục, nút tải và tiến độ luôn hiện ở cuối bảng, có lối tắt sang Quản lý tải xuống. Dùng được trên màn hình điện thoại."],
+    "en": ["Redesigned interface: every panel now shares the same buttons, fields, colors and type. The downloader is grouped into sections, keeps progress and download buttons in view, links to the download manager and fits phone screens."],
+    "zh": ["界面全新改版：所有面板统一按钮、输入框、颜色和字体。下载面板按项目分组，进度和下载按钮始终可见，可直接打开下载管理器，并适配手机屏幕。"]
   },
   {
     "version": "3.5.448.28",

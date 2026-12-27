@@ -28,7 +28,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   Greasemonkey (Chủ yếu cho Firefox phiên bản cũ hơn)
     *   [ScriptCat](https://scriptcat.org/) (Đã dùng thử, khá mượt nhưng chưa hỗ trợ :>)
 2.  **Cài đặt script:** Nhấn vào link sau và làm theo hướng dẫn của trình quản lý userscript:
-    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.29)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
+    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.30)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
 
 ## Hướng dẫn sử dụng
 
@@ -41,7 +41,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
 3.  **Kiểm tra thông tin:** Script sẽ cố gắng tự động lấy thông tin truyện (tên, tác giả, bìa, tóm tắt) nếu rule cho trang đó hỗ trợ. Ô `Tóm tắt` là vùng nhiều dòng để bạn xem và chỉnh đúng bố cục xuống dòng. Dùng `Lấy lại info` hoặc `Lấy lại DS chương` khi cần gọi lại rule mà không đóng UI. Nút `Yêu cầu rule` mở form tạo sẵn GitHub issue. Bạn vẫn cần kiểm tra và tự nhấn `Create issue` trên GitHub.
     *   Trên **WikiCV**, script lấy bản convert tiếng Việt. Chủ truyện và đồng quản lý có thể chọn **Bản convert tiếng Việt** hoặc **Raw tiếng Trung**. Nếu có nhiều bộ name, chọn tối đa 3 bộ cho bản convert. Bấm **Lấy lại DS chương** để đổi lựa chọn. Sau khi cập nhật từ bản cũ, hãy tải lại EPUB và mở file mới.
 4.  **Cấu hình (Tùy chọn):** Điều chỉnh các tùy chọn tải xuống như định dạng file, số luồng, thời gian chờ, có tải chương VIP hay không, v.v.
-    *   Trong **Hiển thị → Ngôn ngữ giao diện**, chọn Tiếng Việt, 中文, English hoặc Tự động. Script ưu tiên ngôn ngữ được hỗ trợ đầu tiên của trình duyệt và dùng tiếng Việt nếu không khớp. Lựa chọn này áp dụng cho giao diện, thông báo, log, Debug Bridge, Hướng dẫn, Changelog và nhãn trong file TXT/ZIP/EPUB. Mục này độc lập với chuyển đổi chữ Giản thể/Phồn thể.
+    *   Trong **Cài đặt nâng cao → Ngôn ngữ giao diện**, chọn Tiếng Việt, 中文, English hoặc Tự động. Script ưu tiên ngôn ngữ được hỗ trợ đầu tiên của trình duyệt và dùng tiếng Việt nếu không khớp. Lựa chọn này áp dụng cho giao diện, thông báo, log, Debug Bridge, Hướng dẫn, Changelog và nhãn trong file TXT/ZIP/EPUB. Mục này độc lập với chuyển đổi chữ Giản thể/Phồn thể.
     *   Bỏ chọn **Kèm văn án trong TXT và ZIP** để bỏ phần giới thiệu khỏi TXT và file thông tin trong ZIP. Văn án trong EPUB và ô tóm tắt vẫn được giữ. Script ghi nhớ cả hai lựa chọn.
 5.  **Chọn chương:** Bấm `Chọn chương tải` để mở danh sách chương trong popup. Nhập phạm vi như `1-25, 35, 50`. Dòng trạng thái sẽ báo số chương hợp lệ, còn thẻ chương thường/VIP được phân màu riêng. Bấm một thẻ rồi chọn `Lấy thử chap`, hoặc nhấp đúp thẻ để xem ngay title và nội dung. Nội dung xem thử được làm sạch giống file xuất. Nút `Copy chương` sao chép theo dạng `title\ncontent`.
 6.  **Bắt đầu tải:** Nhấn `Tải xuống - TXT`, `Tải xuống - ZIP` hoặc `Tải xuống - EPUB`. Khi tải EPUB, chọn EPUB 2 để tương thích máy đọc cũ hoặc EPUB 3 cho metadata/nav hiện đại. Cả ba định dạng dùng tên file theo dạng `tên truyện__tác giả`.
@@ -145,7 +145,7 @@ Rule **JJWXC** có thể tải chương public/no-VIP trực tiếp từ web. V�
 
 ## Các trang web được hỗ trợ (Tiêu biểu)
 
-Script hỗ trợ một danh sách lớn các trang web. Trong UI tải chính hoặc tab `Cài đặt` của `Quản lý tải xuống`, bấm `Danh sách hỗ trợ` để tải danh sách public từ `src/rules/supported-sites.json` trên repo và tìm theo domain hoặc tên rule. Một số trang tiêu biểu đã được thêm/cập nhật rule bao gồm:
+Script hỗ trợ một danh sách lớn các trang web. Trong UI tải chính hoặc tab `Cài đặt` của `Quản lý tải xuống`, bấm `Web hỗ trợ` để tải danh sách public từ `src/rules/supported-sites.json` trên repo và tìm theo domain hoặc tên rule. Một số trang tiêu biểu đã được thêm/cập nhật rule bao gồm:
 
 *   Fanqie (蕃茄小说)
 *   JJWXC (晋江文学城)
@@ -246,6 +246,7 @@ Rule.special.push({
 *   **src/i18n/**: Toàn bộ chữ của Novel Downloader bằng tiếng Việt, Anh và Trung. Xem [cách sửa hoặc thêm câu](src/i18n/README.md).
 *   **src/rules/special\\*** và **src/rules/template\\***: Rule gốc đã tách theo file riêng để sửa/thêm từng site dễ hơn.
 *   **auto inject tokenOptions.user.js:** Script phụ tự tạo window.tokenOptions (token JJWXC, API Fanqie) cho novelDownloaderVietSub; [Cài đặt](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/auto%20inject%20tokenOptions.user.js).
+*   **nd-ui-theme.js:** Style chung cho mọi bảng của Novel Downloader: biến màu, cỡ chữ, bo góc, thứ tự lớp (`--nd-ui-*`), nút, ô nhập và khung cửa sổ (`nd-modal`, `nd-window`, `nd-note`, `nd-tag`). Đổi giao diện thì sửa ở đây, UI mới chỉ cần dùng lại các class này.
 *   **nd-console-panel.js:** Panel console trong UI chính, bắt `console.log/info/warn/error/debug`, giữ màu `%c`, hỗ trợ copy/xóa/ẩn.
 *   **nd-download-manager.js:** Module quản lý tải xuống, lưu queue/lịch sử bằng GM storage và cung cấp action copy lỗi, clear history, hủy/retry runtime.
 *   **nd-file-save.js:** Module lưu file/thư mục, xử lý File System Access API, IndexedDB handle và fallback `saveAs`.
@@ -287,7 +288,7 @@ Mọi đóng góp để cải thiện script (sửa lỗi, thêm rule mới, t�
 
 ## Phản hồi & Báo lỗi
 
-Nếu bạn gặp lỗi hoặc cần thêm/sửa rule, có thể bấm `Yêu cầu rule` cạnh `Lấy lại info` trong UI để điền form và mở sẵn trang tạo issue. Hãy kiểm tra nội dung, bổ sung ảnh nếu cần rồi tự nhấn **Create issue**. Bạn cũng có thể mở trực tiếp trang GitHub của dự án:
+Nếu bạn gặp lỗi hoặc cần thêm/sửa rule, có thể bấm `Yêu cầu rule` ở đầu bảng tải để điền form và mở sẵn trang tạo issue. Hãy kiểm tra nội dung, bổ sung ảnh nếu cần rồi tự nhấn **Create issue**. Bạn cũng có thể mở trực tiếp trang GitHub của dự án:
 [https://github.com/BaoBao666888/Novel-Downloader5/issues](https://github.com/BaoBao666888/Novel-Downloader5/issues)
 
 Khi báo lỗi, vui lòng cung cấp các thông tin sau:
