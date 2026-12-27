@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.27
+// @version     3.5.448.28
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -212,7 +212,7 @@ function decryptDES(encrypted, key, iv) {
     // ============================================================================
 
     function getNovelDownloaderScriptVersion() {
-        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.27';
+        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.28';
     }
 
     function docList(items) {
@@ -225,14 +225,14 @@ function decryptDES(encrypted, key, iv) {
             'Check the book details, select chapters (for example 1-25, 35, 50), and double-click a chapter to preview it. Batch URLs override the range.',
             'Under Show, change the interface language or turn off the synopsis for TXT and ZIP. Text conversion is separate. EPUB keeps the synopsis.',
             'Choose TXT, ZIP or EPUB to download. In the download manager, resume unfinished books, view history or change the floating button settings.',
-            'Use Request a rule to draft a GitHub issue. Remove private data before submitting it.'
+            'Use Request this site or Report a rule problem to draft a GitHub issue. The button shown depends on whether the site has a rule. Remove private data before submitting it.'
         ]);
         if (uiLanguage === 'zh') return docList([
             '通过悬浮按钮、脚本菜单或双击页面左边缘打开下载面板。',
             '检查书籍信息，选择章节（例如 1-25, 35, 50），双击章节可预览。批量下载的网址优先于章节范围。',
             '展开更多设置可切换界面语言，或取消在 TXT 和 ZIP 中包含简介。文字转换单独设置。EPUB 保留简介。',
             '选择 TXT、ZIP 或 EPUB 开始下载。在下载管理器中可继续未完成的任务、查看历史或设置悬浮按钮。',
-            '使用“申请规则”填写 GitHub 问题草稿，提交前请移除隐私信息。'
+            '使用“申请支持此站”或“反馈规则问题”填写 GitHub 问题草稿，按钮会根据网站是否已有规则显示。提交前请移除隐私信息。'
         ]);
         return [
             '<h3>Luồng thao tác cơ bản</h3>',
@@ -242,7 +242,7 @@ function decryptDES(encrypted, key, iv) {
                 'Chọn <b>Tải xuống - TXT</b>, <b>Tải xuống - ZIP</b> hoặc <b>Tải xuống - EPUB</b> để bắt đầu tải. Khi chọn EPUB, script sẽ hỏi dùng EPUB 2 hay EPUB 3.',
                 'Nếu một tab khác đang tải trong cùng phiên trình duyệt, script sẽ đề nghị thêm truyện mới vào hàng chờ để giảm nguy cơ website giới hạn truy cập; vẫn có thể chọn tải song song.',
                 'Dùng <b>Lấy lại info</b> hoặc <b>Lấy lại DS chương</b> để gọi lại rule và cập nhật dữ liệu ngay trong UI.',
-                'Dùng <b>Yêu cầu rule</b> để điền thông tin website/lỗi rồi mở sẵn GitHub issue. Kiểm tra nội dung và tự nhấn <b>Create issue</b> trên GitHub.',
+                'Nút <b>Yêu cầu thêm web</b> hiện khi website chưa có rule, nút <b>Báo lỗi rule</b> hiện khi website đã có rule. Script tự điền link, thông tin trang và log vào GitHub issue. Kiểm tra nội dung rồi tự nhấn <b>Create issue</b>.',
                 'Bấm <b>Chọn chương tải</b> để mở danh sách chương. Nhập phạm vi như <code>1-25, 35, 50</code>; trạng thái bên dưới sẽ báo số chương hợp lệ được chọn.',
                 'Trong danh sách, chương thường và VIP có màu riêng. Bấm một thẻ rồi chọn <b>Lấy thử chap</b>, hoặc nhấp đúp thẻ để xem ngay title/nội dung và copy nguyên chương.',
                 '<b>Tải xuống hàng loạt</b> vẫn dùng khi muốn dán danh sách URL riêng và được ưu tiên hơn phạm vi đã chọn.',
@@ -291,7 +291,7 @@ function decryptDES(encrypted, key, iv) {
             '<h3>Khi gặp lỗi</h3>',
             docList([
                 'Mở Quản lý tải xuống để copy summary/lỗi, đồng thời mở bảng Console để xem log chi tiết.',
-                'Với lỗi web đổi HTML, thử <b>Lấy lại info</b>/<b>Lấy lại DS chương</b>, lấy thử một chương rồi gửi log bằng <b>Yêu cầu rule</b>.',
+                'Với lỗi web đổi HTML, thử <b>Lấy lại info</b>/<b>Lấy lại DS chương</b>, lấy thử một chương rồi bấm <b>Báo lỗi rule</b> để gửi kèm log.',
                 'JJWXC nhận token app qua <code>window.tokenOptions.Jjwxc</code>. Nếu tài khoản cần thêm key, dùng <code>Jjwxc: { token: "...", user_key: "..." }</code>; <code>user_key</code> có thể để trống và cấu hình chuỗi token cũ vẫn dùng được.',
                 'Shuqi nhận trang <code>/book/ID</code>, <code>/chapter?bid=ID</code> và <code>/reader?bid=ID&amp;cid=ID</code>. Chương VIP cần quyền đọc trên tài khoản hiện tại; sau khi đăng nhập/mở chương, lấy lại danh sách trước khi tải.',
                 'Với web chặn request, thử tăng delay giữa chương hoặc tải qua chế độ thủ công nếu rule hỗ trợ.'
@@ -301,6 +301,11 @@ function decryptDES(encrypted, key, iv) {
 
     function getNovelDownloaderChangelogHtml() {
         const changes = {
+            vi: 'Nút yêu cầu rule tự nhận diện website đã có rule hay chưa, tách riêng thêm web mới và báo lỗi rule, tự điền link, thông tin trang và log.',
+            en: 'The rule request button now detects whether a site has a rule, separates new sites from rule problems, and fills in links, page details and logs.',
+            zh: '规则申请按钮现可识别网站是否已有规则，区分新增网站与反馈问题，并自动填写链接、页面信息和日志。'
+        };
+        const epubChanges = {
             vi: 'Sửa liên kết chương trong mục lục EPUB 2 và 3 (#45). Hãy tải lại EPUB để dùng mục lục mới.',
             en: 'Fixed chapter links in EPUB 2 and 3 tables of contents (#45). Download the EPUB again to get the corrected links.',
             zh: '修复 EPUB 2 和 3 目录中的章节链接 (#45)。请重新下载 EPUB 文件。'
@@ -316,11 +321,12 @@ function decryptDES(encrypted, key, iv) {
             zh: '修复 xsw.tw 目录页为空的问题 (#43)。更多设置中可选择界面语言和 TXT/ZIP 是否包含简介。'
         };
         const latest = `<h3>v${ndEscapeHtml(getNovelDownloaderScriptVersion())}</h3>${docList([changes[uiLanguage]])}`;
+        const epubVersion = `<h3>v3.5.448.27</h3>${docList([epubChanges[uiLanguage]])}`;
         const wikiVersion = `<h3>v3.5.448.26</h3>${docList([wikiChanges[uiLanguage]])}`;
         const lastVersion = `<h3>v3.5.448.25</h3>${docList([previous[uiLanguage]])}`;
-        if (uiLanguage !== 'vi') return latest + wikiVersion + lastVersion;
+        if (uiLanguage !== 'vi') return latest + epubVersion + wikiVersion + lastVersion;
         return [
-            latest, wikiVersion, lastVersion,
+            latest, epubVersion, wikiVersion, lastVersion,
             '<h3>v3.5.448.21</h3>',
             docList([
                 'Sửa tải truyện trên <b>52书库</b> và thêm tên miền <b>256wx.org</b> cho <b>256文学</b>. Cập nhật thông tin truyện, mục lục và vùng nội dung theo bố cục hiện tại (<b>#32</b>).',
@@ -593,109 +599,414 @@ function decryptDES(encrypted, key, iv) {
         }
     }
 
+    // ============================================================================
+    // Rule Request Form: site detection, page diagnostics & issue draft
+    // ============================================================================
+
+    const RULE_REQUEST_ISSUES_URL = 'https://github.com/BaoBao666888/Novel-Downloader5/issues';
+    // GitHub rejects longer "new issue" links.
+    const RULE_REQUEST_MAX_URL_LENGTH = 7600;
+    // Vietnamese values go into the issue, ndText(value) goes into the form.
+    const RULE_REQUEST_SYMPTOMS = {
+        catalog: 'Không lấy được danh sách chương',
+        partial: 'Danh sách chương bị thiếu hoặc sai thứ tự',
+        content: 'Không tải được nội dung chương',
+        garbled: 'Nội dung chương bị sai, lỗi font hoặc lẫn rác',
+        title: 'Thiếu hoặc sai tên chương',
+        info: 'Sai tên truyện, tác giả, bìa hoặc tóm tắt',
+        other: 'Lỗi khác'
+    };
+    const RULE_REQUEST_ACCESS = {
+        needLogin: 'Cần đăng nhập',
+        needVip: 'Có chương VIP hoặc trả phí',
+        needVerify: 'Có Cloudflare hoặc captcha'
+    };
+
+    function parseHttpUrl(value) {
+        try {
+            const url = new URL(String(value || '').trim());
+            return /^https?:$/.test(url.protocol) ? url : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function normalizeRuleHost(host) {
+        return String(host || '').toLowerCase().replace(/^(?:www|m|wap|h5|mobile)\.(?=[^.]+\.)/, '');
+    }
+
+    function ruleSourceMentionsHost(rule, host) {
+        const base = normalizeRuleHost(host);
+        if (!base) return false;
+        const source = [].concat(rule.url, rule.chapterUrl, rule.filter)
+            .filter(Boolean).map(String).join('\n').replace(/\\/g, '').toLowerCase();
+        for (let index = source.indexOf(base); index !== -1; index = source.indexOf(base, index + 1)) {
+            const before = source[index - 1] || '';
+            const after = source.slice(index + base.length);
+            if (!/[\w-]/.test(before) && !/^(?:[\w-]|\.[a-z])/.test(after)) return true;
+        }
+        return false;
+    }
+
+    function ruleMatchesUrl(rule, href) {
+        return [].concat(rule.url, rule.chapterUrl).filter(Boolean).some((pattern) => href.match(pattern));
+    }
+
+    /**
+     * Decides whether a book URL already has a rule.
+     * status: matched | custom | domain | outdated | template | none; type: fix | add.
+     */
+    function detectRuleRequestTarget(href, { activeRule, activeHref, genericRule, specialRules = [], templateRules = [], supportedSites = [] } = {}) {
+        const url = parseHttpUrl(href);
+        if (!url) return { status: 'none', type: 'add', host: '', ruleName: '' };
+        const host = url.hostname.toLowerCase();
+        const base = normalizeRuleHost(host);
+        const result = (status, type, ruleName = '') => ({ status, type, host, ruleName });
+        const builtInRules = specialRules.filter((rule) => !rule.__ndCustomRule && !templateRules.includes(rule));
+        const builtIn = builtInRules.find((rule) => ruleMatchesUrl(rule, url.href))
+            || builtInRules.find((rule) => ruleSourceMentionsHost(rule, host));
+        const activeUrl = parseHttpUrl(activeHref);
+        const active = activeRule && activeRule !== genericRule && activeUrl && activeUrl.hostname === url.hostname ? activeRule : null;
+
+        if (active && active.__ndCustomRule) return result('custom', builtIn ? 'fix' : 'add', active.siteName);
+        if (active && !templateRules.includes(active)) return result('matched', 'fix', active.siteName);
+        if (builtIn) return result(ruleMatchesUrl(builtIn, url.href) ? 'matched' : 'domain', 'fix', builtIn.siteName);
+
+        const site = supportedSites.find((item) => (item.domains || []).some((domain) => normalizeRuleHost(domain) === base));
+        if (site) {
+            const installed = builtInRules.some((rule) => rule.siteName === site.ruleName || rule.siteName === site.name);
+            return result(installed ? 'domain' : 'outdated', 'fix', site.name);
+        }
+        if (active) return result('template', 'add', active.siteName);
+        return result('none', 'add');
+    }
+
+    function redactSensitiveText(value) {
+        const hidden = '[đã ẩn]';
+        const keys = '[\\w-]*(?:token|cookie|passwd|password|secret|session|user_?key|api_?key|authorization|signature)[\\w-]*|sid|auth|sign';
+        return String(value || '')
+            .replace(/((?:set-)?cookie|authorization)(\s*:\s*)[^\r\n]+/gi, `$1$2${hidden}`)
+            .replace(/\bBearer\s+[\w.~+/=-]+/gi, `Bearer ${hidden}`)
+            .replace(new RegExp(`(["']?\\b(?:${keys})\\b["']?\\s*[:=]\\s*)("[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s"'&,;)}\\]]{4,})`, 'gi'), `$1${hidden}`)
+            .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, hidden);
+    }
+
+    function cleanRuleRequestUrl(value) {
+        const url = parseHttpUrl(value);
+        if (!url) return '';
+        url.username = '';
+        url.password = '';
+        for (const key of [...url.searchParams.keys()]) {
+            if (/^(?:utm_.*|fbclid|gclid|spm)$|token|session|password|secret|user_?key|api_?key|^sid$|^auth|^sign/i.test(key)) url.searchParams.delete(key);
+        }
+        return url.href;
+    }
+
+    function collectRuleRequestLogs(entries = []) {
+        const pad = (number) => String(number).padStart(2, '0');
+        const seen = new Set();
+        return entries
+            .filter((entry) => entry && (entry.type === 'error' || entry.type === 'warn'))
+            .reverse()
+            .map((entry) => {
+                const text = String(entry.text || '')
+                    .replace(/(?:chrome|moz|safari-web)-extension:\/\/\S*?((?::\d+){1,2})(?=\)|\s|$)/g, 'script$1')
+                    .replace(/\s*<(?:!doctype|html)[\s\S]*$/i, ' [HTML đã lược bỏ]')
+                    .trim().slice(0, 700);
+                const time = entry.time instanceof Date ? `[${pad(entry.time.getHours())}:${pad(entry.time.getMinutes())}:${pad(entry.time.getSeconds())}] ` : '';
+                return { text, line: `${time}${entry.type.toUpperCase()} ${text}` };
+            })
+            .filter(({ text }) => text && !seen.has(text) && seen.add(text))
+            .slice(0, 8)
+            .reverse()
+            .map(({ line }) => redactSensitiveText(line))
+            .join('\n');
+    }
+
+    function getBrowserLabel(info = GM_info, nav = navigator) {
+        const platform = info.platform || {};
+        if (platform.browserName) return `${platform.browserName} ${platform.browserVersion || ''}`.trim();
+        const ua = String(nav.userAgent || '');
+        const known = [
+            ['Microsoft Edge', /\bEdg(?:A|iOS)?\/([\d.]+)/],
+            ['Opera', /\b(?:OPR|OPiOS)\/([\d.]+)/],
+            ['Samsung Internet', /\bSamsungBrowser\/([\d.]+)/],
+            ['Firefox', /\b(?:Firefox|FxiOS)\/([\d.]+)/],
+            ['Chrome', /\b(?:Chrome|CriOS)\/([\d.]+)/],
+            ['Safari', /\bVersion\/([\d.]+).*Safari\//]
+        ];
+        const match = known.map(([name, pattern]) => [name, ua.match(pattern)]).find(([, found]) => found);
+        const os = (ua.match(/Android [\d.]+|iPhone|iPad|Windows NT [\d.]+|Mac OS X|CrOS|Linux/) || [])[0];
+        const label = match ? `${match[0]} ${match[1][1]}` : 'Không rõ';
+        return os ? `${label} (${os})` : label;
+    }
+
+    function describeElementSelector(element) {
+        if (!element || !element.tagName) return '';
+        const tag = element.tagName.toLowerCase();
+        const usable = (name) => /^[A-Za-z][\w-]*$/.test(name) && !/\d{4,}/.test(name);
+        if (element.id && usable(element.id)) return `#${element.id}`;
+        const classes = Array.from(element.classList || []).filter(usable).slice(0, 2);
+        if (classes.length || !element.parentElement || tag === 'body') return [tag, ...classes].join('.');
+        return `${describeElementSelector(element.parentElement)}>${tag}`;
+    }
+
+    /** Finds the chapter list, reading text and page links so a new rule can be written faster. */
+    function analyzeRuleRequestPage(doc, href) {
+        const base = parseHttpUrl(href);
+        const chapterText = /第\s*[\d零〇一二三四五六七八九十百千两兩]+\s*[章节節回话話卷]|\bchapter\s*\d+|chương\s*\d+|^\s*\d+\s*[.、:：-]/i;
+        const groups = new Map();
+        const links = Array.from(doc.querySelectorAll('a[href]')).map((element) => ({ element, url: parseHttpUrl(element.href), text: String(element.textContent || '').trim() }));
+        for (const link of links) {
+            if (!link.url || !link.text || !base || link.url.hostname !== base.hostname || !/\d/.test(link.url.pathname + link.url.search)) continue;
+            const pattern = (link.url.pathname + link.url.search).replace(/\d+/g, '{số}');
+            const group = groups.get(pattern) || { pattern, items: [], score: 0 };
+            group.items.push(link);
+            group.score += chapterText.test(link.text) ? 4 : 1;
+            groups.set(pattern, group);
+        }
+        // Plain numbered links alone are often book lists, so require some chapter-like titles.
+        const best = Array.from(groups.values())
+            .filter((group) => group.items.length >= 3 && group.items.some((item) => chapterText.test(item.text)))
+            .sort((a, b) => b.score - a.score)[0];
+        let catalog = null;
+        if (best) {
+            let container = best.items[Math.floor(best.items.length / 2)].element.parentElement;
+            const covers = (element) => best.items.filter((item) => element.contains(item.element)).length;
+            while (container.parentElement && covers(container) < best.items.length * 0.8) container = container.parentElement;
+            const inside = best.items.filter((item) => container.contains(item.element));
+            catalog = {
+                selector: `${describeElementSelector(container)} a`,
+                pattern: best.pattern,
+                count: new Set(best.items.map((item) => item.url.href)).size,
+                sampleUrl: inside[0].url.href,
+                sampleTitle: inside[0].text
+            };
+        }
+
+        let content = null;
+        for (const element of doc.querySelectorAll('article,section,div,td')) {
+            const length = Array.from(element.childNodes).reduce((total, node) => {
+                if (node.nodeType === 3) return total + node.data.trim().length;
+                return total + (/^(?:P|BR|SPAN)$/.test(node.nodeName) ? node.textContent.trim().length : 0);
+            }, 0);
+            if (length >= 200 && (!content || length > content.length)) content = { selector: describeElementSelector(element), length };
+        }
+
+        const findLink = (pattern) => {
+            const link = links.find((item) => item.url && base && item.url.hostname === base.hostname && item.url.href !== base.href && item.text.length <= 12 && pattern.test(item.text));
+            return link ? link.url.href : '';
+        };
+        const meta = (...names) => {
+            for (const name of names) {
+                const element = doc.querySelector(`meta[property="${name}"],meta[name="${name}"]`);
+                if (element && element.content) return element.content.trim();
+            }
+            return '';
+        };
+        return {
+            title: String(doc.title || '').trim(),
+            siteName: meta('og:site_name'),
+            bookName: meta('og:novel:book_name', 'og:title'),
+            charset: doc.characterSet || '',
+            heading: ['h1', 'h2'].map((tag) => doc.querySelector(tag)).filter(Boolean).map((element) => element.textContent.trim())[0] || '',
+            hasNovelMeta: Boolean(doc.querySelector('meta[property^="og:novel:"]')),
+            catalog,
+            content,
+            nextUrl: findLink(/下一[页頁章]|下[页頁]|trang sau|chương sau|^next/i),
+            catalogUrl: findLink(/目[录錄]|书页|書頁|mục lục|catalog|contents/i),
+            needLogin: Boolean(doc.querySelector('input[type="password"]')),
+            needVerify: Boolean(doc.querySelector('script[src*="challenge-platform"],.cf-turnstile,.g-recaptcha,.h-captcha,iframe[src*="captcha"]'))
+        };
+    }
+
+    function buildRuleRequestDiagnostics({ detection, isFix, page, samePage, book = {}, chapters, vipCount = 0, mode, ruleFile, selectorCounts = [] }) {
+        const short = (value, max = 60) => {
+            const text = String(value || '').replace(/\s+/g, ' ').trim();
+            return text.length > max ? `${text.slice(0, max)}…` : text;
+        };
+        const statusText = {
+            matched: `Đã có rule: ${detection.ruleName}`,
+            custom: `Đang chạy rule tùy chỉnh: ${detection.ruleName}`,
+            domain: `Domain đã có rule (${detection.ruleName}) nhưng rule không nhận URL này`,
+            outdated: `Đã có rule ở bản mới (${detection.ruleName}), script đang cài chưa có`,
+            template: `Chưa có rule riêng, đang dùng rule mẫu: ${detection.ruleName}`,
+            none: 'Chưa có rule'
+        }[detection.status];
+        const lines = [`Nhận diện: ${statusText}`];
+        if (isFix !== (detection.type === 'fix')) lines.push('Lưu ý: người gửi chọn loại yêu cầu khác với nhận diện của script');
+        if (ruleFile) lines.push(`File rule: ${ruleFile}`);
+        if (!samePage) {
+            lines.push('Form được mở từ website khác nên không có dữ liệu trang');
+            return lines;
+        }
+        lines.push(`Chế độ: ${mode === 2 ? 'trang chương' : 'mục lục'}, charset ${page.charset || 'không rõ'}`);
+        lines.push(`Tiêu đề trang: ${short(page.title)}`);
+        if (isFix) {
+            lines.push(`Tên truyện: ${short(book.title) || 'không lấy được'}`);
+            lines.push(`Tác giả: ${short(book.writer, 30) || 'không lấy được'}`);
+            lines.push(`Bìa: ${book.cover ? 'có' : 'không'}, tóm tắt: ${book.intro ? 'có' : 'không'}`);
+        }
+        if (Array.isArray(chapters)) {
+            lines.push(`Số chương lấy được: ${chapters.length}${vipCount ? ` (VIP: ${vipCount})` : ''}`);
+            if (chapters.length > 1) lines.push(`Chương đầu/cuối: ${short(chapters[0].title, 30) || 'không tên'} / ${short(chapters[chapters.length - 1].title, 30) || 'không tên'}`);
+        } else {
+            lines.push('Số chương lấy được: lỗi khi lấy danh sách');
+        }
+        selectorCounts.forEach(({ name, count }) => lines.push(`Selector ${name} trên trang này: ${count} phần tử`));
+        if (page.catalog) {
+            lines.push(`Gợi ý mục lục: ${page.catalog.selector} (${page.catalog.count} link dạng ${short(page.catalog.pattern)})`);
+        }
+        if (!isFix || detection.status === 'domain') {
+            if (page.content) lines.push(`Gợi ý nội dung: ${page.content.selector} (${page.content.length} ký tự)`);
+            if (page.heading) lines.push(`h1/h2: ${short(page.heading, 40)}`);
+            if (page.hasNovelMeta) lines.push('Có thẻ meta og:novel');
+        }
+        if (page.nextUrl) lines.push(`Trang kế: ${page.nextUrl}`);
+        return lines;
+    }
+
+    function buildRuleRequestIssue({ isFix, siteName, storyUrl, chapterUrl, ruleName, symptom, details, access = [], diagnostics = [], logs = '', environment = [] }) {
+        const host = parseHttpUrl(storyUrl).hostname;
+        const issueTitle = isFix
+            ? `[Sửa rule] ${ruleName || siteName || host} (${host}) - ${symptom}`
+            : `[Thêm rule] ${host}${siteName && siteName !== host ? ` - ${siteName}` : ''}`;
+        const makeBody = (logText, diagnosticLines, detailText) => redactSensitiveText([
+            `## Loại yêu cầu\n${isFix ? 'Sửa rule hiện có' : 'Thêm website mới'}`,
+            `## Website\n- Tên: ${siteName || host}\n- Domain: ${host}\n- Trang truyện: ${storyUrl}\n- Chương mẫu: ${chapterUrl || 'Chưa có'}${isFix ? `\n- Rule: ${ruleName || 'Chưa nhận diện'}` : ''}`,
+            isFix && `## Lỗi gặp phải\n${symptom}`,
+            detailText && `## Mô tả\n${detailText}`,
+            access.length && `## Truy cập\n${access.map((item) => `- ${item}`).join('\n')}`,
+            diagnosticLines.length && `## Thông tin tự thu thập\n${diagnosticLines.map((line) => `- ${line}`).join('\n')}`,
+            logText && `## Log lỗi\n\`\`\`text\n${logText.replace(/```/g, "'''")}\n\`\`\``,
+            `## Môi trường\n${environment.map((line) => `- ${line}`).join('\n')}`
+        ].filter(Boolean).join('\n\n'));
+        const makeUrl = (body) => `${RULE_REQUEST_ISSUES_URL}/new?title=${encodeURIComponent(redactSensitiveText(Array.from(issueTitle).slice(0, 180).join('')))}&body=${encodeURIComponent(body)}`;
+        const body = makeBody(logs, diagnostics, details);
+        let url = makeUrl(body);
+        const fits = () => url.length <= RULE_REQUEST_MAX_URL_LENGTH;
+        const shrink = (value, render) => {
+            const chars = Array.from(value);
+            let low = 0;
+            let high = chars.length;
+            while (low < high) {
+                const middle = Math.ceil((low + high) / 2);
+                url = makeUrl(render(chars, middle));
+                if (fits()) low = middle;
+                else high = middle - 1;
+            }
+            url = makeUrl(render(chars, low));
+        };
+        const truncated = !fits();
+        // Newest log lines matter most, then the diagnostics, then the end of a very long description.
+        if (!fits()) shrink(logs, (chars, size) => makeBody(size ? `…${chars.slice(chars.length - size).join('')}` : '', diagnostics, details));
+        if (!fits()) shrink(details, (chars, size) => makeBody('', diagnostics.slice(0, 6), `${chars.slice(0, size).join('')}…`));
+        return { title: issueTitle, body, url, truncated };
+    }
+
+    function getRuleRequestDetection(href, supportedSites = []) {
+        return detectRuleRequestTarget(href, {
+            activeRule: Storage && Storage.rule,
+            activeHref: location.href,
+            genericRule: Rule,
+            specialRules: Rule.special,
+            templateRules: Rule.template,
+            supportedSites
+        });
+    }
+
+    function getRuleRequestButtonLabel() {
+        return getRuleRequestDetection(location.href).type === 'fix' ? 'Báo lỗi rule' : 'Yêu cầu thêm web';
+    }
+
+    function searchRuleRequestIssues(host) {
+        return new Promise((resolve) => {
+            const query = `repo:BaoBao666888/Novel-Downloader5 is:issue is:open "${host}"`;
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: `https://api.github.com/search/issues?per_page=3&q=${encodeURIComponent(query)}`,
+                headers: { Accept: 'application/vnd.github+json' },
+                anonymous: true,
+                timeout: 10000,
+                onload: (response) => {
+                    try {
+                        const items = response.status === 200 ? JSON.parse(response.responseText).items : [];
+                        resolve(items.map((item) => ({ number: Number(item.number), title: String(item.title || '') })));
+                    } catch (error) {
+                        resolve([]);
+                    }
+                },
+                onerror: () => resolve([]),
+                ontimeout: () => resolve([])
+            });
+        });
+    }
+
     function ensureNovelDownloaderRuleRequestModal() {
         const root = getNovelDownloaderUIRoot(true) || document.body;
+        const id = `#${ND_RULE_REQUEST_MODAL_ID}`;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderRuleRequestStyle', [
-            `#${ND_RULE_REQUEST_MODAL_ID}{position:fixed;inset:0;z-index:1000014;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.58);pointer-events:auto;font-family:"Segoe UI",Arial,"Noto Sans",sans-serif;color:#0f172a;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID}.is-visible{display:flex;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-window{width:min(760px,calc(100vw - 28px));max-height:min(820px,calc(100vh - 28px));display:grid;grid-template-rows:auto 1fr;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 24px 70px rgba(15,23,42,.38);overflow:hidden;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-header{display:flex;align-items:center;gap:10px;padding:12px 15px;background:#172554;color:#fff;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-title{font-size:15px;font-weight:800;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-spacer{flex:1 1 auto;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-body{overflow:auto;padding:15px;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} form{display:grid;grid-template-columns:1fr 1fr;gap:11px 12px;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} label{display:grid;gap:5px;font-size:12px;font-weight:700;color:#334155;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} label.wide,#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-note,#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-status,#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-actions{grid-column:1/-1;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} input,#${ND_RULE_REQUEST_MODAL_ID} select,#${ND_RULE_REQUEST_MODAL_ID} textarea{width:100%;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;padding:8px 9px;font:13px/1.4 "Segoe UI",Arial,sans-serif;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} textarea{min-height:76px;resize:vertical;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-note{font-size:12px;line-height:1.5;color:#475569;padding:9px 10px;border-left:3px solid #2563eb;background:#eff6ff;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-confirm{display:flex;grid-column:1/-1;align-items:flex-start;gap:7px;font-size:12px;font-weight:600;color:#334155;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-confirm input{width:auto;margin-top:2px;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-status{min-height:18px;font-size:12px;line-height:1.4;color:#64748b;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-status.error{color:#b91c1c;font-weight:700;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-status.ok{color:#166534;font-weight:700;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-actions{display:flex;justify-content:flex-end;gap:8px;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} button{border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;padding:7px 10px;cursor:pointer;font-size:12px;font-weight:800;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} button:hover{background:#eff6ff;border-color:#93c5fd;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} button.primary{background:#2563eb;border-color:#2563eb;color:#fff;}`,
-            `#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-header button{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;}`,
-            `@media(max-width:640px){#${ND_RULE_REQUEST_MODAL_ID} form{grid-template-columns:1fr;}#${ND_RULE_REQUEST_MODAL_ID} label.wide,#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-note,#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-status,#${ND_RULE_REQUEST_MODAL_ID} .nd-rule-request-actions{grid-column:1;}}`
+            `${id} [data-role="detection"] b{display:block;overflow-wrap:anywhere;}`,
+            `${id} .nd-rule-request-types{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding:0;border:0;}`,
+            `${id} .nd-rule-request-types label{padding:10px 12px;border:1px solid var(--nd-ui-line-strong);border-radius:var(--nd-ui-radius);}`,
+            `${id} .nd-rule-request-types label:has(input:checked){border-color:var(--nd-ui-accent);background:var(--nd-ui-accent-soft);}`,
+            `${id} .nd-rule-request-types b,${id} .nd-rule-request-types small{display:block;}`,
+            `${id} .nd-rule-request-issues a{display:block;overflow-wrap:anywhere;}`,
+            `${id} .nd-rule-request-access{display:flex;flex-wrap:wrap;gap:8px 18px;}`,
+            `${id} summary{cursor:pointer;font-weight:600;}`,
+            `${id} pre{margin:8px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--nd-ui-mono);}`,
+            `${id} [data-role="status"]{flex:1 1 200px;align-self:center;}`,
+            `${id} [data-role="status"]:empty{display:none;}`,
+            `${id} [data-role="status"].error{color:var(--nd-ui-danger);font-weight:600;}`,
+            `${id} [data-role="status"].ok{color:var(--nd-ui-ok);font-weight:600;}`,
+            `@media(max-width:560px){${id} .nd-rule-request-types{grid-template-columns:1fr;}}`
         ].join(''));
 
-        let modal = root.querySelector(`#${ND_RULE_REQUEST_MODAL_ID}`);
+        let modal = root.querySelector(id);
         if (modal) return modal;
+        const options = Object.entries(RULE_REQUEST_SYMPTOMS).map(([value, text]) => `<option value="${value}">${text}</option>`).join('');
+        const access = Object.entries(RULE_REQUEST_ACCESS).map(([name, text]) => `<label class="nd-check"><input name="${name}" type="checkbox"><span>${text}</span></label>`).join('');
         modal = document.createElement('div');
         modal.id = ND_RULE_REQUEST_MODAL_ID;
+        modal.className = 'nd-modal is-top';
         modal.innerHTML = [
-            '<section class="nd-rule-request-window" role="dialog" aria-modal="true" aria-label="Yêu cầu thêm hoặc sửa rule">',
-            '  <header class="nd-rule-request-header">',
-            '    <span class="nd-rule-request-title">Yêu cầu thêm hoặc sửa rule</span>',
-            '    <span class="nd-rule-request-spacer"></span>',
-            '    <button type="button" data-action="close-rule-request">Đóng</button>',
+            '<form class="nd-window" role="dialog" aria-modal="true" aria-label="Yêu cầu thêm web hoặc báo lỗi rule" data-role="rule-request-form" novalidate>',
+            '  <header class="nd-window-head">',
+            '    <h2 class="nd-window-title">Yêu cầu thêm web hoặc báo lỗi rule</h2>',
+            '    <button type="button" class="nd-close" data-action="close-rule-request" title="Đóng" aria-label="Đóng">×</button>',
             '  </header>',
-            '  <div class="nd-rule-request-body">',
-            '    <form data-role="rule-request-form">',
-            '      <label>Loại yêu cầu<select name="requestType"><option value="add">Thêm website mới</option><option value="fix">Sửa rule hiện có</option></select></label>',
-            '      <label>Tên website<input name="siteName" autocomplete="off" placeholder="Tên website"></label>',
-            '      <label class="wide">URL trang truyện *<input name="storyUrl" type="url" required autocomplete="off" placeholder="https://example.com/book/123"></label>',
-            '      <label class="wide">URL chương mẫu<input name="chapterUrl" type="url" autocomplete="off" placeholder="Một chương đọc được hoặc đang lỗi"></label>',
-            '      <label class="wide">Mô tả ngắn *<input name="summary" required autocomplete="off" placeholder="Ví dụ: Không lấy được mục lục sau khi website đổi giao diện"></label>',
-            '      <label>Hiện trạng<textarea name="actual" placeholder="Kết quả hiện tại, thông báo lỗi, bước tái hiện"></textarea></label>',
-            '      <label>Kết quả mong muốn<textarea name="expected" placeholder="Script cần lấy được thông tin/chương như thế nào"></textarea></label>',
-            '      <label class="wide">Xác minh, đăng nhập, VIP và ghi chú khác<textarea name="accessNotes" placeholder="Có Cloudflare/captcha, cần đăng nhập, chương VIP đã mua..."></textarea></label>',
-            '      <label class="wide">Log lỗi<textarea name="logs" placeholder="Dán phần ERROR liên quan; có thể bổ sung ảnh trên GitHub"></textarea></label>',
-            '      <div class="nd-rule-request-note">GitHub sẽ mở trang tạo issue với nội dung đã điền. Hãy kiểm tra lại, bổ sung ảnh nếu cần rồi tự nhấn <b>Create issue</b>. Script không tự đăng issue.</div>',
-            '      <label class="nd-rule-request-confirm"><input name="safeData" type="checkbox">Tôi đã xóa cookie, token, mật khẩu và dữ liệu đăng nhập khỏi nội dung gửi.</label>',
-            '      <div class="nd-rule-request-status" data-role="status"></div>',
-            '      <div class="nd-rule-request-actions"><button type="button" data-action="close-rule-request">Hủy</button><button type="submit" class="primary">Mở GitHub issue</button></div>',
-            '    </form>',
+            '  <div class="nd-window-body is-stack">',
+            '    <div class="nd-note" data-role="detection" aria-live="polite"></div>',
+            '    <fieldset class="nd-rule-request-types" aria-label="Loại yêu cầu">',
+            '      <label class="nd-check"><input name="requestType" type="radio" value="add"><span><b>Thêm website mới</b><small class="nd-muted">Website chưa có trong danh sách hỗ trợ.</small></span></label>',
+            '      <label class="nd-check"><input name="requestType" type="radio" value="fix"><span><b>Báo lỗi rule đã có</b><small class="nd-muted">Website đã hỗ trợ nhưng tải bị lỗi hoặc thiếu.</small></span></label>',
+            '    </fieldset>',
+            '    <div class="nd-note" data-tone="error" data-role="mismatch" hidden></div>',
+            '    <div class="nd-rule-request-issues" data-role="issues" hidden></div>',
+            `    <label class="nd-field" data-for="fix"><span>Lỗi bạn gặp *</span><select name="symptom"><option value="">Chọn lỗi</option>${options}</select></label>`,
+            '    <label class="nd-field"><span>URL trang truyện *</span><input name="storyUrl" type="url" autocomplete="off" placeholder="https://example.com/book/123"></label>',
+            '    <label class="nd-field"><span data-role="chapter-label"></span><input name="chapterUrl" type="url" autocomplete="off" placeholder="https://example.com/book/123/456"></label>',
+            '    <label class="nd-field" data-for="add"><span>Tên website</span><input name="siteName" type="text" autocomplete="off"></label>',
+            '    <label class="nd-field"><span>Mô tả thêm</span><textarea name="details" placeholder="Bạn đã làm gì, thấy gì. Có thể bỏ trống."></textarea></label>',
+            `    <div class="nd-rule-request-access">${access}</div>`,
+            '    <details>',
+            '      <summary>Thông tin script tự thêm vào issue</summary>',
+            '      <pre data-role="diagnostics"></pre>',
+            '      <label class="nd-field"><span>Log lỗi</span><textarea name="logs" placeholder="Chưa có log."></textarea></label>',
+            '    </details>',
+            '    <div class="nd-muted">GitHub sẽ mở trang tạo issue với nội dung đã điền. Hãy kiểm tra lại, bổ sung ảnh nếu cần rồi tự nhấn <b>Create issue</b>. Script không tự đăng issue.</div>',
+            '    <label class="nd-check"><input name="safeData" type="checkbox"><span>Tôi đã kiểm tra: nội dung không chứa cookie, token, mật khẩu hay dữ liệu đăng nhập.</span></label>',
             '  </div>',
-            '</section>'
+            '  <footer class="nd-window-foot">',
+            '    <span data-role="status" role="status"></span>',
+            '    <button type="button" data-action="close-rule-request">Hủy</button>',
+            '    <button type="submit" class="primary">Mở GitHub issue</button>',
+            '  </footer>',
+            '</form>'
         ].join('');
-
         modal.addEventListener('click', (event) => {
             if (event.target === modal || event.target.closest('[data-action="close-rule-request"]')) {
                 modal.classList.remove('is-visible');
-            }
-        });
-        modal.querySelector('[data-role="rule-request-form"]').addEventListener('submit', (event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const values = Object.fromEntries(new FormData(form).entries());
-            const status = modal.querySelector('[data-role="status"]');
-            status.className = 'nd-rule-request-status';
-            if (!String(values.storyUrl || '').trim() || !String(values.summary || '').trim()) {
-                status.classList.add('error');
-                status.textContent = ndText('Cần nhập URL trang truyện và mô tả ngắn.');
-                return;
-            }
-            if (!form.elements.safeData.checked) {
-                status.classList.add('error');
-                status.textContent = ndText('Hãy xác nhận đã xóa dữ liệu nhạy cảm trước khi mở GitHub.');
-                return;
-            }
-
-            const isFix = values.requestType === 'fix';
-            const issueTitle = `${isFix ? '[Sửa rule]' : '[Thêm rule]'} ${String(values.siteName || new URL(values.storyUrl).hostname).trim()} - ${String(values.summary).trim()}`;
-            const currentRule = Storage && Storage.rule && Storage.rule.siteName ? Storage.rule.siteName : 'Chưa nhận diện';
-            const platform = GM_info.platform || {};
-            const issueBody = [
-                `## Loại yêu cầu\n${isFix ? 'Sửa rule hiện có' : 'Thêm website mới'}`,
-                `## Website\n- Tên: ${String(values.siteName || '').trim() || 'Chưa ghi'}\n- Trang truyện: ${String(values.storyUrl).trim()}\n- Chương mẫu: ${String(values.chapterUrl || '').trim() || 'Chưa có'}\n- Rule đang nhận: ${currentRule}`,
-                `## Hiện trạng\n${String(values.actual || '').trim() || 'Chưa ghi'}`,
-                `## Kết quả mong muốn\n${String(values.expected || '').trim() || String(values.summary).trim()}`,
-                `## Xác minh / quyền truy cập\n${String(values.accessNotes || '').trim() || 'Không có ghi chú'}`,
-                `## Log lỗi\n\`\`\`text\n${String(values.logs || '').trim() || 'Không có log'}\n\`\`\``,
-                `## Môi trường\n- Novel Downloader: v${getNovelDownloaderScriptVersion()}\n- Trình duyệt: ${platform.browserName || 'Không rõ'} ${platform.browserVersion || ''}\n- Userscript manager: ${GM_info.scriptHandler || 'Không rõ'} ${GM_info.version || ''}`,
-                '_Đã xác nhận nội dung không chứa cookie, token hoặc mật khẩu._'
-            ].join('\n\n');
-            const issueUrl = `https://github.com/BaoBao666888/Novel-Downloader5/issues/new?title=${encodeURIComponent(issueTitle.slice(0, 180))}&body=${encodeURIComponent(issueBody)}`;
-            if (typeof GM_openInTab === 'function') GM_openInTab(issueUrl, { active: true, insert: true });
-            else window.open(issueUrl, '_blank', 'noopener');
-            status.classList.add('ok');
-            status.textContent = ndText('Đã mở GitHub. Kiểm tra nội dung rồi tự nhấn Create issue.');
-            if (typeof window.ndShowToast === 'function') {
-                window.ndShowToast(status.textContent, 'success', 5000);
             }
         });
         localizeTemplate(modal);
@@ -703,19 +1014,224 @@ function decryptDES(encrypted, key, iv) {
         return modal;
     }
 
-    function openNovelDownloaderRuleRequest() {
+    function openNovelDownloaderRuleRequest({ chapters, vipChapters = [] } = {}) {
         const modal = ensureNovelDownloaderRuleRequestModal();
         const form = modal.querySelector('[data-role="rule-request-form"]');
-        const currentRule = Storage && Storage.rule && Storage.rule.siteName ? Storage.rule.siteName : '';
+        const field = form.elements;
+        const part = (role) => modal.querySelector(`[data-role="${role}"]`);
+        const page = analyzeRuleRequestPage(document, location.href);
+        const isChapterPage = Storage.mode === 2;
+        const book = Storage.book || {};
+        const chapterList = Array.isArray(chapters) ? chapters.filter(Boolean) : null;
+        let supportedSites = [];
+        let detection = getRuleRequestDetection(location.href);
+        let typePicked = false;
+        let searchedHost = '';
+
         form.reset();
-        form.elements.requestType.value = currentRule ? 'fix' : 'add';
-        form.elements.siteName.value = currentRule || document.title.split(/[|_\-]/)[0].trim();
-        form.elements.storyUrl.value = location.href;
-        if (Storage && Storage.mode === 2) form.elements.chapterUrl.value = location.href;
-        modal.querySelector('[data-role="status"]').textContent = '';
-        modal.querySelector('[data-role="status"]').className = 'nd-rule-request-status';
+        const setStatus = (text = '', tone = '') => {
+            part('status').textContent = text;
+            part('status').className = tone;
+        };
+        setStatus();
+
+        field.storyUrl.value = cleanRuleRequestUrl(isChapterPage ? page.catalogUrl : location.href);
+        const firstChapter = chapterList && chapterList.find((chapter) => parseHttpUrl(chapter.url));
+        // The generic rule often picks menu links, so trust the page scan more on sites without a rule.
+        const listedChapter = firstChapter ? firstChapter.url : '';
+        const scannedChapter = page.catalog ? page.catalog.sampleUrl : '';
+        const logText = collectRuleRequestLogs(window.NDConsole && window.NDConsole.getEntries ? window.NDConsole.getEntries() : []);
+        const failedChapter = (logText.match(/Tải chương thất bại: (https?:\/\/\S+)/) || [])[1];
+        field.chapterUrl.value = cleanRuleRequestUrl(isChapterPage
+            ? location.href
+            : (detection.type === 'fix' ? failedChapter || listedChapter || scannedChapter : scannedChapter));
+        field.siteName.value = page.siteName || page.title.split(/[|_\-–—,，]/).map((text) => text.trim()).filter(Boolean).pop() || '';
+        field.logs.value = logText;
+        field.needLogin.checked = page.needLogin;
+        field.needVip.checked = vipChapters.length > 0;
+        field.needVerify.checked = page.needVerify;
+        if (!isChapterPage && (!chapterList || !chapterList.length)) field.symptom.value = 'catalog';
+        else if (failedChapter) field.symptom.value = 'content';
+
+        const isFix = () => field.requestType.value === 'fix';
+        const isSamePage = () => {
+            const url = parseHttpUrl(field.storyUrl.value);
+            return !url || url.hostname === location.hostname;
+        };
+        const getDiagnostics = () => {
+            const samePage = isSamePage();
+            const rule = Storage.rule || Rule;
+            const site = supportedSites.find((item) => item.name === detection.ruleName || item.ruleName === detection.ruleName);
+            const countMatches = (selector) => {
+                try {
+                    return $(selector).length;
+                } catch (error) {
+                    return 'lỗi';
+                }
+            };
+            return buildRuleRequestDiagnostics({
+                detection,
+                isFix: isFix(),
+                page,
+                samePage,
+                book,
+                chapters: chapterList,
+                vipCount: vipChapters.length,
+                mode: Storage.mode,
+                ruleFile: site && site.file,
+                selectorCounts: samePage && rule !== Rule && isFix()
+                    ? (isChapterPage ? ['content', 'chapterTitle'] : ['title', 'chapter'])
+                        .filter((name) => typeof rule[name] === 'string')
+                        .map((name) => ({ name: `${name} "${rule[name]}"`, count: countMatches(rule[name]) }))
+                    : []
+            }).map(redactSensitiveText);
+        };
+
+        const renderDetection = () => {
+            const messages = {
+                matched: ['{0} đã có rule: {1}', 'Nếu tải bị lỗi, hãy báo lỗi rule. Không cần yêu cầu thêm web.'],
+                custom: ['{0} đang chạy rule tùy chỉnh của bạn: {1}', 'Hãy tắt rule tùy chỉnh trong Quản lý rule và thử lại trước khi gửi.'],
+                domain: ['{0} đã có rule ({1}) nhưng rule không nhận trang này', 'Hãy mở trang truyện hoặc trang chương. Nếu đang ở đúng trang, có thể website đã thay đổi: hãy báo lỗi rule.'],
+                outdated: ['{0} đã có rule ({1}) ở bản mới', 'Script bạn đang cài chưa có rule này. Hãy cập nhật script và thử lại trước khi gửi.'],
+                template: ['{0} chưa có rule riêng', 'Script đang dùng rule mẫu chung: {1}. Hãy yêu cầu thêm website mới.'],
+                none: ['{0} chưa có rule', 'Hãy yêu cầu thêm website mới.']
+            };
+            const box = part('detection');
+            box.dataset.tone = detection.type === 'fix' ? 'warning' : 'info';
+            box.replaceChildren();
+            if (!detection.host) {
+                box.append(ndText('Nhập URL trang truyện để script nhận diện website.'));
+                return;
+            }
+            const [heading, hint] = messages[detection.status];
+            const strong = document.createElement('b');
+            strong.textContent = ndText(heading, detection.host, detection.ruleName);
+            box.append(strong, ndText(hint, detection.host, detection.ruleName));
+            if (detection.status === 'outdated') {
+                const link = document.createElement('a');
+                link.href = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js';
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.textContent = ndText('Cập nhật script');
+                box.append(' ', link);
+            }
+        };
+        const render = () => {
+            const fix = isFix();
+            renderDetection();
+            modal.querySelectorAll('[data-for]').forEach((element) => {
+                element.hidden = element.dataset.for !== (fix ? 'fix' : 'add');
+            });
+            part('chapter-label').textContent = ndText(fix ? 'URL chương bị lỗi hoặc chương bất kỳ' : 'URL chương mẫu *');
+            const mismatch = Boolean(detection.host) && fix !== (detection.type === 'fix');
+            part('mismatch').hidden = !mismatch;
+            part('mismatch').textContent = !mismatch ? '' : ndText(fix
+                ? 'Website này chưa có rule để sửa. Hãy chọn "Thêm website mới", trừ khi script nhận diện nhầm.'
+                : 'Website này đã có rule. Hãy chọn "Báo lỗi rule đã có", trừ khi script nhận diện nhầm.');
+            part('diagnostics').textContent = getDiagnostics().join('\n');
+        };
+        const searchIssues = async () => {
+            const host = detection.host;
+            if (!host || host === searchedHost) return;
+            searchedHost = host;
+            part('issues').hidden = true;
+            const issues = await searchRuleRequestIssues(host);
+            if (searchedHost !== host || !issues.length) return;
+            const box = part('issues');
+            box.replaceChildren(ndText('Đã có issue về website này. Nếu trùng lỗi, hãy bình luận vào đó:'));
+            issues.forEach((issue) => {
+                const link = document.createElement('a');
+                link.href = `${RULE_REQUEST_ISSUES_URL}/${issue.number}`;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.textContent = `#${issue.number} ${issue.title}`;
+                box.append(link);
+            });
+            box.hidden = false;
+        };
+        const detect = () => {
+            detection = getRuleRequestDetection(field.storyUrl.value.trim() || location.href, supportedSites);
+            if (!typePicked) field.requestType.value = detection.type;
+            render();
+        };
+
+        form.onchange = (event) => {
+            setStatus();
+            if (event.target.name === 'requestType') typePicked = true;
+            if (event.target.name === 'storyUrl') {
+                typePicked = false;
+                detect();
+                searchIssues();
+            } else {
+                render();
+            }
+        };
+        modal.ndRender = render;
+        if (!modal.dataset.ndRenderBound) {
+            modal.dataset.ndRenderBound = '1';
+            modal.addEventListener('nd-language-change', () => modal.ndRender());
+        }
+        form.onsubmit = async (event) => {
+            event.preventDefault();
+            const fail = (text, element) => {
+                setStatus(ndText(text), 'error');
+                if (element) element.focus();
+            };
+            const fix = isFix();
+            const story = parseHttpUrl(field.storyUrl.value);
+            const chapterText = field.chapterUrl.value.trim();
+            const chapter = parseHttpUrl(chapterText);
+            if (fix && !field.symptom.value) return fail('Hãy chọn lỗi bạn gặp.', field.symptom);
+            if (!story) return fail('Hãy nhập đúng URL trang truyện.', field.storyUrl);
+            if (story.pathname === '/' && !story.search && !story.hash) return fail('Đây là trang chủ. Hãy nhập URL của một truyện cụ thể.', field.storyUrl);
+            if (chapterText && !chapter) return fail('URL chương không hợp lệ.', field.chapterUrl);
+            if (!fix && !chapter) return fail('Hãy nhập URL của một chương mẫu.', field.chapterUrl);
+            if (!fix && chapter.href === story.href) return fail('URL chương phải khác URL trang truyện.', field.chapterUrl);
+            if (fix && field.symptom.value === 'other' && !field.details.value.trim()) return fail('Hãy mô tả lỗi bạn gặp.', field.details);
+            if (!field.safeData.checked) return fail('Hãy xác nhận nội dung không chứa dữ liệu nhạy cảm trước khi mở GitHub.', field.safeData);
+
+            const issue = buildRuleRequestIssue({
+                isFix: fix,
+                siteName: fix ? detection.ruleName : field.siteName.value.trim(),
+                storyUrl: cleanRuleRequestUrl(story.href),
+                chapterUrl: chapter ? cleanRuleRequestUrl(chapter.href) : '',
+                ruleName: detection.ruleName,
+                symptom: RULE_REQUEST_SYMPTOMS[field.symptom.value],
+                details: field.details.value.trim(),
+                access: Object.keys(RULE_REQUEST_ACCESS).filter((name) => field[name].checked).map((name) => RULE_REQUEST_ACCESS[name]),
+                diagnostics: getDiagnostics(),
+                logs: field.logs.value.trim(),
+                environment: [
+                    `Novel Downloader: v${getNovelDownloaderScriptVersion()}`,
+                    `Trình duyệt: ${getBrowserLabel()}`,
+                    `Userscript manager: ${GM_info.scriptHandler || 'Không rõ'} ${GM_info.version || ''}`.trim()
+                ]
+            });
+            let message = 'Đã mở GitHub. Kiểm tra nội dung rồi tự nhấn Create issue.';
+            if (issue.truncated) {
+                try {
+                    await navigator.clipboard.writeText(issue.body);
+                    message = 'Nội dung quá dài nên đã rút gọn. Bản đầy đủ đã được copy, bạn có thể dán vào issue.';
+                } catch (error) {
+                    message = 'Nội dung quá dài nên đã rút gọn phần log. Bạn có thể dán thêm log vào issue.';
+                }
+            }
+            if (typeof GM_openInTab === 'function') GM_openInTab(issue.url, { active: true, insert: true });
+            else window.open(issue.url, '_blank', 'noopener');
+            setStatus(ndText(message), 'ok');
+            if (typeof window.ndShowToast === 'function') window.ndShowToast(ndText(message), 'success', 5000);
+            return undefined;
+        };
+
+        detect();
+        searchIssues();
         modal.classList.add('is-visible');
-        window.setTimeout(() => form.elements.summary.focus(), 0);
+        loadNovelDownloaderSupportedSites().then(({ payload }) => {
+            supportedSites = payload.sites || [];
+            detect();
+        }).catch((error) => {
+            console.warn('[ND] Không tải được danh sách hỗ trợ để nhận diện website:', error);
+        });
     }
 
     function ensureNovelDownloaderEpubVersionModal() {
@@ -1591,7 +2107,6 @@ function decryptDES(encrypted, key, iv) {
         ["Bìa sách:", ["Cover:", "封面："]],
         ["Lấy lại info", ["Refresh info", "刷新信息"]],
         ["Lấy lại DS chương", ["Refresh chapters", "刷新目录"]],
-        ["Yêu cầu rule", ["Request a rule", "申请规则"]],
         ["Nhiều cài đặt hơn:", ["More settings:", "更多设置："]],
         ["Hiển thị", ["Show", "展开"]],
         ["Ẩn", ["Hide", "收起"]],
@@ -1741,31 +2256,66 @@ function decryptDES(encrypted, key, iv) {
         ["Hiển thị {0} rule", ["Showing {0} rules", "显示 {0} 条规则"]],
         ["cập nhật", ["updated", "更新于"]],
         ["bản cache", ["cached", "缓存"]],
-        ["Yêu cầu thêm hoặc sửa rule", ["Request a new rule or fix", "申请新增或修复规则"]],
         ["Loại yêu cầu", ["Request type", "申请类型"]],
         ["Thêm website mới", ["Add a site", "新增网站"]],
-        ["Sửa rule hiện có", ["Fix a rule", "修复已有规则"]],
         ["Tên website", ["Site name", "网站名称"]],
         ["URL trang truyện *", ["Book URL *", "小说网址 *"]],
-        ["URL chương mẫu", ["Sample chapter URL", "示例章节网址"]],
-        ["Một chương đọc được hoặc đang lỗi", ["A working or broken chapter", "正常或出错的章节"]],
-        ["Mô tả ngắn *", ["Summary *", "简述 *"]],
-        ["Ví dụ: Không lấy được mục lục sau khi website đổi giao diện", ["Example: Catalog missing after site redesign", "例如：网站改版后无法获取目录"]],
-        ["Hiện trạng", ["Actual behavior", "当前情况"]],
-        ["Kết quả hiện tại, thông báo lỗi, bước tái hiện", ["Result, errors and steps to reproduce", "当前结果、报错和复现步骤"]],
-        ["Kết quả mong muốn", ["Expected behavior", "预期结果"]],
-        ["Script cần lấy được thông tin/chương như thế nào", ["What book info or chapters should be loaded", "应获取哪些书籍信息或章节"]],
-        ["Xác minh, đăng nhập, VIP và ghi chú khác", ["Verification, login, VIP and other notes", "验证、登录、VIP 及其他说明"]],
-        ["Có Cloudflare/captcha, cần đăng nhập, chương VIP đã mua...", ["Cloudflare, captcha, login required, purchased VIP chapters…", "Cloudflare、验证码、需要登录、已购买 VIP 章节等"]],
         ["Log lỗi", ["Error log", "错误日志"]],
-        ["Dán phần ERROR liên quan; có thể bổ sung ảnh trên GitHub", ["Paste relevant errors. You can attach screenshots on GitHub.", "粘贴相关错误，可在 GitHub 上添加截图。"]],
         ["GitHub sẽ mở trang tạo issue với nội dung đã điền. Hãy kiểm tra lại, bổ sung ảnh nếu cần rồi tự nhấn", ["Check the draft on GitHub, add any screenshots and click", "请在 GitHub 上核对草稿，按需添加截图，然后点击"]],
         [". Script không tự đăng issue.", [". The script will not submit it for you.", "。脚本不会自动提交。"]],
-        ["Tôi đã xóa cookie, token, mật khẩu và dữ liệu đăng nhập khỏi nội dung gửi.", ["I removed all cookies, tokens, passwords and login data.", "我已移除 Cookie、令牌、密码及登录信息。"]],
         ["Mở GitHub issue", ["Open GitHub issue", "打开 GitHub issue"]],
-        ["Cần nhập URL trang truyện và mô tả ngắn.", ["Enter a book URL and summary.", "请输入小说网址和简述。"]],
-        ["Hãy xác nhận đã xóa dữ liệu nhạy cảm trước khi mở GitHub.", ["Confirm that sensitive data has been removed.", "请确认已移除敏感信息。"]],
         ["Đã mở GitHub. Kiểm tra nội dung rồi tự nhấn Create issue.", ["Review the draft on GitHub and click Create issue.", "请在 GitHub 上核对内容并点击 Create issue。"]],
+        ["Yêu cầu thêm web hoặc báo lỗi rule", ["Request a site or report a rule problem", "申请新增网站或反馈规则问题"]],
+        ["Yêu cầu thêm web", ["Request this site", "申请支持此站"]],
+        ["Báo lỗi rule", ["Report a rule problem", "反馈规则问题"]],
+        ["Báo lỗi rule đã có", ["Report a problem with an existing rule", "反馈已有规则的问题"]],
+        ["Website chưa có trong danh sách hỗ trợ.", ["The site is not supported yet.", "该网站尚未支持。"]],
+        ["Website đã hỗ trợ nhưng tải bị lỗi hoặc thiếu.", ["The site is supported, but downloads fail or are incomplete.", "网站已支持，但下载出错或内容缺失。"]],
+        ["Nhập URL trang truyện để script nhận diện website.", ["Enter a book URL to identify the site.", "请输入小说网址以识别网站。"]],
+        ["{0} đã có rule: {1}", ["{0} already has a rule: {1}", "{0} 已有规则：{1}"]],
+        ["Nếu tải bị lỗi, hãy báo lỗi rule. Không cần yêu cầu thêm web.", ["If downloads fail, report a rule problem. You do not need to request the site.", "如下载出错，请反馈规则问题，无需申请新增网站。"]],
+        ["{0} đang chạy rule tùy chỉnh của bạn: {1}", ["{0} is using your custom rule: {1}", "{0} 正在使用您的自定义规则：{1}"]],
+        ["Hãy tắt rule tùy chỉnh trong Quản lý rule và thử lại trước khi gửi.", ["Turn off the custom rule in the rule manager and try again before sending this.", "提交前请先在规则管理中停用自定义规则并重试。"]],
+        ["{0} đã có rule ({1}) nhưng rule không nhận trang này", ["{0} has a rule ({1}), but it does not match this page", "{0} 已有规则（{1}），但规则未匹配此页面"]],
+        ["Hãy mở trang truyện hoặc trang chương. Nếu đang ở đúng trang, có thể website đã thay đổi: hãy báo lỗi rule.", ["Open a book or chapter page. If you are already on one, the site may have changed, so report a rule problem.", "请打开小说页或章节页。如页面无误，可能是网站已改版，请反馈规则问题。"]],
+        ["{0} đã có rule ({1}) ở bản mới", ["{0} has a rule ({1}) in a newer version", "{0} 的规则（{1}）已在新版本中提供"]],
+        ["Script bạn đang cài chưa có rule này. Hãy cập nhật script và thử lại trước khi gửi.", ["Your installed script does not include it. Update the script and try again before sending this.", "当前安装的脚本尚无此规则。提交前请先更新脚本并重试。"]],
+        ["Cập nhật script", ["Update the script", "更新脚本"]],
+        ["{0} chưa có rule riêng", ["{0} has no rule of its own", "{0} 没有专用规则"]],
+        ["Script đang dùng rule mẫu chung: {1}. Hãy yêu cầu thêm website mới.", ["The script is using a shared template: {1}. Request a new site.", "脚本正在使用通用模板：{1}。请申请新增网站。"]],
+        ["{0} chưa có rule", ["{0} has no rule", "{0} 暂无规则"]],
+        ["Hãy yêu cầu thêm website mới.", ["Request a new site.", "请申请新增网站。"]],
+        ["Website này chưa có rule để sửa. Hãy chọn \"Thêm website mới\", trừ khi script nhận diện nhầm.", ["This site has no rule to fix. Choose \"Add a site\" unless the detection is wrong.", "该网站没有可修复的规则。除非识别有误，请选择“新增网站”。"]],
+        ["Website này đã có rule. Hãy chọn \"Báo lỗi rule đã có\", trừ khi script nhận diện nhầm.", ["This site already has a rule. Choose \"Report a problem with an existing rule\" unless the detection is wrong.", "该网站已有规则。除非识别有误，请选择“反馈已有规则的问题”。"]],
+        ["Đã có issue về website này. Nếu trùng lỗi, hãy bình luận vào đó:", ["There are open issues about this site. If yours is the same, comment there:", "已有关于该网站的 issue，如问题相同，请在其中留言："]],
+        ["Lỗi bạn gặp *", ["Problem *", "遇到的问题 *"]],
+        ["Chọn lỗi", ["Choose a problem", "请选择问题"]],
+        ["Không lấy được danh sách chương", ["Chapter list does not load", "无法获取章节列表"]],
+        ["Danh sách chương bị thiếu hoặc sai thứ tự", ["Chapters are missing or out of order", "章节缺失或顺序错误"]],
+        ["Không tải được nội dung chương", ["Chapter text does not download", "无法下载章节内容"]],
+        ["Nội dung chương bị sai, lỗi font hoặc lẫn rác", ["Chapter text is wrong, garbled or contains junk", "章节内容错误、乱码或含有杂质"]],
+        ["Thiếu hoặc sai tên chương", ["Chapter titles are missing or wrong", "章节标题缺失或错误"]],
+        ["Sai tên truyện, tác giả, bìa hoặc tóm tắt", ["Title, author, cover or synopsis is wrong", "书名、作者、封面或简介错误"]],
+        ["Lỗi khác", ["Other problem", "其他问题"]],
+        ["URL chương bị lỗi hoặc chương bất kỳ", ["Broken chapter URL, or any chapter", "出错章节或任意章节网址"]],
+        ["URL chương mẫu *", ["Sample chapter URL *", "示例章节网址 *"]],
+        ["Mô tả thêm", ["More details", "补充说明"]],
+        ["Bạn đã làm gì, thấy gì. Có thể bỏ trống.", ["What you did and what happened. Optional.", "您的操作和结果，可留空。"]],
+        ["Cần đăng nhập", ["Login required", "需要登录"]],
+        ["Có chương VIP hoặc trả phí", ["Has VIP or paid chapters", "有 VIP 或付费章节"]],
+        ["Có Cloudflare hoặc captcha", ["Has Cloudflare or a captcha", "有 Cloudflare 或验证码"]],
+        ["Thông tin script tự thêm vào issue", ["Information the script adds to the issue", "脚本自动添加到 issue 的信息"]],
+        ["Tôi đã kiểm tra: nội dung không chứa cookie, token, mật khẩu hay dữ liệu đăng nhập.", ["I checked that this contains no cookies, tokens, passwords or login data.", "我已确认内容不含 Cookie、令牌、密码或登录信息。"]],
+        ["Hãy chọn lỗi bạn gặp.", ["Choose a problem.", "请选择遇到的问题。"]],
+        ["Hãy nhập đúng URL trang truyện.", ["Enter a valid book URL.", "请输入有效的小说网址。"]],
+        ["Đây là trang chủ. Hãy nhập URL của một truyện cụ thể.", ["This is the home page. Enter the URL of a specific book.", "这是网站首页，请输入具体小说的网址。"]],
+        ["URL chương không hợp lệ.", ["The chapter URL is not valid.", "章节网址无效。"]],
+        ["Hãy nhập URL của một chương mẫu.", ["Enter a sample chapter URL.", "请输入示例章节网址。"]],
+        ["URL chương phải khác URL trang truyện.", ["The chapter URL must differ from the book URL.", "章节网址不能与小说网址相同。"]],
+        ["Hãy mô tả lỗi bạn gặp.", ["Describe the problem.", "请描述遇到的问题。"]],
+        ["Hãy xác nhận nội dung không chứa dữ liệu nhạy cảm trước khi mở GitHub.", ["Confirm that there is no sensitive data before opening GitHub.", "打开 GitHub 前，请确认内容不含敏感信息。"]],
+        ["Nội dung quá dài nên đã rút gọn. Bản đầy đủ đã được copy, bạn có thể dán vào issue.", ["The draft was too long and was shortened. The full text is on your clipboard to paste into the issue.", "内容过长，已精简。完整内容已复制，可粘贴到 issue 中。"]],
+        ["Nội dung quá dài nên đã rút gọn phần log. Bạn có thể dán thêm log vào issue.", ["The draft was too long, so the log was shortened. You can paste more of it into the issue.", "内容过长，日志已精简。您可以在 issue 中补充日志。"]],
         ["Trình Quản lý Tải xuống", ["Download manager", "下载管理器"]],
         ["Hàng đợi", ["Queue", "下载队列"]],
         ["Lịch sử", ["History", "历史"]],
@@ -3488,7 +4038,7 @@ function decryptDES(encrypted, key, iv) {
         const issueBody = [
             `- Script: \`novelDownloader5 v${GM_info.script.version}\``,
             '- Loại: `Bug/Góp ý`',
-            `- Trình duyệt: \`${GM_info.platform ? GM_info.platform.browserName : 'Trình duyệt'} v${GM_info.platform ? GM_info.platform.browserVersion : 'Phiên bản'}\``,
+            `- Trình duyệt: \`${getBrowserLabel()}\``,
             `- Tiện ích mở rộng: \`${GM_info.scriptHandler} v${GM_info.version}\``,
             '---',
             '<!-- Vấn đề của bạn -->',
@@ -3507,7 +4057,7 @@ function decryptDES(encrypted, key, iv) {
             '  <br>',
             '  Bìa sách: <input type="text" name="cover">',
             '  <br>',
-            '  <span class="nd-info-actions"><button type="button" name="refresh-info" data-nd-action="refresh-info" disabled>Lấy lại info</button><button type="button" name="refresh-chapters" data-nd-action="refresh-chapters" disabled>Lấy lại DS chương</button><button type="button" name="request-rule" data-nd-action="request-rule">Yêu cầu rule</button></span>',
+            `  <span class="nd-info-actions"><button type="button" name="refresh-info" data-nd-action="refresh-info" disabled>Lấy lại info</button><button type="button" name="refresh-chapters" data-nd-action="refresh-chapters" disabled>Lấy lại DS chương</button><button type="button" name="request-rule" data-nd-action="request-rule">${getRuleRequestButtonLabel()}</button></span>`,
             '</div>',
 
             '<div name="config">',
@@ -3621,7 +4171,7 @@ function decryptDES(encrypted, key, iv) {
                 if (actionButton.dataset.ndAction === 'open-rule-editor') openNovelDownloaderRuleEditor({ container });
                 if (actionButton.dataset.ndAction === 'refresh-info') await reloadBookInfo(actionButton);
                 if (actionButton.dataset.ndAction === 'refresh-chapters') await reloadChapterList(actionButton);
-                if (actionButton.dataset.ndAction === 'request-rule') openNovelDownloaderRuleRequest();
+                if (actionButton.dataset.ndAction === 'request-rule') openNovelDownloaderRuleRequest({ chapters, vipChapters });
                 return;
             }
             const button = event.target && event.target.closest ? event.target.closest('button[name="toggle"]') : null;
