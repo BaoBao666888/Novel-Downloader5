@@ -16,13 +16,73 @@
       "en": "Author:",
       "zh": "作者："
     },
-    "Tóm tắt:": {
-      "en": "Synopsis:",
-      "zh": "简介："
+    "Tên sách": {
+      "en": "Title",
+      "zh": "书名"
     },
-    "Bìa sách:": {
-      "en": "Cover:",
-      "zh": "封面："
+    "Tác giả": {
+      "en": "Author",
+      "zh": "作者"
+    },
+    "Tóm tắt": {
+      "en": "Synopsis",
+      "zh": "简介"
+    },
+    "Ảnh bìa": {
+      "en": "Cover",
+      "zh": "封面"
+    },
+    "Tải ảnh bìa": {
+      "en": "Download cover",
+      "zh": "下载封面"
+    },
+    "Đổi link ảnh bìa": {
+      "en": "Change cover link",
+      "zh": "更换封面链接"
+    },
+    "Link ảnh bìa": {
+      "en": "Cover link",
+      "zh": "封面链接"
+    },
+    "Không tải được ảnh bìa: {0}": {
+      "en": "Could not download the cover: {0}",
+      "zh": "无法下载封面：{0}"
+    },
+    "Truyện chưa có ảnh bìa": {
+      "en": "This book has no cover",
+      "zh": "此书没有封面"
+    },
+    "Link bìa không trả về ảnh": {
+      "en": "The cover link did not return an image",
+      "zh": "封面链接返回的不是图片"
+    },
+    "[ND] Không hiện được ảnh bìa:": {
+      "en": "[ND] Could not show the cover:",
+      "zh": "[ND] 无法显示封面："
+    },
+    "Chọn chương": {
+      "en": "Chapters",
+      "zh": "选择章节"
+    },
+    "Dán URL hàng loạt": {
+      "en": "Paste batch URLs",
+      "zh": "粘贴批量网址"
+    },
+    "Tải xuống hàng loạt": {
+      "en": "Batch URLs",
+      "zh": "批量下载"
+    },
+    "Thêm chương trước": {
+      "en": "Previous chapters",
+      "zh": "添加上一章"
+    },
+    "Thêm chương sau": {
+      "en": "Next chapters",
+      "zh": "添加下一章"
+    },
+    "Thêm web": {
+      "en": "Request site",
+      "zh": "申请支持"
     },
     "Lấy lại info": {
       "en": "Refresh info",
@@ -31,14 +91,6 @@
     "Lấy lại DS chương": {
       "en": "Refresh chapters",
       "zh": "刷新目录"
-    },
-    "Hiển thị": {
-      "en": "Show",
-      "zh": "展开"
-    },
-    "Ẩn": {
-      "en": "Hide",
-      "zh": "收起"
     },
     "Ngôn ngữ giao diện": {
       "en": "Interface language",
@@ -176,18 +228,6 @@
       "en": "{0} rules enabled",
       "zh": "已启用 {0} 条规则"
     },
-    "Tải xuống chương VIP": {
-      "en": "Download VIP chapters",
-      "zh": "下载 VIP 章节"
-    },
-    "Tự động tăng thêm trước chương": {
-      "en": "Include previous chapters",
-      "zh": "自动添加上一章"
-    },
-    "Tự động tăng thêm sau chương": {
-      "en": "Include next chapters",
-      "zh": "自动添加下一章"
-    },
     "Chọn chương tải": {
       "en": "Select chapters",
       "zh": "选择章节"
@@ -195,14 +235,6 @@
     "Tất cả chương": {
       "en": "All chapters",
       "zh": "全部章节"
-    },
-    "Tải xuống hàng loạt:": {
-      "en": "Batch URLs:",
-      "zh": "批量下载："
-    },
-    "Tất cả các địa chỉ URL sẽ được tải xuống": {
-      "en": "All listed URLs will be downloaded",
-      "zh": "将下载所有列出的网址"
     },
     "Tiến độ": {
       "en": "Progress",
@@ -293,7 +325,7 @@
       "zh": "普通章节"
     },
     "Chương VIP": {
-      "en": "VIP chapter",
+      "en": "VIP chapters",
       "zh": "VIP 章节"
     },
     "Lấy thử chap": {
@@ -344,7 +376,7 @@
       "en": "Chapter {0}",
       "zh": "第 {0} 章"
     },
-    "Có {0} chương VIP sẽ được bỏ qua vì chưa bật “Tải xuống chương VIP”.": {
+    "Có {0} chương VIP sẽ được bỏ qua vì chưa bật “Chương VIP”.": {
       "en": "Skipping {0} VIP chapters because VIP downloads are off.",
       "zh": "未开启 VIP 下载，将跳过 {0} 个 VIP 章节。"
     },
@@ -495,14 +527,6 @@
     "Tệp \"{0}\" đã tồn tại. Bạn muốn làm gì?": {
       "en": "File \"{0}\" already exists. What would you like to do?",
       "zh": "文件“{0}”已存在，请选择操作。"
-    },
-    "Đang lấy info...": {
-      "en": "Refreshing info…",
-      "zh": "正在刷新信息…"
-    },
-    "Đang lấy DS...": {
-      "en": "Refreshing chapters…",
-      "zh": "正在刷新目录…"
     },
     "Đã lấy lại thông tin sách.": {
       "en": "Book info refreshed.",
@@ -1196,6 +1220,10 @@
       "en": "Copy summary",
       "zh": "复制摘要"
     },
+    "Mở": {
+      "en": "Open",
+      "zh": "打开"
+    },
     "Copy lỗi": {
       "en": "Copy errors",
       "zh": "复制错误"
@@ -1397,10 +1425,6 @@
     "Quản lý quy tắc tùy chỉnh": {
       "en": "Custom rule manager",
       "zh": "自定义规则管理"
-    },
-    "Bật hoặc tắt toàn màn hình": {
-      "en": "Toggle fullscreen",
-      "zh": "切换全屏"
     },
     "Toàn màn hình": {
       "en": "Fullscreen",

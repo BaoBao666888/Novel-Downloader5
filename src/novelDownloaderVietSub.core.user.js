@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.34
+// @version     3.5.448.35
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -11,12 +11,12 @@
 // @updateURL   https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jquery/3.1.0/jquery.js
 
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.0.1
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.1.0
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.8
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.8
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.14
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.9
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.15
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.3
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.4
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.5
 
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/chs2cht.js
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jszip/3.0.0/jszip.min.js
@@ -198,7 +198,7 @@ function decryptDES(encrypted, key, iv) {
     const ND_LAUNCHER_POSITION_KEY = 'ND_LAUNCHER_POSITION';
     const ND_DEBUG_BRIDGE_CLIENT_URL = 'http://127.0.0.1:17888/nd-debug-bridge.js?v=1.3.3';
     const ND_RULE_EDITOR_CLIENT_URL = 'http://127.0.0.1:17888/nd-rule-editor.js';
-    const ND_RULE_EDITOR_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.4';
+    const ND_RULE_EDITOR_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.5';
     const ND_SUPPORTED_SITES_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/src/rules/supported-sites.json?v=1';
     const ND_SUPPORTED_SITES_CACHE_KEY = 'ND_SUPPORTED_SITES_CACHE_V1';
     function getNovelDownloaderUIRoot(create = false) {
@@ -1762,8 +1762,8 @@ function decryptDES(encrypted, key, iv) {
             '  <span>Novel Downloader</span>',
             '</button>',
             '<div class="nd-launcher-menu">',
-            '  <button type="button" data-action="open-main">Mở giao diện tải</button>',
-            '  <button type="button" data-action="open-manager">Mở Quản lý tải xuống</button>',
+            `  <button type="button" data-action="open-main">${window.NDUITheme.icon('download')}<span>Mở giao diện tải</span></button>`,
+            `  <button type="button" data-action="open-manager">${window.NDUITheme.icon('queue')}<span>Mở Quản lý tải xuống</span></button>`,
             '</div>'
         ].join('');
         localizeTemplate(launcher);
@@ -3509,6 +3509,7 @@ function decryptDES(encrypted, key, iv) {
         // i18n-ignore-end
 
         // ui
+        const { icon } = window.NDUITheme;
         const html = [
             '<header class="nd-window-head">',
             `  ${window.NDUITheme.LOGO}`,
@@ -3521,55 +3522,62 @@ function decryptDES(encrypted, key, iv) {
 
             '<div class="nd-window-body">',
             '<nav class="nd-main-links">',
-            '  <button type="button" name="open-manager" class="ghost" data-nd-action="open-manager">Quản lý tải xuống</button>',
-            '  <button type="button" name="open-guide" class="ghost" data-nd-action="open-guide">Hướng dẫn</button>',
-            '  <button type="button" name="open-supported-sites" class="ghost" data-nd-action="open-supported-sites">Web hỗ trợ</button>',
-            `  <button type="button" name="request-rule" class="ghost" data-nd-action="request-rule">${getRuleRequestButtonLabel()}</button>`,
-            `  <a href="https://github.com/BaoBao666888/Novel-Downloader5/issues/new?body=${encodeURIComponent(issueBody.join('\u000a'))}" target="_blank">Phản hồi</a>`,
+            `  <button type="button" name="open-manager" class="ghost" data-nd-action="open-manager" title="Quản lý tải xuống">${icon('queue')}<span>Hàng đợi</span></button>`,
+            `  <button type="button" name="open-guide" class="ghost" data-nd-action="open-guide">${icon('book')}<span>Hướng dẫn</span></button>`,
+            `  <button type="button" name="open-supported-sites" class="ghost" data-nd-action="open-supported-sites">${icon('globe')}<span>Web hỗ trợ</span></button>`,
+            `  <button type="button" name="request-rule" class="ghost" data-nd-action="request-rule" title="${getRuleRequestButtonLabel()}">${getRuleRequestButtonLabel() === 'Báo lỗi rule' ? `${icon('flag')}<span>Báo lỗi rule</span>` : `${icon('plus')}<span>Thêm web</span>`}</button>`,
+            `  <a href="https://github.com/BaoBao666888/Novel-Downloader5/issues/new?body=${encodeURIComponent(issueBody.join('\u000a'))}" target="_blank">${icon('chat')}<span>Phản hồi</span></a>`,
             '</nav>',
 
             '<section class="nd-main-section">',
             '  <div class="nd-main-section-head">',
             '    <h3>Thông tin truyện</h3>',
-            '    <button type="button" name="refresh-info" class="ghost" data-nd-action="refresh-info" disabled>Lấy lại info</button>',
+            `    <button type="button" name="refresh-info" class="ghost nd-icon-btn" data-nd-action="refresh-info" title="Lấy lại info" aria-label="Lấy lại info" disabled>${icon('refresh')}</button>`,
             '  </div>',
-            '  <div name="info" class="nd-main-grid">',
-            '    <label for="ndBookTitle">Tên sách:</label><input id="ndBookTitle" type="text" name="title">',
-            '    <label for="ndBookWriter">Tác giả:</label><input id="ndBookWriter" type="text" name="writer">',
-            '    <label for="ndBookIntro">Tóm tắt:</label><textarea id="ndBookIntro" name="intro" rows="2"></textarea>',
-            '    <label for="ndBookCover">Bìa sách:</label><input id="ndBookCover" type="text" name="cover">',
+            '  <div name="info" class="nd-main-book">',
+            '    <div class="nd-main-cover" data-state="empty">',
+            `      <div class="nd-main-cover-frame">${icon('image')}<canvas role="img" aria-label="Ảnh bìa"></canvas></div>`,
+            '      <div class="nd-main-cover-actions">',
+            `        <button type="button" name="download-cover" class="ghost nd-icon-btn" data-nd-action="download-cover" title="Tải ảnh bìa" aria-label="Tải ảnh bìa" disabled>${icon('download')}</button>`,
+            `        <button type="button" name="edit-cover" class="ghost nd-icon-btn" data-nd-action="edit-cover" title="Đổi link ảnh bìa" aria-label="Đổi link ảnh bìa" aria-expanded="false">${icon('edit')}</button>`,
+            '      </div>',
+            '    </div>',
+            `    <label class="nd-input-icon is-title" title="Tên sách">${icon('book')}<input type="text" name="title" placeholder="Tên sách" aria-label="Tên sách"></label>`,
+            `    <label class="nd-input-icon is-writer" title="Tác giả">${icon('user')}<input type="text" name="writer" placeholder="Tác giả" aria-label="Tác giả"></label>`,
+            '    <textarea name="intro" rows="3" placeholder="Tóm tắt" aria-label="Tóm tắt" title="Tóm tắt"></textarea>',
+            `    <label class="nd-input-icon is-cover-url" title="Link ảnh bìa" hidden>${icon('link')}<input type="text" name="cover" placeholder="Link ảnh bìa" aria-label="Link ảnh bìa"></label>`,
             '  </div>',
             '</section>',
 
             '<section class="nd-main-section">',
-            '  <h3>Chương tải</h3>',
-            '  <div name="limit" title="Ưu tiên: Tải xuống hàng loạt>Phạm vi tải xuống>Tất cả các chương">',
-            '    <div class="nd-main-row">',
-            '      <button type="button" name="open-chapter-picker">Chọn chương tải</button>',
-            '      <button type="button" name="refresh-chapters" data-nd-action="refresh-chapters" disabled>Lấy lại DS chương</button>',
-            '      <span name="range-summary" class="nd-tag" data-tone="info">Tất cả chương</span>',
-            '    </div>',
+            '  <div class="nd-main-section-head">',
+            '    <h3>Chương tải</h3>',
+            '    <span name="range-summary" class="nd-tag" data-tone="info">Tất cả chương</span>',
+            `    <button type="button" name="refresh-chapters" class="ghost nd-icon-btn" data-nd-action="refresh-chapters" title="Lấy lại DS chương" aria-label="Lấy lại DS chương" disabled>${icon('refresh')}</button>`,
+            '  </div>',
+            '  <div name="limit" class="nd-main-row" title="Ưu tiên: Tải xuống hàng loạt>Phạm vi tải xuống>Tất cả các chương">',
+            `    <button type="button" name="open-chapter-picker" title="Chọn chương tải">${icon('list')}<span>Chọn chương</span></button>`,
             '    <input name="range" type="hidden">',
-            '    <label class="nd-field"><span>Tải xuống hàng loạt:</span><textarea name="batch" rows="1" placeholder="Tất cả các địa chỉ URL sẽ được tải xuống"></textarea></label>',
+            `    <label class="nd-input-icon is-batch">${icon('link')}<textarea name="batch" rows="1" placeholder="Dán URL hàng loạt" aria-label="Tải xuống hàng loạt"></textarea></label>`,
             '  </div>',
             '  <div name="config" class="nd-main-checks">',
-            '    <label class="nd-check"><input type="checkbox" name="vip" confirm="Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra"><span>Tải xuống chương VIP</span></label>',
-            '    <label class="nd-check"><input type="checkbox" name="addChapterPrev"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề">Tự động tăng thêm trước chương</span></label>',
-            '    <label class="nd-check"><input type="checkbox" name="addChapterNext"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề">Tự động tăng thêm sau chương</span></label>',
+            '    <label class="nd-check"><input type="checkbox" name="vip" confirm="Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra"><span>Chương VIP</span></label>',
+            '    <label class="nd-check"><input type="checkbox" name="addChapterPrev"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề">Thêm chương trước</span></label>',
+            '    <label class="nd-check"><input type="checkbox" name="addChapterNext"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề">Thêm chương sau</span></label>',
             '  </div>',
             '</section>',
 
             '<section class="nd-main-section">',
             '  <h3>Nơi lưu file</h3>',
             '  <div class="nd-main-row">',
-            '    <button type="button" name="choose-download-dir">Chọn thư mục lưu</button>',
+            `    <button type="button" name="choose-download-dir" class="nd-icon-btn" title="Chọn thư mục lưu" aria-label="Chọn thư mục lưu">${icon('folder')}</button>`,
             '    <input type="text" name="downloadDirDisplay" readonly placeholder="Thư mục lưu hiện tại (mặc định trình duyệt)" aria-label="Thư mục lưu hiện tại (mặc định trình duyệt)">',
             '    <label class="nd-check"><input type="checkbox" name="rememberDownloadDir"> Ghi nhớ (Link này)</label>',
             '  </div>',
             '</section>',
 
             '<section class="nd-main-section">',
-            '  <button type="button" name="toggle" class="nd-main-toggle" aria-expanded="false"><span>Cài đặt nâng cao</span><span data-role="toggle-state">Hiển thị</span></button>',
+            `  <button type="button" name="toggle" class="nd-main-toggle" aria-expanded="false">${icon('sliders')}<span>Cài đặt nâng cao</span>${icon('chevron')}</button>`,
             '  <div class="useless" name="config">',
             '    <h3>Giao diện và file xuất</h3>',
             '    <div class="nd-main-fields">',
@@ -3616,7 +3624,7 @@ function decryptDES(encrypted, key, iv) {
             '    </div>',
             '    <div class="nd-main-row">',
             '      <span>Quy tắc tùy chỉnh:</span>',
-            '      <button type="button" name="open-rule-editor" data-nd-action="open-rule-editor">Quản lý rule</button>',
+            `      <button type="button" name="open-rule-editor" data-nd-action="open-rule-editor">${icon('code')}<span>Quản lý rule</span></button>`,
             '      <span name="customize-summary" class="nd-muted">Chưa có rule tùy chỉnh</span>',
             '      <input type="hidden" name="customize">',
             '    </div>',
@@ -3632,15 +3640,15 @@ function decryptDES(encrypted, key, iv) {
             '  </div>',
             '  <div name="buttons">',
             '    <div class="nd-main-downloads">',
-            '      <input type="button" name="download" class="primary" format="text" value="Tải xuống - TXT">',
-            '      <input type="button" name="download" class="primary" format="zip" value="Tải xuống - ZIP">',
-            '      <input type="button" name="download" class="primary" format="epub" value="Tải xuống - EPUB">',
+            `      <button type="button" name="download" class="primary" format="text" title="Tải xuống - TXT">${icon('download')}TXT</button>`,
+            `      <button type="button" name="download" class="primary" format="zip" title="Tải xuống - ZIP">${icon('download')}ZIP</button>`,
+            `      <button type="button" name="download" class="primary" format="epub" title="Tải xuống - EPUB">${icon('download')}EPUB</button>`,
             '    </div>',
             '    <div class="nd-main-tools">',
-            '      <input type="button" name="toggle-opacity" class="ghost" value="Trong suốt">',
-            '      <input type="button" name="toggle-console" class="ghost" value="Tắt console">',
-            '      <input type="button" name="show-console" class="ghost" value="Mở console">',
-            '      <input type="button" name="force-save" value="Buộc lưu" raw-disabled="disabled">',
+            `      <button type="button" name="force-save" title="Buộc lưu" raw-disabled="disabled">${icon('save')}<span>Buộc lưu</span></button>`,
+            `      <button type="button" name="toggle-opacity" class="ghost nd-icon-btn" title="Trong suốt" aria-label="Trong suốt" aria-pressed="false">${icon('opacity')}</button>`,
+            `      <button type="button" name="show-console" class="ghost nd-icon-btn" title="Mở console" aria-label="Mở console">${icon('terminal')}</button>`,
+            `      <button type="button" name="toggle-console" class="ghost nd-icon-btn" title="Tắt console" aria-label="Tắt console">${icon('terminalOff')}</button>`,
             '    </div>',
             '  </div>',
             '</footer>',
@@ -3652,9 +3660,7 @@ function decryptDES(encrypted, key, iv) {
             const advancedConfig = container.find('.useless[name="config"]');
             const isExpanded = typeof expanded === 'boolean' ? expanded : !advancedConfig.hasClass('is-visible');
             advancedConfig.toggleClass('is-visible', isExpanded).attr('aria-hidden', isExpanded ? 'false' : 'true');
-            const toggleButton = container.find('button[name="toggle"]');
-            toggleButton.attr('aria-expanded', isExpanded ? 'true' : 'false');
-            toggleButton.find('[data-role="toggle-state"]').text(ndText(isExpanded ? 'Ẩn' : 'Hiển thị'));
+            container.find('button[name="toggle"]').attr('aria-expanded', isExpanded ? 'true' : 'false');
         };
         toggleAdvancedConfig(false);
         container[0].addEventListener('click', async (event) => {
@@ -3667,6 +3673,8 @@ function decryptDES(encrypted, key, iv) {
                 if (actionButton.dataset.ndAction === 'open-supported-sites') openNovelDownloaderSupportedSites();
                 if (actionButton.dataset.ndAction === 'open-rule-editor') openNovelDownloaderRuleEditor({ container });
                 if (actionButton.dataset.ndAction === 'refresh-info') await reloadBookInfo(actionButton);
+                if (actionButton.dataset.ndAction === 'download-cover') await downloadCover(actionButton);
+                if (actionButton.dataset.ndAction === 'edit-cover') toggleCoverInput();
                 if (actionButton.dataset.ndAction === 'refresh-chapters') await reloadChapterList(actionButton);
                 if (actionButton.dataset.ndAction === 'request-rule') openNovelDownloaderRuleRequest({ chapters, vipChapters });
                 return;
@@ -3677,17 +3685,67 @@ function decryptDES(encrypted, key, iv) {
             event.stopPropagation();
             toggleAdvancedConfig();
         });
+        const coverBox = container.find('.nd-main-cover')[0];
+        const coverInput = container.find('[name="info"] [name="cover"]')[0];
+        const coverDownloadButton = container.find('[name="download-cover"]')[0];
+        const toggleCoverInput = () => {
+            const row = coverInput.parentElement;
+            row.hidden = !row.hidden;
+            container.find('[name="edit-cover"]').attr('aria-expanded', String(!row.hidden));
+            if (!row.hidden) coverInput.focus();
+        };
+        // Vẽ lên canvas thay vì dùng <img>, vì CSP của nhiều web chặn ảnh từ tên miền khác.
+        const drawCover = async (blob) => {
+            const bitmap = await window.createImageBitmap(blob);
+            const canvas = coverBox.querySelector('canvas');
+            const scale = Math.min(1, 288 / bitmap.width, 384 / bitmap.height);
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            const context = canvas.getContext('2d');
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            bitmap.close();
+        };
+        const refreshCover = async () => {
+            const url = Storage.book.cover;
+            coverDownloadButton.disabled = !url;
+            coverBox.dataset.state = url ? 'loading' : 'empty';
+            if (!url) return;
+            try {
+                const blob = await loadBookCover();
+                if (Storage.book.cover !== url) return;
+                await drawCover(blob);
+                if (Storage.book.cover === url) coverBox.dataset.state = 'ready';
+            } catch (error) {
+                if (Storage.book.cover !== url) return;
+                coverBox.dataset.state = 'error';
+                console.warn(ndText('[ND] Không hiện được ảnh bìa:'), error);
+            }
+        };
+        const downloadCover = async (button) => {
+            button.disabled = true;
+            try {
+                const blob = await loadBookCover();
+                const title = Storage.book.title || document.title;
+                await download(blob, `${title.replace(/[\\/:*?"<>|\s\x00-\x1f]+/g, ' ').trim() || 'cover'}.${getEpubImageMeta(blob).extension}`, true);
+            } catch (error) {
+                ndShowToast(ndText('Không tải được ảnh bìa: {0}', error && error.message ? error.message : error), 'error', 4500);
+            } finally {
+                button.disabled = !Storage.book.cover;
+            }
+        };
         const syncConsoleButtons = () => {
             const consoleApi = window.NDConsole;
             const toggleButton = container.find('[name="toggle-console"]');
             const showButton = container.find('[name="show-console"]');
             if (!consoleApi) {
-                toggleButton.val(ndText('Console lỗi')).attr('disabled', 'disabled');
+                const label = ndText('Console lỗi');
+                toggleButton.attr({ title: label, 'aria-label': label, disabled: 'disabled' });
                 showButton.attr('disabled', 'disabled');
                 return;
             }
-            toggleButton.val(ndText(consoleApi.isEnabled() ? 'Tắt console' : 'Bật console'));
-            toggleButton.attr('disabled', null);
+            const label = ndText(consoleApi.isEnabled() ? 'Tắt console' : 'Bật console');
+            toggleButton.attr({ title: label, 'aria-label': label, disabled: null }).toggleClass('is-off', !consoleApi.isEnabled());
             showButton.attr('disabled', null);
         };
         const updateMainProgress = (completed = 0, total = 0) => {
@@ -3806,7 +3864,7 @@ function decryptDES(encrypted, key, iv) {
                 '  </div>',
                 '  <div class="nd-chapter-legend"><span class="is-normal">Chương thường</span><span class="is-vip">Chương VIP</span></div>',
                 '  <div class="nd-chapter-card-list"></div>',
-                '  <footer class="nd-window-foot"><button type="button" data-action="preview-chapter" hidden>Lấy thử chap</button><button type="button" class="primary" data-action="apply-picker">Xong</button></footer>',
+                `  <footer class="nd-window-foot"><button type="button" data-action="preview-chapter" hidden>${icon('eye')}<span>Lấy thử chap</span></button><button type="button" class="primary" data-action="apply-picker">${icon('check')}<span>Xong</span></button></footer>`,
                 '</section>'
             ].join('');
 
@@ -3817,7 +3875,7 @@ function decryptDES(encrypted, key, iv) {
                 '  <header class="nd-window-head"><h2 class="nd-window-title" data-role="preview-title">Lấy thử chap</h2><button type="button" class="nd-close" data-action="close-preview" aria-label="Đóng">×</button></header>',
                 '  <div class="nd-chapter-preview-state nd-note" data-role="preview-state">Đang tải...</div>',
                 '  <pre data-role="preview-content"></pre>',
-                '  <footer class="nd-window-foot"><button type="button" class="primary" data-action="copy-chapter" disabled>Copy chương</button></footer>',
+                `  <footer class="nd-window-foot"><button type="button" class="primary" data-action="copy-chapter" disabled>${icon('copy')}<span>Copy chương</span></button></footer>`,
                 '</section>'
             ].join('');
             localizeTemplate(picker);
@@ -3858,7 +3916,7 @@ function decryptDES(encrypted, key, iv) {
                 const selected = new Set(parsed.indexes);
                 const selectedVipCount = parsed.indexes.filter((index) => chapterIsVip(chapters[index])).length;
                 const vipNotice = selectedVipCount && !container.find('[name="config"] [name="vip"]').prop('checked')
-                    ? ' ' + ndText('Có {0} chương VIP sẽ được bỏ qua vì chưa bật “Tải xuống chương VIP”.', selectedVipCount)
+                    ? ' ' + ndText('Có {0} chương VIP sẽ được bỏ qua vì chưa bật “Chương VIP”.', selectedVipCount)
                     : '';
                 list.querySelectorAll('.nd-chapter-card').forEach((card) => {
                     card.classList.toggle('is-in-range', selected.has(Number(card.dataset.index)));
@@ -3926,7 +3984,6 @@ function decryptDES(encrypted, key, iv) {
                 previewContent.textContent = '';
                 previewCopyValue = '';
                 copyChapterButton.disabled = true;
-                copyChapterButton.textContent = ndText('Copy chương');
                 try {
                     const result = await loadChapterPreview(chapter);
                     const chapterTitle = String(result.title || chapter.title || ndText('Chương xem thử')).replace(/\s+/g, ' ').trim();
@@ -3957,7 +4014,7 @@ function decryptDES(encrypted, key, iv) {
                     list.querySelectorAll('.nd-chapter-card.is-preview-selected').forEach((node) => node.classList.remove('is-preview-selected'));
                     card.classList.add('is-preview-selected');
                     previewButton.hidden = false;
-                    previewButton.textContent = ndText('Lấy thử chap {0}', previewIndex + 1);
+                    previewButton.querySelector('span').textContent = ndText('Lấy thử chap {0}', previewIndex + 1);
                     if (event.detail >= 2) await openChapterPreview(previewIndex);
                     return;
                 }
@@ -3977,10 +4034,7 @@ function decryptDES(encrypted, key, iv) {
                 if (event.target.closest('[data-action="copy-chapter"]') && previewCopyValue) {
                     try {
                         await copyTextToClipboard(previewCopyValue);
-                        copyChapterButton.textContent = ndText('Đã copy');
-                        window.setTimeout(() => {
-                            copyChapterButton.textContent = ndText('Copy chương');
-                        }, 1200);
+                        window.NDUITheme.flash(copyChapterButton, ndText('Đã copy'));
                     } catch (error) {
                         preview.querySelector('[data-role="preview-state"]').dataset.tone = 'error';
                         preview.querySelector('[data-role="preview-state"]').textContent = ndText('Không copy được: {0}', error && error.message ? error.message : error);
@@ -4006,7 +4060,7 @@ function decryptDES(encrypted, key, iv) {
         }
         updateNovelDownloaderLauncherVisibility();
         window.setTimeout(maybeShowNovelDownloaderVersionNotice, 0);
-        container.find('input,select,textarea').not('[name="uiLanguage"]').attr('disabled', 'disabled');
+        container.find('input,select,textarea,[name="buttons"] button').not('[name="uiLanguage"]').attr('disabled', 'disabled');
         container.find('[name="config"]').find('input,select,textarea').on('change', function (e) {
             const { name } = e.target;
             let value = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? (e.target.value || this.placeholder) * 1 : (e.target.value || e.target.placeholder);
@@ -4127,7 +4181,7 @@ function decryptDES(encrypted, key, iv) {
         updateDownloadDirUI();
 
         container.find('[name="buttons"]').find('[name="download"]').on('click', async (e) => {
-            const format = $(e.target).attr('format');
+            const format = $(e.currentTarget).attr('format');
             const rangeValue = String(container.find('[name="limit"] [name="range"]').val() || '').trim();
             const batchValue = String(container.find('[name="limit"] [name="batch"]').val() || '').trim();
             if (!batchValue && rangeValue) {
@@ -5189,7 +5243,7 @@ function decryptDES(encrypted, key, iv) {
             });
         };
         container.find('[name="exit"],[name="toggle-opacity"],[name="toggle-console"],[name="show-console"]').on('click', async (e) => {
-            const name = $(e.target).attr('name');
+            const name = $(e.currentTarget).attr('name');
             if (name === 'exit') {
                 if (window.NDConsole && typeof window.NDConsole.setUiActive === 'function') {
                     window.NDConsole.setUiActive(false);
@@ -5203,6 +5257,7 @@ function decryptDES(encrypted, key, iv) {
                 updateNovelDownloaderLauncherVisibility();
             } else if (name === 'toggle-opacity') {
                 container.toggleClass('opacity01');
+                $(e.currentTarget).attr('aria-pressed', String(container.hasClass('opacity01')));
                 syncAuxiliaryOpacity(container.hasClass('opacity01'));
             } else if (name === 'toggle-console') {
                 if (window.NDConsole) {
@@ -5219,6 +5274,7 @@ function decryptDES(encrypted, key, iv) {
             }
         });
         container.find('[name="info"] :is(input,textarea)').on('change input', (e) => (Storage.book[$(e.target).attr('name')] = e.target.value));
+        $(coverInput).on('input', () => delete Storage.book.coverBlob).on('change', refreshCover);
 
         // style
         const style = [
@@ -5228,24 +5284,45 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 .nd-logo{flex:none;width:28px;height:28px;color:var(--nd-ui-accent);}',
             '.novel-downloader-v3 .nd-main-heading{flex:1 1 auto;min-width:0;}',
             '.novel-downloader-v3 span[title]{cursor:help;text-decoration:underline dotted var(--nd-ui-line-strong);text-underline-offset:3px;}',
-            '.novel-downloader-v3 .nd-main-links{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:-8px 0 10px -12px;}',
-            '.novel-downloader-v3 .nd-main-links a{padding:5px 12px;font-weight:600;text-decoration:none;}',
-            '.novel-downloader-v3 .nd-main-links a:hover{border-radius:var(--nd-ui-radius);background:var(--nd-ui-accent-soft);}',
+            '.novel-downloader-v3 .nd-main-links{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:-8px -8px 10px;}',
+            '.novel-downloader-v3 .nd-main-links>*{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;padding:7px 2px;border:1px solid transparent;border-radius:var(--nd-ui-radius);font-size:12px;font-weight:600;line-height:1.25;text-align:center;text-decoration:none;}',
+            '.novel-downloader-v3 .nd-main-links .nd-icon{width:21px;height:21px;}',
+            '.novel-downloader-v3 .nd-main-links a:hover{background:var(--nd-ui-accent-soft);}',
             '.novel-downloader-v3 .nd-main-section{padding:12px 0;border-top:1px solid var(--nd-ui-line);}',
             '.novel-downloader-v3 .nd-main-section:last-child{padding-bottom:0;}',
-            '.novel-downloader-v3 .nd-main-section-head{display:flex;align-items:center;justify-content:space-between;margin:-6px -12px 6px 0;}',
+            '.novel-downloader-v3 .nd-main-section-head{display:flex;align-items:center;gap:8px;margin:-5px -8px 5px 0;}',
             '.novel-downloader-v3 .nd-main-section-head h3{margin:0;}',
-            '.novel-downloader-v3 .nd-main-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:8px 12px;}',
-            '.novel-downloader-v3 [name="limit"]{display:grid;gap:10px;}',
-            '.novel-downloader-v3 textarea[name="batch"]{min-height:34px;}',
+            '.novel-downloader-v3 .nd-main-section-head .nd-icon-btn{margin-left:auto;}',
+            '.novel-downloader-v3 .nd-main-book{display:grid;grid-template:"cover title" auto "cover writer" auto "cover intro" minmax(64px,1fr) "url url" auto / 108px minmax(0,1fr);gap:8px 14px;}',
+            '.novel-downloader-v3 .nd-main-book .is-title{grid-area:title;}',
+            '.novel-downloader-v3 .nd-main-book .is-title input{font-weight:700;}',
+            '.novel-downloader-v3 .nd-main-book .is-writer{grid-area:writer;}',
+            '.novel-downloader-v3 .nd-main-book [name="intro"]{grid-area:intro;height:100%;}',
+            '.novel-downloader-v3 .nd-main-book .is-cover-url{grid-area:url;}',
+            '.novel-downloader-v3 .nd-main-cover{grid-area:cover;display:grid;gap:4px;align-content:start;}',
+            '.novel-downloader-v3 .nd-main-cover-frame{display:grid;place-items:center;aspect-ratio:3/4;border:1px solid var(--nd-ui-line);border-radius:var(--nd-ui-radius);background:var(--nd-ui-bg-soft);color:var(--nd-ui-line-strong);overflow:hidden;}',
+            '.novel-downloader-v3 .nd-main-cover-frame>*{grid-area:1/1;}',
+            '.novel-downloader-v3 .nd-main-cover-frame .nd-icon{width:34px;height:34px;}',
+            '.novel-downloader-v3 .nd-main-cover-frame canvas{display:none;width:100%;height:100%;object-fit:cover;}',
+            '.novel-downloader-v3 [data-state="ready"] .nd-main-cover-frame canvas{display:block;}',
+            '.novel-downloader-v3 [data-state="ready"] .nd-main-cover-frame .nd-icon{display:none;}',
+            '.novel-downloader-v3 [data-state="loading"] .nd-main-cover-frame .nd-icon{animation:nd-cover-wait 1s ease-in-out infinite alternate;}',
+            '@keyframes nd-cover-wait{to{opacity:.35;}}',
+            '.novel-downloader-v3 [data-state="error"] .nd-main-cover-frame{border-style:dashed;border-color:var(--nd-ui-line-strong);}',
+            '.novel-downloader-v3 .nd-main-cover-actions{display:flex;justify-content:center;gap:4px;}',
+            '.novel-downloader-v3 [aria-expanded="true"].nd-icon-btn,.novel-downloader-v3 [aria-pressed="true"]{background:var(--nd-ui-accent-soft);}',
+            '.novel-downloader-v3 .is-batch{flex:1 1 180px;}',
+            '.novel-downloader-v3 textarea[name="batch"]{display:block;min-height:34px;height:34px;}',
             '.novel-downloader-v3 .nd-main-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}',
             '.novel-downloader-v3 [name="downloadDirDisplay"]{flex:1 1 200px;width:auto;}',
             '.novel-downloader-v3 .nd-main-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 16px;}',
+            '.novel-downloader-v3 .nd-main-section>.nd-main-checks{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}',
             '.novel-downloader-v3 .nd-main-section>.nd-main-checks{margin-top:12px;}',
             '.novel-downloader-v3 [name="vip"]:checked+span{color:var(--nd-ui-warn);font-weight:600;}',
-            '.novel-downloader-v3 .nd-main-toggle{justify-content:space-between;width:100%;border-color:transparent;background:var(--nd-ui-bg-soft);}',
+            '.novel-downloader-v3 .nd-main-toggle{justify-content:flex-start;gap:8px;width:100%;border-color:transparent;background:var(--nd-ui-bg-soft);}',
             '.novel-downloader-v3 .nd-main-toggle:hover{background:var(--nd-ui-bg-hover);}',
-            '.novel-downloader-v3 [data-role="toggle-state"]{color:var(--nd-ui-accent);}',
+            '.novel-downloader-v3 .nd-main-toggle [data-icon="chevron"]{margin-left:auto;transition:transform .15s;}',
+            '.novel-downloader-v3 .nd-main-toggle[aria-expanded="true"] [data-icon="chevron"]{transform:rotate(180deg);}',
             '.novel-downloader-v3 .useless{display:none;gap:12px;padding-top:16px;}',
             '.novel-downloader-v3 .useless.is-visible{display:grid;}',
             '.novel-downloader-v3 .useless h3{margin:0;}',
@@ -5255,11 +5332,12 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 .nd-main-foot{flex:none;display:grid;gap:12px;padding:12px 18px;border-top:1px solid var(--nd-ui-line);background:var(--nd-ui-bg-soft);}',
             '.novel-downloader-v3 [name="progress"]{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;}',
             '.novel-downloader-v3 [name="progress-text"]{font-weight:700;font-variant-numeric:tabular-nums;}',
-            '.novel-downloader-v3 [name="buttons"]{display:grid;gap:8px;}',
-            '.novel-downloader-v3 .nd-main-downloads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}',
-            '.novel-downloader-v3 .nd-main-downloads input{min-height:38px;padding:5px 6px;white-space:normal;}',
-            '.novel-downloader-v3 .nd-main-tools{display:flex;flex-wrap:wrap;gap:4px;}',
-            '.novel-downloader-v3 [name="force-save"]{margin-left:auto;}',
+            '.novel-downloader-v3 [name="buttons"]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;}',
+            '.novel-downloader-v3 .nd-main-downloads{flex:1 1 300px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}',
+            '.novel-downloader-v3 .nd-main-downloads button{min-height:38px;padding:5px 6px;}',
+            '.novel-downloader-v3 .nd-main-tools{display:flex;align-items:center;gap:4px;margin-left:auto;}',
+            '.novel-downloader-v3 [name="force-save"]:disabled{display:none;}',
+            '.novel-downloader-v3 [name="toggle-console"].is-off{color:var(--nd-ui-muted);}',
 
             '.nd-chapter-picker-controls{flex:none;display:grid;gap:6px;padding:14px 18px 10px;}',
             '.nd-chapter-picker-controls label{font-weight:600;}',
@@ -5279,7 +5357,7 @@ function decryptDES(encrypted, key, iv) {
             '.nd-chapter-preview-state{flex:none;margin:12px 18px 0;}',
             '.nd-chapter-preview-modal pre{flex:1 1 auto;min-height:180px;margin:0;padding:16px 18px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.75 var(--nd-ui-font);}',
 
-            '@media(max-width:640px){.novel-downloader-v3{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);}.novel-downloader-v3 .nd-main-foot{padding:10px 14px;}.nd-chapter-picker-controls,.nd-chapter-legend,.nd-chapter-card-list{padding-left:14px;padding-right:14px;}}',
+            '@media(max-width:640px){.novel-downloader-v3{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);}.novel-downloader-v3 .nd-main-foot{padding:10px 14px;}.novel-downloader-v3 .nd-main-links{margin:-8px -8px 8px;}.novel-downloader-v3 .nd-main-links>*{font-size:11px;}.novel-downloader-v3 .nd-main-book{grid-template-columns:96px minmax(0,1fr);gap:8px 12px;}.novel-downloader-v3 .nd-main-downloads{flex-basis:210px;gap:6px;}.novel-downloader-v3 [name="buttons"]{gap:8px;}.novel-downloader-v3 .nd-main-downloads button{gap:4px;padding:5px 2px;}.novel-downloader-v3 .nd-main-tools{gap:0;}.nd-chapter-picker-controls,.nd-chapter-legend,.nd-chapter-card-list{padding-left:14px;padding-right:14px;}}',
         ].join('');
         ensureNovelDownloaderUIStyle('novel-downloader-style', style).className = 'novel-downloader-style';
 
@@ -5326,10 +5404,12 @@ function decryptDES(encrypted, key, iv) {
                 if (removeSelector) $(`${removeSelector},script,style,iframe`, introContainer).remove();
             }
             Storage.book.intro = html2Text(introContainer.html() || introContainer.text(), Storage.rule.contentReplace).trim();
+            delete Storage.book.coverBlob; // Rule có thể tự gán coverBlob khi lấy bìa.
             Storage.book.cover = await getFromRule(Storage.rule.cover, { attr: 'src', document: infoPage || document }, [], '');
             for (const name of ['title', 'writer', 'intro', 'cover']) {
                 container.find(`[name="info"] [name="${name}"]`).first().val(Storage.book[name] || '');
             }
+            refreshCover();
             return Storage.book;
         };
 
@@ -5430,12 +5510,11 @@ function decryptDES(encrypted, key, iv) {
             });
         };
 
-        const runRefreshAction = async (button, loadingText, action, successText) => {
+        const runRefreshAction = async (button, action, successText) => {
             if (!button || button.disabled) return;
-            const originalText = button.textContent;
-            const originalNodes = Array.from(button.childNodes);
+            const originalText = button.title;
             button.disabled = true;
-            button.textContent = ndText(loadingText);
+            button.classList.add('is-loading');
             try {
                 await action();
                 ndShowToast(ndText(successText), 'success', 2500);
@@ -5444,13 +5523,12 @@ function decryptDES(encrypted, key, iv) {
                 console.error(ndText('[ND] {0} thất bại:', originalText), error);
                 ndShowToast(ndText('{0} thất bại: {1}', originalText, error && error.message ? error.message : error), 'error', 4500);
             } finally {
-                button.replaceChildren(...originalNodes);
+                button.classList.remove('is-loading');
                 button.disabled = false;
             }
         };
         reloadBookInfo = async (button) => runRefreshAction(
             button,
-            'Đang lấy info...',
             async () => {
                 if (typeof Storage.rule.refreshInfo === 'function') await Storage.rule.refreshInfo();
                 await loadBookInfo();
@@ -5459,7 +5537,6 @@ function decryptDES(encrypted, key, iv) {
         );
         reloadChapterList = async (button) => runRefreshAction(
             button,
-            'Đang lấy DS...',
             async () => {
                 if (typeof Storage.rule.refreshChapters === 'function') await Storage.rule.refreshChapters();
                 const previousChapters = chapters.slice();
@@ -5513,7 +5590,9 @@ function decryptDES(encrypted, key, iv) {
         }
 
         if (pendingResumeData && Array.isArray(pendingResumeData.chapters) && pendingResumeData.chapters.length) {
+            const currentCover = Storage.book.cover;
             Storage.book = Object.assign(Storage.book, pendingResumeData.book || {});
+            if (Storage.book.cover !== currentCover) delete Storage.book.coverBlob;
             addedChapters.push(...pendingResumeData.chapters.filter((chapter) => chapter.addedFrom));
             chapters = mergeResumeChapters(pendingResumeData.chapters.filter((chapter) => !chapter.addedFrom), chapters);
             vipChapters = Array.isArray(pendingResumeData.vipChapters) ? pendingResumeData.vipChapters.slice() : vipChapters;
@@ -5523,14 +5602,15 @@ function decryptDES(encrypted, key, iv) {
             for (const name of ['title', 'writer', 'intro', 'cover']) {
                 container.find(`[name="info"] [name="${name}"]`).first().val(Storage.book[name] || '');
             }
+            if (Storage.book.cover !== currentCover) refreshCover();
             console.log(ndText('[ND] Đã nạp dữ liệu tiếp tục task {0}: {1}/{2} chương đã có nội dung.', pendingResumeTaskId, chaptersDownloaded.length, chapters.length));
             ndShowToast(ndText('Tiếp tục tải: đã có {0} chương.', `${chaptersDownloaded.length}/${chapters.length}`), 'info', 3000);
         }
         updateMainProgress(chaptersDownloaded.length, chapters.length);
         initializeChapterPicker();
 
-        container.find('input,select,textarea').attr('disabled', null);
-        container.find('input,select,textarea').filter('[raw-disabled="disabled"]').attr('raw-disabled', null).attr('disabled', 'disabled');
+        container.find('input,select,textarea,[name="buttons"] button').attr('disabled', null);
+        container.find('[name="buttons"] button').filter('[raw-disabled="disabled"]').attr('raw-disabled', null).attr('disabled', 'disabled');
         container.find('[name="refresh-info"],[name="refresh-chapters"]').prop('disabled', false);
         syncConsoleButtons();
 
@@ -5621,6 +5701,38 @@ function decryptDES(encrypted, key, iv) {
         'a { color: inherit; text-decoration: none; }'
     ].join('\n');
 
+    function detectImageMime(bytes) {
+        const head = String.fromCharCode(...bytes.subarray(0, 12));
+        if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+        if (head.startsWith('\x89PNG')) return 'image/png';
+        if (head.startsWith('GIF8')) return 'image/gif';
+        if (head.startsWith('RIFF') && head.endsWith('WEBP')) return 'image/webp';
+        if (/^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(new TextDecoder().decode(bytes.subarray(0, 1024)))) return 'image/svg+xml';
+        if (/^....ftyp(?:avif|avis)/s.test(head)) return 'image/avif';
+        return '';
+    }
+
+    // Khung xem trước, nút tải ảnh và EPUB dùng chung một lần tải.
+    async function loadBookCover() {
+        const { book } = Storage;
+        if (book.coverBlob) return book.coverBlob;
+        const source = String(book.cover || '');
+        if (!source) throw new Error(ndText('Truyện chưa có ảnh bìa'));
+        let bytes;
+        const inline = source.match(/^data:[^,]*;base64,(.*)$/s);
+        if (inline) {
+            bytes = ndBase64ToUint8Array(inline[1]);
+        } else {
+            const url = new URL(source, window.location.href).href;
+            bytes = new Uint8Array(await ndFetchArrayBuffer(url, { headers: { Referer: `${window.location.origin}/` } }));
+        }
+        const type = detectImageMime(bytes);
+        if (!type) throw new Error(ndText('Link bìa không trả về ảnh'));
+        const blob = new window.Blob([bytes], { type });
+        if (Storage.book === book && book.cover === source) book.coverBlob = blob;
+        return blob;
+    }
+
     function getEpubImageMeta(blob, fallback = 'image/jpeg') {
         const mime = String(blob && blob.type || fallback).split(';')[0].toLowerCase();
         const known = {
@@ -5629,7 +5741,8 @@ function decryptDES(encrypted, key, iv) {
             'image/png': 'png',
             'image/gif': 'gif',
             'image/svg+xml': 'svg',
-            'image/webp': 'webp'
+            'image/webp': 'webp',
+            'image/avif': 'avif'
         };
         return { mime: known[mime] ? (mime === 'image/jpg' ? 'image/jpeg' : mime) : fallback, extension: known[mime] || 'jpg' };
     }
@@ -5712,13 +5825,7 @@ function decryptDES(encrypted, key, iv) {
             let cover = Storage.book.coverBlob;
             if (!cover && Storage.book.cover) {
                 try {
-                    const response = await xhr.sync(Storage.book.cover, null, {
-                        responseType: 'arraybuffer',
-                        timeout: Config.timeout * 10,
-                    });
-                    const typeMatch = String(response.responseHeaders || '').match(/content-type:\s*([^;\r\n]+)/i);
-                    cover = new window.Blob([response.response], { type: typeMatch ? typeMatch[1] : 'image/jpeg' });
-                    Storage.book.coverBlob = cover;
+                    cover = await loadBookCover();
                 } catch (error) {
                     console.warn(ndText('[ND EPUB] Không tải được bìa gốc, dùng bìa tạo tự động:'), error);
                 }

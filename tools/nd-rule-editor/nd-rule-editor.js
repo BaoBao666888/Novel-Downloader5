@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-rule-editor
-// @version     1.1.4
+// @version     1.1.5
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -10,7 +10,7 @@
 
     if (window.NDRuleEditor && window.NDRuleEditor.__installed) return;
 
-    const VERSION = '1.1.4';
+    const VERSION = '1.1.5';
     const UI_HOST_ID = 'novel-downloader-shadow-host';
     const OVERLAY_ID = 'ndRuleEditorOverlay';
     const STYLE_ID = 'ndRuleEditorStyle';
@@ -949,6 +949,11 @@ cover: '.book-cover img',`
         ].join('\n');
     }
 
+    // label đã dịch và escape. compact: chỉ hiện icon, tên nút nằm trong tooltip.
+    function iconButton(action, iconName, label, { className = '', compact = false, title = label } = {}) {
+        return `<button type="button" class="${className}${compact ? ' nd-icon-btn' : ''}" data-action="${action}" title="${title}" aria-label="${label}">${window.NDUITheme.icon(iconName)}${compact ? '' : `<span>${label}</span>`}</button>`;
+    }
+
     function ensureOverlay() {
         const root = getUiRoot(true) || document.body;
         ensureStyle(root);
@@ -962,7 +967,7 @@ cover: '.book-cover img',`
             '  <header class="nd-window-head">',
             '    <h2 class="nd-window-title">Quản lý quy tắc tùy chỉnh</h2>',
             '    <span class="nd-rule-save-state nd-muted" data-role="save-state"></span>',
-            '    <button type="button" data-action="toggle-fullscreen" title="Bật hoặc tắt toàn màn hình">Toàn màn hình</button>',
+            `    ${iconButton('toggle-fullscreen', 'expand', 'Toàn màn hình', { className: 'ghost', compact: true })}`,
             '    <button type="button" class="nd-rule-close nd-close" data-action="close" aria-label="Đóng">×</button>',
             '  </header>',
             '  <div class="nd-rule-body">',
@@ -1008,7 +1013,11 @@ cover: '.book-cover img',`
             toolsButton.innerHTML = ui.toolsCollapsed ? '&lt;' : '&gt;';
             toolsButton.title = t(ui.toolsCollapsed ? 'Mở công cụ' : 'Thu gọn công cụ');
         }
-        if (fullscreenButton) fullscreenButton.textContent = t(ui.fullscreen ? 'Thu nhỏ' : 'Toàn màn hình');
+        if (fullscreenButton) {
+            fullscreenButton.title = t(ui.fullscreen ? 'Thu nhỏ' : 'Toàn màn hình');
+            fullscreenButton.setAttribute('aria-label', fullscreenButton.title);
+            fullscreenButton.setAttribute('aria-pressed', String(Boolean(ui.fullscreen)));
+        }
     }
 
     function renderSidebar(overlay, options = {}) {
@@ -1016,7 +1025,7 @@ cover: '.book-cover img',`
         const query = options.query !== undefined ? options.query : (sidebar.querySelector('[name="rule-search"]')?.value || '');
         const rules = state.rules.filter(rule => !query || rule.name.toLowerCase().includes(query.toLowerCase()) || rule.code.toLowerCase().includes(query.toLowerCase()));
         sidebar.innerHTML = [
-            `<button type="button" class="primary" data-action="new-rule">${t('Tạo rule')}</button>`,
+            iconButton('new-rule', 'plus', t('Tạo rule'), { className: 'primary' }),
             `<input type="search" name="rule-search" placeholder="${t('Tìm rule tự tạo...')}" value="` + escapeHtml(query) + '">',
             rules.length ? `<div class="nd-rule-list">${rules.map(renderRuleListItem).join('')}</div>` : `<div class="nd-rule-empty">${t('Chưa có rule nào.')}</div>`,
             `<div class="nd-rule-help">${t('Rule đang bật sẽ được gom vào')} <code>Config.customize</code> ${t('khi bấm')} <b>${t('Áp dụng')}</b>.</div>`
@@ -1042,7 +1051,7 @@ cover: '.book-cover img',`
         if (!rule) {
             main.innerHTML = [
                 '<div class="nd-rule-toolbar">',
-                `  <button type="button" class="primary" data-action="new-rule">${t('Tạo rule đầu tiên')}</button>`,
+                iconButton('new-rule', 'plus', t('Tạo rule đầu tiên'), { className: 'primary' }),
                 `  <button type="button" data-action="import-json">${t('Import JSON')}</button>`,
                 '</div>',
                 `<div class="nd-rule-empty" style="margin:12px;">${t('Chưa có rule. Tạo rule mới hoặc import rule cũ.')}</div>`
@@ -1060,11 +1069,11 @@ cover: '.book-cover img',`
             `    <input class="nd-rule-name" name="rule-name" value="${escapeHtml(rule.name || '')}" placeholder="${t('Tên rule')}">`,
             '    <label class="nd-rule-switch"><input type="checkbox" name="rule-enabled"' + (rule.enabled ? ' checked' : '') + `> ${t('Bật')}</label>`,
             '  </div>',
-            `  <button type="button" data-action="validate-rule">${t('Kiểm tra')}</button>`,
-            `  <button type="button" data-action="format-code" title="Shift+Alt+F">${t('Format Code')}</button>`,
-            `  <button type="button" class="primary" data-action="apply-rules">${t('Áp dụng')}</button>`,
-            `  <button type="button" data-action="copy-rule">${t('Copy')}</button>`,
-            `  <button type="button" class="danger" data-action="delete-rule">${t('Xóa')}</button>`,
+            iconButton('apply-rules', 'save', t('Áp dụng'), { className: 'primary' }),
+            iconButton('validate-rule', 'check', t('Kiểm tra')),
+            iconButton('format-code', 'indent', t('Format Code'), { compact: true, title: `${t('Format Code')} (Shift+Alt+F)` }),
+            iconButton('copy-rule', 'copy', t('Copy'), { compact: true }),
+            iconButton('delete-rule', 'trash', t('Xóa'), { className: 'danger', compact: true }),
             '</div>',
             '  <div class="nd-code-editor" data-role="code-editor">',
             '    <pre class="nd-code-highlight" data-role="code-highlight" aria-hidden="true"><code></code></pre>',
@@ -1656,12 +1665,7 @@ cover: '.book-cover img',`
     }
 
     function flashButton(button, text) {
-        if (!button) return;
-        const oldText = button.textContent;
-        button.textContent = t(text);
-        window.setTimeout(() => {
-            button.textContent = oldText;
-        }, 1200);
+        window.NDUITheme.flash(button, t(text));
     }
 
     function getSummary(customize) {

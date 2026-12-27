@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-console-panel
-// @version     1.0.8
+// @version     1.0.9
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -104,14 +104,15 @@
         let panel = root.querySelector(`#${PANEL_ID}`);
         if (panel) return panel;
 
+        const { icon } = window.NDUITheme;
         panel = document.createElement('div');
         panel.id = PANEL_ID;
         panel.innerHTML = [
             '<div class="nd-console-nav">',
             '  <span class="nd-console-title">Console</span>',
             '  <span class="nd-console-state nd-muted" data-role="state"></span>',
-            '  <button type="button" name="copy" class="ghost">Copy</button>',
-            '  <button type="button" name="clear" class="ghost">Xóa</button>',
+            `  <button type="button" name="copy" class="ghost nd-icon-btn" title="Copy" aria-label="Copy">${icon('copy')}</button>`,
+            `  <button type="button" name="clear" class="ghost nd-icon-btn" title="Xóa" aria-label="Xóa">${icon('trash')}</button>`,
             '  <button type="button" name="hide" class="nd-close" aria-label="Đóng">×</button>',
             '</div>',
             '<div class="nd-console-list" data-role="list"></div>'
@@ -125,23 +126,19 @@
     }
 
     function handlePanelClick(event) {
-        const name = event.target && event.target.getAttribute('name');
+        const button = event.target.closest('button');
+        const name = button && button.name;
         if (name === 'hide') {
             hide();
         } else if (name === 'clear') {
             clear();
         } else if (name === 'copy') {
-            copy().then(() => flashButton(event.target, 'Đã copy')).catch(() => flashButton(event.target, 'Lỗi copy'));
+            copy().then(() => flashButton(button, 'Đã copy')).catch(() => flashButton(button, 'Lỗi copy', false));
         }
     }
 
-    function flashButton(button, text) {
-        if (!button) return;
-        const oldText = button.textContent;
-        button.textContent = t(text);
-        window.setTimeout(() => {
-            button.textContent = oldText;
-        }, 1000);
+    function flashButton(button, text, ok = true) {
+        window.NDUITheme.flash(button, t(text), ok);
     }
 
     function isVisible() {
