@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.27
+// @version     3.5.448.28
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -212,7 +212,7 @@ function decryptDES(encrypted, key, iv) {
     // ============================================================================
 
     function getNovelDownloaderScriptVersion() {
-        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.27';
+        return GM_info && GM_info.script && GM_info.script.version ? GM_info.script.version : '3.5.448.28';
     }
 
     function docList(items) {
@@ -301,6 +301,11 @@ function decryptDES(encrypted, key, iv) {
 
     function getNovelDownloaderChangelogHtml() {
         const changes = {
+            vi: 'Thêm hỗ trợ 乐文小说 (ilwxs.com, cả bản di động và máy tính). Chương web chưa có nội dung sẽ báo lỗi thay vì lưu trang thông báo (#46).',
+            en: 'Added support for 乐文小说 (ilwxs.com, mobile and desktop). Chapters the site has not published yet fail instead of saving its notice page (#46).',
+            zh: '新增支持乐文小说 (ilwxs.com，手机版和电脑版)。网站尚无正文的章节会报错，不再保存提示页 (#46)。'
+        };
+        const epubChanges = {
             vi: 'Sửa liên kết chương trong mục lục EPUB 2 và 3 (#45). Hãy tải lại EPUB để dùng mục lục mới.',
             en: 'Fixed chapter links in EPUB 2 and 3 tables of contents (#45). Download the EPUB again to get the corrected links.',
             zh: '修复 EPUB 2 和 3 目录中的章节链接 (#45)。请重新下载 EPUB 文件。'
@@ -316,11 +321,12 @@ function decryptDES(encrypted, key, iv) {
             zh: '修复 xsw.tw 目录页为空的问题 (#43)。更多设置中可选择界面语言和 TXT/ZIP 是否包含简介。'
         };
         const latest = `<h3>v${ndEscapeHtml(getNovelDownloaderScriptVersion())}</h3>${docList([changes[uiLanguage]])}`;
+        const epubVersion = `<h3>v3.5.448.27</h3>${docList([epubChanges[uiLanguage]])}`;
         const wikiVersion = `<h3>v3.5.448.26</h3>${docList([wikiChanges[uiLanguage]])}`;
         const lastVersion = `<h3>v3.5.448.25</h3>${docList([previous[uiLanguage]])}`;
-        if (uiLanguage !== 'vi') return latest + wikiVersion + lastVersion;
+        if (uiLanguage !== 'vi') return latest + epubVersion + wikiVersion + lastVersion;
         return [
-            latest, wikiVersion, lastVersion,
+            latest, epubVersion, wikiVersion, lastVersion,
             '<h3>v3.5.448.21</h3>',
             docList([
                 'Sửa tải truyện trên <b>52书库</b> và thêm tên miền <b>256wx.org</b> cho <b>256文学</b>. Cập nhật thông tin truyện, mục lục và vùng nội dung theo bố cục hiện tại (<b>#32</b>).',
