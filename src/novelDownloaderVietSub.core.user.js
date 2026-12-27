@@ -326,12 +326,13 @@ function decryptDES(encrypted, key, iv) {
             zh: '修复 xsw.tw 目录页为空的问题 (#43)。更多设置中可选择界面语言和 TXT/ZIP 是否包含简介。'
         };
         const latest = `<h3>v${ndEscapeHtml(getNovelDownloaderScriptVersion())}</h3>${docList([changes[uiLanguage]])}`;
+        const ilwxsVersion = `<h3>v3.5.448.28</h3>${docList([ilwxsChanges[uiLanguage]])}`;
         const epubVersion = `<h3>v3.5.448.27</h3>${docList([epubChanges[uiLanguage]])}`;
         const wikiVersion = `<h3>v3.5.448.26</h3>${docList([wikiChanges[uiLanguage]])}`;
         const lastVersion = `<h3>v3.5.448.25</h3>${docList([previous[uiLanguage]])}`;
-        if (uiLanguage !== 'vi') return latest + epubVersion + wikiVersion + lastVersion;
+        if (uiLanguage !== 'vi') return latest + ilwxsVersion + epubVersion + wikiVersion + lastVersion;
         return [
-            latest, epubVersion, wikiVersion, lastVersion,
+            latest, ilwxsVersion, epubVersion, wikiVersion, lastVersion,
             '<h3>v3.5.448.21</h3>',
             docList([
                 'Sửa tải truyện trên <b>52书库</b> và thêm tên miền <b>256wx.org</b> cho <b>256文学</b>. Cập nhật thông tin truyện, mục lục và vùng nội dung theo bố cục hiện tại (<b>#32</b>).',
