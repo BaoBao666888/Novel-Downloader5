@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-file-save
-// @version     1.0.2
+// @version     1.0.3
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -255,7 +255,4 @@
     };
 
     window.NDFileSave = api;
-    if (typeof unsafeWindow !== 'undefined') {
-        unsafeWindow.NDFileSave = api;
-    }
 })(window, document);

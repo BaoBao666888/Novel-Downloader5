@@ -35,6 +35,7 @@ Setting `token/url/autoConnect/trustRemoteCode` được lưu trong Tampermonkey
 
 ## An toàn khi chạy code
 
+- Chỉ dashboard mở từ chính server này và CLI được gửi lệnh. Trang web khác nối vào chỉ có quyền của một tab userscript.
 - Khi `Tin tưởng tất cả code JS chạy qua bridge` đang tắt, mỗi lệnh `eval.js` hoặc `rule.inject` mở popup ngay trên tab đích.
 - Popup cho phép chọn `Cho phép lần này`, `Tin tưởng trang này trong session`, hoặc `Từ chối`.
 - Tin tưởng theo session chỉ lưu trong bộ nhớ của tab và mất khi reload/đóng tab.

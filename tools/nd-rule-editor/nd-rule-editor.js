@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-rule-editor
-// @version     1.1.3
+// @version     1.1.4
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -10,7 +10,7 @@
 
     if (window.NDRuleEditor && window.NDRuleEditor.__installed) return;
 
-    const VERSION = '1.1.3';
+    const VERSION = '1.1.4';
     const UI_HOST_ID = 'novel-downloader-shadow-host';
     const OVERLAY_ID = 'ndRuleEditorOverlay';
     const STYLE_ID = 'ndRuleEditorStyle';
@@ -139,8 +139,7 @@ cover: '.book-cover img',`
 
     function getUiRoot(create = false) {
         if (typeof window.__novelDownloaderGetUIRoot === 'function') {
-            const root = window.__novelDownloaderGetUIRoot(create);
-            if (root) return root;
+            return window.__novelDownloaderGetUIRoot(create);
         }
         let host = document.getElementById(UI_HOST_ID);
         if (!host && create) {
@@ -1693,7 +1692,4 @@ cover: '.book-cover img',`
     };
 
     window.NDRuleEditor = api;
-    if (typeof unsafeWindow !== 'undefined') {
-        unsafeWindow.NDRuleEditor = api;
-    }
 }(window, document));

@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.32
+// @version     3.5.448.33
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -11,12 +11,12 @@
 // @updateURL   https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jquery/3.1.0/jquery.js
 
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.0.0
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.7
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.7
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.12
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.2
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.3
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.0.1
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.8
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.8
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.13
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.3
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.4
 
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/chs2cht.js
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jszip/3.0.0/jszip.min.js
@@ -195,15 +195,14 @@ function decryptDES(encrypted, key, iv) {
     const ND_VERSION_NOTICE_KEY = 'ND_MAIN_LAST_VERSION';
     const ND_LAUNCHER_ENABLED_KEY = 'ND_LAUNCHER_ENABLED';
     const ND_LAUNCHER_POSITION_KEY = 'ND_LAUNCHER_POSITION';
-    const ND_DEBUG_BRIDGE_CLIENT_URL = 'http://127.0.0.1:17888/nd-debug-bridge.js?v=1.3.2';
+    const ND_DEBUG_BRIDGE_CLIENT_URL = 'http://127.0.0.1:17888/nd-debug-bridge.js?v=1.3.3';
     const ND_RULE_EDITOR_CLIENT_URL = 'http://127.0.0.1:17888/nd-rule-editor.js';
-    const ND_RULE_EDITOR_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.3';
+    const ND_RULE_EDITOR_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.4';
     const ND_SUPPORTED_SITES_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/src/rules/supported-sites.json?v=1';
     const ND_SUPPORTED_SITES_CACHE_KEY = 'ND_SUPPORTED_SITES_CACHE_V1';
     function getNovelDownloaderUIRoot(create = false) {
         if (typeof window.__novelDownloaderGetUIRoot === 'function') {
-            const root = window.__novelDownloaderGetUIRoot(create);
-            if (root) return root;
+            return window.__novelDownloaderGetUIRoot(create);
         }
         let host = document.getElementById(ND_UI_HOST_ID);
         if (!host && create) {
@@ -1549,9 +1548,7 @@ function decryptDES(encrypted, key, iv) {
     }
 
     function getNovelDownloaderRuleEditor() {
-        return window.NDRuleEditor
-            || (typeof unsafeWindow !== 'undefined' && unsafeWindow.NDRuleEditor)
-            || null;
+        return window.NDRuleEditor || null;
     }
 
     function fetchNovelDownloaderRuleEditorScript(url, timeout = 10000) {
@@ -1898,10 +1895,8 @@ function decryptDES(encrypted, key, iv) {
         setLauncherEnabled: setNovelDownloaderLauncherEnabled,
         isMainVisible: isNovelDownloaderMainVisible
     };
+    // Never publish ND APIs on unsafeWindow: every website could call them with the script's permissions.
     window.NDNovelDownloaderUI = novelDownloaderUiApi;
-    if (typeof unsafeWindow !== 'undefined') {
-        unsafeWindow.NDNovelDownloaderUI = novelDownloaderUiApi;
-    }
 
     // ============================================================================
     // Runtime State & Defaults
@@ -2476,10 +2471,6 @@ function decryptDES(encrypted, key, iv) {
             return ndNormalizeOcrResult(result, options);
         }
     };
-
-    try {
-        unsafeWindow.ND_OCR = ND_OCR;
-    } catch (error) { /* ignore */ }
 
     function ndCanvasImageData(canvas) {
         const srcCtx = canvas.getContext('2d');
@@ -3137,11 +3128,6 @@ function decryptDES(encrypted, key, iv) {
         }
     };
 
-    try {
-        unsafeWindow.ND_RULE_HELPERS = Rule.helpers;
-        unsafeWindow.ND_RULE_UTILS = Rule.helpers;
-    } catch (e) {}
-
     function createCustomRuleConsole() {
         const methods = ['log', 'info', 'warn', 'error', 'debug'];
         const nativeConsole = (typeof unsafeWindow !== 'undefined' && unsafeWindow.console) || window.console || console;
@@ -3398,6 +3384,30 @@ function decryptDES(encrypted, key, iv) {
         return savedChapters.every(chapter => chapter?.contentVariant === variant);
     }
 
+    // The catalog and reader pages can link one chapter through http/https or www/m hosts.
+    function getChapterPathKey(url) {
+        try {
+            const { pathname, search } = new URL(url, window.location.href);
+            return pathname + search;
+        } catch (error) {
+            return String(url || '');
+        }
+    }
+
+    // Put pages found through the previous/next links back around the chapter they belong to.
+    function insertAddedChapters(selected, added, { addChapterPrev, addChapterNext } = {}) {
+        const selectedUrls = new Set(selected.map((chapter) => chapter.url));
+        const extras = added.filter((chapter) => !selectedUrls.has(chapter.url));
+        return selected.flatMap((chapter) => {
+            const own = extras.filter((extra) => extra.addedFrom === chapter.url);
+            return [
+                ...(addChapterPrev ? own.filter((extra) => extra.addedBefore).reverse() : []),
+                chapter,
+                ...(addChapterNext ? own.filter((extra) => !extra.addedBefore) : [])
+            ];
+        });
+    }
+
     async function findDownloadResumeCandidateForCurrentPage(variant) {
         if (!TaskManager || typeof TaskManager.getState !== 'function' || typeof TaskManager.getResumeData !== 'function') return null;
         let state;
@@ -3481,6 +3491,8 @@ function decryptDES(encrypted, key, iv) {
         let reloadBookInfo = async () => {};
         let reloadChapterList = async () => {};
         const chaptersDownloaded = [];
+        const addedChapters = [];
+        let failedTaskId = null;
         let pendingResumeTaskId = options.resumeRequest && options.resumeRequest.task && options.resumeRequest.task.id;
         let pendingResumeData = options.resumeRequest && options.resumeRequest.data;
 
@@ -3541,8 +3553,8 @@ function decryptDES(encrypted, key, iv) {
             '  </div>',
             '  <div name="config" class="nd-main-checks">',
             '    <label class="nd-check"><input type="checkbox" name="vip" confirm="Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra"><span>Tải xuống chương VIP</span></label>',
-            '    <label class="nd-check"><input type="checkbox" name="addChapterPrev"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nTập lệnh sẽ lọc các chương đã tải xuống theo URL\nĐối với 1 số web, nó có thể khiến lặp lại việc tải xuống\nSẽ dẫn tới【Phạm vi tải xuống】、【Tải xuống hàng loạt】không hợp lệ">Tự động tăng thêm trước chương</span></label>',
-            '    <label class="nd-check"><input type="checkbox" name="addChapterNext"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nTập lệnh sẽ lọc các chương đã tải xuống theo URL\nĐối với 1 số web, nó có thể khiến lặp lại việc tải xuống\nSẽ dẫn tới【Phạm vi tải xuống】、【Tải xuống hàng loạt】không hợp lệ">Tự động tăng thêm sau chương</span></label>',
+            '    <label class="nd-check"><input type="checkbox" name="addChapterPrev"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề">Tự động tăng thêm trước chương</span></label>',
+            '    <label class="nd-check"><input type="checkbox" name="addChapterNext"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề">Tự động tăng thêm sau chương</span></label>',
             '  </div>',
             '</section>',
 
@@ -4165,9 +4177,17 @@ function decryptDES(encrypted, key, iv) {
                             || { url };
                     });
             }
+            Storage.book.chapters = insertAddedChapters(Storage.book.chapters, addedChapters, Config);
             chaptersArr = Storage.book.chapters.map((i) => i.url);
+            const catalogKeys = new Set(chapters.map((chapter) => getChapterPathKey(chapter.url)));
 
-            const activeResumeTaskId = pendingResumeTaskId && pendingResumeData ? pendingResumeTaskId : null;
+            let activeResumeTaskId = pendingResumeTaskId && pendingResumeData ? pendingResumeTaskId : null;
+            if (!activeResumeTaskId && failedTaskId) {
+                // The task may have been deleted in the download manager since it failed.
+                const { queue } = await TaskManager.getState();
+                if (queue.some((task) => task.id === failedTaskId)) activeResumeTaskId = failedTaskId;
+            }
+            failedTaskId = null;
             if (activeResumeTaskId && typeof TaskManager.consumeResumeRequest === 'function') {
                 await TaskManager.consumeResumeRequest(activeResumeTaskId);
                 pendingResumeTaskId = null;
@@ -4175,6 +4195,7 @@ function decryptDES(encrypted, key, iv) {
             }
             let downloadManagerTaskId = null;
             let downloadManagerCancelled = false;
+            let downloadManagerFailed = false;
             let resolveDownloadManagerWait = null;
             let downloadSessionHeartbeatTimer = null;
             let downloadSessionHeartbeatBusy = false;
@@ -4464,11 +4485,12 @@ function decryptDES(encrypted, key, iv) {
                             $(window).off('blur').off('focus');
                             if (Storage.audio) Storage.audio.pause();
                             if (Storage.title) document.title = Storage.title;
+                            failedTaskId = null;
                             await finishDownloadManagerTask('cancelled');
                             ndShowToast(ndText('Đã hủy task tải xuống.'), 'info', 2500);
                         },
                         retry: async () => {
-                            if (downloadManagerTaskId) {
+                            if (downloadManagerTaskId && !downloadManagerFailed) {
                                 ndShowToast(ndText('Đang có task tải xuống trong phiên này.'), 'warning', 2500);
                                 return;
                             }
@@ -4539,9 +4561,20 @@ function decryptDES(encrypted, key, iv) {
                     console.warn(ndText('%cPhát hiện {0} chương tải thất bại. Quá trình tạo file sẽ bị tạm dừng.', failedChapters.length), "color: red; font-weight: bold;");
                     console.warn(ndText('Các chương lỗi:'), failedChapters.map(c => c.url));
                     alert(ndText('Có {0} chương bị lỗi. Bấm tải lại để thử các chương lỗi hoặc chọn Buộc lưu để lưu các chương đã tải.', failedChapters.length));
-                    await finishDownloadManagerTask('failed', {
-                        errorSummary: ndText('{0} chương tải thất bại', failedChapters.length)
-                    });
+                    const errorSummary = ndText('{0} chương tải thất bại', failedChapters.length);
+                    if (downloadManagerTaskId && getCompletedChapterCount()) {
+                        // Finishing the task deletes its saved chapters, so keep it queued for a later resume.
+                        await stopDownloadSessionHeartbeat();
+                        await persistDownloadResumeData();
+                        await syncDownloadManagerTask('failed', { errorSummary, meta: { waitingForSlot: false } });
+                        downloadManagerFailed = true;
+                        failedTaskId = downloadManagerTaskId;
+                    } else {
+                        await finishDownloadManagerTask('failed', { errorSummary });
+                    }
+                    $(window).off('blur').off('focus');
+                    Storage.audio.pause();
+                    document.title = Storage.title;
 
                     // Kích hoạt lại các nút để người dùng có thể thao tác
                     container.find('[name="buttons"]').find('[name="download"]').attr('disabled', null);
@@ -4640,7 +4673,7 @@ function decryptDES(encrypted, key, iv) {
                     document.title = Storage.title;
                 }
             };
-            container.find('[name="buttons"]').find('[name="force-save"]').attr('disabled', null).on('click', async () => {
+            container.find('[name="buttons"]').find('[name="force-save"]').attr('disabled', null).off('click').on('click', async () => {
                 await onComplete(true);
                 //Thêm vào
                 if (Storage.rule.onComplete && typeof Storage.rule.onComplete === 'function') {
@@ -4709,8 +4742,13 @@ function decryptDES(encrypted, key, iv) {
                     });
                 let anchor = chapter;
                 for (const url of chapterRelative) {
+                    // A chapter that the catalog already lists is up to the selected range, not another page of this one.
+                    if (catalogKeys.has(getChapterPathKey(url))) continue;
                     if (chaptersArr.includes(url) || vipChapters.includes(url)) continue;
                     const chapterNew = chaptersDownloaded.find((i) => i.url === url) || { url };
+                    chapterNew.addedFrom = chapter.addedFrom || chapter.url;
+                    chapterNew.addedBefore = !next;
+                    if (!addedChapters.includes(chapterNew)) addedChapters.push(chapterNew);
                     if (chapter.volume) chapterNew.volume = chapter.volume;
                     const index = Storage.book.chapters.indexOf(anchor);
                     anchor = chapterNew;
@@ -4725,32 +4763,31 @@ function decryptDES(encrypted, key, iv) {
                     } else {
                         delete chapterNew.contentRaw;
                         if (rule.iframe) {
-                            chapterList.iframe.push(chapterNew);
+                            currentRunList.iframe.push(chapterNew);
                         } else if (rule.popup) {
-                            chapterList.popup.push(chapterNew);
+                            currentRunList.popup.push(chapterNew);
                         } else if (rule.deal && typeof rule.deal === 'function') {
-                            chapterList.deal.push(chapterNew);
+                            currentRunList.deal.push(chapterNew);
                         } else {
-                            chapterList.download.push(chapterNew);
+                            currentRunList.download.push(chapterNew);
                         }
                     }
                 }
             };
             //thêm
-            const totalChapters = Storage.book.chapters.length;
             const getCompletedChapterCount = () => Storage.book.chapters.filter(ch => Boolean(ch.contentRaw || ch.content)).length;
             const setMainProgress = (completed = getCompletedChapterCount()) => {
-                updateMainProgress(completed, totalChapters);
+                updateMainProgress(completed, Storage.book.chapters.length);
             };
             setMainProgress();
             const completedCount = getCompletedChapterCount();
-            document.title = `[${completedCount}/${totalChapters}]${Storage.title}`;
+            document.title = `[${completedCount}/${Storage.book.chapters.length}]${Storage.title}`;
             await syncDownloadManagerTask('downloading');
 
             function updateProgress(isSuccess = true) {
                 const currentCompleted = getCompletedChapterCount();
                 setMainProgress(currentCompleted);
-                document.title = `[${currentCompleted}/${totalChapters}]${Storage.title}`;
+                document.title = `[${currentCompleted}/${Storage.book.chapters.length}]${Storage.title}`;
                 syncDownloadManagerTask('downloading');
             }
 
@@ -4841,20 +4878,6 @@ function decryptDES(encrypted, key, iv) {
                 await persistDownloadResumeData();
             };
             //thêm
-            const chapterList = { iframe: [], popup: [], deal: [], download: [] };
-            for (const chapter of Storage.book.chapters) {
-                const rule = vipChapters.includes(chapter.url) ? Storage.rule.vip : Storage.rule;
-                if ('contentRaw' in chapter) { // Đã có nội dung từ trước
-                    continue; // Bỏ qua, không cần tải lại
-                }
-                // Phân loại các chương *chưa* có nội dung
-                if (rule.iframe) chapterList.iframe.push(chapter);
-                else if (rule.popup) chapterList.popup.push(chapter);
-                else if (rule.deal && typeof rule.deal === 'function') chapterList.deal.push(chapter);
-                else chapterList.download.push(chapter);
-            }//hết
-
-
             //thêm
             // === THỰC THI TUẦN TỰ ===
 
@@ -4876,6 +4899,7 @@ function decryptDES(encrypted, key, iv) {
 
             // Vòng lặp thử lại chính
             const maxAttempts = Math.max(0, Config.retry || 0);
+            let currentRunList = { iframe: [], popup: [], deal: [], download: [] };
             for (let attempt = 0; attempt <= maxAttempts; attempt++) {
                 if (downloadManagerCancelled) break;
                 let chaptersToProcess;
@@ -4895,7 +4919,7 @@ function decryptDES(encrypted, key, iv) {
                     await sleepWithPause(Config.delayBetweenChapters);
                 }
 
-                const currentRunList = classifyChapters(chaptersToProcess);
+                currentRunList = classifyChapters(chaptersToProcess);
 
                 const hasPendingChapters = Object.values(currentRunList).some((list) => list.length > 0);
 
@@ -4984,15 +5008,24 @@ function decryptDES(encrypted, key, iv) {
                 // 2. Xử lý 'download' (xhr.list)
                 if (currentRunList.download.length > 0) {
                     console.log(ndText('Bắt đầu xử lý tải xuống {0} chương theo lô.', currentRunList.download.length));
-                    let chunkSize = Storage.rule.thread && Storage.rule.thread < Config.thread ? Storage.rule.thread : Config.thread;
-                    if (Config.addChapterNext || Config.addChapterPrev || (Config.thread < 1)) {
-                        chunkSize = 1;
-                    }
+                    const chunkSize = Math.max(1, (Storage.rule.thread && Storage.rule.thread < Config.thread ? Storage.rule.thread : Config.thread) || 1);
 
-                    for (let i = 0; i < currentRunList.download.length; i += chunkSize) {
+                    for (let i = 0, batch = 1; ; batch++) {
+                        // retry: 0 khiến thư viện báo xong lô ngay khi chương vừa bắt đầu tải.
+                        // Đợi các chương còn dở để không bị tính nhầm là lỗi, và để nhận thêm trang sau của chúng.
+                        while (i >= currentRunList.download.length && !downloadManagerCancelled
+                            && xhr.storage.get('list').some((task) => task.status === 'downloading')) {
+                            await sleep(100);
+                        }
+                        if (downloadManagerCancelled || i >= currentRunList.download.length) break;
+                        if (batch > 1 && Config.delayBetweenChapters > 0) {
+                            logDownloadDetail(ndText('%cĐang chờ {0} giây... trước khi tiếp tục.', Config.delayBetweenChapters / 1000), "color: orange");
+                            await sleepWithPause(Config.delayBetweenChapters);
+                        }
                         if (downloadManagerCancelled) break;
                         const chunk = currentRunList.download.slice(i, i + chunkSize);
-                        const currentChunkNum = (i / chunkSize) + 1;
+                        const currentChunkNum = batch;
+                        i += chunk.length;
                         logDownloadDetail(ndText('%cĐang xử lý lô {0} (gồm {1} chương)', currentChunkNum, chunk.length), "color: blue; font-weight: bold;");
 
                         // Đồng bộ: đợi đến khi thư viện hoàn tất xử lý xong (đã await onload handler)
@@ -5013,18 +5046,6 @@ function decryptDES(encrypted, key, iv) {
                             });
                             xhr.start();
                         });
-                        if (downloadManagerCancelled) break;
-
-                        if (i + chunkSize < currentRunList.download.length && Config.delayBetweenChapters > 0) {
-                            logDownloadDetail(ndText('%cĐang chờ {0} giây... trước khi tiếp tục.', Config.delayBetweenChapters / 1000), "color: orange");
-                            await sleepWithPause(Config.delayBetweenChapters);
-                        }
-                    }
-
-                    // retry: 0 khiến thư viện báo xong lô ngay khi chương vừa bắt đầu tải.
-                    // Đợi các chương còn dở để không bị tính nhầm là lỗi và tải lại.
-                    while (!downloadManagerCancelled && xhr.storage.get('list').some((task) => task.status === 'downloading')) {
-                        await sleep(100);
                     }
                     await waitIfPaused();
                 }
@@ -5428,6 +5449,7 @@ function decryptDES(encrypted, key, iv) {
                 if (previousChapters[0]?.contentVariant !== refreshed.chapters[0]?.contentVariant) {
                     pendingResumeData = null;
                     pendingResumeTaskId = null;
+                    addedChapters.length = 0;
                 }
                 chapters = refreshed.chapters.map((chapter) => {
                     const previous = previousByUrl.get(normalizeChapterUrlKey(chapter && chapter.url));
@@ -5473,7 +5495,8 @@ function decryptDES(encrypted, key, iv) {
 
         if (pendingResumeData && Array.isArray(pendingResumeData.chapters) && pendingResumeData.chapters.length) {
             Storage.book = Object.assign(Storage.book, pendingResumeData.book || {});
-            chapters = mergeResumeChapters(pendingResumeData.chapters, chapters);
+            addedChapters.push(...pendingResumeData.chapters.filter((chapter) => chapter.addedFrom));
+            chapters = mergeResumeChapters(pendingResumeData.chapters.filter((chapter) => !chapter.addedFrom), chapters);
             vipChapters = Array.isArray(pendingResumeData.vipChapters) ? pendingResumeData.vipChapters.slice() : vipChapters;
             chaptersDownloaded.splice(0, chaptersDownloaded.length, ...chapters.filter(chapter => chapter.contentRaw || chapter.content));
             container.find('[name="limit"] [name="range"]').val('');

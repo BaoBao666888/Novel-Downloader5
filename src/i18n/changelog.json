@@ -1,5 +1,23 @@
 [
   {
+    "version": "3.5.448.33",
+    "vi": [
+      "Vá bảo mật: website không còn gọi được các hàm của script, đọc lịch sử tải hay chỉnh cài đặt trong bảng Novel Downloader.",
+      "Chọn vài chương không còn tải lố rồi báo lỗi. Chương chia nhiều trang được tải đủ trang, và script tải đúng <b>số luồng</b> đã đặt.",
+      "Khi có chương lỗi, phần đã tải vẫn được giữ trong <b>Hàng đợi</b> để tải tiếp, kể cả sau khi tải lại trang."
+    ],
+    "en": [
+      "Security fix: websites can no longer call the script's functions, read the download history or change settings in the Novel Downloader panels.",
+      "Downloading a few chapters no longer fetches extra ones and fails. Chapters split across pages are downloaded in full, and the <b>thread</b> setting now takes effect.",
+      "When some chapters fail, the downloaded ones stay in the <b>Queue</b> so you can continue, even after reloading the page."
+    ],
+    "zh": [
+      "安全修复：网站无法再调用脚本函数、读取下载记录或更改 Novel Downloader 面板中的设置。",
+      "下载部分章节时不再多下载其他章节并报错。多页章节会完整下载，<b>线程数</b>设置也会生效。",
+      "部分章节失败时，已下载内容会保留在<b>队列</b>中，刷新页面后仍可继续。"
+    ]
+  },
+  {
     "version": "3.5.448.32",
     "vi": [
       "Bảng tiến độ giữ nguyên danh sách chương sau khi tải xong và nằm sát góc dưới bên phải. Chương cuối đang tải không còn bị tính nhầm là lỗi rồi tải lại."

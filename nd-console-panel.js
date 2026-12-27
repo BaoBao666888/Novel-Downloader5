@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-console-panel
-// @version     1.0.7
+// @version     1.0.8
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -56,8 +56,7 @@
 
     function getUiRoot(create = false) {
         if (typeof window.__novelDownloaderGetUIRoot === 'function') {
-            const root = window.__novelDownloaderGetUIRoot(create);
-            if (root) return root;
+            return window.__novelDownloaderGetUIRoot(create);
         }
         let host = document.getElementById(UI_HOST_ID);
         if (!host && create) {

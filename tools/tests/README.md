@@ -24,6 +24,12 @@ package manifest and EPUB 2 NCX, with and without a synopsis (#45).
 `nd-i18n.test.cjs` checks that every interface text has English and Chinese
 translations with matching placeholders, and that the build is up to date.
 
+`nd-security.test.cjs` checks that no ND API reaches `unsafeWindow`, the UI root
+stays closed, and websites cannot send Debug Bridge commands.
+
+`nd-added-chapters.test.cjs` covers how extra pages of a chapter are recognized
+and put back in order on a retry or resume.
+
 `nd-rule-request.test.cjs` covers the rule request form: telling new sites from
 sites with a rule, redaction, log cleanup, browser names and the GitHub link
 length limit. Page scanning needs a real DOM, so check it in a browser.
