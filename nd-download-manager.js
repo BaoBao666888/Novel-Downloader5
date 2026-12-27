@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name        nd-download-manager
-// @version     1.0.13
+// @version     1.0.14
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
-/* global GM_getValue GM_setValue GM_addValueChangeListener */
+/* global GM_getValue GM_setValue GM_deleteValue GM_addValueChangeListener */
 (function (window, document) {
     'use strict';
 
@@ -17,10 +17,13 @@
     const RESUME_KEY_PREFIX = 'nd_manager_resume_';
     const RUNTIME_KEY_PREFIX = 'nd_manager_runtime_';
     const RESUME_REQUEST_KEY = 'nd_manager_resume_request';
+    const RESUME_PART_SIZE = 20;
     const MAX_HISTORY = 50;
     const TASK_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
     const RUNTIME_HEARTBEAT_TTL_MS = 90 * 1000;
     const runtimeActions = new Map();
+    const resumeWriters = new Map();
+    const resumeJobs = new Map();
 
     function getUiRoot(create = false) {
         if (typeof window.__novelDownloaderGetUIRoot === 'function') {
@@ -171,6 +174,51 @@
 
     function getResumeKey(id) {
         return `${RESUME_KEY_PREFIX}${id}`;
+    }
+
+    // Each writer (a tab downloading a task) has its own parts, so two tabs never mix their chapters.
+    function getResumePartKey(id, writer, part) {
+        return `${getResumeKey(id)}_${writer}_${part}`;
+    }
+
+    async function deleteStoredValue(key) {
+        if (typeof GM_deleteValue === 'function') await GM_deleteValue(key);
+        else await GM_setValue(key, null);
+    }
+
+    async function deleteResumeParts(id, head, from = 0) {
+        if (!head || !head.writer) return;
+        const keys = from ? [] : [getResumePartKey(id, head.writer, 'info')];
+        for (let part = from; part < head.partCount; part++) keys.push(getResumePartKey(id, head.writer, part));
+        await Promise.all(keys.map(deleteStoredValue));
+    }
+
+    // Saves and clears of one task must not overlap.
+    function queueResumeJob(id, job) {
+        const result = (resumeJobs.get(id) || Promise.resolve()).then(job);
+        const settled = result.catch(() => {}).then(() => {
+            if (resumeJobs.get(id) === settled) resumeJobs.delete(id);
+        });
+        resumeJobs.set(id, settled);
+        return result;
+    }
+
+    // The raw and final content are the same text until the book is exported, so store it once.
+    function packResumeChapter(chapter) {
+        const packed = Object.assign({}, chapter);
+        if (typeof packed.contentRaw === 'string' && packed.content === packed.contentRaw) delete packed.content;
+        return packed;
+    }
+
+    function unpackResumeChapter(chapter) {
+        return 'content' in chapter || !('contentRaw' in chapter)
+            ? chapter
+            : Object.assign({}, chapter, { content: chapter.contentRaw });
+    }
+
+    function isSameChapter(a, b) {
+        const keys = Object.keys(a);
+        return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
     }
 
     function getRuntimeKey(id) {
@@ -513,7 +561,7 @@
                 taskId: id,
                 savedAt: nowIso()
             });
-            await GM_setValue(key, payload);
+            await queueResumeJob(id, () => this._writeResumeData(id, payload));
             const patch = {
                 meta: {
                     resumeAvailable: true,
@@ -528,15 +576,62 @@
             return payload;
         },
 
+        // The main key only holds the progress. Chapters are stored in parts and only changed parts
+        // are written, because rewriting the whole book after each chapter is too slow for long books.
+        async _writeResumeData(id, payload) {
+            const { chapters: allChapters, progress, savedAt, ...info } = payload;
+            const chapters = (Array.isArray(allChapters) ? allChapters : []).map(packResumeChapter);
+            const partCount = Math.ceil(chapters.length / RESUME_PART_SIZE);
+            const infoText = JSON.stringify(info);
+            const oldHead = await GM_getValue(getResumeKey(id));
+            let last = resumeWriters.get(id);
+            if (!last || !oldHead || oldHead.writer !== last.writer) {
+                last = { writer: Math.random().toString(36).slice(2, 10), infoText: null, chapters: [] };
+            }
+
+            // Forget what was saved until every write succeeds, so a failed save is written again in full.
+            resumeWriters.delete(id);
+            const writes = [];
+            if (infoText !== last.infoText) writes.push(GM_setValue(getResumePartKey(id, last.writer, 'info'), info));
+            for (let part = 0; part < partCount; part++) {
+                const from = part * RESUME_PART_SIZE;
+                const current = chapters.slice(from, from + RESUME_PART_SIZE);
+                const saved = last.chapters.slice(from, from + RESUME_PART_SIZE);
+                if (current.length === saved.length && current.every((chapter, i) => isSameChapter(chapter, saved[i]))) continue;
+                writes.push(GM_setValue(getResumePartKey(id, last.writer, part), current));
+            }
+            await Promise.all(writes);
+            await GM_setValue(getResumeKey(id), { taskId: id, writer: last.writer, partCount, progress, savedAt });
+            resumeWriters.set(id, { writer: last.writer, infoText, chapters });
+            await deleteResumeParts(id, oldHead, oldHead && oldHead.writer === last.writer ? partCount : 0);
+        },
+
         async getResumeData(id) {
             if (!id) return null;
-            const data = await GM_getValue(getResumeKey(id));
-            return data && typeof data === 'object' ? data : null;
+            const head = await GM_getValue(getResumeKey(id));
+            if (!head || typeof head !== 'object') return null;
+            if (!head.writer) return head; // Saved before 1.0.14: the whole book in one key.
+            const [info, ...parts] = await Promise.all([
+                GM_getValue(getResumePartKey(id, head.writer, 'info')),
+                ...Array.from({ length: head.partCount }, (_, part) => GM_getValue(getResumePartKey(id, head.writer, part)))
+            ]);
+            if (!info || parts.some(part => !Array.isArray(part))) return null;
+            return Object.assign({}, info, {
+                taskId: id,
+                savedAt: head.savedAt,
+                progress: head.progress,
+                chapters: parts.flat().map(unpackResumeChapter)
+            });
         },
 
         async clearResumeData(id, options = {}) {
             if (!id) return null;
-            await GM_setValue(getResumeKey(id), null);
+            await queueResumeJob(id, async () => {
+                const head = await GM_getValue(getResumeKey(id));
+                resumeWriters.delete(id);
+                await deleteStoredValue(getResumeKey(id));
+                await deleteResumeParts(id, head);
+            });
             if (options.updateTask !== false) {
                 await this.updateTask(id, {
                     meta: {

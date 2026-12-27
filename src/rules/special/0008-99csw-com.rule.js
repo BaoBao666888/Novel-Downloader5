@@ -13,7 +13,7 @@
             chapter: '#dir a',
             volume: '#dir>dt:nochild',
             iframe: async (win) => {
-                while (win.content.showNext() !== false) {
+                while (!win.closed && win.content.showNext() !== false) {
                     await waitInMs(200);
                 }
             },

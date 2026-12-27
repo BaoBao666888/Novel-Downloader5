@@ -100,7 +100,7 @@
                         //   });
                         // });
                     };
-                    await waitFor(() => $('#J_BookImage', win.document).css('background-image').match(/^url\("?(.*?)"?\)/));
+                    await waitFor(() => win.closed || $('#J_BookImage', win.document).css('background-image').match(/^url\("?(.*?)"?\)/));
                     let src = $('#J_BookImage', win.document).css('background-image').match(/^url\("?(.*?)"?\)/)[1];
                     await new Promise((resolve, reject) => {
                         $('#realBookImage', win.document).one('load', async () => {

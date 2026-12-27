@@ -6,6 +6,10 @@ Run all offline tests from the repository root:
 node --test tools/tests/*.test.cjs
 ```
 
+GitHub Actions (`.github/workflows/test.yml`) runs them on every pull request and
+on `main`. It also checks the translations and that `novelDownloaderVietSub.user.js`
+is the current build.
+
 ## Novel Downloader
 
 `nd-reader-rules.test.cjs` covers issue #32, the old/new reader domains,
@@ -19,7 +23,11 @@ sample pages through Debug Bridge.
 selection, and the optional synopsis in TXT and ZIP.
 
 `nd-epub.test.cjs` checks EPUB 2 and 3 chapter links in the table of contents,
-package manifest and EPUB 2 NCX, with and without a synopsis (#45).
+package manifest and EPUB 2 NCX, with and without a synopsis (#45). It also checks
+XML escaping. Chapter cleanup needs a real DOM, so check it in a browser.
+
+`nd-resume-storage.test.cjs` covers unfinished downloads: only changed parts are
+written, two tabs do not mix chapters, cleanup is complete and old data still loads.
 
 `nd-i18n.test.cjs` checks that every interface text has English and Chinese
 translations with matching placeholders, and that the build is up to date.

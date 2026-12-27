@@ -50,3 +50,12 @@ for (const version of ['2', '3']) {
         }
     });
 }
+
+test('EPUB text is valid XML with quotes, control characters and broken emoji', () => {
+    const from = core.indexOf('const stripInvalidXmlChars');
+    const escape = vm.runInNewContext(core.slice(from, core.indexOf('const getDownloadCreditLines', from)) + ';escapeDownloadXml');
+    assert.equal(escape('"A" & <b> \'c\''), '&quot;A&quot; &amp; &lt;b&gt; &#39;c&#39;');
+    assert.equal(escape('a\u0000\u0008\u000b\u001f\ufffe\ud83d|\udc00b'), 'a|b');
+    assert.equal(escape('Chương 第一章 😀\t\n'), 'Chương 第一章 😀\t\n');
+    assert.equal(escape(null), '');
+});

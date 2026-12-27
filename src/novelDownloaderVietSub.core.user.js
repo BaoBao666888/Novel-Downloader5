@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.33
+// @version     3.5.448.34
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -14,7 +14,7 @@
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.0.1
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.8
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.8
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.13
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.14
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.3
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.4
 
@@ -31,6 +31,7 @@
 // @grant       unsafeWindow
 // @grant       GM_setValue
 // @grant       GM_getValue
+// @grant       GM_deleteValue
 // @grant       GM_registerMenuCommand
 // @grant       GM_getResourceText
 // @grant       GM_addValueChangeListener
@@ -4249,8 +4250,7 @@ function decryptDES(encrypted, key, iv) {
                 vipChapters: vipChapters.slice(),
                 selection: {
                     range: rangeValue,
-                    batch: batchValue,
-                    chapterUrls: (Storage.book.chapters || []).map((chapter) => chapter && chapter.url || '').filter(Boolean)
+                    batch: batchValue
                 },
                 progress: getDownloadManagerProgress()
             });
@@ -4881,6 +4881,32 @@ function decryptDES(encrypted, key, iv) {
             //thêm
             // === THỰC THI TUẦN TỰ ===
 
+            // Mở chương trong iframe rồi chạy rule.iframe. Quá thời gian hoặc bị hủy thì báo lỗi thay vì đợi mãi.
+            const openChapterIframe = (iframe, chapter, rule) => new Promise((resolve, reject) => {
+                const limit = Config.timeout > 0 ? Config.timeout : Infinity;
+                let deadline = Date.now() + limit;
+                const timer = setInterval(() => {
+                    if (!downloadManagerCancelled && Date.now() < deadline) return;
+                    clearInterval(timer);
+                    reject(new Error(ndText('Timeout khi tải {0}', chapter.url)));
+                }, 200);
+                iframe.one('load', async () => {
+                    try {
+                        const win = iframe[0].contentWindow;
+                        if (typeof rule.iframe === 'function') {
+                            // Rule có thể phải cuộn hết một chương dài nên được nhiều thời gian hơn lúc mở trang.
+                            deadline = Date.now() + Math.max(limit, 180000);
+                            await rule.iframe(win);
+                        }
+                        resolve({ response: win.document, responseText: win.document.documentElement.outerHTML });
+                    } catch (error) {
+                        reject(error);
+                    } finally {
+                        clearInterval(timer);
+                    }
+                }).attr('src', chapter.url).css('visibility', 'hidden').appendTo('body');
+            });
+
             // --- Hàm helper để phân loại chương cần xử lý ---
             const classifyChapters = (chaptersToProcess) => {
                 const classifiedList = { iframe: [], popup: [], deal: [], download: [] };
@@ -5064,36 +5090,29 @@ function decryptDES(encrypted, key, iv) {
                                 taskIndex = xhr.manual.add({ url: chapter.url, title: chapter.title || '' });
                             }
                         } catch (e) { /* ignore */ }
-                        await new Promise((resolve) => {
-                            $('<iframe>').on('load', async (e) => {
-                                try {
-                                    let response, responseText;
-                                    if (typeof rule.iframe === 'function') await rule.iframe(e.target.contentWindow);
-                                    response = e.target.contentWindow.document;
-                                    responseText = e.target.contentWindow.document.documentElement.outerHTML;
-                                    await originalOnChapterLoad({ response, responseText }, { raw: chapter });
-                                    try {
-                                        if (taskIndex !== null && xhr.manual && typeof xhr.manual.done === 'function') {
-                                            xhr.manual.done(taskIndex, { title: chapter.title || '' });
-                                        }
-                                    } catch (e) { /* ignore */ }
-                                } catch (error) {
-                                    console.error(ndText('%cLỗi khi xử lý iframe cho chương: {0}', chapter.title || chapter.url), "color: red;", error);
-                                    chapter.contentRaw = '';
-                                    chapter.content = '';
-                                    chapter.document = '';
-                                    await recordDownloadManagerError(chapter, error, 'iframe');
-                                    try {
-                                        if (taskIndex !== null && xhr.manual && typeof xhr.manual.fail === 'function') {
-                                            xhr.manual.fail(taskIndex, { title: chapter.title || '' });
-                                        }
-                                    } catch (e) { /* ignore */ }
-                                } finally {
-                                    $(e.target).remove();
-                                    resolve();
+                        const iframe = $('<iframe>');
+                        try {
+                            await originalOnChapterLoad(await openChapterIframe(iframe, chapter, rule), { raw: chapter });
+                            try {
+                                if (taskIndex !== null && xhr.manual && typeof xhr.manual.done === 'function') {
+                                    xhr.manual.done(taskIndex, { title: chapter.title || '' });
                                 }
-                            }).attr('src', chapter.url).css('visibility', 'hidden').appendTo('body');
-                        });
+                            } catch (e) { /* ignore */ }
+                        } catch (error) {
+                            if (downloadManagerCancelled) break;
+                            console.error(ndText('%cLỗi khi xử lý iframe cho chương: {0}', chapter.title || chapter.url), "color: red;", error);
+                            chapter.contentRaw = '';
+                            chapter.content = '';
+                            chapter.document = '';
+                            await recordDownloadManagerError(chapter, error, 'iframe');
+                            try {
+                                if (taskIndex !== null && xhr.manual && typeof xhr.manual.fail === 'function') {
+                                    xhr.manual.fail(taskIndex, { title: chapter.title || '' });
+                                }
+                            } catch (e) { /* ignore */ }
+                        } finally {
+                            iframe.remove();
+                        }
                         if (Config.delayBetweenChapters > 0) await sleepWithPause(Config.delayBetweenChapters);
                     }
                 }
@@ -5575,7 +5594,11 @@ function decryptDES(encrypted, key, iv) {
         maintainer: 'QB / BaoBao',
         sourceUrl: window.location.href,
     });
-    const escapeDownloadXml = (value) => $('<div>').text(String(value || '')).html();
+    // Control characters and lone surrogates are not allowed in XML, even when escaped.
+    const stripInvalidXmlChars = (text) => text.replace(/[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu, '');
+    const escapeDownloadXml = (value) => stripInvalidXmlChars(String(value || '')).replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[char]));
     const getDownloadCreditLines = (credit) => [
         ndText('Tạo bởi {0} v{1} ({2}) | {3} | Nguồn: {4}', credit.projectName, credit.scriptVersion, credit.maintainer, credit.projectUrl, credit.sourceUrl),
     ];
@@ -5615,8 +5638,20 @@ function decryptDES(encrypted, key, iv) {
         const holder = document.createElement('div');
         holder.className = 'chapter-content';
         holder.innerHTML = String(content || '').replace(/\r\n?/g, '\n').replace(/\n/g, '<br>');
-        holder.querySelectorAll('script,style,iframe,noscript').forEach((node) => node.remove());
-        return new XMLSerializer().serializeToString(holder);
+        holder.querySelectorAll('script,style,iframe,noscript,template').forEach((node) => node.remove());
+        // HTML accepts comments, tags and attributes that are invalid in XML, such as <o:p> or <p "">.
+        const comments = document.createTreeWalker(holder, NodeFilter.SHOW_COMMENT);
+        const commentNodes = [];
+        while (comments.nextNode()) commentNodes.push(comments.currentNode);
+        commentNodes.forEach((node) => node.remove());
+        const validName = /^(?!xmlns$)[a-z_][\w.-]*$/i;
+        holder.querySelectorAll('*').forEach((node) => {
+            for (const attribute of [...node.attributes]) {
+                if (!attribute.namespaceURI && !validName.test(attribute.name)) node.removeAttributeNode(attribute);
+            }
+            if (!validName.test(node.localName)) node.replaceWith(...node.childNodes);
+        });
+        return stripInvalidXmlChars(new XMLSerializer().serializeToString(holder));
     }
 
     const downloadTo = {
