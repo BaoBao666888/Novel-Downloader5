@@ -1,5 +1,23 @@
 [
   {
+    "version": "3.5.448.38",
+    "vi": [
+      "Tải <b>truyện tranh</b>: trên web truyện tranh, bảng tải có nút <b>CBZ</b> (mỗi chương một file), <b>ZIP</b> (gộp mọi chương) và <b>EPUB</b>.",
+      "Ảnh tải nhiều tấm cùng lúc và tự thử lại khi lỗi. Còn ảnh lỗi thì script hỏi bạn muốn thử lại hay lưu bản thiếu ảnh. Chỉnh số ảnh tải cùng lúc trong <b>Cài đặt nâng cao</b>.",
+      "Thêm rule <b>MangaDex</b>, viết lại rule <b>漫画柜</b>, sửa rule <b>漫画堆</b>. Bỏ rule 动漫之家 vì web đã đóng cửa."
+    ],
+    "en": [
+      "Download <b>comics</b>: on comic sites the panel offers <b>CBZ</b> (one file per chapter), <b>ZIP</b> (all chapters in one file) and <b>EPUB</b>.",
+      "Images download several at a time and retry on errors. If some still fail, the script asks whether to retry or save without them. Set the number of images at a time in <b>Advanced settings</b>.",
+      "Added a <b>MangaDex</b> rule, rewrote the <b>漫画柜</b> rule and fixed the <b>漫画堆</b> rule. Removed the 动漫之家 rule because the site has closed."
+    ],
+    "zh": [
+      "支持下载<b>漫画</b>：在漫画网站上，面板提供 <b>CBZ</b>（每章一个文件）、<b>ZIP</b>（所有章节合为一个文件）和 <b>EPUB</b>。",
+      "图片可同时下载多张，失败会自动重试。仍有失败时，脚本会询问重试还是缺图保存。可在<b>高级设置</b>中调整同时下载的图片数。",
+      "新增 <b>MangaDex</b> 规则，重写<b>漫画柜</b>规则，修复<b>漫画堆</b>规则。动漫之家已关站，移除其规则。"
+    ]
+  },
+  {
     "version": "3.5.448.36",
     "vi": [
       "Có <b>chủ đề tối</b>. Chỉnh Sáng, Tối hoặc Tự động trong <b>Cài đặt nâng cao</b>. Mặc định là Tự động, theo trình duyệt.",

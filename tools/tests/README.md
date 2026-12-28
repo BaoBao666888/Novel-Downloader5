@@ -29,6 +29,10 @@ XML escaping. Chapter cleanup needs a real DOM, so check it in a browser.
 `nd-cover.test.cjs` covers the book cover shared by the preview, the cover download and
 EPUB: image types, relative and inline links, and links that do not return an image.
 
+`nd-comic.test.cjs` covers comic downloads: parallel images, retries, new links after a
+refusal, the missing image prompt, one CBZ per chapter, and the page data of
+manhuagui.com and MangaDex. Fixtures do not replace a check on the live sites.
+
 `nd-resume-storage.test.cjs` covers unfinished downloads: only changed parts are
 written, two tabs do not mix chapters, cleanup is complete and old data still loads.
 

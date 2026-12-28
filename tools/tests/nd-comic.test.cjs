@@ -1,0 +1,212 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+
+const root = path.resolve(__dirname, '../..');
+const core = fs.readFileSync(path.join(root, 'src/novelDownloaderVietSub.core.user.js'), 'utf8');
+const ndText = (text, ...args) => text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
+const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
+
+function loadRule(file, globals) {
+    const source = fs.readFileSync(path.join(root, 'src/rules/special', file), 'utf8');
+    return vm.runInNewContext(source, { ndText, URL, URLSearchParams, console, ...globals });
+}
+
+const getUrls = (html) => [...html.matchAll(/<img data-src="([^"]*)"/g)].map((match) => match[1].replace(/&amp;/g, '&'));
+
+// Run the production image code with a fake network. respond(url) returns bytes or an HTTP status.
+function createComic({ rule = {}, config = {}, respond, answers = [] }) {
+    const start = core.indexOf('    function requestImage(');
+    const end = core.indexOf('    const downloadTo = {', start);
+    const log = { requests: [], saved: [], questions: [], running: 0, peak: 0 };
+    const context = vm.createContext({
+        ndText, URL, Uint8Array, JSON, console: { warn() {} },
+        Config: { retry: 2, imageThread: 4, ...config },
+        Storage: { rule: { comic: true, ...rule }, book: { title: 'Truyện: A', writer: 'B' } },
+        window: { Blob }, xhr: { waitWhilePaused: async () => {} },
+        waitInMs: async () => {},
+        GM_xmlhttpRequest({ url, headers, onload }) {
+            log.requests.push({ url, referer: headers?.Referer });
+            log.peak = Math.max(log.peak, ++log.running);
+            setImmediate(() => {
+                log.running--;
+                const result = respond(url);
+                onload(typeof result === 'number' ? { status: result } : { status: 200, response: result.buffer });
+            });
+        },
+        detectImageMime: (bytes) => (bytes[0] === 0xff ? 'image/jpeg' : ''),
+        getEpubImageMeta: () => ({ extension: 'jpg' }),
+        getChapterImageUrls: getUrls, escapeDownloadXml: String, loadBookCover: async () => null,
+        showCustomConfirm: async (message) => { log.questions.push(message); return answers.shift(); },
+        JSZip: class {
+            constructor() { this.names = []; }
+            file(name) { this.names.push(name); }
+            async generateAsync() { return this.names; }
+        },
+        download: async (names, name) => log.saved.push({ name, names: [...names] }),
+    });
+    vm.runInContext(core.slice(start, end), context);
+    return { context, log };
+}
+
+const chapter = (number, pages, extra) => ({
+    title: `Ch. ${number}`, url: `https://comic.test/${number}`, catalogOrder: number,
+    content: pages.map((page) => `<img data-src="https://img.test/${number}/${page}">`).join(''), ...extra,
+});
+
+test('images download in parallel within the limit and carry the chapter as referer', async () => {
+    const pages = Array.from({ length: 12 }, (_, i) => i + 1);
+    const { context, log } = createComic({ rule: { imageThread: 3 }, respond: () => JPEG });
+    const progress = [];
+    const result = await context.exportComic([chapter(1, pages)], { onImageProgress: (...args) => progress.push(args) }, true);
+    assert.equal(result.missingImages, 0);
+    assert.equal(log.peak, 3);
+    assert.ok(log.requests.every((request) => request.referer === 'https://comic.test/1'));
+    assert.deepEqual(progress.at(-1), [12, 12]);
+});
+
+test('each chapter becomes one CBZ named by its catalog position', async () => {
+    const { context, log } = createComic({ respond: () => JPEG });
+    await context.exportComic([chapter(7, ['a', 'b']), chapter(8, ['a'], { volume: 'Vol. 2' })], {}, true);
+    assert.deepEqual(log.saved, [
+        { name: 'Truyện A - 007 Ch. 7.cbz', names: ['001.jpg', '002.jpg', 'ComicInfo.xml'] },
+        { name: 'Truyện A - 008 Vol. 2 Ch. 8.cbz', names: ['001.jpg', 'ComicInfo.xml'] },
+    ]);
+});
+
+test('ZIP keeps every chapter in its own folder', async () => {
+    const { context, log } = createComic({ respond: () => JPEG });
+    await context.exportComic([chapter(1, ['a']), chapter(2, ['a'])], {}, false);
+    assert.deepEqual(log.saved, [{
+        name: 'Truyện A__B.zip',
+        names: ['001 Ch. 1/001.jpg', '001 Ch. 1/ComicInfo.xml', '002 Ch. 2/001.jpg', '002 Ch. 2/ComicInfo.xml'],
+    }]);
+});
+
+test('server errors and non-image replies are retried', async () => {
+    const replies = [500, Uint8Array.from([60, 104]), JPEG];
+    const { context, log } = createComic({ respond: () => replies.shift() });
+    assert.equal((await context.exportComic([chapter(1, ['a'])], {}, true)).missingImages, 0);
+    assert.equal(log.requests.length, 3);
+    assert.equal(log.questions.length, 0);
+});
+
+test('refused links are replaced once by fresh ones, without repeating the old link', async () => {
+    const { context, log } = createComic({
+        rule: { refreshImages: async () => '<img data-src="https://new.test/a"><img data-src="https://new.test/b">' },
+        respond: (url) => (url === 'https://img.test/1/b' ? 403 : JPEG),
+    });
+    assert.equal((await context.exportComic([chapter(1, ['a', 'b'])], {}, true)).missingImages, 0);
+    assert.deepEqual(log.requests.map((request) => request.url), ['https://img.test/1/a', 'https://img.test/1/b', 'https://new.test/b']);
+});
+
+test('missing images are reported, retried on request and listed when saved anyway', async () => {
+    let blocked = true;
+    const respond = (url) => (url.endsWith('/1/b') && blocked ? 404 : url.endsWith('/2/b') ? 404 : JPEG);
+    const answers = { shift: () => (blocked ? (blocked = false, 'thử lại ảnh lỗi') : 'lưu bản thiếu ảnh') };
+    const { context, log } = createComic({ respond, answers });
+    const { missingImages } = await context.exportComic([chapter(1, ['a', 'b']), chapter(2, ['a', 'b'])], {}, true);
+    assert.equal(missingImages, 1);
+    assert.equal(log.questions.length, 2);
+    assert.deepEqual(log.saved.map((file) => file.names), [
+        ['001.jpg', '002.jpg', 'ComicInfo.xml'],
+        ['001.jpg', 'thieu-anh.txt', 'ComicInfo.xml'],
+    ]);
+    // Images that already arrived are not requested again.
+    assert.equal(log.requests.filter((request) => request.url.endsWith('/1/a')).length, 1);
+});
+
+test('a blocked site stops after two chapters and nothing empty is saved', async () => {
+    const { context, log } = createComic({ respond: () => 403, answers: ['lưu bản thiếu ảnh'] });
+    const { missingImages } = await context.exportComic([1, 2, 3, 4].map((number) => chapter(number, ['a'])), {}, true);
+    assert.equal(log.requests.length, 2);
+    assert.equal(missingImages, 4);
+    assert.deepEqual(log.saved, []);
+});
+
+test('cancelling stops without asking or saving', async () => {
+    let cancelled = false;
+    const { context, log } = createComic({ respond: () => { cancelled = true; return 500; } });
+    await context.exportComic([chapter(1, ['a']), chapter(2, ['a'])], { isCancelled: () => cancelled }, true);
+    assert.equal(log.requests.length, 1);
+    assert.deepEqual([log.questions.length, log.saved.length], [0, 0]);
+});
+
+// Packed the way manhuagui.com does it: words compressed with LZString, joined by "|".
+const MANHUAGUI_PAGE = String.raw`<script>window["\x65\x76\x61\x6c"](function(p,a,c,k,e,d){return p}('0.1({"2":3,"4":"测试","5":6,"7":"第8话","9":["3.a.b","%c%d%e.a"],"f":g,"h":"/i/j/3/第8话/","k":{"l":m,"n":"o-p"}}).q();',62,27,'MoWQEgPglgtg5gEQIYBckQEZQCYQIyYB2SMAphAMY4QBMNlxZEADAQGZQA2pAzhAFYAHOBADupDIIgBRAOwQAggGFFS+t0K0Ig1AAttPAgFcIPThHJ4AbAFYALDQDMzZnasQYEACoQjARwB9AA9tACdSAElCKBQgA==='['\x73\x70\x6c\x69\x63']('\x7c'),0,{}))</script>`;
+
+function manhuagui(html, pathname = '/comic/1/22.html') {
+    return loadRule('0003-manhuagui-com.rule.js', {
+        location: { origin: 'https://www.manhuagui.com', pathname, href: `https://www.manhuagui.com${pathname}` },
+        Rule: { helpers: { requestText: async () => html, requestDoc: async () => html } },
+    });
+}
+
+test('manhuagui: the packed page data becomes image links, with another host after a failure', async () => {
+    const rule = manhuagui(MANHUAGUI_PAGE);
+    const { title, content } = await rule.deal({ url: 'https://www.manhuagui.com/comic/1/22.html' });
+    assert.equal(title, '第01话');
+    const query = '?e=1654230046&m=T-uq_x';
+    const folder = '/ps1/u/1/%E7%AC%AC01%E8%AF%9D/';
+    assert.deepEqual(getUrls(content), [
+        `https://i.hamreus.com${folder}1.jpg.webp${query}`,
+        `https://i.hamreus.com${folder}%E7%AC%AC2.jpg${query}`,
+    ]);
+    assert.match(getUrls(await rule.refreshImages({ url: 'x' }))[0], /^https:\/\/eu\.hamreus\.com/);
+    await assert.rejects(manhuagui('<html>').deal({ url: 'x' }), /không có danh sách ảnh/);
+});
+
+test('manhuagui: chapters run oldest first inside each group', async () => {
+    const link = (title, id) => ({ getAttribute: (name) => ({ title, href: `/comic/1/${id}.html` })[name] });
+    const list = (heading, links) => ({
+        previousElementSibling: { tagName: 'DIV', previousElementSibling: { tagName: 'H4', textContent: heading } },
+        querySelectorAll: () => links,
+    });
+    const lists = [
+        list('单话', [link('第10话', 30), link('第9.5话', 29), link('第2话', 12), link('番外', 5)]),
+        list('单行本', [link('第02卷', 41), link('第01卷', 40)]),
+    ];
+    const page = { querySelector: (selector) => (selector === '.chapter-list' ? lists[0] : null), querySelectorAll: () => lists };
+    const chapters = await manhuagui(page).getChapters({});
+    assert.deepEqual(Array.from(chapters, (item) => `${item.volume} ${item.title}`),
+        ['单话 番外', '单话 第2话', '单话 第9.5话', '单话 第10话', '单行本 第01卷', '单行本 第02卷']);
+});
+
+test('MangaDex: picks one group per chapter, skips external chapters and builds page links', async () => {
+    const id = (number) => `00000000-0000-0000-0000-${String(number).padStart(12, '0')}`;
+    const item = (number, chapterNumber, group, extra) => ({
+        id: id(number), attributes: { volume: '1', chapter: chapterNumber, title: '', pages: 3, externalUrl: null, ...extra },
+        relationships: [{ type: 'scanlation_group', attributes: { name: group } }],
+    });
+    const replies = {
+        [`/manga/${id(1)}`]: { data: { id: id(1), attributes: { availableTranslatedLanguages: ['en', 'vi'] }, relationships: [] } },
+        [`/manga/${id(1)}/feed`]: { total: 5, data: [
+            item(10, '1', 'Small'), item(11, '1', 'Big'), item(12, '2', 'Big'),
+            item(13, '3', 'Big', { externalUrl: 'https://x.test' }), item(14, null, 'Big', { title: 'Extra' }),
+        ] },
+        [`/at-home/server/${id(11)}`]: { baseUrl: 'https://node.test', chapter: { hash: 'h', data: ['1.png', '2.png'] } },
+    };
+    const requests = [];
+    const reports = [];
+    const rule = loadRule('0193-mangadex-org.rule.js', {
+        location: { pathname: `/title/${id(1)}/slug` }, uiLanguage: 'vi', Intl,
+        showCustomConfirm: async (message, buttons) => buttons[0].toLowerCase(),
+        xhr: { sync: async (url) => {
+            requests.push(new URL(url));
+            return { status: 200, responseText: JSON.stringify(replies[new URL(url).pathname]) };
+        } },
+        GM_xmlhttpRequest: (request) => reports.push(JSON.parse(request.data)),
+    });
+    const chapters = await rule.getChapters();
+    assert.deepEqual(Array.from(chapters, ({ title, url, translator }) => [title, url.slice(-2), translator]),
+        [['Ch. 1', '11', 'Big'], ['Ch. 2', '12', 'Big'], ['Extra', '14', 'Big']]);
+    assert.equal(requests.at(-1).searchParams.get('translatedLanguage[]'), 'vi');
+    const { content } = await rule.deal(chapters[0]);
+    assert.deepEqual(getUrls(content), ['https://node.test/data/h/1.png', 'https://node.test/data/h/2.png']);
+    const report = { ok: true, bytes: 5, duration: 9, responseHeaders: 'x-cache: HIT' };
+    rule.onImage({ url: 'https://uploads.mangadex.org/a', ...report });
+    rule.onImage({ url: 'https://node.test/a', ...report });
+    assert.deepEqual(reports, [{ url: 'https://node.test/a', success: true, bytes: 5, duration: 9, cached: true }]);
+});
