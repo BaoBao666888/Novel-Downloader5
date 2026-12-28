@@ -12,251 +12,194 @@
                 return 0;
             },
 
-            _internalGetFanqieApiData: async function (ruleObject) {
-                const cacheKey = '_cachedFanqieBookApiData';
-                if (ruleObject[cacheKey]) return ruleObject[cacheKey];
-
-                const bookIdMatch = window.location.pathname.match(/\/(?:page|reader)\/(\d+)/);
-                if (!bookIdMatch) { console.error(ndText('Fanqie Rule: Không thể lấy bookId.')); return null; }
-                const bookId = bookIdMatch[1];
-                const apiUrl = `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/multi-detail/v/?aid=2329&iid=1&version_code=999&book_id=${bookId}`;
-
-                try {
-                    const res = await xhr.sync(apiUrl, null, { method: 'GET', responseType: 'json' });
-                    if (res.response?.data?.[0]) {
-                        ruleObject[cacheKey] = res.response.data[0]; // Cache vào đối tượng rule
-                        return ruleObject[cacheKey];
-                    }
-                    console.error(ndText('Fanqie Rule: API sách không trả về dữ liệu.'), res.response);
-                } catch (error) { console.error(ndText('Fanqie Rule: Lỗi API sách:'), error); }
-                return null;
+            // Font của web thay chữ thường gặp bằng mã U+E3E8 tới U+E55B, theo đúng thứ tự này. '?' là mã chưa biết.
+            _charset: 'D在主特家军然表场4要只v和?6别还g现儿岁??此象月3出战工相o男直失世F都平文什VO将真T那当?会立些u是十张学气大爱两命全后东性通被1它乐接而感车山公了常以何可话先pi叫轻M士w着变尔快l个说少色里安花远7难师放t报认面道S?克地度I好机U民写把万同水新没书电吃像斯5为y白几日教看但第加候作上拉住有法r事应位利你声身国问马女他Y比父xAHNsX边美对所金活回意到z从j知又内因点Q三定8Rb正或夫向德听更?得告并本q过记L让打f人就者去原满体做经K走如孩cG给使物?最笑部?员等受k行一条果动光门头见往自解成处天能于名其发总母的死手入路进心来h时力多开已许d至由很界n小与Z想代么分生口再妈望次西风种带J?实情才这?E我神格长觉间年眼无不亲关结0友信下却重己老2音字m呢明之前高PB目太e9起稜她也W用方子英每理便四数期中C外样a海们任',
+            _decodeText: function (text) {
+                return String(text || '').replace(/[\uE3E8-\uE55B]/g, (ch) => {
+                    const real = this._charset[ch.charCodeAt(0) - 0xE3E8];
+                    return real === '?' ? ch : real;
+                });
             },
-            getFanqieRule: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)'),
-
-            title: async () => {
-                const currentRule = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)');
-                if (!currentRule) return '';
-                const data = await currentRule._internalGetFanqieApiData(currentRule);
-                return data?.book_name || '';
-            },
-            writer: async () => {
-                const currentRule = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)');
-                if (!currentRule) return '';
-                const data = await currentRule._internalGetFanqieApiData(currentRule);
-                return data?.author || '';
-            },
-            intro: async () => {
-                const currentRule = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)');
-                if (!currentRule) return '';
-                const data = await currentRule._internalGetFanqieApiData(currentRule);
-                return (data?.abstract || '') + '\nLink cover: ' + (data?.thumb_url || '');
-            },
-            cover: async () => {
-                const currentRule = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)');
-                if (!currentRule) return '';
-                const data = await currentRule._internalGetFanqieApiData(currentRule);
-                return data?.thumb_url || '';
-            },
-
-            chapter: '.page-directory-content a.chapter-item-title',
-            vipChapter: '.page-directory-content .chapter-item:has(span.chapter-item-lock) > a.chapter-item-title',
-
-            deal: async (chapterInfo) => {
-                const chapIdMatch = chapterInfo.url.match(/\/reader\/(\d+)/);
-                if (!chapIdMatch) {
-                    console.error(ndText('Fanqie Deal: Lỗi URL: {0}', chapterInfo.url));
-                    return { title: ndText('{0} (Lỗi URL)', chapterInfo.title), content: "" };
+            _fixQuotes: function (text) {
+                if (!text || !/＂/.test(text)) {
+                    return text;
                 }
-                const chapId = chapIdMatch[1];
-
-                const currentRule = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)');
-                if (!currentRule) {
-                    console.error(ndText('Fanqie Deal: Không tìm thấy rule Fanqie để xử lý.'));
-                    return { title: ndText('{0} (Lỗi cấu hình)', chapterInfo.title), content: "" };
-                }
-
-                function extractData(responseData, currentChapId, defaultTitle) {
-                    let content = null, title = defaultTitle;
-                    if (!responseData) return { title, content };
-                    const R = responseData;
-                    content = R.content || R.data?.content || R.data?.data?.content || R.chapter?.content || R.text;
-                    if (!content && R.data?.[currentChapId]?.content) content = R.data[currentChapId].content;
-                    if (!content && R[currentChapId]?.content) content = R[currentChapId].content;
-                    if (typeof content === 'object' && content !== null && content.value) content = content.value;
-                    title = R.title || R.data?.title || R.data?.data?.title || R.chapter?.title ||
-                        R.data?.[currentChapId]?.title || R[currentChapId]?.title || defaultTitle;
-                    if (content === "今日次数上限") content = "";
-                    return { title, content };
-                }
-
-                function fixQuotes(text) {
-                    if (!text || !/＂/.test(text)) {
-                        return text;
-                    }
-                    console.log(ndText('Fanqie fixQuotes: Phát hiện dấu ＂, chỉnh sửa.'));
-                    let normalized = text.replace(/[＂“”]/g, '"');
-                    let quoteCount = (normalized.match(/"/g) || []).length;
-                    if (quoteCount % 2 === 0) {
-                        let isOpen = true;
-                        return normalized.replace(/"/g, () => {
-                            const q = isOpen ? '“' : '”';
-                            isOpen = !isOpen;
-                            return q;
-                        });
-                    }
-                    console.log(ndText('Fanqie fixQuotes: Phát hiện số lượng dấu ngoặc kép lẻ, chỉ sửa dấu ＂.'));
+                console.log(ndText('Fanqie fixQuotes: Phát hiện dấu ＂, chỉnh sửa.'));
+                let normalized = text.replace(/[＂“”]/g, '"');
+                let quoteCount = (normalized.match(/"/g) || []).length;
+                if (quoteCount % 2 === 0) {
                     let isOpen = true;
-                    // Tìm dấu ngoặc kép cuối cùng để quyết định trạng thái mở/đóng
-                    const lastQuoteIndex = Math.max(text.lastIndexOf('“'), text.lastIndexOf('”'));
-                    if (lastQuoteIndex !== -1) {
-                        isOpen = text[lastQuoteIndex] === '”'; // Nếu cái cuối là đóng, thì cái tiếp theo sẽ là mở
-                    }
-                    return text.replace(/＂/g, () => {
+                    return normalized.replace(/"/g, () => {
                         const q = isOpen ? '“' : '”';
                         isOpen = !isOpen;
                         return q;
                     });
                 }
-
-                function generateCookie() {
-                    const base = 1000000000000000000;
-                    return "novel_web_id=" + (base * 6 + Math.floor(Math.random() * (base * 3)));
+                console.log(ndText('Fanqie fixQuotes: Phát hiện số lượng dấu ngoặc kép lẻ, chỉ sửa dấu ＂.'));
+                let isOpen = true;
+                // Tìm dấu ngoặc kép cuối cùng để quyết định trạng thái mở/đóng
+                const lastQuoteIndex = Math.max(text.lastIndexOf('“'), text.lastIndexOf('”'));
+                if (lastQuoteIndex !== -1) {
+                    isOpen = text[lastQuoteIndex] === '”'; // Nếu cái cuối là đóng, thì cái tiếp theo sẽ là mở
                 }
-
-                function decodeText(text) {
-                    const CODE_ST = 58344, CODE_ED = 58715;
-                    const CHARSET = ['D', '在', '主', '特', '家', '军', '然', '表', '场', '4', '要', '只', 'v', '和', '?', '6', '别', '还', 'g', '现', '儿', '岁', '?', '?', '此', '象', '月', '3', '出', '战', '工', '相', 'o', '男', '首', '失', '世', 'F', '都', '平', '文', '什', 'V', 'O', '将', '真', 'T', '那', '当', '?', '会', '立', '些', 'u', '是', '十', '张', '学', '气', '大', '爱', '两', '命', '全', '后', '东', '性', '通', '被', '1', '它', '乐', '接', '而', '感', '车', '山', '公', '了', '常', '以', '何', '可', '话', '先', 'p', 'i', '叫', '轻', 'M', '士', 'w', '着', '变', '尔', '快', 'l', '个', '说', '少', '色', '里', '安', '花', '远', '7', '难', '师', '放', 't', '报', '认', '面', '道', 'S', '?', '克', '地', '度', 'I', '好', '机', 'U', '民', '写', '把', '万', '同', '水', '新', '没', '书', '电', '吃', '像', '斯', '5', '为', 'y', '白', '几', '日', '教', '看', '但', '第', '加', '候', '作', '上', '拉', '住', '有', '法', 'r', '事', '应', '位', '利', '你', '声', '身', '国', '问', '马', '女', '他', 'Y', '比', '父', 'x', 'A', 'H', 'N', 's', 'X', '边', '美', '对', '所', '金', '活', '回', '意', '到', 'z', '从', 'j', '知', '又', '内', '因', '点', 'Q', '三', '定', '8', 'R', 'b', '正', '或', '夫', '向', '德', '听', '更', '?', '得', '告', '并', '本', 'q', '过', '记', 'L', '让', '打', 'f', '人', '就', '者', '去', '原', '满', '体', '做', '经', 'K', '走', '如', '孩', 'c', 'G', '给', '使', '物', '?', '最', '笑', '部', '?', '员', '等', '受', 'k', '行', '一', '条', '果', '动', '光', '门', '头', '见', '往', '自', '解', '成', '处', '天', '能', '于', '名', '其', '发', '总', '母', '的', '死', '手', '入', '路', '进', '心', '来', 'h', '时', '力', '多', '开', '己', '许', 'd', '至', '由', '很', '界', 'n', '小', '与', 'Z', '想', '代', '么', '分', '生', '口', '再', '妈', '望', '次', '西', '风', '种', '带', 'J', '?', '实', '情', '才', '这', '?', 'E', '我', '神', '格', '长', '觉', '间', '年', '眼', '无', '不', '亲', '关', '结', '0', '友', '信', '下', '却', '重', '己', '老', '2', '音', '字', 'm', '呢', '明', '之', '前', '高', 'P', 'B', '目', '太', 'e', '9', '起', '稜', '她', '也', 'W', '用', '方', '子', '英', '每', '理', '便', '西', '数', '期', '中', 'C', '外', '样', 'a', '海', '们', '任']
-                    let decodedText = "";
-                    for (let i = 0; i < text.length; i++) {
-                        const code = text.charCodeAt(i);
-                        if (CODE_ST <= code && code <= CODE_ED) {
-                            decodedText += CHARSET[code - CODE_ST] || text[i];
-                        } else {
-                            decodedText += text[i];
-                        }
-                    }
-                    return decodedText;
-                }
-
-                const timeout = typeof Config !== 'undefined' && Config.timeout ? Config.timeout : 15000;
-                const apiConfigs = unsafeWindow.tokenOptions?.Fanqie;
-
-                const doubiDomains = [
-                    "api.langge.cf",
-                    "api.doubi.tk",
-                    "20.langge.tk",
-                    "v2.dahuilang.cf",
-                    "vip.langge.cf:45800",
-                    "219.154.201.122:5006"
-                ];
-
-                function isDoubiDomain(url) {
-                    return doubiDomains.some(domain => url.includes(domain));
-                }
-
-                let apiList = [];
-                const addedUrls = new Set();
-
-                // Hàm để thêm một URL vào danh sách nếu chưa có
-                const addApiToList = (url, key) => {
-                    const finalUrl = url.toString();
-                    if (!addedUrls.has(finalUrl)) {
-                        apiList.push({ url: finalUrl, key: key });
-                        addedUrls.add(finalUrl);
-                    }
+                return text.replace(/＂/g, () => {
+                    const q = isOpen ? '“' : '”';
+                    isOpen = !isOpen;
+                    return q;
+                });
+            },
+            _requestJson: async function (url, options = {}) {
+                const res = await xhr.sync(url, null, {
+                    method: 'GET',
+                    responseType: 'text',
+                    cache: false,
+                    timeout: Config.timeout || 15000,
+                    ...options
+                });
+                return JSON.parse(res?.responseText || res?.response || '');
+            },
+            _getBook: () => {
+                const state = unsafeWindow.__INITIAL_STATE__ || {};
+                const bookId = window.location.pathname.match(/\/page\/(\d+)/)?.[1];
+                const page = bookId && state.page?.bookId === bookId ? state.page : state.reader?.chapterData || {};
+                return {
+                    title: page.bookName || $('.info-name h1').text().trim(),
+                    writer: page.author || $('.author-name-text').first().text().trim(),
+                    intro: page.abstract || $('.page-abstract-content').text().trim(),
+                    cover: page.thumbUri || $('.book-cover-img').prop('src') || ''
                 };
+            },
+            _bookField: (name) => {
+                const rule = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)');
+                return rule._decodeText(rule._getBook()[name]);
+            },
+            title: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._bookField('title'),
+            writer: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._bookField('writer'),
+            intro: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._bookField('intro'),
+            cover: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._bookField('cover'),
 
-                if (typeof apiConfigs === 'string' && apiConfigs.includes('{chapter_id}')) {
-                    addApiToList(apiConfigs.replace(/{chapter_id}/g, chapId));
-                } else if (Array.isArray(apiConfigs)) {
-                    // Thêm các URL từ cấu hình người dùng
-                    for (const item of apiConfigs) {
-                        if (!item?.url) continue;
+            chapter: '.page-directory-content a.chapter-item-title',
+            vipChapter: '.page-directory-content .chapter-item:has(span.chapter-item-lock) > a.chapter-item-title',
 
-                        let userUrlStr = item.url.replace(/{chapter_id}/g, chapId);
-                        const u = new URL(userUrlStr, location.origin);
-
-                        if (isDoubiDomain(userUrlStr)) {
-                            // Chuẩn hóa các tham số cho domain doubi
-                            if (!u.searchParams.has('item_id')) u.searchParams.set('item_id', chapId);
-                            u.searchParams.set('source', '番茄');
-                            u.searchParams.set('tab', '小说');
-                            u.searchParams.set('version', '4.6.29');
+            _isDoubi: url => ['api.langge.cf', 'api.doubi.tk', '20.langge.tk', 'v2.dahuilang.cf', 'vip.langge.cf:45800', '219.154.201.122:5006']
+                .some(domain => url.includes(domain)),
+            _userApis: function (chapterId) {
+                const config = unsafeWindow.tokenOptions?.Fanqie;
+                const items = Array.isArray(config) ? config : [typeof config === 'string' ? { url: config } : config];
+                const apis = new Map();
+                for (const item of items) {
+                    if (typeof item?.url !== 'string' || !item.url.includes('{chapter_id}') && !this._isDoubi(item.url)) continue;
+                    try {
+                        const url = new URL(item.url.replace(/{chapter_id}/g, chapterId), location.origin);
+                        if (this._isDoubi(url.href)) {
+                            if (!url.searchParams.has('item_id')) url.searchParams.set('item_id', chapterId);
+                            url.searchParams.set('source', '番茄');
+                            url.searchParams.set('tab', '小说');
+                            url.searchParams.set('version', '4.6.29');
                         }
-                        addApiToList(u.toString(), item.key);
+                        apis.set(url.href, item.key);
+                    } catch (error) {
+                        console.warn(ndText('Fanqie Deal: Lỗi từ {0}:', item.url), error);
                     }
                 }
-
-                for (const { url, key } of apiList) {
-                    console.log(ndText('Fanqie Deal: Thử API: {0}', url));
+                return [...apis];
+            },
+            _extractChapter: function (response, chapterId) {
+                const nodes = [response, response?.data, response?.data?.data, response?.chapter,
+                    response?.data?.[chapterId], response?.[chapterId]];
+                const pick = key => nodes.map(node => node?.[key]?.value || node?.[key]).find(value => typeof value === 'string' && value);
+                return { title: pick('title'), content: this._cleanContent(pick('content') || pick('text')) };
+            },
+            // API lỗi mạng 3 lần liên tiếp thì nghỉ một phút, để không phải chờ hết timeout ở từng chương.
+            _apiHealth: {},
+            _fromUserApis: async function (chapterId) {
+                for (const [url, key] of this._userApis(chapterId)) {
+                    const health = this._apiHealth[new URL(url).origin] ??= { fails: 0, retryAt: 0 };
+                    if (Date.now() < health.retryAt) continue;
                     try {
                         const headers = {};
-                        if (isDoubiDomain(url)) {
+                        if (this._isDoubi(url)) {
                             if (!key) {
-                                alert(ndText('⚠️ Thiếu key (qttoken) cho API {0}!\nVui lòng thêm vào tokenOptions.Fanqie.', url));
+                                ndShowToast(ndText('⚠️ Thiếu key (qttoken) cho API {0}!\nVui lòng thêm vào tokenOptions.Fanqie.', url), 'warning', 8000);
                                 continue;
                             }
                             headers.cookie = `qttoken=${key}`;
                         }
-
-                        const res = await xhr.sync(url, null, {
-                            method: 'GET',
-                            headers,
-                            responseType: 'json',
-                            timeout
-                        });
-
-                        const { title, content } = extractData(res?.response, chapId, chapterInfo.title);
-                        if (validateContent(content)) {
-                            console.log(ndText('Fanqie Deal: Thành công từ {0}', url));
-                            const fixedContent = fixQuotes(content);
-                            if (content !== fixedContent) {
-                                console.log(ndText('Fanqie Deal: Đã sửa lại dấu ngoặc kép trong chương.'));
-                            }
-                            return { title, content: fixedContent };
+                        console.log(ndText('Fanqie Deal: Thử API: {0}', url));
+                        let response;
+                        try {
+                            response = await this._requestJson(url, { headers });
+                            health.fails = 0;
+                        } catch (error) {
+                            if (++health.fails >= 3) Object.assign(health, { fails: 0, retryAt: Date.now() + 60000 });
+                            throw error;
                         }
-                    } catch (e) {
-                        console.warn(ndText('Fanqie Deal: Lỗi từ {0}:', url), e.message);
+                        const chapter = this._extractChapter(response, chapterId);
+                        if (chapter.content && this._isComplete(chapter.content, response?.data?.novel_data?.word_number)) return chapter;
+                        console.warn(ndText('Fanqie Deal: Lỗi từ {0}:', url), ndText('Nội dung rỗng hoặc quá ngắn'));
+                    } catch (error) {
+                        console.warn(ndText('Fanqie Deal: Lỗi từ {0}:', url), error);
                     }
                 }
-
-                //fallback cho chương không VIP nếu tất cả API thất bại
-                const isVip = $(`a[href*="/reader/${chapId}"]`).closest('.chapter-item').find('.chapter-item-lock').length > 0;
-                if (!isVip) { // Chỉ fallback khi không có API hoặc tất cả API đã fail
-                    console.log(ndText('Fanqie Deal: Không có API hoặc tất cả API thất bại, thử fallback cho chương free {0}...', chapId));
-                    try {
-                        const readerUrl = "https://fanqienovel.com/reader/" + chapId;
-                        const cookie = generateCookie();
-                        const readerResp = await xhr.sync(readerUrl, null, {
-                            method: "GET",
-                            headers: {
-                                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.0.0 Safari/537.36",
-                                "Cookie": cookie
-                            },
-                            responseType: 'text' // Yêu cầu response dạng text để parse HTML
-                        });
-
-                        const html = readerResp.response;
-                        const contentMatch = html.match(/<div class="muye-reader-content.*?">(.*?)<\/div>/s); // Thêm flag 's' để . khớp cả ký tự xuống dòng
-                        if (contentMatch && contentMatch[1]) {
-                            let rawText = contentMatch[1];
-                            const decodedContent = decodeText(rawText);
-                            console.log(ndText('Fanqie Deal: Fallback thành công!'));
-                            const fixedContent = fixQuotes(decodedContent);
-                            if (decodedContent !== fixedContent) {
-                                console.log(ndText('Fanqie Deal: Đã sửa lại dấu ngoặc kép trong chương (fallback).'));
-                            }
-                            return { title: chapterInfo.title, content: fixedContent };
-                        }
-                    } catch (e) {
-                        console.error(ndText('Fanqie Deal: Fallback thất bại:'), e);
-                    }
+                return null;
+            },
+            // Chỉ giữ chữ: ảnh trong bài trên web là mẫu link chưa điền nên không tải được.
+            _paragraphs: nodes => Array.from(nodes, (node) => {
+                const p = document.createElement('p');
+                p.textContent = node.textContent.trim();
+                return p.textContent && p.outerHTML;
+            }).filter(Boolean).join('\n'),
+            // Bài nằm trong <article>; sau đó API có thể chèn thêm lời nhắn riêng nên phải bỏ.
+            _cleanContent: function (content) {
+                if (!/<article/i.test(content || '')) return content || '';
+                return this._paragraphs(new DOMParser().parseFromString(content, 'text/html').querySelectorAll('article p'));
+            },
+            // Số chữ thật của chương giúp phân biệt chương ngắn với chương chỉ có vài dòng đọc thử.
+            _isComplete: (content, wordNumber) => {
+                const length = new DOMParser().parseFromString(content, 'text/html').body.textContent.replace(/\s/g, '').length;
+                return Number(wordNumber) > 0 ? length >= wordNumber * 0.8 : Boolean(validateContent(content));
+            },
+            // Không tự đặt Cookie: request cần phiên đăng nhập của trình duyệt để mở chương khóa bằng acc SVIP.
+            _fromWeb: async function (chapterId) {
+                const request = async () => {
+                    const res = await xhr.sync(`https://fanqienovel.com/reader/${chapterId}`, null, {
+                        method: 'GET',
+                        responseType: 'text',
+                        cache: false,
+                        timeout: Config.timeout || 15000
+                    });
+                    return res?.responseText || res?.response || '';
+                };
+                let html = await request();
+                if (!html) { // Web thỉnh thoảng trả trang trắng khi tải nhanh
+                    await sleep(2000);
+                    html = await request();
                 }
-
-                console.error(ndText('Fanqie Deal: Không thể tải nội dung cho chapterId {0}.', chapId));
-                return { title: ndText('{0} (Lỗi tải)', chapterInfo.title), content: "" };
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const content = this._decodeText(this._paragraphs(doc.querySelectorAll('.muye-reader-content p')));
+                const wordNumber = html.match(/"chapterWordNumber":"?(\d+)/)?.[1];
+                const locked = /"isChapterLock":true/.test(html) || $('.muye-to-vip', doc).length > 0;
+                if (content && this._isComplete(content, wordNumber)) {
+                    return { title: this._decodeText($('.muye-reader-title', doc).text().trim()), content };
+                }
+                throw new Error(locked
+                    ? ndText('Chương khóa, web chỉ cho đọc thử vài dòng. Cần đăng nhập tài khoản SVIP.')
+                    : ndText('Web không trả về đủ nội dung chương'));
             },
 
+            deal: async (chapterInfo) => {
+                const chapterId = chapterInfo.url.match(/\/reader\/(\d+)/)?.[1];
+                if (!chapterId) return { content: '', error: ndText('Fanqie Deal: Lỗi URL: {0}', chapterInfo.url) };
+                const rule = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)');
+                try {
+                    const chapter = await rule._fromUserApis(chapterId)
+                        || await rule._fromWeb(chapterId);
+                    return { title: chapter.title || chapterInfo.title, content: rule._fixQuotes(chapter.content) };
+                } catch (error) {
+                    console.error(ndText('Fanqie Deal: Không thể tải nội dung cho chapterId {0}.', chapterId), error);
+                    return { content: '', error: error?.message || ndText('Web không trả về đủ nội dung chương') };
+                }
+            }
         }
 // @rule-end
 )

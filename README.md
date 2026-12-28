@@ -29,7 +29,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   Greasemonkey (Chủ yếu cho Firefox phiên bản cũ hơn)
     *   [ScriptCat](https://scriptcat.org/) (Đã dùng thử, khá mượt nhưng chưa hỗ trợ :>)
 2.  **Cài đặt script:** Nhấn vào link sau và làm theo hướng dẫn của trình quản lý userscript:
-    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.38)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
+    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.39)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
 
 ## Hướng dẫn sử dụng
 
@@ -86,12 +86,12 @@ OEBPS/Images/*
 
 ### Cung cấp Token JJWXC và API Fanqie
 
-Rule **JJWXC** có thể tải chương public/no-VIP trực tiếp từ web. Với chương VIP đã mua, script sẽ dùng token app Android nếu bạn cung cấp qua `window.tokenOptions`. Nếu tài khoản cần thêm `user_key`, điền cùng token trong `Jjwxc: { token, user_key }`. Key này sẽ được gửi vào request API chương. Với **Fanqie**, bạn có thể cấu hình API thay thế nếu API gốc bị chặn hoặc cần key riêng.
+Rule **JJWXC** có thể tải chương public/no-VIP trực tiếp từ web. Với chương VIP đã mua, script sẽ dùng token app Android nếu bạn cung cấp qua `window.tokenOptions`. Nếu tài khoản cần thêm `user_key`, điền cùng token trong `Jjwxc: { token, user_key }`. Key này sẽ được gửi vào request API chương. Với **Fanqie**, script dùng API hoặc proxy bạn nhập ở đây trước, lỗi thì đọc từ web.
 
 **Tại sao cần làm việc này?**
 
 *   **JJWXC:** Chương public/no-VIP không cần token. Chương VIP cần token xác thực cá nhân để truy cập qua API app.
-*   **Fanqie:** API gốc của Fanqie có thể bị chặn hoặc yêu cầu cookie phức tạp. Sử dụng API bên ngoài (API riêng của bạn) có thể ổn định hơn.
+*   **Fanqie:** Không bắt buộc. Có API hoặc proxy riêng thì điền vào để tải trước từ đó. Nếu không có, web vẫn tải được chương miễn phí, còn chương khóa cần đăng nhập tài khoản SVIP trên trình duyệt.
 
 **Các bước thực hiện:**
 

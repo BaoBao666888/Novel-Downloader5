@@ -1,5 +1,23 @@
 [
   {
+    "version": "3.5.448.39",
+    "vi": [
+      "Sửa rule <b>Fanqie</b>: dùng API bạn nhập trong Auto Inject Token Options trước, API lỗi thì tải từ web.",
+      "Chương khóa mà web chỉ cho đọc thử vài dòng sẽ báo lỗi thay vì lưu bản thiếu. Đăng nhập acc SVIP thì vẫn tải được từ web.",
+      "Bỏ dòng Link cover khỏi văn án và sửa 3 chữ bị giải mã sai (直, 已, 四)."
+    ],
+    "en": [
+      "Fixed the <b>Fanqie</b> rule: it uses your API from Auto Inject Token Options first, then the website.",
+      "A locked chapter that shows only a short preview on the website now fails instead of being saved incomplete. With an SVIP account signed in, it can still be read from the website.",
+      "Removed the Link cover line from the synopsis and fixed 3 wrongly decoded characters (直, 已, 四)."
+    ],
+    "zh": [
+      "修复<b>番茄</b>规则：优先使用 Auto Inject Token Options 中填写的 API，失败时使用网页。",
+      "锁定章节若网页只提供少量试读，将报错而不再保存残缺内容。登录 SVIP 账号后仍可从网页下载。",
+      "移除简介中的 Link cover 行，并修正 3 个解码错误的字（直、已、四）。"
+    ]
+  },
+  {
     "version": "3.5.448.38",
     "vi": [
       "Tải <b>truyện tranh</b>: trên web truyện tranh, bảng tải có nút <b>CBZ</b> (mỗi chương một file), <b>ZIP</b> (gộp mọi chương) và <b>EPUB</b>.",
