@@ -2818,9 +2818,9 @@
       "en": "Locked chapter: the website only shows a short preview. Sign in with an SVIP account.",
       "zh": "章节已锁定，网页仅提供少量试读。请登录 SVIP 账号。"
     },
-    "Web không trả về đủ nội dung chương": {
-      "en": "The website did not return the full chapter",
-      "zh": "网页未返回完整章节内容"
+    "Web không trả về đủ nội dung chương (nhận {0}/{1} chữ, trang dài {2} ký tự)": {
+      "en": "The website did not return the full chapter (got {0}/{1} characters, page length {2})",
+      "zh": "网页未返回完整章节内容（收到 {0}/{1} 字，页面长度 {2}）"
     },
     "Không tìm thấy danh sách chương.": {
       "en": "Chapter list not found.",
