@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.36
+// @version     3.5.448.37
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -3650,6 +3650,7 @@ function decryptDES(encrypted, key, iv) {
             `      <button type="button" name="download" class="primary" format="text" title="Tải xuống - TXT">${icon('download')}TXT</button>`,
             `      <button type="button" name="download" class="primary" format="zip" title="Tải xuống - ZIP">${icon('download')}ZIP</button>`,
             `      <button type="button" name="download" class="primary" format="epub" title="Tải xuống - EPUB">${icon('download')}EPUB</button>`,
+            `      <button type="button" name="download" class="primary" format="tm" title="Gửi vào Thư viện TM Translate">${icon('book')}TM</button>`,
             '    </div>',
             '    <div class="nd-main-tools">',
             `      <button type="button" name="force-save" title="Buộc lưu" raw-disabled="disabled">${icon('save')}<span>Buộc lưu</span></button>`,
@@ -4206,6 +4207,10 @@ function decryptDES(encrypted, key, iv) {
             }
             const epubVersion = format === 'epub' ? await chooseNovelDownloaderEpubVersion() : null;
             if (format === 'epub' && !epubVersion) return;
+            if (format === 'tm' && !await tmTranslateLink.isAvailable()) {
+                ndShowToast(ndText('Chưa thấy TM Translate 3.5.5.21 trở lên. Hãy cài hoặc cập nhật, bật nó cho trang này rồi tải lại trang.'), 'warning', 7000);
+                return;
+            }
             container.find('[name="progress"]').show();
             //xhr.showDialog();
             container.find('[name="buttons"]').find('[name="download"]').attr('disabled', 'disabled');
@@ -4241,6 +4246,20 @@ function decryptDES(encrypted, key, iv) {
                     });
             }
             Storage.book.chapters = insertAddedChapters(Storage.book.chapters, addedChapters, Config);
+            let tmTransfer = null;
+            if (format === 'tm') {
+                try {
+                    tmTransfer = await tmTranslateLink.offer(Storage.book, chapters);
+                } catch (error) {
+                    ndShowToast(ndText('TM Translate không nhận truyện: {0}', error.message), 'error', 6000);
+                }
+                if (!tmTransfer) {
+                    container.find('[name="buttons"]').find('[name="download"]').attr('disabled', null);
+                    $(window).off('blur').off('focus');
+                    return;
+                }
+                Storage.book.chapters = tmTransfer.chapters;
+            }
             chaptersArr = Storage.book.chapters.map((i) => i.url);
             const catalogKeys = new Set(chapters.map((chapter) => getChapterPathKey(chapter.url)));
 
@@ -4718,7 +4737,7 @@ function decryptDES(encrypted, key, iv) {
                 }
 
                 //hết
-                await downloadTo[format](chapters, { epubVersion });
+                await downloadTo[format](chapters, { epubVersion, tmTransfer });
                 if (force) {
                     await archiveDownloadManagerTask('forced_saved', {
                         forcedSavedAt: new Date().toISOString(),
@@ -5341,7 +5360,7 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 [name="progress"]{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;}',
             '.novel-downloader-v3 [name="progress-text"]{font-weight:700;font-variant-numeric:tabular-nums;}',
             '.novel-downloader-v3 [name="buttons"]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;}',
-            '.novel-downloader-v3 .nd-main-downloads{flex:1 1 300px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}',
+            '.novel-downloader-v3 .nd-main-downloads{flex:1 1 300px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}',
             '.novel-downloader-v3 .nd-main-downloads button{min-height:38px;padding:5px 6px;}',
             '.novel-downloader-v3 .nd-main-tools{display:flex;align-items:center;gap:4px;margin-left:auto;}',
             '.novel-downloader-v3 [name="force-save"]:disabled{display:none;}',
@@ -5775,6 +5794,97 @@ function decryptDES(encrypted, key, iv) {
         return stripInvalidXmlChars(new XMLSerializer().serializeToString(holder));
     }
 
+    // Đưa truyện sang Thư viện TM Translate qua CustomEvent trên document.
+    // Trang web nghe được event này nên chỉ gửi nội dung truyện, không gửi cấu hình hay API của ND.
+    const tmTranslateLink = {
+        request(message, replyType, { timeout = 0, ackType = '' } = {}) {
+            return new Promise((resolve, reject) => {
+                let timer = null;
+                const finish = (settle, value) => {
+                    clearTimeout(timer);
+                    document.removeEventListener('tm-translate-to-nd5', onReply);
+                    settle(value);
+                };
+                const onReply = (event) => {
+                    let reply;
+                    try {
+                        reply = JSON.parse(event.detail);
+                    } catch (error) {
+                        return;
+                    }
+                    if (!reply || reply.protocol !== 1 || reply.id !== message.id) return;
+                    if (reply.type === ackType) clearTimeout(timer);
+                    if (reply.type === 'error') finish(reject, new Error(String(reply.message || '')));
+                    if (reply.type === replyType) finish(resolve, reply);
+                };
+                document.addEventListener('tm-translate-to-nd5', onReply);
+                if (timeout) timer = setTimeout(() => finish(reject, new Error(ndText('TM Translate không phản hồi'))), timeout);
+                document.dispatchEvent(new window.CustomEvent('nd5-to-tm-translate', {
+                    detail: JSON.stringify({ protocol: 1, ...message })
+                }));
+            });
+        },
+        createId: () => `nd-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+        chapterKey: (chapter) => (chapter.url ? getChapterPathKey(chapter.url) : String(chapter.title || '')),
+        async isAvailable() {
+            try {
+                await this.request({ id: this.createId(), type: 'ping' }, 'pong', { timeout: 1500 });
+                return true;
+            } catch (error) {
+                return false;
+            }
+        },
+        // Hỏi trước khi tải: TM Translate cho biết chương nào còn thiếu. Người dùng hủy thì trả về null.
+        async offer(book, catalog) {
+            const id = this.createId();
+            const answer = await this.request({
+                id,
+                type: 'offer',
+                title: book.title || document.title,
+                variant: catalog[0]?.contentVariant || '',
+                // Khi người dùng sắp xếp theo URL thì mục lục của web không còn là thứ tự đúng.
+                catalog: Config.sort ? [] : catalog.map(this.chapterKey),
+                wanted: book.chapters.map(this.chapterKey)
+            }, 'answer');
+            if (answer.action !== 'accept') return null;
+            const volumeStarts = new Map();
+            for (const chapter of Config.volume ? catalog : []) {
+                if (chapter.volume && !volumeStarts.has(chapter.volume)) volumeStarts.set(chapter.volume, this.chapterKey(chapter));
+            }
+            return { id, volumeStarts, chapters: answer.missing.map((index) => book.chapters[index]).filter(Boolean) };
+        },
+        async deliver({ id, volumeStarts }, chapters) {
+            const { book } = Storage;
+            let cover = '';
+            if (book.cover || book.coverBlob) {
+                try {
+                    const blob = await loadBookCover();
+                    cover = await new Promise((resolve, reject) => {
+                        const reader = new window.FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = () => reject(reader.error);
+                        reader.readAsDataURL(blob);
+                    });
+                } catch (error) {
+                    console.warn(ndText('[ND] Bỏ qua bìa khi gửi sang TM Translate:'), error);
+                }
+            }
+            const reply = await this.request({
+                id,
+                type: 'deliver',
+                writer: book.writer || '',
+                intro: book.intro || '',
+                cover,
+                chapters: chapters.filter((chapter) => !chapter.isVolumeHeading && chapter.content).map((chapter) => {
+                    const key = this.chapterKey(chapter);
+                    const startsVolume = chapter.volume && volumeStarts.get(chapter.volume) === key;
+                    return { key, title: `${startsVolume ? `【${chapter.volume}】 ` : ''}${chapter.title || ''}`, text: chapter.content.replace(/^[ \t\u3000]+/gm, '') };
+                })
+            }, 'done', { timeout: 15000, ackType: 'received' });
+            return reply.added;
+        }
+    };
+
     const downloadTo = {
         debug: async (chapters) => { // TODO
             console.log(chapters);
@@ -6016,6 +6126,16 @@ function decryptDES(encrypted, key, iv) {
             });
             download(file, `${title}__${writer}.zip`);
         },
+        // Lỗi ở đây không được ném ra: chương đã tải vẫn còn để người dùng lưu sang định dạng khác.
+        tm: async (chapters, { tmTransfer }) => {
+            try {
+                const added = await tmTranslateLink.deliver(tmTransfer, chapters);
+                ndShowToast(ndText('Đã đưa {0} chương vào Thư viện TM Translate.', added), 'success', 5000);
+            } catch (error) {
+                console.error(ndText('[ND] Không đưa được truyện vào TM Translate:'), error);
+                ndShowToast(ndText('Chưa đưa được vào TM Translate: {0}. Các chương vẫn còn, bấm TXT hoặc EPUB để lưu.', error.message), 'error', 10000);
+            }
+        },
     };
 
     /** @name getFromRule
@@ -6100,9 +6220,9 @@ function decryptDES(encrypted, key, iv) {
             content = elem.html() || '';
         }
 
-        if (Config.format) {
+        if (Config.format || format === 'tm') {
             content = html2Text(content, activeRule.contentReplace);
-            if (['text', 'zip'].includes(format)) content = $('<div>').html(content).text();
+            if (['text', 'zip', 'tm'].includes(format)) content = $('<div>').html(content).text();
             content = content.replace(/^\s+/mg, '').trim();
             if (Config.removeEmptyLine === 'auto') {
                 const parts = content.split(/\n{2,}/);
