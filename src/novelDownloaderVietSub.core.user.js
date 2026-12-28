@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.39
+// @version     3.5.448.41
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -1944,6 +1944,12 @@ function decryptDES(encrypted, key, iv) {
         obsoleteEpubSettingKeys.forEach((key) => delete savedConfig[key]);
         GM_setValue('config', savedConfig);
     }
+    // Bản cũ bật sẵn "Thêm chương sau" và đã lưu lại. Đưa về mặc định mới một lần, sau đó giữ lựa chọn của người dùng.
+    if (!savedConfig.addChapterNextReset) {
+        delete savedConfig.addChapterNext;
+        savedConfig.addChapterNextReset = true;
+        GM_setValue('config', savedConfig);
+    }
     const Config = {
         thread: 1,
         imageThread: 4,
@@ -1961,7 +1967,8 @@ function decryptDES(encrypted, key, iv) {
         delayBetweenChapters: 2000,
         failedCount: 5,
         failedWait: 60,
-        addChapterNext: true,
+        addChapterPrev: false,
+        addChapterNext: false,
         removeEmptyLine: 'auto',
         customize: '[]',
         ...savedConfig,
@@ -3405,6 +3412,14 @@ function decryptDES(encrypted, key, iv) {
         }
     }
 
+    // 123.html and 123_2.html are pages of one chapter, so they belong together even when "Thêm chương sau" is off.
+    function isNextPageOfChapter(chapterUrl, url) {
+        const stem = (value) => getChapterPathKey(value).replace(/\?.*$/, '').replace(/\.\w+$/, '');
+        const base = stem(chapterUrl);
+        const page = stem(url);
+        return page.startsWith(base) && /^[_-]\d+$/.test(page.slice(base.length));
+    }
+
     // Put pages found through the previous/next links back around the chapter they belong to.
     function insertAddedChapters(selected, added, { addChapterPrev, addChapterNext } = {}) {
         const selectedUrls = new Set(selected.map((chapter) => chapter.url));
@@ -3414,7 +3429,7 @@ function decryptDES(encrypted, key, iv) {
             return [
                 ...(addChapterPrev ? own.filter((extra) => extra.addedBefore).reverse() : []),
                 chapter,
-                ...(addChapterNext ? own.filter((extra) => !extra.addedBefore) : [])
+                ...own.filter((extra) => !extra.addedBefore && (addChapterNext || isNextPageOfChapter(chapter.url, extra.url)))
             ];
         });
     }
@@ -3565,15 +3580,14 @@ function decryptDES(encrypted, key, iv) {
             '    <span name="range-summary" class="nd-tag" data-tone="info">Tất cả chương</span>',
             `    <button type="button" name="refresh-chapters" class="ghost nd-icon-btn" data-nd-action="refresh-chapters" title="Lấy lại DS chương" aria-label="Lấy lại DS chương" disabled>${icon('refresh')}</button>`,
             '  </div>',
-            '  <div name="limit" class="nd-main-row" title="Ưu tiên: Tải xuống hàng loạt>Phạm vi tải xuống>Tất cả các chương">',
-            `    <button type="button" name="open-chapter-picker" title="Chọn chương tải">${icon('list')}<span>Chọn chương</span></button>`,
-            '    <input name="range" type="hidden">',
-            `    <label class="nd-input-icon is-batch">${icon('link')}<textarea name="batch" rows="1" placeholder="Dán URL hàng loạt" aria-label="Tải xuống hàng loạt"></textarea></label>`,
-            '  </div>',
-            '  <div name="config" class="nd-main-checks">',
-            '    <label class="nd-check"><input type="checkbox" name="vip" confirm="Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra"><span>Chương VIP</span></label>',
-            '    <label class="nd-check"><input type="checkbox" name="addChapterPrev"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề">Thêm chương trước</span></label>',
-            '    <label class="nd-check"><input type="checkbox" name="addChapterNext"><span title="Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề">Thêm chương sau</span></label>',
+            '  <div class="nd-main-row">',
+            '    <div name="limit">',
+            `      <button type="button" name="open-chapter-picker" title="Chọn chương tải">${icon('list')}<span>Chọn chương</span></button>`,
+            '      <input name="range" type="hidden">',
+            '    </div>',
+            '    <div name="config">',
+            '      <label class="nd-check"><input type="checkbox" name="vip" confirm="Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra"><span>Chương VIP</span></label>',
+            '    </div>',
             '  </div>',
             '</section>',
 
@@ -3632,6 +3646,12 @@ function decryptDES(encrypted, key, iv) {
             '    <div class="nd-main-sentence">',
             '      <span>Tải xuống liên tục thất bại</span> <input type="number" name="failedCount" min="0" title="0 để tắt"> <span>lần, tạm dừng</span> <input type="number" name="failedWait" min="0" title="0 để tiếp tục thủ công"> <span>giây sau đó tiếp tục tải xuống</span>',
             '    </div>',
+            '    <h3>Tùy chọn chương</h3>',
+            '    <div class="nd-main-checks">',
+            '      <label class="nd-check"><input type="checkbox" name="addChapterPrev"><span title="Bật khi web chia một chương thành nhiều trang mà bản tải bị thiếu, hoặc khi mở từ trang chương mà không có mục lục\nTrang tiếp theo có link dạng 123_2.html thì script tự tải, không cần bật\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn">Thêm chương trước</span></label>',
+            '      <label class="nd-check"><input type="checkbox" name="addChapterNext"><span title="Bật khi web chia một chương thành nhiều trang mà bản tải bị thiếu, hoặc khi mở từ trang chương mà không có mục lục\nTrang tiếp theo có link dạng 123_2.html thì script tự tải, không cần bật\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn">Thêm chương sau</span></label>',
+            '    </div>',
+            '    <label class="nd-field"><span title="Mỗi dòng một link chương\nÔ này có link thì script chỉ tải các link đó, bỏ qua phạm vi đã chọn">URL hàng loạt</span><textarea name="batch" rows="2" placeholder="Mỗi dòng một link chương"></textarea></label>',
             '    <h3>Quy tắc lấy truyện</h3>',
             '    <div class="nd-main-checks">',
             '      <label class="nd-check"><input type="checkbox" name="useCommon"><span title="Chỉ áp dụng cho các quy tắc chưa thiết lập các key tương ứng\nHỗ trợ key: elementRemove,chapterPrev,chapterNext">Sử dụng quy tắc chung</span></label>',
@@ -3676,8 +3696,48 @@ function decryptDES(encrypted, key, iv) {
             container.addClass('is-comic');
             container.find('[name="download"][format="zip"]').attr('title', 'Tải xuống - ZIP, gộp mọi chương');
         }
+        // Màn hình cảm ứng không trỏ chuột được, nên chữ có hướng dẫn kèm thêm nút "?" (CSS chỉ hiện nút này khi cảm ứng).
+        container.find('span[title]').append('<button type="button" class="nd-hint-btn" aria-label="Xem hướng dẫn" aria-expanded="false"></button>');
         localizeTemplate(container[0]);
         uiRoot.appendChild(container[0]);
+        let closeHint = null;
+        const openHint = (button) => {
+            const hint = document.createElement('div');
+            hint.className = 'nd-hint';
+            hint.setAttribute('role', 'status');
+            uiRoot.appendChild(hint);
+            hint.textContent = button.parentElement.title;
+            button.setAttribute('aria-expanded', 'true');
+            const anchor = button.getBoundingClientRect();
+            const { offsetWidth: width, offsetHeight: height } = hint;
+            const below = anchor.bottom + 4;
+            hint.style.left = `${Math.max(8, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - 8))}px`;
+            hint.style.top = `${below + height <= window.innerHeight - 8 ? below : Math.max(8, anchor.top - height - 4)}px`;
+
+            const listeners = new AbortController();
+            const options = { capture: true, signal: listeners.signal };
+            closeHint = () => {
+                listeners.abort();
+                hint.remove();
+                button.setAttribute('aria-expanded', 'false');
+                closeHint = null;
+            };
+            // Chạm lại đúng nút "?" thì để sự kiện click bên dưới đóng, nếu không nó sẽ mở lại ngay.
+            window.addEventListener('pointerdown', (event) => {
+                const path = event.composedPath();
+                if (!path.includes(hint) && !path.includes(button)) closeHint();
+            }, options);
+            window.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeHint(); }, options);
+            window.addEventListener('resize', () => closeHint(), options);
+            container[0].addEventListener('scroll', () => closeHint(), options);
+        };
+        container.find('.nd-hint-btn').on('click', (event) => {
+            event.preventDefault();
+            const button = event.currentTarget;
+            const wasOpen = button.getAttribute('aria-expanded') === 'true';
+            if (closeHint) closeHint();
+            if (!wasOpen) openHint(button);
+        });
         const toggleAdvancedConfig = (expanded) => {
             const advancedConfig = container.find('.useless[name="config"]');
             const isExpanded = typeof expanded === 'boolean' ? expanded : !advancedConfig.hasClass('is-visible');
@@ -3968,6 +4028,9 @@ function decryptDES(encrypted, key, iv) {
                     status.textContent = ndText('Đã chọn {0} chương.', count);
                     container.find('[name="range-summary"]').text(ndText('{0} chương', count));
                 }
+
+                const batchCount = String(container.find('[name="batch"]').val() || '').split('\n').filter((line) => line.trim()).length;
+                if (batchCount) container.find('[name="range-summary"]').text(ndText('{0} URL hàng loạt', batchCount));
             };
 
             const closePicker = () => picker.classList.remove('is-visible');
@@ -4068,6 +4131,7 @@ function decryptDES(encrypted, key, iv) {
             picker.addEventListener('nd-language-change', updateSelection);
             rangeInput.addEventListener('input', updateSelection);
             container.find('[name="config"] [name="vip"]').off('change.ndChapterPicker').on('change.ndChapterPicker', updateSelection);
+            container.find('[name="batch"]').off('input.ndChapterPicker').on('input.ndChapterPicker', updateSelection);
             container.find('[name="open-chapter-picker"]').off('click.ndChapterPicker').on('click.ndChapterPicker', () => {
                 rangeInput.value = String(hiddenRange.val() || '');
                 updateSelection();
@@ -4085,7 +4149,7 @@ function decryptDES(encrypted, key, iv) {
         updateNovelDownloaderLauncherVisibility();
         window.setTimeout(maybeShowNovelDownloaderVersionNotice, 0);
         container.find('input,select,textarea,[name="buttons"] button').not('[name="uiLanguage"],[name="uiTheme"]').attr('disabled', 'disabled');
-        container.find('[name="config"]').find('input,select,textarea').on('change', function (e) {
+        container.find('[name="config"]').find('input,select,textarea').not('[name="batch"]').on('change', function (e) {
             const { name } = e.target;
             let value = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? (e.target.value || this.placeholder) * 1 : (e.target.value || e.target.placeholder);
             if (e.target.type === 'checkbox' && value && e.target.getAttribute('confirm')) {
@@ -4208,7 +4272,7 @@ function decryptDES(encrypted, key, iv) {
         container.find('[name="buttons"]').find('[name="download"]').on('click', async (e) => {
             const format = $(e.currentTarget).attr('format');
             const rangeValue = String(container.find('[name="limit"] [name="range"]').val() || '').trim();
-            const batchValue = String(container.find('[name="limit"] [name="batch"]').val() || '').trim();
+            const batchValue = String(container.find('[name="batch"]').val() || '').trim();
             if (!batchValue && rangeValue) {
                 const parsedRange = parseChapterRange(rangeValue, chapters.length);
                 const downloadableCount = parsedRange.indexes
@@ -4253,8 +4317,8 @@ function decryptDES(encrypted, key, iv) {
             Storage.book.chapters = Config.vip
                 ? selectedForDownload
                 : selectedForDownload.filter((chapter) => !chapterIsVip(chapter));
-            if (container.find('[name="limit"] [name="batch"]').val()) {
-                Storage.book.chapters = container.find('[name="limit"] [name="batch"]').val().split('\n').filter((i) => i)
+            if (container.find('[name="batch"]').val()) {
+                Storage.book.chapters = container.find('[name="batch"]').val().split('\n').filter((i) => i)
                     .map((i) => {
                         const url = new URL(i, window.location.href).href;
                         return chaptersDownloaded.find((i) => i.url === url)
@@ -4859,13 +4923,15 @@ function decryptDES(encrypted, key, iv) {
                         const pathurlThis = url.replace(/(.*\/).*/, '$1');
                         return pathurlThis !== url && pathurlThis.replace(/.*?:\/\/(.*)/, '$1') === pathurl;
                     });
+                const firstPageUrl = chapter.addedFrom || chapter.url;
                 let anchor = chapter;
                 for (const url of chapterRelative) {
+                    if (next && !Config.addChapterNext && !isNextPageOfChapter(firstPageUrl, url)) continue;
                     // A chapter that the catalog already lists is up to the selected range, not another page of this one.
                     if (catalogKeys.has(getChapterPathKey(url))) continue;
                     if (chaptersArr.includes(url) || vipChapters.includes(url)) continue;
                     const chapterNew = chaptersDownloaded.find((i) => i.url === url) || { url };
-                    chapterNew.addedFrom = chapter.addedFrom || chapter.url;
+                    chapterNew.addedFrom = firstPageUrl;
                     chapterNew.addedBefore = !next;
                     if (!addedChapters.includes(chapterNew)) addedChapters.push(chapterNew);
                     if (chapter.volume) chapterNew.volume = chapter.volume;
@@ -4985,10 +5051,8 @@ function decryptDES(encrypted, key, iv) {
                         chapter.document = res.responseText;
                     }
                     //hết
-                    if (Config.addChapterPrev || Config.addChapterNext) {
-                        if (Config.addChapterPrev) await checkRelativeChapter(res, request, false);
-                        if (Config.addChapterNext) await checkRelativeChapter(res, request, true);
-                    }
+                    if (Config.addChapterPrev) await checkRelativeChapter(res, request, false);
+                    await checkRelativeChapter(res, request, true);
                 } else {
                     console.warn(ndText('%cContentCheck thất bại cho chương \'{0}\'. Đánh dấu là lỗi.', chapter.title), "color: orange;");
                     chapter.contentRaw = '';
@@ -5351,6 +5415,11 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 .nd-logo{flex:none;width:30px;height:30px;}',
             '.novel-downloader-v3 .nd-main-heading{flex:1 1 auto;min-width:0;}',
             '.novel-downloader-v3 span[title]{cursor:help;text-decoration:underline dotted var(--nd-ui-line-strong);text-underline-offset:3px;}',
+            '.novel-downloader-v3 .nd-hint-btn{display:none;width:32px;min-height:32px;margin:-7px -6px -7px 0;padding:0;border:0;background:none;vertical-align:middle;}',
+            '.novel-downloader-v3 .nd-hint-btn::before{content:"?";display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--nd-ui-accent-soft);color:var(--nd-ui-accent);font-size:12px;font-weight:700;line-height:1;}',
+            '.novel-downloader-v3 .nd-hint-btn[aria-expanded="true"]::before{background:var(--nd-ui-accent);color:var(--nd-ui-on-accent);}',
+            '@media(hover:none),(pointer:coarse){.novel-downloader-v3 .nd-hint-btn{display:inline-flex;}}',
+            '.nd-hint{position:fixed;z-index:var(--nd-ui-z-toast);width:max-content;max-width:min(320px,calc(100vw - 16px));max-height:60vh;padding:10px 12px;border:1px solid var(--nd-ui-line);border-radius:var(--nd-ui-radius);background:var(--nd-ui-bg);color:var(--nd-ui-text);box-shadow:var(--nd-ui-shadow-sm);white-space:pre-line;overflow:auto;pointer-events:auto;}',
             '.novel-downloader-v3 .nd-main-links{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:-8px -8px 10px;}',
             '.novel-downloader-v3 .nd-main-links>*{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;padding:7px 2px;border:1px solid transparent;border-radius:var(--nd-ui-radius);font-size:12px;font-weight:600;line-height:1.25;text-align:center;text-decoration:none;}',
             '.novel-downloader-v3 .nd-main-links .nd-icon{width:21px;height:21px;}',
@@ -5378,13 +5447,9 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 [data-state="error"] .nd-main-cover-frame{border-style:dashed;border-color:var(--nd-ui-line-strong);}',
             '.novel-downloader-v3 .nd-main-cover-actions{display:flex;justify-content:center;gap:4px;}',
             '.novel-downloader-v3 [aria-expanded="true"].nd-icon-btn,.novel-downloader-v3 [aria-pressed="true"]{background:var(--nd-ui-accent-soft);}',
-            '.novel-downloader-v3 .is-batch{flex:1 1 180px;}',
-            '.novel-downloader-v3 textarea[name="batch"]{display:block;min-height:34px;height:34px;}',
-            '.novel-downloader-v3 .nd-main-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}',
+            '.novel-downloader-v3 .nd-main-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;}',
             '.novel-downloader-v3 [name="downloadDirDisplay"]{flex:1 1 200px;width:auto;}',
             '.novel-downloader-v3 .nd-main-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 16px;}',
-            '.novel-downloader-v3 .nd-main-section>.nd-main-checks{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}',
-            '.novel-downloader-v3 .nd-main-section>.nd-main-checks{margin-top:12px;}',
             '.novel-downloader-v3 [name="vip"]:checked+span{color:var(--nd-ui-warn);font-weight:600;}',
             '.novel-downloader-v3 .nd-main-toggle{justify-content:flex-start;gap:8px;width:100%;border-color:transparent;background:var(--nd-ui-bg-soft);}',
             '.novel-downloader-v3 .nd-main-toggle:hover{background:var(--nd-ui-bg-hover);}',
@@ -5667,7 +5732,7 @@ function decryptDES(encrypted, key, iv) {
             vipChapters = Array.isArray(pendingResumeData.vipChapters) ? pendingResumeData.vipChapters.slice() : vipChapters;
             chaptersDownloaded.splice(0, chaptersDownloaded.length, ...chapters.filter(chapter => chapter.contentRaw || chapter.content));
             container.find('[name="limit"] [name="range"]').val('');
-            container.find('[name="limit"] [name="batch"]').val('');
+            container.find('[name="batch"]').val('');
             for (const name of ['title', 'writer', 'intro', 'cover']) {
                 container.find(`[name="info"] [name="${name}"]`).first().val(Storage.book[name] || '');
             }

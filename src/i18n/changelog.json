@@ -1,5 +1,23 @@
 [
   {
+    "version": "3.5.448.41",
+    "vi": [
+      "Bảng tải gọn hơn: <b>Thêm chương trước</b>, <b>Thêm chương sau</b> và <b>URL hàng loạt</b> chuyển vào <b>Cài đặt nâng cao</b>.",
+      "<b>Thêm chương sau</b> giờ mặc định tắt, kể cả với người dùng cũ. Chương bị chia trang có link dạng <code>123_2.html</code> vẫn được tải đủ.",
+      "Trên điện thoại, bấm dấu <b>?</b> cạnh tùy chọn để xem hướng dẫn."
+    ],
+    "en": [
+      "Simpler panel: <b>Previous chapters</b>, <b>Next chapters</b> and <b>Batch URLs</b> moved to <b>Advanced settings</b>.",
+      "<b>Next chapters</b> is now off by default, including for existing users. Chapters split into pages with links like <code>123_2.html</code> are still downloaded in full.",
+      "On phones, tap the <b>?</b> next to an option to see its help."
+    ],
+    "zh": [
+      "面板更简洁：<b>添加上一章</b>、<b>添加下一章</b>和<b>批量下载</b>移至<b>高级设置</b>。",
+      "<b>添加下一章</b>现默认关闭，老用户也会重置。链接形如 <code>123_2.html</code> 的分页章节仍会完整下载。",
+      "在手机上，点按选项旁的 <b>?</b> 可查看说明。"
+    ]
+  },
+  {
     "version": "3.5.448.39",
     "vi": [
       "Sửa rule <b>Fanqie</b>: dùng API bạn nhập trong Auto Inject Token Options trước, API lỗi thì tải từ web.",

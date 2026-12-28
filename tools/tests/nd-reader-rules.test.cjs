@@ -192,6 +192,7 @@ function chapterLoadContext({ contentCheck } = {}) {
     const callback = core.slice(start, core.indexOf('\n            };', start) + 15);
     vm.runInContext(`const updateProgress = () => progress++;
         const persistDownloadResumeData = async () => persisted++;
+        const checkRelativeChapter = async () => {};
         ${callback}
         this.readChapter = originalOnChapterLoad;`, context);
     return context;
