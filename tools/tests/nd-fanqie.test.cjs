@@ -17,10 +17,11 @@ function parse(html) {
         body: { textContent: text(html) },
         querySelectorAll: () => [...html.replace(/<\/article>[\s\S]*/, '').matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)]
             .map(match => ({ textContent: text(match[1]) })),
+        querySelector: () => null,
     };
 }
 
-function load({ respond, apis, state }) {
+function load({ respond, apis, state, respondPage = () => '', images = () => false }) {
     const requests = [];
     const context = vm.createContext({
         URL,
@@ -30,14 +31,22 @@ function load({ respond, apis, state }) {
         sleep: async () => {},
         Config: { timeout: 1000 },
         location: { origin: 'https://fanqienovel.com' },
-        window: { location: { pathname: '/page/7143038691944959011' } },
+        window: {
+            location: { pathname: '/page/7143038691944959011', origin: 'https://fanqienovel.com', href: '' },
+            fetch: async url => ({ text: async () => respondPage(url) }),
+        },
+        setTimeout: () => 0,
+        Image: class {
+            naturalWidth = 1000;
+            set src(url) { (images(url) ? this.onload : this.onerror)(); }
+        },
         unsafeWindow: { __INITIAL_STATE__: state, tokenOptions: { Fanqie: apis } },
         validateContent: content => (Buffer.byteLength(content) < 2048 ? null : content),
         DOMParser: class { parseFromString(html) { return parse(html); } },
         document: {
             createElement: () => ({ textContent: '', get outerHTML() { return `<p>${this.textContent}</p>`; } }),
         },
-        $: () => ({ length: 0, text: () => '', first() { return this; }, prop: () => '' }),
+        $: () => ({ length: 0, toArray: () => [], text: () => '', first() { return this; }, prop: () => '' }),
         xhr: {
             sync: async (url) => {
                 requests.push(url);
@@ -91,8 +100,36 @@ test('pauses a dead API instead of waiting for it on every chapter', async () =>
     assert.equal(requests.filter(isUserApi).length, 3);
 });
 
-test('the synopsis has no cover link', () => {
-    const { rule } = load({ state: { page: { bookId: '7143038691944959011', abstract: '简介', thumbUri: 'https://x/c.jpg' } } });
+test('reads a mobile page, which keeps the chapter only in its state', async () => {
+    const html = `<div id="app"></div><script>{"chapterData":{"title":"T","chapterWordNumber":"10","isChapterLock":false,`
+        + `"content":"\\u003Cp\\u003E${'\uE3E9'.repeat(10)}\\u003C\\u002Fp\\u003E"}}</script>`;
+    const { rule } = load({ respond: () => html });
+    assert.equal((await rule.deal(CHAPTER)).content, `<p>${'在'.repeat(10)}</p>`);
+});
+
+test('retries a blank page through the page itself and reports what came back', async () => {
+    const good = page('字'.repeat(10), { locked: false, words: 10 });
+    const viaPage = load({ respond: () => '', respondPage: () => good });
+    assert.equal((await viaPage.rule.deal(CHAPTER)).content, `<p>${'字'.repeat(10)}</p>`);
+    assert.equal(viaPage.requests.length, 1);
+    const blank = load({ respond: () => '' });
+    assert.match((await blank.rule.deal(CHAPTER)).error, /nhận 0\/\? chữ, trang dài 0/);
+});
+
+test('a mobile book page gets the full chapter list from the site API', async () => {
+    const chapterListWithVolume = [[{ itemId: '1', title: 'A', isChapterLock: false }], [{ itemId: '2', title: 'B', isChapterLock: true }]];
+    const { rule } = load({ respond: () => ({ data: { chapterListWithVolume } }) });
+    assert.deepEqual(JSON.parse(JSON.stringify(await rule.getChapters())), [
+        { title: 'A', url: 'https://fanqienovel.com/reader/1', vip: false },
+        { title: 'B', url: 'https://fanqienovel.com/reader/2', vip: true },
+    ]);
+});
+
+test('the synopsis has no cover link and the cover uses the original image when it loads', async () => {
+    const small = 'https://p3-novel-sign.byteimg.com/novel-pic/abc~tplv-resize:225:300.image?x=1';
+    const state = { page: { bookId: '7143038691944959011', abstract: '简介', thumbUri: small } };
+    const { rule } = load({ state, images: url => url.includes('p6-') });
     assert.equal(rule.intro(), '简介');
-    assert.equal(rule.cover(), 'https://x/c.jpg');
+    assert.equal(await rule.cover(), 'https://p6-novel.byteimg.com/origin/novel-pic/abc');
+    assert.equal(await load({ state }).rule.cover(), small);
 });

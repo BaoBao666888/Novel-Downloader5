@@ -66,7 +66,8 @@
                     title: page.bookName || $('.info-name h1').text().trim(),
                     writer: page.author || $('.author-name-text').first().text().trim(),
                     intro: page.abstract || $('.page-abstract-content').text().trim(),
-                    cover: page.thumbUri || $('.book-cover-img').prop('src') || ''
+                    cover: page.thumbUri || $('.book-cover-img').prop('src') || '',
+                    coverId: page.sourceUri
                 };
             },
             _bookField: (name) => {
@@ -76,10 +77,52 @@
             title: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._bookField('title'),
             writer: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._bookField('writer'),
             intro: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._bookField('intro'),
-            cover: () => Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._bookField('cover'),
+            // Link trong trang chỉ rộng 225px. Link gốc không cần chữ ký, nhưng vẫn thử tải trước khi dùng.
+            cover: async () => {
+                const { cover, coverId } = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)')._getBook();
+                const id = coverId || cover.match(/\/(novel-(?:pic|static)\/[^~?/]+)/)?.[1];
+                for (const host of id ? ['p3-novel.byteimg.com', 'p6-novel.byteimg.com', 'p9-novel.byteimg.com'] : []) {
+                    const url = `https://${host}/origin/${id}`;
+                    const loaded = await new Promise((resolve) => {
+                        const image = new Image();
+                        image.onload = () => resolve(image.naturalWidth > 0);
+                        image.onerror = () => resolve(false);
+                        setTimeout(resolve, 8000, false);
+                        image.src = url;
+                    });
+                    if (loaded) return url;
+                }
+                return cover;
+            },
 
             chapter: '.page-directory-content a.chapter-item-title',
             vipChapter: '.page-directory-content .chapter-item:has(span.chapter-item-lock) > a.chapter-item-title',
+
+            // Bản mobile chỉ dựng sẵn vài chục chương mới nhất nên phải lấy đủ danh sách từ API của web.
+            getChapters: async () => {
+                const rule = Rule.special.find(r => r.siteName === '番茄小说 (Fanqie)');
+                const bookId = window.location.pathname.match(/\/page\/(\d+)/)?.[1];
+                if (!bookId) return [window.location.href];
+                const links = $(rule.chapter).toArray();
+                if (links.length) {
+                    const locked = new Set($(rule.vipChapter).toArray());
+                    return links.map(link => ({ title: link.textContent, url: link.href, vip: locked.has(link) }));
+                }
+                const chapterUrl = id => `${window.location.origin}/reader/${id}`;
+                const list = await rule._requestWeb(`/api/reader/directory/detail?bookId=${bookId}`, (text) => {
+                    const items = (JSON.parse(text).data?.chapterListWithVolume || []).flat();
+                    return { ok: items.length > 0, items };
+                });
+                if (list?.ok) {
+                    return list.items.map(item => ({
+                        title: rule._decodeText(item.title), url: chapterUrl(item.itemId), vip: Boolean(item.isChapterLock)
+                    }));
+                }
+                const page = unsafeWindow.__INITIAL_STATE__?.page || {};
+                const titles = new Map((page.chapterList || []).map(item => [item.itemId, item.title]));
+                return [...(page.itemIds || [])].reverse()
+                    .map((id, index) => ({ title: rule._decodeText(titles.get(id)) || `第${index + 1}章`, url: chapterUrl(id) }));
+            },
 
             _isDoubi: url => ['api.langge.cf', 'api.doubi.tk', '20.langge.tk', 'v2.dahuilang.cf', 'vip.langge.cf:45800', '219.154.201.122:5006']
                 .some(domain => url.includes(domain)),
@@ -154,15 +197,17 @@
                 if (!/<article/i.test(content || '')) return content || '';
                 return this._paragraphs(new DOMParser().parseFromString(content, 'text/html').querySelectorAll('article p'));
             },
+            _length: content => new DOMParser().parseFromString(content || '', 'text/html').body.textContent.replace(/\s/g, '').length,
             // Số chữ thật của chương giúp phân biệt chương ngắn với chương chỉ có vài dòng đọc thử.
-            _isComplete: (content, wordNumber) => {
-                const length = new DOMParser().parseFromString(content, 'text/html').body.textContent.replace(/\s/g, '').length;
-                return Number(wordNumber) > 0 ? length >= wordNumber * 0.8 : Boolean(validateContent(content));
+            _isComplete: function (content, wordNumber) {
+                return Number(wordNumber) > 0 ? this._length(content) >= wordNumber * 0.8 : Boolean(validateContent(content));
             },
             // Không tự đặt Cookie: request cần phiên đăng nhập của trình duyệt để mở chương khóa bằng acc SVIP.
-            _fromWeb: async function (chapterId) {
-                const request = async () => {
-                    const res = await xhr.sync(`https://fanqienovel.com/reader/${chapterId}`, null, {
+            // Web có lúc trả trang trắng, nên thử thêm bằng fetch của chính trang rồi quay lại xhr.
+            _requestWeb: async function (path, parse) {
+                const url = window.location.origin + path;
+                const viaXhr = async () => {
+                    const res = await xhr.sync(url, null, {
                         method: 'GET',
                         responseType: 'text',
                         cache: false,
@@ -170,21 +215,44 @@
                     });
                     return res?.responseText || res?.response || '';
                 };
-                let html = await request();
-                if (!html) { // Web thỉnh thoảng trả trang trắng khi tải nhanh
-                    await sleep(2000);
-                    html = await request();
+                const viaPage = async () => (await window.fetch(url, { credentials: 'include', cache: 'no-store' })).text();
+                let last = null;
+                for (const [wait, request] of [[0, viaXhr], [1000, viaPage], [2500, viaXhr]]) {
+                    if (wait) await sleep(wait);
+                    try {
+                        const result = parse(await request());
+                        if (result.ok) return result;
+                        last = result;
+                        if (result.final) break;
+                    } catch (error) {
+                        console.warn(ndText('Fanqie Deal: Lỗi từ {0}:', url), error);
+                    }
                 }
+                return last;
+            },
+            // Bản mobile không dựng sẵn bài trong HTML, chỉ để trong __INITIAL_STATE__.
+            _parseReader: function (html) {
                 const doc = new DOMParser().parseFromString(html, 'text/html');
-                const content = this._decodeText(this._paragraphs(doc.querySelectorAll('.muye-reader-content p')));
+                const state = html.match(/"chapterData":\{[\s\S]*?"content":("[^"\\]*(?:\\.[^"\\]*)*")/)?.[1];
+                const body = state && JSON.parse(state)
+                    ? new DOMParser().parseFromString(JSON.parse(state), 'text/html').querySelectorAll('p')
+                    : doc.querySelectorAll('.muye-reader-content p');
+                const content = this._decodeText(this._paragraphs(body));
                 const wordNumber = html.match(/"chapterWordNumber":"?(\d+)/)?.[1];
-                const locked = /"isChapterLock":true/.test(html) || $('.muye-to-vip', doc).length > 0;
-                if (content && this._isComplete(content, wordNumber)) {
-                    return { title: this._decodeText($('.muye-reader-title', doc).text().trim()), content };
-                }
-                throw new Error(locked
-                    ? ndText('Chương khóa, web chỉ cho đọc thử vài dòng. Cần đăng nhập tài khoản SVIP.')
-                    : ndText('Web không trả về đủ nội dung chương'));
+                const ok = Boolean(content) && this._isComplete(content, wordNumber);
+                const locked = /"isChapterLock":true/.test(html) || Boolean(doc.querySelector('.muye-to-vip'));
+                return {
+                    ok, locked, content, wordNumber, final: locked,
+                    title: this._decodeText(doc.querySelector('.muye-reader-title')?.textContent.trim()),
+                    size: html.length
+                };
+            },
+            _fromWeb: async function (chapterId) {
+                const chapter = await this._requestWeb(`/reader/${chapterId}`, html => this._parseReader(html));
+                if (chapter?.ok) return chapter;
+                if (chapter?.locked) throw new Error(ndText('Chương khóa, web chỉ cho đọc thử vài dòng. Cần đăng nhập tài khoản SVIP.'));
+                throw new Error(ndText('Web không trả về đủ nội dung chương (nhận {0}/{1} chữ, trang dài {2} ký tự)',
+                    this._length(chapter?.content), chapter?.wordNumber || '?', chapter?.size || 0));
             },
 
             deal: async (chapterInfo) => {
@@ -197,7 +265,7 @@
                     return { title: chapter.title || chapterInfo.title, content: rule._fixQuotes(chapter.content) };
                 } catch (error) {
                     console.error(ndText('Fanqie Deal: Không thể tải nội dung cho chapterId {0}.', chapterId), error);
-                    return { content: '', error: error?.message || ndText('Web không trả về đủ nội dung chương') };
+                    return { content: '', error: error?.message || String(error) };
                 }
             }
         }

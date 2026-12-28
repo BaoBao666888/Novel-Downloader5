@@ -18,6 +18,21 @@
     ]
   },
   {
+    "version": "3.5.448.40",
+    "vi": [
+      "<b>Fanqie</b>: tải được chương và lấy đủ danh sách chương khi web ở chế độ mobile. Web trả trang trắng thì tự thử lại bằng cách khác.",
+      "<b>Fanqie</b>: dùng ảnh bìa gốc cho nét."
+    ],
+    "en": [
+      "<b>Fanqie</b>: chapters and the full chapter list now load when the site is in mobile mode. Blank replies are retried another way.",
+      "<b>Fanqie</b>: uses the original, sharp cover image."
+    ],
+    "zh": [
+      "<b>番茄</b>：网页处于手机版时也能下载章节并获取完整目录。网页返回空白时会换方式重试。",
+      "<b>番茄</b>：使用清晰的原图封面。"
+    ]
+  },
+  {
     "version": "3.5.448.39",
     "vi": [
       "Sửa rule <b>Fanqie</b>: dùng API bạn nhập trong Auto Inject Token Options trước, API lỗi thì tải từ web.",
