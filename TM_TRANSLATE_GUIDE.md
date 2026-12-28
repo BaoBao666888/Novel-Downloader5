@@ -1,6 +1,6 @@
 # 🌸 Hướng dẫn TM Translate
 
-> Dành cho **TM Translate v3.5.5.20_beta**.
+> Dành cho **TM Translate v3.5.5.21_beta**.
 >
 > 🌐 Dịch trang · 📚 Thư viện · ✏️ Edit Name · 📷 OCR · 🔊 TTS
 
@@ -39,6 +39,16 @@ Bấm **Quay về** để khôi phục trang gốc. Bản 3.5.5.16 giữ nguyên
 5. Giữ **Tùy chỉnh trước khi nhập** nếu muốn xem và sửa thông tin/chương. Bỏ chọn để nhập nhanh theo mặc định.
 
 Truyện vừa import hoặc vừa đọc sẽ nằm đầu Thư viện. Bấm **Mở** để vào trang Thông tin. Nếu đã đọc dở, script mở tiếp vị trí gần nhất.
+
+### 📥 Nhận truyện thẳng từ Novel Downloader
+
+1. Mở trang truyện có cả **Novel Downloader** (v3.5.448.37 trở lên) và TM Translate.
+2. Trong bảng Novel Downloader, bấm **TM**, chọn nơi lưu rồi bấm **Tải và lưu**.
+3. Tải xong, bấm **Mở truyện**. Bìa, tác giả, văn án và link nguồn được điền sẵn.
+
+Khi web có chương mới, mở lại trang truyện và bấm **TM**. Script chỉ tải và thêm chương còn thiếu, đặt đúng chỗ theo mục lục. Tiến độ đọc, Name và bản dịch cũ được giữ. Chương bạn đã xóa hoặc chia lại trong Thư viện không bị tải lại. Chọn **Tạo bản riêng** nếu muốn một bản khác.
+
+Truyện đã import từ file trước đây chưa có thông tin nguồn, nên lần gửi đầu sẽ tạo truyện mới. Ảnh trong chương không được chuyển sang.
 
 ## 2. 🧭 Các nút chính
 
@@ -271,6 +281,12 @@ Lần chuyển đổi đầu sẽ nén dữ liệu cũ. Không đóng tab giữa
 Nếu delay đã thấp hơn 800 ms, xuất RAW dùng tối thiểu 800 ms giữa hai request. Khi request lỗi, script tăng thời gian chờ dần tới giới hạn. Sau khi server ổn định, nhịp gửi trở về mức xuất bình thường.
 
 ## 10. 📝 Thay đổi gần đây
+
+### v3.5.5.21_beta
+
+- Nhận truyện gửi thẳng từ Novel Downloader, kèm bìa, tác giả và văn án.
+- Gửi lại bộ đã có thì chỉ tải và thêm chương mới.
+- Kho Tampermonkey đầy thì có thể chuyển sang lưu trên thiết bị ngay lúc nhận truyện.
 
 ### v3.5.5.20_beta
 
