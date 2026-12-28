@@ -5,6 +5,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { text: tmText } = require('../TM_Texts.js');
 const build = require('../build-tm-helper.cjs');
 const JSZip = require('../../translate/TM-translate/TM-Extension-Helper/assets/jszip.min.js');
 const source = fs.readFileSync(path.resolve(__dirname, '../../TM Translate.user.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -17,7 +18,7 @@ function declaration(name) {
 test('screen OCR is capability-based and routes unsupported browsers to image import', async () => {
     for (const mediaDevices of [undefined, {}, { getDisplayMedia: null }]) {
         let imports = 0;
-        const context = vm.createContext({ navigator: { mediaDevices }, showNotification() {}, handleOcrImportMode: () => imports++ });
+        const context = vm.createContext({ tmText, navigator: { mediaDevices }, showNotification() {}, handleOcrImportMode: () => imports++ });
         vm.runInContext(['supportsScreenOcr', 'handleOcrScreenMode', 'activateAreaSelectionMode'].map(declaration).join('\n'), context);
         assert.equal(context.supportsScreenOcr(), false);
         await context.handleOcrScreenMode();
@@ -35,7 +36,7 @@ test('screen capture capability is not decided from the user agent', () => {
 });
 
 test('local OCR uses a real SIMD probe without changing global fetch or SharedArrayBuffer', () => {
-    const context = vm.createContext({ WebAssembly, Uint8Array });
+    const context = vm.createContext({ tmText, WebAssembly, Uint8Array });
     vm.runInContext(declaration('supportsOcrSimd'), context);
     assert.equal(typeof context.supportsOcrSimd(), 'boolean');
     const init = declaration('ensureOrtSandbox');

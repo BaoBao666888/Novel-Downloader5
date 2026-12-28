@@ -18,6 +18,21 @@
     ]
   },
   {
+    "version": "3.5.448.37",
+    "vi": [
+      "Nút <b>TM</b> tải truyện rồi đưa thẳng vào <b>Thư viện TM Translate</b>, kèm bìa, tác giả và văn án.",
+      "Gửi lại bộ đã có thì chỉ tải và thêm chương mới. Cần TM Translate 3.5.5.21 trở lên."
+    ],
+    "en": [
+      "The <b>TM</b> button downloads a book straight into the <b>TM Translate library</b>, with its cover, author and synopsis.",
+      "Sending a book you already have downloads and adds only the new chapters. Requires TM Translate 3.5.5.21 or later."
+    ],
+    "zh": [
+      "<b>TM</b> 按钮下载后直接加入 <b>TM Translate 书库</b>，包含封面、作者和简介。",
+      "再次发送已有的书时，只下载并加入新章节。需要 TM Translate 3.5.5.21 或更高版本。"
+    ]
+  },
+  {
     "version": "3.5.448.36",
     "vi": [
       "Có <b>chủ đề tối</b>. Chỉnh Sáng, Tối hoặc Tự động trong <b>Cài đặt nâng cao</b>. Mặc định là Tự động, theo trình duyệt.",

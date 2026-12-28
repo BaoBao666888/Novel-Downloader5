@@ -210,7 +210,7 @@ function checkAll(i18n = loadI18n()) {
     return problems;
 }
 
-module.exports = { loadI18n, renderI18n, checkCatalog, checkSource, checkAll };
+module.exports = { loadI18n, renderI18n, checkCatalog, checkSource, checkAll, readStrings, VIETNAMESE };
 
 if (require.main === module) {
     const problems = checkAll();

@@ -260,6 +260,38 @@
       "en": "Download ZIP",
       "zh": "下载 ZIP"
     },
+    "Gửi vào Thư viện TM Translate": {
+      "en": "Send to the TM Translate library",
+      "zh": "发送到 TM Translate 书库"
+    },
+    "Chưa thấy TM Translate 3.5.5.21 trở lên. Hãy cài hoặc cập nhật, bật nó cho trang này rồi tải lại trang.": {
+      "en": "TM Translate 3.5.5.21 or later was not found. Install or update it, enable it on this page, then reload the page.",
+      "zh": "未找到 TM Translate 3.5.5.21 或更高版本。请安装或更新，在此页面启用后重新加载页面。"
+    },
+    "TM Translate không nhận truyện: {0}": {
+      "en": "TM Translate did not accept the book: {0}",
+      "zh": "TM Translate 未接收此书：{0}"
+    },
+    "Đã đưa {0} chương vào Thư viện TM Translate.": {
+      "en": "Added {0} chapters to the TM Translate library.",
+      "zh": "已将 {0} 章加入 TM Translate 书库。"
+    },
+    "[ND] Không đưa được truyện vào TM Translate:": {
+      "en": "[ND] Could not send the book to TM Translate:",
+      "zh": "[ND] 无法将此书发送到 TM Translate："
+    },
+    "Chưa đưa được vào TM Translate: {0}. Các chương vẫn còn, bấm TXT hoặc EPUB để lưu.": {
+      "en": "Could not add to TM Translate: {0}. The chapters are still here, press TXT or EPUB to save them.",
+      "zh": "未能加入 TM Translate：{0}。章节仍保留，可点击 TXT 或 EPUB 保存。"
+    },
+    "TM Translate không phản hồi": {
+      "en": "TM Translate did not respond",
+      "zh": "TM Translate 没有响应"
+    },
+    "[ND] Bỏ qua bìa khi gửi sang TM Translate:": {
+      "en": "[ND] Sending to TM Translate without the cover:",
+      "zh": "[ND] 发送到 TM Translate 时跳过封面："
+    },
     "Tải xuống - EPUB": {
       "en": "Download EPUB",
       "zh": "下载 EPUB"

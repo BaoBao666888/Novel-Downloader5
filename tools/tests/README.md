@@ -62,6 +62,9 @@ image normalization. It also checks the helper's source and release asset manife
 `tm-mobile-package.test.cjs` covers unsupported screen-capture fallback, pointer
 input, single-thread runtime configuration, checksums and safe asset restoration.
 The offline suite does not require model/WASM binaries in the Git checkout.
+
+`tm-texts.test.cjs` checks that every interface text is in `tools/TM_Texts.js`, that
+placeholders match, and that `tmHtml` keeps escaping and markup intact.
 Also test real recognition through
 both external messaging and the page/content-script bridge after reloading the
 unpacked extension in Chrome.

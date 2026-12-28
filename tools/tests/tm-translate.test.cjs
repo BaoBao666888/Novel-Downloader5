@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { text: tmText } = require('../TM_Texts.js');
 const analyzer = require('../TM_Name_Analyzer.js');
 const root = path.resolve(__dirname, '../..');
 const source = fs.readFileSync(path.join(root, 'TM Translate.user.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -15,7 +16,7 @@ function declaration(name) {
 }
 
 function nameHelpers() {
-    const context = vm.createContext({ console });
+    const context = vm.createContext({ tmText, console });
     const helpers = ['escapeHtml', 'escapeRegExp', 'createSafeRegExp', 'normalizeStraightQuotePairs',
         'normalizeTextForTranslation', 'restoreTranslatedNameCasing', 'getSourceTranslatedNames',
         'createSourceTranslatedNamesRegExp', 'preserveNameInitialCase', 'restoreTranslatedNameCasingForSource',
@@ -90,7 +91,7 @@ test('reader and export repair the same old cached text without translating agai
 });
 
 test('failed Han-Viet suggestions preserve NER results and allow machine suggestions', async () => {
-    const t = vm.createContext({console,setTimeout,config:{},
+    const t = vm.createContext({tmText,console,setTimeout,config:{},
         loadHanVietJson:async()=>{throw new Error('dictionary offline');},
         requestServerTranslation:async()=>['bạch tu'],titleCaseVietnameseWords:text=>text,
         splitIntoBatches:words=>[words]});
@@ -101,7 +102,7 @@ test('failed Han-Viet suggestions preserve NER results and allow machine suggest
 });
 
 function modelDownloader(overrides) {
-    const context=vm.createContext({console,setTimeout,clearTimeout,AbortController,Uint8Array,...overrides});
+    const context=vm.createContext({tmText,console,setTimeout,clearTimeout,AbortController,Uint8Array,...overrides});
     vm.runInContext(declaration('libDownloadLacModel'),context);
     return context.libDownloadLacModel;
 }
@@ -171,7 +172,7 @@ test('NER merges real engine labels, respects filters, and aborts without retry'
 
 test('LAC failed initialization is not cached as ready and can retry successfully', async () => {
     let instances = 0;
-    const context = vm.createContext({console,setTimeout,clearTimeout,TextDecoder,TextEncoder,ArrayBuffer,Uint8Array,
+    const context = vm.createContext({tmText,console,setTimeout,clearTimeout,TextDecoder,TextEncoder,ArrayBuffer,Uint8Array,
         crypto:{subtle:{digest:async()=>Uint8Array.from(Buffer.from('27136b570fc6de18c18e5bf4b7736a4df3f43e0e6a35e2f98db7d9c930710f74','hex')).buffer}},
         Blob,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},
         Worker: class {
