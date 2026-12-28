@@ -2786,33 +2786,9 @@
       "en": "[1qxs.deal] Could not get the chapter content",
       "zh": "[1qxs.deal] 无法获取章节内容"
     },
-    "Fanqie Rule: Không thể lấy bookId.": {
-      "en": "Fanqie Rule: could not get the bookId.",
-      "zh": "Fanqie Rule：无法获取 bookId。"
-    },
-    "Fanqie Rule: API sách không trả về dữ liệu.": {
-      "en": "Fanqie Rule: the book API returned no data.",
-      "zh": "Fanqie Rule：书籍 API 未返回数据。"
-    },
-    "Fanqie Rule: Lỗi API sách:": {
-      "en": "Fanqie Rule: book API error:",
-      "zh": "Fanqie Rule：书籍 API 出错："
-    },
     "Fanqie Deal: Lỗi URL: {0}": {
       "en": "Fanqie Deal: URL error: {0}",
       "zh": "Fanqie Deal：网址错误：{0}"
-    },
-    "{0} (Lỗi URL)": {
-      "en": "{0} (URL error)",
-      "zh": "{0}（网址错误）"
-    },
-    "Fanqie Deal: Không tìm thấy rule Fanqie để xử lý.": {
-      "en": "Fanqie Deal: no Fanqie rule available.",
-      "zh": "Fanqie Deal：未找到可用的番茄规则。"
-    },
-    "{0} (Lỗi cấu hình)": {
-      "en": "{0} (configuration error)",
-      "zh": "{0}（配置错误）"
     },
     "Fanqie fixQuotes: Phát hiện dấu ＂, chỉnh sửa.": {
       "en": "Fanqie fixQuotes: found ＂ marks, fixing them.",
@@ -2830,41 +2806,21 @@
       "en": "⚠️ The key (qttoken) for API {0} is missing!\nAdd it to tokenOptions.Fanqie.",
       "zh": "⚠️ API {0} 缺少密钥 (qttoken)！\n请将其添加到 tokenOptions.Fanqie。"
     },
-    "Fanqie Deal: Thành công từ {0}": {
-      "en": "Fanqie Deal: loaded from {0}",
-      "zh": "Fanqie Deal：已从 {0} 获取成功"
-    },
-    "Fanqie Deal: Đã sửa lại dấu ngoặc kép trong chương.": {
-      "en": "Fanqie Deal: fixed the quotation marks in the chapter.",
-      "zh": "Fanqie Deal：已修正章节中的引号。"
-    },
     "Fanqie Deal: Lỗi từ {0}:": {
       "en": "Fanqie Deal: error from {0}:",
       "zh": "Fanqie Deal：{0} 出错："
-    },
-    "Fanqie Deal: Không có API hoặc tất cả API thất bại, thử fallback cho chương free {0}...": {
-      "en": "Fanqie Deal: no API or all APIs failed, trying the fallback for free chapter {0}...",
-      "zh": "Fanqie Deal：没有 API 或所有 API 均失败，正在用备用方式获取免费章节 {0}..."
-    },
-    "Fanqie Deal: Fallback thành công!": {
-      "en": "Fanqie Deal: fallback succeeded!",
-      "zh": "Fanqie Deal：备用方式成功！"
-    },
-    "Fanqie Deal: Đã sửa lại dấu ngoặc kép trong chương (fallback).": {
-      "en": "Fanqie Deal: fixed the quotation marks in the chapter (fallback).",
-      "zh": "Fanqie Deal：已修正章节中的引号（备用方式）。"
-    },
-    "Fanqie Deal: Fallback thất bại:": {
-      "en": "Fanqie Deal: fallback failed:",
-      "zh": "Fanqie Deal：备用方式失败："
     },
     "Fanqie Deal: Không thể tải nội dung cho chapterId {0}.": {
       "en": "Fanqie Deal: could not load the content of chapterId {0}.",
       "zh": "Fanqie Deal：无法加载 chapterId {0} 的内容。"
     },
-    "{0} (Lỗi tải)": {
-      "en": "{0} (download error)",
-      "zh": "{0}（下载错误）"
+    "Chương khóa, web chỉ cho đọc thử vài dòng. Cần đăng nhập tài khoản SVIP.": {
+      "en": "Locked chapter: the website only shows a short preview. Sign in with an SVIP account.",
+      "zh": "章节已锁定，网页仅提供少量试读。请登录 SVIP 账号。"
+    },
+    "Web không trả về đủ nội dung chương": {
+      "en": "The website did not return the full chapter",
+      "zh": "网页未返回完整章节内容"
     },
     "Không tìm thấy danh sách chương.": {
       "en": "Chapter list not found.",

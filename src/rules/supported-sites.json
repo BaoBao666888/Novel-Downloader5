@@ -324,7 +324,6 @@
       "file": "src/rules/special/0035-fanqienovel-com.rule.js",
       "kind": "special",
       "domains": [
-        "api5-normal-sinfonlineb.fqnovel.com",
         "fanqienovel.com"
       ]
     },
