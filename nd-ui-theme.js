@@ -1,18 +1,19 @@
 // ==UserScript==
 // @name        nd-ui-theme
-// @version     1.1.0
+// @version     1.2.0
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
 // Style chung cho mọi UI của Novel Downloader. Muốn đổi màu, bo góc, cỡ chữ hoặc
-// thứ tự lớp thì sửa biến --nd-ui-* bên dưới, không viết màu trực tiếp trong từng UI.
+// thứ tự lớp thì sửa biến --nd-ui-* bên dưới (cả bản sáng lẫn bản tối), không viết màu trực tiếp trong từng UI.
 (function (window) {
     'use strict';
 
     if (window.NDUITheme && window.NDUITheme.__installed) return;
 
-    const VERSION = '1.1.0';
+    const VERSION = '1.2.0';
     const STYLE_ID = 'ndUiThemeStyle';
+    const THEME_ATTR = 'data-nd-theme';
 
     const TOKENS = `
         :host{
@@ -41,6 +42,14 @@
 
             --nd-ui-radius:6px;
             --nd-ui-radius-lg:12px;
+            --nd-ui-code-comment:#1f7047;
+            --nd-ui-code-string:#a03a2c;
+            --nd-ui-code-regex:#8a5200;
+            --nd-ui-code-keyword:#3949a8;
+            --nd-ui-code-number:#7a3a94;
+            --nd-ui-code-literal:#1d6680;
+            --nd-ui-code-selection:rgba(75,90,148,.28);
+
             --nd-ui-shadow:0 18px 48px rgba(32,37,58,.26);
             --nd-ui-shadow-sm:0 6px 20px rgba(32,37,58,.2);
             --nd-ui-backdrop:rgba(32,37,58,.5);
@@ -55,10 +64,45 @@
             --nd-ui-z-prompt:1000016;
             --nd-ui-z-toast:1000020;
         }
+        :host([${THEME_ATTR}="dark"]){
+            color-scheme:dark;
+
+            --nd-ui-bg:#1d2030;
+            --nd-ui-bg-soft:#25293b;
+            --nd-ui-bg-hover:#30364b;
+            --nd-ui-line:#383f56;
+            --nd-ui-line-strong:#69728f;
+            --nd-ui-text:#e6e8f2;
+            --nd-ui-muted:#a5adc7;
+
+            --nd-ui-accent:#a6b4f0;
+            --nd-ui-accent-hover:#c1cbf8;
+            --nd-ui-accent-soft:#303857;
+            --nd-ui-on-accent:#171a28;
+
+            --nd-ui-ok:#83d3a8;
+            --nd-ui-ok-soft:#1f3d2f;
+            --nd-ui-warn:#f1bf6e;
+            --nd-ui-warn-soft:#43341d;
+            --nd-ui-danger:#f5a0a5;
+            --nd-ui-danger-soft:#4a2a30;
+
+            --nd-ui-code-comment:#83d3a8;
+            --nd-ui-code-string:#f2a694;
+            --nd-ui-code-regex:#f1bf6e;
+            --nd-ui-code-keyword:#a6b4f0;
+            --nd-ui-code-number:#d8a5ec;
+            --nd-ui-code-literal:#7fcbe4;
+            --nd-ui-code-selection:rgba(166,180,240,.32);
+
+            --nd-ui-shadow:0 0 0 1px #383f56,0 18px 48px rgba(0,0,0,.6);
+            --nd-ui-shadow-sm:0 0 0 1px #383f56,0 6px 20px rgba(0,0,0,.5);
+            --nd-ui-backdrop:rgba(8,9,15,.66);
+        }
     `;
 
     const BASE = `
-        :host{all:initial;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;color:var(--nd-ui-text);font:13px/1.5 var(--nd-ui-font);}
+        :host{all:initial;color-scheme:light;display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:none;color:var(--nd-ui-text);font:13px/1.5 var(--nd-ui-font);}
         *,*:before,*:after{box-sizing:border-box;}
         [hidden]{display:none!important;}
 
@@ -114,6 +158,10 @@
         .nd-close{flex:none;width:32px;padding:0;border-color:transparent;background:transparent;color:var(--nd-ui-muted);font-size:20px;font-weight:400;line-height:1;}
         .nd-close:hover{color:var(--nd-ui-text);}
 
+        .nd-logo{flex:none;}
+        .nd-logo-dark,:host([${THEME_ATTR}="dark"]) .nd-logo-light{display:none;}
+        :host([${THEME_ATTR}="dark"]) .nd-logo-dark{display:inline;}
+
         .nd-icon{flex:none;width:18px;height:18px;pointer-events:none;}
         .nd-icon-btn{flex:none;width:34px;min-height:34px;padding:0;}
         .is-loading .nd-icon{animation:nd-spin 1s linear infinite;}
@@ -157,8 +205,10 @@
         }
     `;
 
-    // Cùng hình với Logo.png, vẽ bằng SVG để ăn theo màu chữ xung quanh.
-    const LOGO = '<svg class="nd-logo" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7 8l2.4 2.4M9.4 8L7 10.4M14.6 8L17 10.4M17 8l-2.4 2.4M7.5 14.5h9M12.5 14.5v2a1.7 1.7 0 0 0 3.4 0v-2"/></svg>';
+    // Hai hình cho hai chủ đề, CSS bên trên chọn hình cần hiện. Logo.png là hình mèo.
+    const LOGO = '<svg class="nd-logo" viewBox="0 0 64 64" width="24" height="24" aria-hidden="true">'
+        + '<g class="nd-logo-light"><path d="M32 6V27M21.5 18L32 28.5L42.5 18" fill="none" stroke="#4b5a94" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 34H54V46H14a6 6 0 0 1 0-12Z" fill="#f3a93c"/><path d="M16 37.5H54V42.5H16a2.5 2.5 0 0 1 0-5Z" fill="#fff"/><path d="M50 47.5H10V60H50a6.25 6.25 0 0 0 0-12.5Z" fill="#4b5a94"/><path d="M48 51.2H10V56.3H48a2.55 2.55 0 0 0 0-5.1Z" fill="#fff"/></g>'
+        + '<g class="nd-logo-dark"><path d="M12 8Q13 5 16 7L26 14Q32 12.5 38 14L48 7Q51 5 52 8L55 29Q55 46 32 46Q9 46 9 29Z" fill="#f6a54a"/><path d="M15.5 12.5L22 17L15 22ZM48.5 12.5L42 17L49 22Z" fill="#ffd9b0"/><path d="M32 13.5V20M26 14.5V18.5M38 14.5V18.5" stroke="#d07f29" stroke-width="2.6" stroke-linecap="round"/><ellipse cx="22" cy="28" rx="3.6" ry="4.5" fill="#2a2440"/><ellipse cx="42" cy="28" rx="3.6" ry="4.5" fill="#2a2440"/><circle cx="23.3" cy="26.3" r="1.3" fill="#fff"/><circle cx="43.3" cy="26.3" r="1.3" fill="#fff"/><path d="M29.5 31.5H34.5L32 34.5Z" fill="#d9626b"/><path d="M32 40C25 35.5 15 35 5 36.5V57C15 55.5 25 56 32 60C39 56 49 55.5 59 57V36.5C49 35 39 35.5 32 40Z" fill="#7385cf"/><path d="M32 40V60" stroke="#5262a6" stroke-width="2.5"/><ellipse cx="17" cy="37" rx="5" ry="4" fill="#ffc27a"/><ellipse cx="47" cy="37" rx="5" ry="4" fill="#ffc27a"/></g></svg>';
 
     // Icon tự vẽ trên lưới 24x24, nét 1.8, ăn theo màu chữ của nút.
     const ICONS = {
@@ -220,9 +270,27 @@
         flashing.set(button, restore);
     }
 
+    // 'auto' theo chế độ sáng/tối của trình duyệt và đổi theo ngay khi trình duyệt đổi.
+    const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+    const hosts = new Set();
+    let preference = 'auto';
+    function applyTheme() {
+        const dark = preference === 'dark' || (preference !== 'light' && darkMedia.matches);
+        hosts.forEach((host) => host.setAttribute(THEME_ATTR, dark ? 'dark' : 'light'));
+    }
+    function setTheme(value) {
+        preference = value;
+        applyTheme();
+    }
+    darkMedia.addEventListener('change', applyTheme);
+
     function ensure(root) {
         // Chỉ gắn vào Shadow Root: CSS theo tên thẻ sẽ làm hỏng trang nếu lọt ra ngoài.
         if (!root || !root.host) return null;
+        if (!hosts.has(root.host)) {
+            hosts.add(root.host);
+            applyTheme();
+        }
         let style = root.querySelector(`#${STYLE_ID}`);
         if (!style) {
             style = document.createElement('style');
@@ -233,6 +301,6 @@
         return style;
     }
 
-    const api = { __installed: true, VERSION, LOGO, icon, flash, ensure };
+    const api = { __installed: true, VERSION, LOGO, icon, flash, ensure, setTheme };
     window.NDUITheme = api;
 })(window);

@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-rule-editor
-// @version     1.1.5
+// @version     1.1.6
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -10,7 +10,7 @@
 
     if (window.NDRuleEditor && window.NDRuleEditor.__installed) return;
 
-    const VERSION = '1.1.5';
+    const VERSION = '1.1.6';
     const UI_HOST_ID = 'novel-downloader-shadow-host';
     const OVERLAY_ID = 'ndRuleEditorOverlay';
     const STYLE_ID = 'ndRuleEditorStyle';
@@ -916,10 +916,10 @@ cover: '.book-cover img',`
             `#${OVERLAY_ID} .nd-code-highlight{z-index:1;pointer-events:none;}`,
             `#${OVERLAY_ID} .nd-code-highlight code{padding:0;border-radius:0;background:none;font:inherit;overflow-wrap:normal;}`,
             `#${OVERLAY_ID} textarea.nd-code-input{z-index:2;resize:none;background:transparent!important;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--nd-ui-text);outline:none;}`,
-            `#${OVERLAY_ID} .nd-code-input::selection{background:rgba(75,90,148,.28);}`,
+            `#${OVERLAY_ID} .nd-code-input::selection{background:var(--nd-ui-code-selection);}`,
             `#${OVERLAY_ID} .nd-code-line{display:block;min-width:max-content;min-height:1.5em;}`,
             `#${OVERLAY_ID} .nd-code-line.has-error{background:var(--nd-ui-danger-soft);text-decoration:underline wavy var(--nd-ui-danger);text-decoration-thickness:1px;}`,
-            `#${OVERLAY_ID} .tok-comment{color:#1f7047;font-style:italic;}#${OVERLAY_ID} .tok-string{color:#a03a2c;}#${OVERLAY_ID} .tok-regex{color:#8a5200;}#${OVERLAY_ID} .tok-keyword{color:#3949a8;font-weight:700;}#${OVERLAY_ID} .tok-number{color:#7a3a94;}#${OVERLAY_ID} .tok-literal{color:#1d6680;font-weight:700;}`,
+            `#${OVERLAY_ID} .tok-comment{color:var(--nd-ui-code-comment);font-style:italic;}#${OVERLAY_ID} .tok-string{color:var(--nd-ui-code-string);}#${OVERLAY_ID} .tok-regex{color:var(--nd-ui-code-regex);}#${OVERLAY_ID} .tok-keyword{color:var(--nd-ui-code-keyword);font-weight:700;}#${OVERLAY_ID} .tok-number{color:var(--nd-ui-code-number);}#${OVERLAY_ID} .tok-literal{color:var(--nd-ui-code-literal);font-weight:700;}`,
             `#${OVERLAY_ID} .nd-code-find{position:absolute;z-index:4;top:8px;right:16px;display:none;align-items:center;gap:5px;padding:6px;border-radius:var(--nd-ui-radius);background:var(--nd-ui-bg);box-shadow:var(--nd-ui-shadow-sm);}`,
             `#${OVERLAY_ID} .nd-code-find.is-visible{display:flex;}#${OVERLAY_ID} .nd-code-find input{width:190px;}#${OVERLAY_ID} .nd-code-find span{min-width:42px;color:var(--nd-ui-muted);font-size:12px;text-align:center;}#${OVERLAY_ID} .nd-code-find button{width:32px;padding:0;}`,
             `#${OVERLAY_ID} .nd-rule-list{display:grid;gap:6px;}`,

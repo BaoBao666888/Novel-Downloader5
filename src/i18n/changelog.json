@@ -1,5 +1,20 @@
 [
   {
+    "version": "3.5.448.36",
+    "vi": [
+      "Có <b>chủ đề tối</b>. Chỉnh Sáng, Tối hoặc Tự động trong <b>Cài đặt nâng cao</b>. Mặc định là Tự động, theo trình duyệt.",
+      "Logo mới: chồng sách ở nền sáng, mèo đọc truyện ở nền tối."
+    ],
+    "en": [
+      "Added a <b>dark theme</b>. Choose Light, Dark or Auto in <b>Advanced settings</b>. The default is Auto, which follows the browser.",
+      "New logo: a stack of books on light, a reading cat on dark."
+    ],
+    "zh": [
+      "新增<b>深色主题</b>。可在<b>高级设置</b>中选择浅色、深色或自动。默认自动，跟随浏览器。",
+      "新图标：浅色主题为书堆，深色主题为看书的猫。"
+    ]
+  },
+  {
     "version": "3.5.448.35",
     "vi": [
       "Phần Thông tin truyện hiện <b>ảnh bìa</b> thay cho ô link, có nút tải ảnh bìa và nút đổi link ngay bên dưới.",
