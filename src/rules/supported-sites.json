@@ -1,17 +1,8 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27",
+  "updatedAt": "2026-12-28",
   "source": "src/rules/special",
   "sites": [
-    {
-      "name": "动漫之家",
-      "ruleName": "动漫之家",
-      "file": "src/rules/special/0001-manhua-dmzj-com.rule.js",
-      "kind": "special",
-      "domains": [
-        "manhua.dmzj.com"
-      ]
-    },
     {
       "name": "漫画堆",
       "ruleName": "漫画堆",
@@ -28,7 +19,8 @@
       "file": "src/rules/special/0003-manhuagui-com.rule.js",
       "kind": "special",
       "domains": [
-        "www.manhuagui.com"
+        "www.manhuagui.com",
+        "tw.manhuagui.com"
       ]
     },
     {
@@ -1746,6 +1738,15 @@
       "domains": [
         "m.ilwxs.com",
         "www.ilwxs.com"
+      ]
+    },
+    {
+      "name": "MangaDex",
+      "ruleName": "MangaDex",
+      "file": "src/rules/special/0193-mangadex-org.rule.js",
+      "kind": "special",
+      "domains": [
+        "mangadex.org"
       ]
     }
   ]

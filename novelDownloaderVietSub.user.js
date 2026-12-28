@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.37
+// @version     3.5.448.38
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -371,6 +371,10 @@ function decryptDES(encrypted, key, iv) {
         ["Tốc độ và thử lại",["Speed and retries","速度和重试"]],
         ["Quy tắc lấy truyện",["Extraction rules","抓取规则"]],
         ["Cài đặt nâng cao",["Advanced settings","高级设置"]],
+        ["Tải xuống - CBZ, mỗi chương một file",["Download CBZ, one file per chapter","下载 CBZ，每章一个文件"]],
+        ["Tải xuống - ZIP, gộp mọi chương",["Download ZIP, all chapters in one file","下载 ZIP，所有章节合为一个文件"]],
+        ["Số ảnh tải cùng lúc:",["Images at a time:","同时下载图片数："]],
+        ["Chương có {0} ảnh.",["The chapter has {0} images.","本章有 {0} 张图片。"]],
         ["Loại yêu cầu",["Request type","申请类型"]],
         ["Thêm website mới",["Add a site","新增网站"]],
         ["Tên website",["Site name","网站名称"]],
@@ -631,6 +635,18 @@ function decryptDES(encrypted, key, iv) {
         ["Giới thiệu",["Synopsis","简介"]],
         ["Mục lục",["Contents","目录"]],
         ["Bìa",["Cover","封面"]],
+        ["{0} / {1} ảnh",["{0} / {1} images","{0} / {1} 张图片"]],
+        ["Thiếu {0} ảnh không tải được",["{0} images could not be downloaded","有 {0} 张图片未能下载"]],
+        ["Chương không có ảnh",["The chapter has no images","章节没有图片"]],
+        ["[ND] Bỏ qua URL ảnh không hợp lệ: {0}",["[ND] Skipped an invalid image URL: {0}","[ND] 已跳过无效的图片链接：{0}"]],
+        ["Link không trả về ảnh: {0}",["The link did not return an image: {0}","链接未返回图片：{0}"]],
+        ["[ND] Lỗi tải ảnh (lần {0}):",["[ND] Image download failed (attempt {0}):","[ND] 图片下载失败（第 {0} 次）："]],
+        ["Số ảnh của chương đã thay đổi",["The number of images in the chapter changed","章节图片数量已变化"]],
+        ["[ND] Không lấy lại được link ảnh:",["[ND] Could not get new image links:","[ND] 无法重新获取图片链接："]],
+        ["Còn {0} ảnh ở {1} chương chưa tải được:",["{0} images in {1} chapters are not downloaded yet:","还有 {1} 章共 {0} 张图片未下载："]],
+        ["Thử lại ảnh lỗi",["Retry failed images","重试失败的图片"]],
+        ["Lưu bản thiếu ảnh",["Save with missing images","缺图保存"]],
+        ["[ND] Không tải được ảnh bìa:",["[ND] Could not download the cover:","[ND] 封面下载失败："]],
         ["Chưa đặt tên",["Untitled","未命名"]],
         ["Không thể tải danh sách hỗ trợ.",["Could not load the supported sites.","无法加载支持网站列表。"]],
         ["Tải danh sách hỗ trợ quá thời gian chờ.",["Loading the supported sites timed out.","加载支持网站列表超时。"]],
@@ -764,8 +780,6 @@ function decryptDES(encrypted, key, iv) {
         ["[ND] Đã nạp dữ liệu tiếp tục task {0}: {1}/{2} chương đã có nội dung.",["[ND] Loaded resume data from task {0}: {1}/{2} chapters have content.","[ND] 已加载任务 {0} 的续传数据：{1}/{2} 章已有内容。"]],
         ["[ND] Không thể đọc yêu cầu tiếp tục:",["[ND] Could not read the resume request:","[ND] 无法读取续传请求："]],
         ["[ND EPUB] Không tải được bìa gốc, dùng bìa tạo tự động:",["[ND EPUB] Could not load the original cover, using a generated one:","[ND EPUB] 无法加载原封面，使用自动生成的封面："]],
-        ["[ND EPUB] Bỏ qua URL ảnh không hợp lệ: {0}",["[ND EPUB] Skipped an invalid image URL: {0}","[ND EPUB] 已跳过无效的图片网址：{0}"]],
-        ["[ND EPUB] Bỏ qua ảnh không tải được: {0}",["[ND EPUB] Skipped an image that could not be loaded: {0}","[ND EPUB] 已跳过无法加载的图片：{0}"]],
         ["Không tìm thấy nội dung chương với bộ chọn: {0}",["Chapter content not found with selector: {0}","使用选择器未找到章节内容：{0}"]],
         ["[ND] Thay thế văn bản bị lặp vô hạn. Quy tắc: {0}",["[ND] Text replacement is looping endlessly. Rule: {0}","[ND] 替换文本陷入死循环。规则：{0}"]],
         ["[ND] {0} chưa được tải đúng cách.",["[ND] {0} did not load correctly.","[ND] {0} 未正确加载。"]],
@@ -1055,9 +1069,15 @@ function decryptDES(encrypted, key, iv) {
         ["69shuba.tw: Không tìm thấy nội dung chương.",["69shuba.tw: Chapter content not found.","69shuba.tw：未找到章节内容。"]],
         ["69shuba.tw: Nội dung trang chương trống.",["69shuba.tw: The chapter page is empty.","69shuba.tw：章节页内容为空。"]],
         ["ilwxs.com: Không tìm thấy chương ở trang mục lục {0}",["ilwxs.com: No chapters found on catalog page {0}","ilwxs.com：目录页 {0} 未找到章节"]],
+        ["{0}: Trang chương không có danh sách ảnh",["{0}: The chapter page has no image list","{0}：章节页没有图片列表"]],
+        ["{0}: Dữ liệu trang bị lỗi",["{0}: The page data is broken","{0}：页面数据损坏"]],
+        ["{0}: Không tìm thấy mục lục. Truyện có thể đã bị ẩn.",["{0}: Catalog not found. The comic may be hidden.","{0}：未找到目录，漫画可能已被屏蔽。"]],
+        ["MangaDex: Gọi quá nhanh, hãy chờ vài phút rồi thử lại.",["MangaDex: Too many requests. Wait a few minutes and try again.","MangaDex：请求过快，请等几分钟后重试。"]],
+        ["Chọn bản dịch muốn tải:",["Choose a translation to download:","选择要下载的译本："]],
+        ["MangaDex: Không có chương nào đọc được trên web này.",["MangaDex: No chapters can be read on this site.","MangaDex：本站没有可阅读的章节。"]],
     ]);
-    const uiGuide = {"vi":"<h3>Luồng thao tác cơ bản</h3>\n<p>Mở <b>Cài đặt nâng cao</b>, chọn ngôn ngữ và chủ đề sáng/tối của giao diện, hoặc để tự động theo trình duyệt. Bỏ chọn <b>Kèm văn án trong TXT và ZIP</b> để bỏ phần giới thiệu khi xuất hai định dạng này. EPUB vẫn giữ văn án.</p>\n<ul>\n  <li>Mở UI bằng nút nổi <b>Novel Downloader</b>, menu Tampermonkey <b>Download Novel</b>, hoặc nhấp đúp cạnh trái trang.</li>\n  <li>Bấm <b>TXT</b>, <b>ZIP</b> hoặc <b>EPUB</b> ở cuối bảng để bắt đầu tải. Khi chọn EPUB, script sẽ hỏi dùng EPUB 2 hay EPUB 3.</li>\n  <li>Bấm <b>TM</b> để tải rồi đưa truyện thẳng vào Thư viện <b>TM Translate</b> (v3.5.5.21 trở lên). Gửi lại bộ đã có thì chỉ tải chương mới.</li>\n  <li>Nếu một tab khác đang tải trong cùng phiên trình duyệt, script sẽ đề nghị thêm truyện mới vào hàng chờ để giảm nguy cơ website giới hạn truy cập; vẫn có thể chọn tải song song.</li>\n  <li>Dùng <b>Lấy lại info</b> hoặc <b>Lấy lại DS chương</b> (nút mũi tên xoay) để gọi lại rule và cập nhật dữ liệu ngay trong UI. Đưa chuột vào nút icon để xem tên nút.</li>\n  <li>Dưới ảnh bìa có nút tải ảnh bìa và nút đổi link ảnh bìa.</li>\n  <li>Nút <b>Thêm web</b> hiện khi website chưa có rule, nút <b>Báo lỗi rule</b> hiện khi website đã có rule. Script tự điền link, thông tin trang và log vào GitHub issue. Kiểm tra nội dung rồi tự nhấn <b>Create issue</b>.</li>\n  <li>Bấm <b>Chọn chương</b> để mở danh sách chương. Nhập phạm vi như <code>1-25, 35, 50</code>; trạng thái bên dưới sẽ báo số chương hợp lệ được chọn.</li>\n  <li>Trong danh sách, chương thường và VIP có màu riêng. Bấm một thẻ rồi chọn <b>Lấy thử chap</b>, hoặc nhấp đúp thẻ để xem ngay title/nội dung và copy nguyên chương.</li>\n  <li><b>Tải xuống hàng loạt</b> vẫn dùng khi muốn dán danh sách URL riêng và được ưu tiên hơn phạm vi đã chọn.</li>\n  <li>Bấm <b>Web hỗ trợ</b> để tải danh sách rule từ repo và tìm nhanh theo domain hoặc tên rule.</li>\n  <li>Có thể chọn thư mục lưu bằng File System Access API; nếu bật <b>Ghi nhớ</b>, script sẽ thử dùng lại thư mục đó cho cùng link truyện.</li>\n</ul>\n<h3>Nút nổi Novel Downloader</h3>\n<ul>\n  <li>Nút nổi có thể kéo thả, tự nhớ vị trí và nằm trong Shadow Root để ít bị CSS của web ảnh hưởng.</li>\n  <li>Khi chưa mở bảng nào, bấm nút sẽ hiện hai lựa chọn: mở giao diện tải hoặc mở Quản lý tải xuống.</li>\n  <li>Khi UI tải chính đang mở, bấm nút sẽ mở Quản lý tải xuống. Khi Quản lý tải xuống đang mở, bấm nút sẽ mở UI tải chính.</li>\n  <li>Khi cả hai bảng cùng mở, hoặc khi đang mở một bảng trên màn hình điện thoại, nút tự ẩn. Có thể bật/tắt nút trong tab <b>Cài đặt</b> của Quản lý tải xuống.</li>\n</ul>\n<h3>Quản lý tải xuống</h3>\n<ul>\n  <li>Tab <b>Hàng đợi</b> hiển thị truyện đang tải hoặc đang giữ dữ liệu tiếp tục.</li>\n  <li>Nếu tab bị đóng giữa chừng và script đã lưu được dữ liệu, nút <b>Tiếp tục</b> sẽ mở lại trang truyện và nạp nội dung đã có. Chọn lại phạm vi rồi bấm định dạng tải để tiếp tục.</li>\n  <li>Tab <b>Lịch sử</b> giữ các lượt tải đã kết thúc, kể cả thành công có lỗi chương. Các thẻ cũ hơn 30 ngày được dọn tự động.</li>\n  <li>Mỗi thẻ có nút copy summary và copy lỗi để gửi log nhanh khi cần debug.</li>\n</ul>\n<h3>Console trong UI</h3>\n<ul>\n  <li>Script hiện đã bắt <code>console.log/info/warn/error/debug</code> vào bảng Console bên trái, có nút bật/tắt, copy và đóng tạm.</li>\n  <li>Không còn cần cài thêm <b>NovelDownloader Helper - AntiClear</b>. Việc clear Console trong DevTools không xóa log đã nằm trong bảng UI.</li>\n  <li>Các log có định dạng <code>%c</code> được giữ màu cơ bản trong bảng Console để dễ nhìn các bước tải.</li>\n</ul>\n<h3>Debug Bridge</h3>\n<ul>\n  <li>Chạy server local bằng <code>node tools/nd-debug-bridge/server.js</code>, sau đó mở <b>Debug Bridge</b> trong tab Cài đặt của Quản lý tải xuống. Mặc định bridge chỉ kết nối thủ công; bật <b>Luôn tự kết nối server debug</b> khi thực sự cần.</li>\n  <li>Eval JS và inject rule phải xác nhận trên tab đích nếu chưa bật <b>Tin tưởng tất cả code JS chạy qua bridge</b>. Chỉ bật tin tưởng khi server local và token hoàn toàn do bạn kiểm soát.</li>\n  <li>Dashboard local cho phép test selector, xem môi trường, xem rule/book/config, chạy <code>getChapters</code>, <code>deal</code> và eval JS ngay trong tab userscript thật.</li>\n  <li>CLI debug có thể dùng <code>inject-rule &lt;file&gt;</code> để thử rule trên tab hiện tại, hoặc <code>test-rule &lt;file&gt; &lt;url&gt;</code> để mở tab mới, inject rule test rồi chạy snapshot/getChapters.</li>\n  <li>Server local cũng phục vụ Rule Editor để test nhanh khi cần chạy bản trong repo hiện tại.</li>\n  <li>Tính năng này mặc định tắt và dùng token local; chỉ bật khi cần debug rule.</li>\n</ul>\n<h3>Rule tùy chỉnh</h3>\n<ul>\n  <li>Bấm <b>Quản lý rule</b> trong phần cài đặt nâng cao hoặc tab Cài đặt của Quản lý tải xuống để mở Rule Editor.</li>\n  <li>Mỗi rule có tên riêng, trạng thái bật/tắt, vùng code riêng, autosave draft, nút kiểm tra cấu trúc và nút áp dụng vào <code>Config.customize</code>.</li>\n  <li>Rule Editor có chế độ toàn màn hình, hai panel thu gọn, tô màu code, tìm kiếm, Format Code, Tab/Shift+Tab, Ctrl+/ và tự thụt lề khi Enter.</li>\n  <li>Nút <b>Kiểm tra</b> báo dòng/cột và gạch đỏ dòng lỗi ngay trong editor; template selector/getChapters/deal và thao tác copy rule gốc vẫn có sẵn.</li>\n  <li>Dữ liệu áp dụng vẫn tương thích cơ chế cũ: nhận <code>{...}</code>, <code>[{...}]</code>, nguyên file rule có <code>@rule-begin/@rule-end</code> hoặc lệnh <code>Rule.special.push({...});</code>.</li>\n  <li>Có thể dùng lại helper như <code>helpers.requestDoc</code>, <code>helpers.requestJson</code>, <code>helpers.mapChapters</code>, <code>helpers.absoluteUrl</code> để viết rule nhanh hơn.</li>\n  <li>Nếu rule cần Cloudflare/cookie, ưu tiên dùng helper tải trang có sẵn thay vì tự viết fetch rời rạc.</li>\n</ul>\n<h3>Khi gặp lỗi</h3>\n<ul>\n  <li>Mở Quản lý tải xuống để copy summary/lỗi, đồng thời mở bảng Console để xem log chi tiết.</li>\n  <li>Với lỗi web đổi HTML, thử <b>Lấy lại info</b>/<b>Lấy lại DS chương</b>, lấy thử một chương rồi bấm <b>Báo lỗi rule</b> để gửi kèm log.</li>\n  <li>JJWXC nhận token app qua <code>window.tokenOptions.Jjwxc</code>. Nếu tài khoản cần thêm key, dùng <code>Jjwxc: { token: \"...\", user_key: \"...\" }</code>; <code>user_key</code> có thể để trống và cấu hình chuỗi token cũ vẫn dùng được.</li>\n  <li>Shuqi nhận trang <code>/book/ID</code>, <code>/chapter?bid=ID</code> và <code>/reader?bid=ID&amp;cid=ID</code>. Chương VIP cần quyền đọc trên tài khoản hiện tại; sau khi đăng nhập/mở chương, lấy lại danh sách trước khi tải.</li>\n  <li>Với web chặn request, thử tăng delay giữa chương hoặc tải qua chế độ thủ công nếu rule hỗ trợ.</li>\n</ul>","en":"<h3>Basic steps</h3>\n<p>Open <b>Advanced settings</b> to choose the interface language and light or dark theme, or let them follow the browser. Clear <b>Include synopsis in TXT and ZIP</b> to leave the synopsis out of those two formats. EPUB always keeps it.</p>\n<ul>\n  <li>Open the UI with the <b>Novel Downloader</b> floating button, the <b>Download Novel</b> item in the Tampermonkey menu, or by double-clicking the left edge of the page.</li>\n  <li>Click <b>TXT</b>, <b>ZIP</b> or <b>EPUB</b> at the bottom of the panel to start. For EPUB, the script asks whether to use EPUB 2 or EPUB 3.</li>\n  <li>Click <b>TM</b> to download the book straight into the <b>TM Translate</b> library (v3.5.5.21 or later). For a book you already have, only new chapters are downloaded.</li>\n  <li>If another tab is downloading in the same browser session, the script offers to queue the new book to reduce the risk of rate limits. You can still download in parallel.</li>\n  <li>Use <b>Refresh info</b> or <b>Refresh chapters</b> (the circular arrow buttons) to run the rule again and update the data in the UI. Hover over an icon button to see its name.</li>\n  <li>Buttons below the cover download it or change its link.</li>\n  <li><b>Request site</b> appears when the site has no rule. <b>Report a rule problem</b> appears when it has one. The script fills in links, page details and logs in a GitHub issue draft. Check the text, then click <b>Create issue</b> yourself.</li>\n  <li>Click <b>Chapters</b> to open the chapter list. Enter a range such as <code>1-25, 35, 50</code>. The status below shows how many valid chapters are selected.</li>\n  <li>Free and VIP chapters have different colors in the list. Click a card and choose <b>Preview</b>, or double-click it to see the title and content and copy the whole chapter.</li>\n  <li><b>Batch URLs</b> lets you paste your own list of URLs. It takes priority over the selected range.</li>\n  <li>Click <b>Supported sites</b> to load the rule list from the repository and search it by domain or rule name.</li>\n  <li>You can choose a save folder through the File System Access API. With <b>Remember for this URL</b> on, the script tries to reuse that folder for the same book link.</li>\n</ul>\n<h3>Novel Downloader floating button</h3>\n<ul>\n  <li>The button can be dragged, remembers its position and sits in a Shadow Root so the site's CSS rarely affects it.</li>\n  <li>When no panel is open, clicking it offers two choices: open the downloader or open the download manager.</li>\n  <li>When the downloader is open, clicking it opens the download manager. When the download manager is open, clicking it opens the downloader.</li>\n  <li>The button hides when both panels are open, or when one panel is open on a phone screen. Turn it on or off in the <b>Settings</b> tab of the download manager.</li>\n</ul>\n<h3>Download manager</h3>\n<ul>\n  <li>The <b>Queue</b> tab shows books that are downloading or have saved data to resume.</li>\n  <li>If a tab closes midway and the script saved its data, <b>Resume</b> reopens the book page and loads the saved content. Select the range again and click a download format to continue.</li>\n  <li>The <b>History</b> tab keeps finished downloads, including those with chapter errors. Cards older than 30 days are removed automatically.</li>\n  <li>Each card has buttons to copy the summary and the errors, so you can send logs quickly.</li>\n</ul>\n<h3>Console in the UI</h3>\n<ul>\n  <li>The script captures <code>console.log/info/warn/error/debug</code> in the Console panel on the left, with buttons to turn it on or off, copy and hide it.</li>\n  <li>You no longer need <b>NovelDownloader Helper - AntiClear</b>. Clearing the DevTools console does not delete logs already in the UI panel.</li>\n  <li>Logs that use <code>%c</code> keep their basic colors in the Console panel, so the download steps are easy to follow.</li>\n</ul>\n<h3>Debug Bridge</h3>\n<ul>\n  <li>Run the local server with <code>node tools/nd-debug-bridge/server.js</code>, then open <b>Debug Bridge</b> in the Settings tab of the download manager. The bridge connects manually by default. Turn on <b>Always connect to the debug server</b> only when you need it.</li>\n  <li>Eval JS and rule injection must be confirmed on the target tab unless <b>Trust all JavaScript sent through the bridge</b> is on. Turn trust on only if you fully control the local server and token.</li>\n  <li>The local dashboard can test selectors, show the environment, rule, book and config, run <code>getChapters</code> and <code>deal</code>, and eval JS inside the real userscript tab.</li>\n  <li>The debug CLI has <code>inject-rule &lt;file&gt;</code> to try a rule on the current tab, and <code>test-rule &lt;file&gt; &lt;url&gt;</code> to open a new tab, inject the rule and run snapshot/getChapters.</li>\n  <li>The local server also serves the Rule Editor, so you can test the version in your current repository.</li>\n  <li>This feature is off by default and uses a local token. Turn it on only to debug rules.</li>\n</ul>\n<h3>Custom rules</h3>\n<ul>\n  <li>Click <b>Manage rules</b> in the advanced settings, or use the Settings tab of the download manager, to open the Rule Editor.</li>\n  <li>Each rule has its own name, on/off state, code area, automatic draft, validation button and a button that applies it to <code>Config.customize</code>.</li>\n  <li>The Rule Editor has a fullscreen mode, two collapsible panels, syntax highlighting, search, Format Code, Tab/Shift+Tab, Ctrl+/ and automatic indentation on Enter.</li>\n  <li>The <b>Validate</b> button reports the line and column and underlines the faulty line in the editor. Selector, getChapters and deal templates and copying a built-in rule are still available.</li>\n  <li>Applied data still works with the old formats: <code>{...}</code>, <code>[{...}]</code>, a whole rule file with <code>@rule-begin/@rule-end</code>, or <code>Rule.special.push({...});</code>.</li>\n  <li>Helpers such as <code>helpers.requestDoc</code>, <code>helpers.requestJson</code>, <code>helpers.mapChapters</code> and <code>helpers.absoluteUrl</code> make rules quicker to write.</li>\n  <li>If a rule needs Cloudflare or cookies, use the existing page loading helpers instead of writing separate fetch calls.</li>\n</ul>\n<h3>When something goes wrong</h3>\n<ul>\n  <li>Open the download manager to copy the summary or errors, and open the Console panel for detailed logs.</li>\n  <li>If a site changed its HTML, try <b>Refresh info</b> or <b>Refresh chapters</b>, preview a chapter, then click <b>Report a rule problem</b> to send the log.</li>\n  <li>JJWXC reads the app token from <code>window.tokenOptions.Jjwxc</code>. If your account needs another key, use <code>Jjwxc: { token: \"...\", user_key: \"...\" }</code>. <code>user_key</code> can be left empty, and the old plain token string still works.</li>\n  <li>Shuqi supports <code>/book/ID</code>, <code>/chapter?bid=ID</code> and <code>/reader?bid=ID&amp;cid=ID</code>. VIP chapters need reading access on the current account. After signing in or unlocking a chapter, refresh the chapter list before downloading.</li>\n  <li>If a site blocks requests, increase the delay between chapters or use manual mode if the rule supports it.</li>\n</ul>","zh":"<h3>基本操作</h3>\n<p>展开<b>高级设置</b>，可选择界面语言和浅色/深色主题，或自动跟随浏览器。取消勾选<b>TXT 和 ZIP 包含简介</b>后，这两种格式不再包含简介。EPUB 始终保留简介。</p>\n<ul>\n  <li>通过 <b>Novel Downloader</b> 悬浮按钮、Tampermonkey 菜单中的 <b>下载小说</b>，或双击页面左边缘打开界面。</li>\n  <li>点击面板底部的 <b>TXT</b>、<b>ZIP</b> 或 <b>EPUB</b> 开始下载。选择 EPUB 时，脚本会询问使用 EPUB 2 还是 EPUB 3。</li>\n  <li>点击 <b>TM</b> 可下载并直接加入 <b>TM Translate</b> 书库（v3.5.5.21 或更高版本）。已有的书只下载新章节。</li>\n  <li>如果同一浏览器会话中有其他标签页正在下载，脚本会建议将新书加入队列，以减少网站限制访问的风险。你仍可选择并行下载。</li>\n  <li>使用<b>刷新信息</b>或<b>刷新目录</b>（环形箭头按钮）重新执行规则，并立即更新界面中的数据。将鼠标移到图标按钮上可查看名称。</li>\n  <li>封面下方的按钮可下载封面或更换封面链接。</li>\n  <li>网站没有规则时显示<b>申请支持</b>，已有规则时显示<b>反馈规则问题</b>。脚本会将链接、页面信息和日志填入 GitHub issue 草稿。请检查内容，然后自行点击 <b>Create issue</b>。</li>\n  <li>点击<b>选择章节</b>打开章节列表，输入范围，例如 <code>1-25, 35, 50</code>。下方状态会显示已选的有效章节数。</li>\n  <li>列表中普通章节和 VIP 章节颜色不同。点击卡片后选择<b>预览章节</b>，或双击卡片，即可查看标题和内容并复制整章。</li>\n  <li>需要粘贴自己的网址列表时，可使用<b>批量下载</b>，其优先级高于已选范围。</li>\n  <li>点击<b>支持的网站</b>从仓库加载规则列表，并按域名或规则名称搜索。</li>\n  <li>可通过 File System Access API 选择保存目录。勾选<b>记住此链接的目录</b>后，脚本会对同一作品链接再次使用该目录。</li>\n</ul>\n<h3>Novel Downloader 悬浮按钮</h3>\n<ul>\n  <li>悬浮按钮可拖动并会记住位置。它位于 Shadow Root 中，不易受网站 CSS 影响。</li>\n  <li>未打开任何面板时，点击按钮会显示两个选项：打开下载面板或打开下载管理器。</li>\n  <li>下载面板打开时，点击按钮会打开下载管理器。下载管理器打开时，点击按钮会打开下载面板。</li>\n  <li>两个面板都打开时，或在手机屏幕上打开任一面板时，按钮自动隐藏。可在下载管理器的<b>设置</b>标签中开关此按钮。</li>\n</ul>\n<h3>下载管理器</h3>\n<ul>\n  <li><b>下载队列</b>标签显示正在下载或保留了续传数据的作品。</li>\n  <li>如果标签页中途关闭且脚本已保存数据，点击<b>继续</b>会重新打开作品页面并加载已有内容。重新选择范围并点击下载格式即可继续。</li>\n  <li><b>历史</b>标签保留已结束的下载，包括有章节错误的下载。超过 30 天的卡片会自动清理。</li>\n  <li>每张卡片都有复制摘要和复制错误的按钮，方便快速发送日志。</li>\n</ul>\n<h3>界面内的控制台</h3>\n<ul>\n  <li>脚本会将 <code>console.log/info/warn/error/debug</code> 收集到左侧的控制台面板，可开关、复制或临时关闭。</li>\n  <li>无需再安装 <b>NovelDownloader Helper - AntiClear</b>。清空开发者工具的控制台不会删除界面面板中的日志。</li>\n  <li>使用 <code>%c</code> 格式的日志在控制台面板中保留基本颜色，便于查看下载步骤。</li>\n</ul>\n<h3>调试桥</h3>\n<ul>\n  <li>使用 <code>node tools/nd-debug-bridge/server.js</code> 启动本地服务器，然后在下载管理器的设置标签中<b>打开调试桥</b>。默认仅手动连接，确有需要时再开启<b>始终自动连接调试服务器</b>。</li>\n  <li>未开启<b>信任通过调试桥运行的所有 JS 代码</b>时，运行 JS 和注入规则都需在目标标签页中确认。仅在本地服务器和令牌完全由你控制时才开启信任。</li>\n  <li>本地控制面板可测试选择器，查看环境、规则、书籍和配置，执行 <code>getChapters</code>、<code>deal</code>，并在真实的脚本标签页中运行 JS。</li>\n  <li>调试命令行可用 <code>inject-rule &lt;file&gt;</code> 在当前标签页试用规则，或用 <code>test-rule &lt;file&gt; &lt;url&gt;</code> 打开新标签页、注入测试规则并执行 snapshot/getChapters。</li>\n  <li>本地服务器也提供规则编辑器，便于测试当前仓库中的版本。</li>\n  <li>此功能默认关闭并使用本地令牌，仅在需要调试规则时开启。</li>\n</ul>\n<h3>自定义规则</h3>\n<ul>\n  <li>在高级设置中点击<b>管理规则</b>，或通过下载管理器的设置标签打开规则编辑器。</li>\n  <li>每条规则都有独立的名称、开关状态、代码区、自动保存的草稿、检查按钮，以及应用到 <code>Config.customize</code> 的按钮。</li>\n  <li>规则编辑器支持全屏、两侧可折叠面板、代码高亮、搜索、格式化代码、Tab/Shift+Tab、Ctrl+/ 以及回车自动缩进。</li>\n  <li><b>检查</b>按钮会提示行列位置，并在编辑器中用红线标出错误行。仍可使用 selector/getChapters/deal 模板和复制内置规则。</li>\n  <li>应用的数据兼容旧方式：<code>{...}</code>、<code>[{...}]</code>、包含 <code>@rule-begin/@rule-end</code> 的完整规则文件，或 <code>Rule.special.push({...});</code>。</li>\n  <li>可使用 <code>helpers.requestDoc</code>、<code>helpers.requestJson</code>、<code>helpers.mapChapters</code>、<code>helpers.absoluteUrl</code> 等辅助函数更快地编写规则。</li>\n  <li>如果规则需要处理 Cloudflare 或 Cookie，请优先使用现有的页面加载辅助函数，不要另写 fetch。</li>\n</ul>\n<h3>遇到问题时</h3>\n<ul>\n  <li>打开下载管理器复制摘要或错误，同时打开控制台面板查看详细日志。</li>\n  <li>如果网站更改了 HTML，请尝试<b>刷新信息</b>或<b>刷新目录</b>，预览一章，然后点击<b>反馈规则问题</b>发送日志。</li>\n  <li>晋江从 <code>window.tokenOptions.Jjwxc</code> 读取 App 令牌。如果账号还需要其他密钥，请使用 <code>Jjwxc: { token: \"...\", user_key: \"...\" }</code>。<code>user_key</code> 可留空，旧的令牌字符串配置仍然可用。</li>\n  <li>书旗支持 <code>/book/ID</code>、<code>/chapter?bid=ID</code> 和 <code>/reader?bid=ID&amp;cid=ID</code> 页面。VIP 章节需要当前账号有阅读权限。登录或解锁章节后，请先刷新目录再下载。</li>\n  <li>如果网站拦截请求，可增加章节间隔，或在规则支持时使用手动模式下载。</li>\n</ul>"};
-    const uiChangelog = [{"version":"3.5.448.37","vi":["Nút <b>TM</b> tải truyện rồi đưa thẳng vào <b>Thư viện TM Translate</b>, kèm bìa, tác giả và văn án.","Gửi lại bộ đã có thì chỉ tải và thêm chương mới. Cần TM Translate 3.5.5.21 trở lên."],"en":["The <b>TM</b> button downloads a book straight into the <b>TM Translate library</b>, with its cover, author and synopsis.","Sending a book you already have downloads and adds only the new chapters. Requires TM Translate 3.5.5.21 or later."],"zh":["<b>TM</b> 按钮下载后直接加入 <b>TM Translate 书库</b>，包含封面、作者和简介。","再次发送已有的书时，只下载并加入新章节。需要 TM Translate 3.5.5.21 或更高版本。"]},{"version":"3.5.448.36","vi":["Có <b>chủ đề tối</b>. Chỉnh Sáng, Tối hoặc Tự động trong <b>Cài đặt nâng cao</b>. Mặc định là Tự động, theo trình duyệt.","Logo mới: chồng sách ở nền sáng, mèo đọc truyện ở nền tối."],"en":["Added a <b>dark theme</b>. Choose Light, Dark or Auto in <b>Advanced settings</b>. The default is Auto, which follows the browser.","New logo: a stack of books on light, a reading cat on dark."],"zh":["新增<b>深色主题</b>。可在<b>高级设置</b>中选择浅色、深色或自动。默认自动，跟随浏览器。","新图标：浅色主题为书堆，深色主题为看书的猫。"]},{"version":"3.5.448.35","vi":["Phần Thông tin truyện hiện <b>ảnh bìa</b> thay cho ô link, có nút tải ảnh bìa và nút đổi link ngay bên dưới.","Gọn chữ hơn: các nút dùng icon hoặc icon kèm chữ ngắn. Đưa chuột vào nút để xem tên đầy đủ.","Nút <b>Buộc lưu</b> chỉ hiện khi dùng được."],"en":["Book details now show the <b>cover</b> instead of its link, with buttons below it to download the cover or change the link.","Less text: buttons use icons, or an icon with a short label. Hover over a button to see its full name.","<b>Force save</b> appears only when it can be used."],"zh":["作品信息直接显示<b>封面</b>，不再显示链接框。封面下方有下载封面和更换链接的按钮。","界面文字更少：按钮改为图标，或图标加简短文字。将鼠标移到按钮上可查看完整名称。","<b>强制保存</b>仅在可用时显示。"]},{"version":"3.5.448.34","vi":["Truyện dài tải nhẹ máy hơn: sau mỗi chương, script chỉ lưu phần mới thay vì ghi lại cả truyện.","EPUB không còn hỏng trang khi tên sách có dấu ngoặc kép hoặc nội dung có ký tự lạ.","Ở vài trang phải mở chương trong khung ẩn (như 99csw, ciweimao), chương bị kẹt sẽ được báo lỗi và thử lại thay vì treo mãi.","Mặc định tải <b>1 luồng</b>, nghỉ 2 giây giữa các chương. Nếu đã lưu cài đặt thì số luồng cũ được giữ nguyên."],"en":["Long novels are lighter to download: after each chapter, only the new part is saved instead of the whole book.","EPUB pages no longer break when the title has quotation marks or the text has unusual characters.","On sites whose chapters open in a hidden frame (such as 99csw and ciweimao), a stuck chapter is now reported and retried instead of hanging forever.","The default is now <b>1 thread</b> with a 2-second pause between chapters. If you have saved settings, your thread count is kept."],"zh":["下载长篇小说更省资源：每章下载后只保存新增部分，不再重写整本书。","书名含引号或正文含特殊字符时，EPUB 页面不再损坏。","在需要用隐藏框架打开章节的网站（如 99csw、刺猬猫），卡住的章节会报错并重试，不再一直挂起。","默认改为 <b>1 线程</b>，每章间隔 2 秒。已保存过设置的，线程数保持不变。"]},{"version":"3.5.448.33","vi":["Vá bảo mật: website không còn gọi được các hàm của script, đọc lịch sử tải hay chỉnh cài đặt trong bảng Novel Downloader.","Chọn vài chương không còn tải lố rồi báo lỗi. Chương chia nhiều trang được tải đủ trang, và script tải đúng <b>số luồng</b> đã đặt.","Khi có chương lỗi, phần đã tải vẫn được giữ trong <b>Hàng đợi</b> để tải tiếp, kể cả sau khi tải lại trang."],"en":["Security fix: websites can no longer call the script's functions, read the download history or change settings in the Novel Downloader panels.","Downloading a few chapters no longer fetches extra ones and fails. Chapters split across pages are downloaded in full, and the <b>thread</b> setting now takes effect.","When some chapters fail, the downloaded ones stay in the <b>Queue</b> so you can continue, even after reloading the page."],"zh":["安全修复：网站无法再调用脚本函数、读取下载记录或更改 Novel Downloader 面板中的设置。","下载部分章节时不再多下载其他章节并报错。多页章节会完整下载，<b>线程数</b>设置也会生效。","部分章节失败时，已下载内容会保留在<b>队列</b>中，刷新页面后仍可继续。"]},{"version":"3.5.448.32","vi":["Bảng tiến độ giữ nguyên danh sách chương sau khi tải xong và nằm sát góc dưới bên phải. Chương cuối đang tải không còn bị tính nhầm là lỗi rồi tải lại."],"en":["The progress list keeps its chapters after a download finishes and sits in the bottom right corner. The last chapters are no longer counted as failed and downloaded again while still loading."],"zh":["下载完成后，进度面板会保留章节列表，并固定在右下角。仍在下载的最后几章不再被误判为失败而重复下载。"]},{"version":"3.5.448.31","vi":["Hoàn tất đa ngôn ngữ: thông báo, lỗi, log, Debug Bridge, Hướng dẫn, Changelog và thông tin trong file TXT/ZIP/EPUB đều theo <b>Ngôn ngữ giao diện</b> đã chọn."],"en":["Completed the translation: notices, errors, logs, Debug Bridge, the guide, this changelog and the labels in TXT/ZIP/EPUB files now follow the <b>Interface language</b> setting."],"zh":["完善多语言支持：提示、错误、日志、调试桥、使用说明、更新记录以及 TXT/ZIP/EPUB 文件中的标签，均会使用所选的<b>界面语言</b>。"]},{"version":"3.5.448.30","vi":["Nút yêu cầu rule tự nhận diện website đã có rule hay chưa, tách riêng thêm web mới và báo lỗi rule, tự điền link, thông tin trang và log."],"en":["The rule request button now detects whether a site has a rule, separates new sites from rule problems, and fills in links, page details and logs."],"zh":["规则申请按钮现可识别网站是否已有规则，区分新增网站与反馈问题，并自动填写链接、页面信息和日志。"]},{"version":"3.5.448.29","vi":["Làm lại giao diện: mọi bảng dùng chung một kiểu nút, ô nhập, màu và chữ. Bảng tải chia theo từng mục, nút tải và tiến độ luôn hiện ở cuối bảng, có lối tắt sang Quản lý tải xuống. Dùng được trên màn hình điện thoại."],"en":["Redesigned interface: every panel now shares the same buttons, fields, colors and type. The downloader is grouped into sections, keeps progress and download buttons in view, links to the download manager and fits phone screens."],"zh":["界面全新改版：所有面板统一按钮、输入框、颜色和字体。下载面板按项目分组，进度和下载按钮始终可见，可直接打开下载管理器，并适配手机屏幕。"]},{"version":"3.5.448.28","vi":["Thêm hỗ trợ 乐文小说 (ilwxs.com, cả bản di động và máy tính). Chương web chưa có nội dung sẽ báo lỗi thay vì lưu trang thông báo (#46)."],"en":["Added support for 乐文小说 (ilwxs.com, mobile and desktop). Chapters the site has not published yet fail instead of saving its notice page (#46)."],"zh":["新增支持乐文小说 (ilwxs.com，手机版和电脑版)。网站尚无正文的章节会报错，不再保存提示页 (#46)。"]},{"version":"3.5.448.27","vi":["Sửa liên kết chương trong mục lục EPUB 2 và 3 (#45). Hãy tải lại EPUB để dùng mục lục mới."],"en":["Fixed chapter links in EPUB 2 and 3 tables of contents (#45). Download the EPUB again to get the corrected links."],"zh":["修复 EPUB 2 和 3 目录中的章节链接 (#45)。请重新下载 EPUB 文件。"]},{"version":"3.5.448.26","vi":["WikiCV tải bản convert tiếng Việt và đọc đúng dấu trên Safari. Người quản lý truyện có thể chọn raw tiếng Trung (#44, #45)."],"en":["WikiCV now downloads the Vietnamese version and reads UTF-8 on Safari. Book managers can choose the Chinese original (#44, #45)."],"zh":["WikiCV 默认下载越南语译文，修复 Safari 乱码。作品管理员可选择中文原文 (#44, #45)。"]},{"version":"3.5.448.25","vi":["Sửa lỗi trang mục lục trống trên xsw.tw (#43). Thêm lựa chọn ngôn ngữ giao diện và văn án cho TXT/ZIP trong phần Hiển thị."],"en":["Fixed empty xsw.tw catalog pages (#43). Choose the interface language and whether TXT/ZIP include the synopsis under More settings."],"zh":["修复 xsw.tw 目录页为空的问题 (#43)。更多设置中可选择界面语言和 TXT/ZIP 是否包含简介。"]},{"version":"3.5.448.21","vi":["Sửa tải truyện trên <b>52书库</b> và thêm tên miền <b>256wx.org</b> cho <b>256文学</b>. Cập nhật thông tin truyện, mục lục và vùng nội dung theo bố cục hiện tại (<b>#32</b>).","Không lưu toàn bộ trang web khi thiếu vùng nội dung chương. Tải thật và xem thử đều báo lỗi để tránh ghép trang lỗi vào file truyện.","Nếu bản tải dở trước đây đã lưu sai nội dung, hãy tải lại từ đầu sau khi cập nhật. Với hai web này, mỗi mục trong danh sách tương ứng một trang đọc của web."],"en":["Fixed downloads on <b>52书库</b> and added the <b>256wx.org</b> domain for <b>256文学</b>. Book info, catalog and content areas match the current layout (<b>#32</b>).","The whole web page is no longer saved when the chapter content is missing. Downloads and previews report an error instead of adding a broken page to the book.","If an earlier unfinished download saved the wrong content, start over after updating. On these two sites, each list item is one reader page."],"zh":["修复 <b>52书库</b>的下载，并为 <b>256文学</b>添加域名 <b>256wx.org</b>。书籍信息、目录和正文区域已按当前页面布局更新 (<b>#32</b>)。","缺少章节正文区域时，不再保存整个网页。下载和预览都会报错，避免将错误页面写入作品文件。","如果之前未完成的下载保存了错误内容，请在更新后重新下载。这两个网站的列表中，每一项对应一个阅读页面。"]},{"title":{"vi":"Các bản trước (tóm tắt)","en":"Earlier versions (summary)","zh":"更早版本（摘要）"},"vi":["v3.5.448.19: thêm Talebed với phân trang mục lục, chữ Trung, bìa canvas và cửa sổ xác minh tự động (#31).","v3.5.448.18: thêm Shuqi, sửa Fantinovels, bổ sung <code>user_key</code> tùy chọn cho JJWXC và chặn lưu nội dung có kiểu mã hóa chưa hỗ trợ.","v3.5.448.17: hàng chờ tải liên tab, lưu task chờ/tiếp tục, giảm spam log, sửa iHuaben, thêm XJJXS/AZXXS, form Yêu cầu rule, EPUB 2/3 và nâng cấp Rule Editor.","v3.5.448.15: nâng UX chọn/xem thử chương, refresh info/mục lục, rule POPO, tên file/credit và cơ chế an toàn Debug Bridge.","v3.5.448.12: thêm Rule Editor, Danh sách hỗ trợ, Debug Bridge, khôi phục task tải dở và cải thiện Console/Quản lý tải xuống.","v3.5.448.x: bỏ phụ thuộc AntiClear, thêm nút nổi Novel Downloader, Hướng dẫn/Changelog trong script, tab Cài đặt và thanh tiến độ sticky <b>x / y</b>.","v3.5.447.x: đưa UI vào Shadow Root, thêm bảng Console trong UI, cải thiện Quản lý tải xuống, queue/history/resume, dọn thẻ cũ sau 30 ngày.","Các bản cũ hơn: bổ sung rule web, cải thiện tải thủ công, tải ảnh/EPUB/TEXT/ZIP và helper viết rule tùy chỉnh."],"en":["v3.5.448.19: added Talebed with catalog paging, Chinese text, canvas covers and an automatic verification window (#31).","v3.5.448.18: added Shuqi, fixed Fantinovels, added the optional <code>user_key</code> for JJWXC and stopped saving content with unsupported encryption.","v3.5.448.17: download queue across tabs, saved queued/resumable tasks, fewer logs, iHuaben fix, XJJXS/AZXXS, the rule request form, EPUB 2/3 and Rule Editor improvements.","v3.5.448.15: better chapter selection and preview, info/catalog refresh, POPO rule, file names and credit, and Debug Bridge safety checks.","v3.5.448.12: added Rule Editor, the supported sites list and Debug Bridge, restored unfinished downloads and improved the Console and download manager.","v3.5.448.x: no longer needs AntiClear. Added the Novel Downloader floating button, the in-script guide and changelog, the Settings tab and the sticky <b>x / y</b> progress bar.","v3.5.447.x: moved the UI into a Shadow Root, added the Console panel, improved the download manager with queue/history/resume and removed old cards after 30 days.","Older versions: more site rules, better manual downloads, image/EPUB/TEXT/ZIP downloads and helpers for custom rules."],"zh":["v3.5.448.19：新增 Talebed，支持目录分页、中文内容、canvas 封面和自动验证窗口 (#31)。","v3.5.448.18：新增书旗，修复 Fantinovels，为晋江添加可选的 <code>user_key</code>，并阻止保存采用不支持加密方式的内容。","v3.5.448.17：跨标签页下载队列，保存等待和续传任务，减少重复日志，修复 iHuaben，新增 XJJXS/AZXXS、申请规则表单、EPUB 2/3，并升级规则编辑器。","v3.5.448.15：改进章节选择和预览、刷新信息和目录、POPO 规则、文件名和署名，以及调试桥安全机制。","v3.5.448.12：新增规则编辑器、支持网站列表和调试桥，可恢复未完成的下载，并改进控制台和下载管理器。","v3.5.448.x：不再依赖 AntiClear，新增 Novel Downloader 悬浮按钮、脚本内的使用说明和更新记录、设置标签，以及固定显示的 <b>x / y</b> 进度条。","v3.5.447.x：将界面移入 Shadow Root，新增控制台面板，改进下载管理器的队列、历史和续传，并在 30 天后清理旧卡片。","更早版本：新增网站规则，改进手动下载、图片/EPUB/TEXT/ZIP 下载以及自定义规则辅助函数。"]}];
+    const uiGuide = {"vi":"<h3>Luồng thao tác cơ bản</h3>\n<p>Mở <b>Cài đặt nâng cao</b>, chọn ngôn ngữ và chủ đề sáng/tối của giao diện, hoặc để tự động theo trình duyệt. Bỏ chọn <b>Kèm văn án trong TXT và ZIP</b> để bỏ phần giới thiệu khi xuất hai định dạng này. EPUB vẫn giữ văn án.</p>\n<ul>\n  <li>Mở UI bằng nút nổi <b>Novel Downloader</b>, menu Tampermonkey <b>Download Novel</b>, hoặc nhấp đúp cạnh trái trang.</li>\n  <li>Bấm <b>TXT</b>, <b>ZIP</b> hoặc <b>EPUB</b> ở cuối bảng để bắt đầu tải. Khi chọn EPUB, script sẽ hỏi dùng EPUB 2 hay EPUB 3.</li>\n  <li>Bấm <b>TM</b> để tải rồi đưa truyện thẳng vào Thư viện <b>TM Translate</b> (v3.5.5.21 trở lên). Gửi lại bộ đã có thì chỉ tải chương mới.</li>\n  <li>Trên web truyện tranh, chọn <b>CBZ</b> (mỗi chương một file), <b>ZIP</b> (gộp mọi chương) hoặc <b>EPUB</b>. Với CBZ, nên chọn thư mục lưu trước để trình duyệt không hỏi từng file.</li>\n  <li>Nếu một tab khác đang tải trong cùng phiên trình duyệt, script sẽ đề nghị thêm truyện mới vào hàng chờ để giảm nguy cơ website giới hạn truy cập; vẫn có thể chọn tải song song.</li>\n  <li>Dùng <b>Lấy lại info</b> hoặc <b>Lấy lại DS chương</b> (nút mũi tên xoay) để gọi lại rule và cập nhật dữ liệu ngay trong UI. Đưa chuột vào nút icon để xem tên nút.</li>\n  <li>Dưới ảnh bìa có nút tải ảnh bìa và nút đổi link ảnh bìa.</li>\n  <li>Nút <b>Thêm web</b> hiện khi website chưa có rule, nút <b>Báo lỗi rule</b> hiện khi website đã có rule. Script tự điền link, thông tin trang và log vào GitHub issue. Kiểm tra nội dung rồi tự nhấn <b>Create issue</b>.</li>\n  <li>Bấm <b>Chọn chương</b> để mở danh sách chương. Nhập phạm vi như <code>1-25, 35, 50</code>; trạng thái bên dưới sẽ báo số chương hợp lệ được chọn.</li>\n  <li>Trong danh sách, chương thường và VIP có màu riêng. Bấm một thẻ rồi chọn <b>Lấy thử chap</b>, hoặc nhấp đúp thẻ để xem ngay title/nội dung và copy nguyên chương.</li>\n  <li><b>Tải xuống hàng loạt</b> vẫn dùng khi muốn dán danh sách URL riêng và được ưu tiên hơn phạm vi đã chọn.</li>\n  <li>Bấm <b>Web hỗ trợ</b> để tải danh sách rule từ repo và tìm nhanh theo domain hoặc tên rule.</li>\n  <li>Có thể chọn thư mục lưu bằng File System Access API; nếu bật <b>Ghi nhớ</b>, script sẽ thử dùng lại thư mục đó cho cùng link truyện.</li>\n</ul>\n<h3>Nút nổi Novel Downloader</h3>\n<ul>\n  <li>Nút nổi có thể kéo thả, tự nhớ vị trí và nằm trong Shadow Root để ít bị CSS của web ảnh hưởng.</li>\n  <li>Khi chưa mở bảng nào, bấm nút sẽ hiện hai lựa chọn: mở giao diện tải hoặc mở Quản lý tải xuống.</li>\n  <li>Khi UI tải chính đang mở, bấm nút sẽ mở Quản lý tải xuống. Khi Quản lý tải xuống đang mở, bấm nút sẽ mở UI tải chính.</li>\n  <li>Khi cả hai bảng cùng mở, hoặc khi đang mở một bảng trên màn hình điện thoại, nút tự ẩn. Có thể bật/tắt nút trong tab <b>Cài đặt</b> của Quản lý tải xuống.</li>\n</ul>\n<h3>Quản lý tải xuống</h3>\n<ul>\n  <li>Tab <b>Hàng đợi</b> hiển thị truyện đang tải hoặc đang giữ dữ liệu tiếp tục.</li>\n  <li>Nếu tab bị đóng giữa chừng và script đã lưu được dữ liệu, nút <b>Tiếp tục</b> sẽ mở lại trang truyện và nạp nội dung đã có. Chọn lại phạm vi rồi bấm định dạng tải để tiếp tục.</li>\n  <li>Tab <b>Lịch sử</b> giữ các lượt tải đã kết thúc, kể cả thành công có lỗi chương. Các thẻ cũ hơn 30 ngày được dọn tự động.</li>\n  <li>Mỗi thẻ có nút copy summary và copy lỗi để gửi log nhanh khi cần debug.</li>\n</ul>\n<h3>Console trong UI</h3>\n<ul>\n  <li>Script hiện đã bắt <code>console.log/info/warn/error/debug</code> vào bảng Console bên trái, có nút bật/tắt, copy và đóng tạm.</li>\n  <li>Không còn cần cài thêm <b>NovelDownloader Helper - AntiClear</b>. Việc clear Console trong DevTools không xóa log đã nằm trong bảng UI.</li>\n  <li>Các log có định dạng <code>%c</code> được giữ màu cơ bản trong bảng Console để dễ nhìn các bước tải.</li>\n</ul>\n<h3>Debug Bridge</h3>\n<ul>\n  <li>Chạy server local bằng <code>node tools/nd-debug-bridge/server.js</code>, sau đó mở <b>Debug Bridge</b> trong tab Cài đặt của Quản lý tải xuống. Mặc định bridge chỉ kết nối thủ công; bật <b>Luôn tự kết nối server debug</b> khi thực sự cần.</li>\n  <li>Eval JS và inject rule phải xác nhận trên tab đích nếu chưa bật <b>Tin tưởng tất cả code JS chạy qua bridge</b>. Chỉ bật tin tưởng khi server local và token hoàn toàn do bạn kiểm soát.</li>\n  <li>Dashboard local cho phép test selector, xem môi trường, xem rule/book/config, chạy <code>getChapters</code>, <code>deal</code> và eval JS ngay trong tab userscript thật.</li>\n  <li>CLI debug có thể dùng <code>inject-rule &lt;file&gt;</code> để thử rule trên tab hiện tại, hoặc <code>test-rule &lt;file&gt; &lt;url&gt;</code> để mở tab mới, inject rule test rồi chạy snapshot/getChapters.</li>\n  <li>Server local cũng phục vụ Rule Editor để test nhanh khi cần chạy bản trong repo hiện tại.</li>\n  <li>Tính năng này mặc định tắt và dùng token local; chỉ bật khi cần debug rule.</li>\n</ul>\n<h3>Rule tùy chỉnh</h3>\n<ul>\n  <li>Bấm <b>Quản lý rule</b> trong phần cài đặt nâng cao hoặc tab Cài đặt của Quản lý tải xuống để mở Rule Editor.</li>\n  <li>Mỗi rule có tên riêng, trạng thái bật/tắt, vùng code riêng, autosave draft, nút kiểm tra cấu trúc và nút áp dụng vào <code>Config.customize</code>.</li>\n  <li>Rule Editor có chế độ toàn màn hình, hai panel thu gọn, tô màu code, tìm kiếm, Format Code, Tab/Shift+Tab, Ctrl+/ và tự thụt lề khi Enter.</li>\n  <li>Nút <b>Kiểm tra</b> báo dòng/cột và gạch đỏ dòng lỗi ngay trong editor; template selector/getChapters/deal và thao tác copy rule gốc vẫn có sẵn.</li>\n  <li>Dữ liệu áp dụng vẫn tương thích cơ chế cũ: nhận <code>{...}</code>, <code>[{...}]</code>, nguyên file rule có <code>@rule-begin/@rule-end</code> hoặc lệnh <code>Rule.special.push({...});</code>.</li>\n  <li>Có thể dùng lại helper như <code>helpers.requestDoc</code>, <code>helpers.requestJson</code>, <code>helpers.mapChapters</code>, <code>helpers.absoluteUrl</code> để viết rule nhanh hơn.</li>\n  <li>Nếu rule cần Cloudflare/cookie, ưu tiên dùng helper tải trang có sẵn thay vì tự viết fetch rời rạc.</li>\n</ul>\n<h3>Khi gặp lỗi</h3>\n<ul>\n  <li>Mở Quản lý tải xuống để copy summary/lỗi, đồng thời mở bảng Console để xem log chi tiết.</li>\n  <li>Với lỗi web đổi HTML, thử <b>Lấy lại info</b>/<b>Lấy lại DS chương</b>, lấy thử một chương rồi bấm <b>Báo lỗi rule</b> để gửi kèm log.</li>\n  <li>JJWXC nhận token app qua <code>window.tokenOptions.Jjwxc</code>. Nếu tài khoản cần thêm key, dùng <code>Jjwxc: { token: \"...\", user_key: \"...\" }</code>; <code>user_key</code> có thể để trống và cấu hình chuỗi token cũ vẫn dùng được.</li>\n  <li>Shuqi nhận trang <code>/book/ID</code>, <code>/chapter?bid=ID</code> và <code>/reader?bid=ID&amp;cid=ID</code>. Chương VIP cần quyền đọc trên tài khoản hiện tại; sau khi đăng nhập/mở chương, lấy lại danh sách trước khi tải.</li>\n  <li>Với web chặn request, thử tăng delay giữa chương hoặc tải qua chế độ thủ công nếu rule hỗ trợ.</li>\n</ul>","en":"<h3>Basic steps</h3>\n<p>Open <b>Advanced settings</b> to choose the interface language and light or dark theme, or let them follow the browser. Clear <b>Include synopsis in TXT and ZIP</b> to leave the synopsis out of those two formats. EPUB always keeps it.</p>\n<ul>\n  <li>Open the UI with the <b>Novel Downloader</b> floating button, the <b>Download Novel</b> item in the Tampermonkey menu, or by double-clicking the left edge of the page.</li>\n  <li>Click <b>TXT</b>, <b>ZIP</b> or <b>EPUB</b> at the bottom of the panel to start. For EPUB, the script asks whether to use EPUB 2 or EPUB 3.</li>\n  <li>Click <b>TM</b> to download the book straight into the <b>TM Translate</b> library (v3.5.5.21 or later). For a book you already have, only new chapters are downloaded.</li>\n  <li>On comic sites, choose <b>CBZ</b> (one file per chapter), <b>ZIP</b> (all chapters in one file) or <b>EPUB</b>. For CBZ, choose a save folder first so the browser does not ask about each file.</li>\n  <li>If another tab is downloading in the same browser session, the script offers to queue the new book to reduce the risk of rate limits. You can still download in parallel.</li>\n  <li>Use <b>Refresh info</b> or <b>Refresh chapters</b> (the circular arrow buttons) to run the rule again and update the data in the UI. Hover over an icon button to see its name.</li>\n  <li>Buttons below the cover download it or change its link.</li>\n  <li><b>Request site</b> appears when the site has no rule. <b>Report a rule problem</b> appears when it has one. The script fills in links, page details and logs in a GitHub issue draft. Check the text, then click <b>Create issue</b> yourself.</li>\n  <li>Click <b>Chapters</b> to open the chapter list. Enter a range such as <code>1-25, 35, 50</code>. The status below shows how many valid chapters are selected.</li>\n  <li>Free and VIP chapters have different colors in the list. Click a card and choose <b>Preview</b>, or double-click it to see the title and content and copy the whole chapter.</li>\n  <li><b>Batch URLs</b> lets you paste your own list of URLs. It takes priority over the selected range.</li>\n  <li>Click <b>Supported sites</b> to load the rule list from the repository and search it by domain or rule name.</li>\n  <li>You can choose a save folder through the File System Access API. With <b>Remember for this URL</b> on, the script tries to reuse that folder for the same book link.</li>\n</ul>\n<h3>Novel Downloader floating button</h3>\n<ul>\n  <li>The button can be dragged, remembers its position and sits in a Shadow Root so the site's CSS rarely affects it.</li>\n  <li>When no panel is open, clicking it offers two choices: open the downloader or open the download manager.</li>\n  <li>When the downloader is open, clicking it opens the download manager. When the download manager is open, clicking it opens the downloader.</li>\n  <li>The button hides when both panels are open, or when one panel is open on a phone screen. Turn it on or off in the <b>Settings</b> tab of the download manager.</li>\n</ul>\n<h3>Download manager</h3>\n<ul>\n  <li>The <b>Queue</b> tab shows books that are downloading or have saved data to resume.</li>\n  <li>If a tab closes midway and the script saved its data, <b>Resume</b> reopens the book page and loads the saved content. Select the range again and click a download format to continue.</li>\n  <li>The <b>History</b> tab keeps finished downloads, including those with chapter errors. Cards older than 30 days are removed automatically.</li>\n  <li>Each card has buttons to copy the summary and the errors, so you can send logs quickly.</li>\n</ul>\n<h3>Console in the UI</h3>\n<ul>\n  <li>The script captures <code>console.log/info/warn/error/debug</code> in the Console panel on the left, with buttons to turn it on or off, copy and hide it.</li>\n  <li>You no longer need <b>NovelDownloader Helper - AntiClear</b>. Clearing the DevTools console does not delete logs already in the UI panel.</li>\n  <li>Logs that use <code>%c</code> keep their basic colors in the Console panel, so the download steps are easy to follow.</li>\n</ul>\n<h3>Debug Bridge</h3>\n<ul>\n  <li>Run the local server with <code>node tools/nd-debug-bridge/server.js</code>, then open <b>Debug Bridge</b> in the Settings tab of the download manager. The bridge connects manually by default. Turn on <b>Always connect to the debug server</b> only when you need it.</li>\n  <li>Eval JS and rule injection must be confirmed on the target tab unless <b>Trust all JavaScript sent through the bridge</b> is on. Turn trust on only if you fully control the local server and token.</li>\n  <li>The local dashboard can test selectors, show the environment, rule, book and config, run <code>getChapters</code> and <code>deal</code>, and eval JS inside the real userscript tab.</li>\n  <li>The debug CLI has <code>inject-rule &lt;file&gt;</code> to try a rule on the current tab, and <code>test-rule &lt;file&gt; &lt;url&gt;</code> to open a new tab, inject the rule and run snapshot/getChapters.</li>\n  <li>The local server also serves the Rule Editor, so you can test the version in your current repository.</li>\n  <li>This feature is off by default and uses a local token. Turn it on only to debug rules.</li>\n</ul>\n<h3>Custom rules</h3>\n<ul>\n  <li>Click <b>Manage rules</b> in the advanced settings, or use the Settings tab of the download manager, to open the Rule Editor.</li>\n  <li>Each rule has its own name, on/off state, code area, automatic draft, validation button and a button that applies it to <code>Config.customize</code>.</li>\n  <li>The Rule Editor has a fullscreen mode, two collapsible panels, syntax highlighting, search, Format Code, Tab/Shift+Tab, Ctrl+/ and automatic indentation on Enter.</li>\n  <li>The <b>Validate</b> button reports the line and column and underlines the faulty line in the editor. Selector, getChapters and deal templates and copying a built-in rule are still available.</li>\n  <li>Applied data still works with the old formats: <code>{...}</code>, <code>[{...}]</code>, a whole rule file with <code>@rule-begin/@rule-end</code>, or <code>Rule.special.push({...});</code>.</li>\n  <li>Helpers such as <code>helpers.requestDoc</code>, <code>helpers.requestJson</code>, <code>helpers.mapChapters</code> and <code>helpers.absoluteUrl</code> make rules quicker to write.</li>\n  <li>If a rule needs Cloudflare or cookies, use the existing page loading helpers instead of writing separate fetch calls.</li>\n</ul>\n<h3>When something goes wrong</h3>\n<ul>\n  <li>Open the download manager to copy the summary or errors, and open the Console panel for detailed logs.</li>\n  <li>If a site changed its HTML, try <b>Refresh info</b> or <b>Refresh chapters</b>, preview a chapter, then click <b>Report a rule problem</b> to send the log.</li>\n  <li>JJWXC reads the app token from <code>window.tokenOptions.Jjwxc</code>. If your account needs another key, use <code>Jjwxc: { token: \"...\", user_key: \"...\" }</code>. <code>user_key</code> can be left empty, and the old plain token string still works.</li>\n  <li>Shuqi supports <code>/book/ID</code>, <code>/chapter?bid=ID</code> and <code>/reader?bid=ID&amp;cid=ID</code>. VIP chapters need reading access on the current account. After signing in or unlocking a chapter, refresh the chapter list before downloading.</li>\n  <li>If a site blocks requests, increase the delay between chapters or use manual mode if the rule supports it.</li>\n</ul>","zh":"<h3>基本操作</h3>\n<p>展开<b>高级设置</b>，可选择界面语言和浅色/深色主题，或自动跟随浏览器。取消勾选<b>TXT 和 ZIP 包含简介</b>后，这两种格式不再包含简介。EPUB 始终保留简介。</p>\n<ul>\n  <li>通过 <b>Novel Downloader</b> 悬浮按钮、Tampermonkey 菜单中的 <b>下载小说</b>，或双击页面左边缘打开界面。</li>\n  <li>点击面板底部的 <b>TXT</b>、<b>ZIP</b> 或 <b>EPUB</b> 开始下载。选择 EPUB 时，脚本会询问使用 EPUB 2 还是 EPUB 3。</li>\n  <li>点击 <b>TM</b> 可下载并直接加入 <b>TM Translate</b> 书库（v3.5.5.21 或更高版本）。已有的书只下载新章节。</li>\n  <li>在漫画网站上，可选择 <b>CBZ</b>（每章一个文件）、<b>ZIP</b>（所有章节合为一个文件）或 <b>EPUB</b>。下载 CBZ 前建议先选择保存文件夹，以免浏览器逐个询问。</li>\n  <li>如果同一浏览器会话中有其他标签页正在下载，脚本会建议将新书加入队列，以减少网站限制访问的风险。你仍可选择并行下载。</li>\n  <li>使用<b>刷新信息</b>或<b>刷新目录</b>（环形箭头按钮）重新执行规则，并立即更新界面中的数据。将鼠标移到图标按钮上可查看名称。</li>\n  <li>封面下方的按钮可下载封面或更换封面链接。</li>\n  <li>网站没有规则时显示<b>申请支持</b>，已有规则时显示<b>反馈规则问题</b>。脚本会将链接、页面信息和日志填入 GitHub issue 草稿。请检查内容，然后自行点击 <b>Create issue</b>。</li>\n  <li>点击<b>选择章节</b>打开章节列表，输入范围，例如 <code>1-25, 35, 50</code>。下方状态会显示已选的有效章节数。</li>\n  <li>列表中普通章节和 VIP 章节颜色不同。点击卡片后选择<b>预览章节</b>，或双击卡片，即可查看标题和内容并复制整章。</li>\n  <li>需要粘贴自己的网址列表时，可使用<b>批量下载</b>，其优先级高于已选范围。</li>\n  <li>点击<b>支持的网站</b>从仓库加载规则列表，并按域名或规则名称搜索。</li>\n  <li>可通过 File System Access API 选择保存目录。勾选<b>记住此链接的目录</b>后，脚本会对同一作品链接再次使用该目录。</li>\n</ul>\n<h3>Novel Downloader 悬浮按钮</h3>\n<ul>\n  <li>悬浮按钮可拖动并会记住位置。它位于 Shadow Root 中，不易受网站 CSS 影响。</li>\n  <li>未打开任何面板时，点击按钮会显示两个选项：打开下载面板或打开下载管理器。</li>\n  <li>下载面板打开时，点击按钮会打开下载管理器。下载管理器打开时，点击按钮会打开下载面板。</li>\n  <li>两个面板都打开时，或在手机屏幕上打开任一面板时，按钮自动隐藏。可在下载管理器的<b>设置</b>标签中开关此按钮。</li>\n</ul>\n<h3>下载管理器</h3>\n<ul>\n  <li><b>下载队列</b>标签显示正在下载或保留了续传数据的作品。</li>\n  <li>如果标签页中途关闭且脚本已保存数据，点击<b>继续</b>会重新打开作品页面并加载已有内容。重新选择范围并点击下载格式即可继续。</li>\n  <li><b>历史</b>标签保留已结束的下载，包括有章节错误的下载。超过 30 天的卡片会自动清理。</li>\n  <li>每张卡片都有复制摘要和复制错误的按钮，方便快速发送日志。</li>\n</ul>\n<h3>界面内的控制台</h3>\n<ul>\n  <li>脚本会将 <code>console.log/info/warn/error/debug</code> 收集到左侧的控制台面板，可开关、复制或临时关闭。</li>\n  <li>无需再安装 <b>NovelDownloader Helper - AntiClear</b>。清空开发者工具的控制台不会删除界面面板中的日志。</li>\n  <li>使用 <code>%c</code> 格式的日志在控制台面板中保留基本颜色，便于查看下载步骤。</li>\n</ul>\n<h3>调试桥</h3>\n<ul>\n  <li>使用 <code>node tools/nd-debug-bridge/server.js</code> 启动本地服务器，然后在下载管理器的设置标签中<b>打开调试桥</b>。默认仅手动连接，确有需要时再开启<b>始终自动连接调试服务器</b>。</li>\n  <li>未开启<b>信任通过调试桥运行的所有 JS 代码</b>时，运行 JS 和注入规则都需在目标标签页中确认。仅在本地服务器和令牌完全由你控制时才开启信任。</li>\n  <li>本地控制面板可测试选择器，查看环境、规则、书籍和配置，执行 <code>getChapters</code>、<code>deal</code>，并在真实的脚本标签页中运行 JS。</li>\n  <li>调试命令行可用 <code>inject-rule &lt;file&gt;</code> 在当前标签页试用规则，或用 <code>test-rule &lt;file&gt; &lt;url&gt;</code> 打开新标签页、注入测试规则并执行 snapshot/getChapters。</li>\n  <li>本地服务器也提供规则编辑器，便于测试当前仓库中的版本。</li>\n  <li>此功能默认关闭并使用本地令牌，仅在需要调试规则时开启。</li>\n</ul>\n<h3>自定义规则</h3>\n<ul>\n  <li>在高级设置中点击<b>管理规则</b>，或通过下载管理器的设置标签打开规则编辑器。</li>\n  <li>每条规则都有独立的名称、开关状态、代码区、自动保存的草稿、检查按钮，以及应用到 <code>Config.customize</code> 的按钮。</li>\n  <li>规则编辑器支持全屏、两侧可折叠面板、代码高亮、搜索、格式化代码、Tab/Shift+Tab、Ctrl+/ 以及回车自动缩进。</li>\n  <li><b>检查</b>按钮会提示行列位置，并在编辑器中用红线标出错误行。仍可使用 selector/getChapters/deal 模板和复制内置规则。</li>\n  <li>应用的数据兼容旧方式：<code>{...}</code>、<code>[{...}]</code>、包含 <code>@rule-begin/@rule-end</code> 的完整规则文件，或 <code>Rule.special.push({...});</code>。</li>\n  <li>可使用 <code>helpers.requestDoc</code>、<code>helpers.requestJson</code>、<code>helpers.mapChapters</code>、<code>helpers.absoluteUrl</code> 等辅助函数更快地编写规则。</li>\n  <li>如果规则需要处理 Cloudflare 或 Cookie，请优先使用现有的页面加载辅助函数，不要另写 fetch。</li>\n</ul>\n<h3>遇到问题时</h3>\n<ul>\n  <li>打开下载管理器复制摘要或错误，同时打开控制台面板查看详细日志。</li>\n  <li>如果网站更改了 HTML，请尝试<b>刷新信息</b>或<b>刷新目录</b>，预览一章，然后点击<b>反馈规则问题</b>发送日志。</li>\n  <li>晋江从 <code>window.tokenOptions.Jjwxc</code> 读取 App 令牌。如果账号还需要其他密钥，请使用 <code>Jjwxc: { token: \"...\", user_key: \"...\" }</code>。<code>user_key</code> 可留空，旧的令牌字符串配置仍然可用。</li>\n  <li>书旗支持 <code>/book/ID</code>、<code>/chapter?bid=ID</code> 和 <code>/reader?bid=ID&amp;cid=ID</code> 页面。VIP 章节需要当前账号有阅读权限。登录或解锁章节后，请先刷新目录再下载。</li>\n  <li>如果网站拦截请求，可增加章节间隔，或在规则支持时使用手动模式下载。</li>\n</ul>"};
+    const uiChangelog = [{"version":"3.5.448.38","vi":["Tải <b>truyện tranh</b>: trên web truyện tranh, bảng tải có nút <b>CBZ</b> (mỗi chương một file), <b>ZIP</b> (gộp mọi chương) và <b>EPUB</b>.","Ảnh tải nhiều tấm cùng lúc và tự thử lại khi lỗi. Còn ảnh lỗi thì script hỏi bạn muốn thử lại hay lưu bản thiếu ảnh. Chỉnh số ảnh tải cùng lúc trong <b>Cài đặt nâng cao</b>.","Thêm rule <b>MangaDex</b>, viết lại rule <b>漫画柜</b>, sửa rule <b>漫画堆</b>. Bỏ rule 动漫之家 vì web đã đóng cửa."],"en":["Download <b>comics</b>: on comic sites the panel offers <b>CBZ</b> (one file per chapter), <b>ZIP</b> (all chapters in one file) and <b>EPUB</b>.","Images download several at a time and retry on errors. If some still fail, the script asks whether to retry or save without them. Set the number of images at a time in <b>Advanced settings</b>.","Added a <b>MangaDex</b> rule, rewrote the <b>漫画柜</b> rule and fixed the <b>漫画堆</b> rule. Removed the 动漫之家 rule because the site has closed."],"zh":["支持下载<b>漫画</b>：在漫画网站上，面板提供 <b>CBZ</b>（每章一个文件）、<b>ZIP</b>（所有章节合为一个文件）和 <b>EPUB</b>。","图片可同时下载多张，失败会自动重试。仍有失败时，脚本会询问重试还是缺图保存。可在<b>高级设置</b>中调整同时下载的图片数。","新增 <b>MangaDex</b> 规则，重写<b>漫画柜</b>规则，修复<b>漫画堆</b>规则。动漫之家已关站，移除其规则。"]},{"version":"3.5.448.37","vi":["Nút <b>TM</b> tải truyện rồi đưa thẳng vào <b>Thư viện TM Translate</b>, kèm bìa, tác giả và văn án.","Gửi lại bộ đã có thì chỉ tải và thêm chương mới. Cần TM Translate 3.5.5.21 trở lên."],"en":["The <b>TM</b> button downloads a book straight into the <b>TM Translate library</b>, with its cover, author and synopsis.","Sending a book you already have downloads and adds only the new chapters. Requires TM Translate 3.5.5.21 or later."],"zh":["<b>TM</b> 按钮下载后直接加入 <b>TM Translate 书库</b>，包含封面、作者和简介。","再次发送已有的书时，只下载并加入新章节。需要 TM Translate 3.5.5.21 或更高版本。"]},{"version":"3.5.448.36","vi":["Có <b>chủ đề tối</b>. Chỉnh Sáng, Tối hoặc Tự động trong <b>Cài đặt nâng cao</b>. Mặc định là Tự động, theo trình duyệt.","Logo mới: chồng sách ở nền sáng, mèo đọc truyện ở nền tối."],"en":["Added a <b>dark theme</b>. Choose Light, Dark or Auto in <b>Advanced settings</b>. The default is Auto, which follows the browser.","New logo: a stack of books on light, a reading cat on dark."],"zh":["新增<b>深色主题</b>。可在<b>高级设置</b>中选择浅色、深色或自动。默认自动，跟随浏览器。","新图标：浅色主题为书堆，深色主题为看书的猫。"]},{"version":"3.5.448.35","vi":["Phần Thông tin truyện hiện <b>ảnh bìa</b> thay cho ô link, có nút tải ảnh bìa và nút đổi link ngay bên dưới.","Gọn chữ hơn: các nút dùng icon hoặc icon kèm chữ ngắn. Đưa chuột vào nút để xem tên đầy đủ.","Nút <b>Buộc lưu</b> chỉ hiện khi dùng được."],"en":["Book details now show the <b>cover</b> instead of its link, with buttons below it to download the cover or change the link.","Less text: buttons use icons, or an icon with a short label. Hover over a button to see its full name.","<b>Force save</b> appears only when it can be used."],"zh":["作品信息直接显示<b>封面</b>，不再显示链接框。封面下方有下载封面和更换链接的按钮。","界面文字更少：按钮改为图标，或图标加简短文字。将鼠标移到按钮上可查看完整名称。","<b>强制保存</b>仅在可用时显示。"]},{"version":"3.5.448.34","vi":["Truyện dài tải nhẹ máy hơn: sau mỗi chương, script chỉ lưu phần mới thay vì ghi lại cả truyện.","EPUB không còn hỏng trang khi tên sách có dấu ngoặc kép hoặc nội dung có ký tự lạ.","Ở vài trang phải mở chương trong khung ẩn (như 99csw, ciweimao), chương bị kẹt sẽ được báo lỗi và thử lại thay vì treo mãi.","Mặc định tải <b>1 luồng</b>, nghỉ 2 giây giữa các chương. Nếu đã lưu cài đặt thì số luồng cũ được giữ nguyên."],"en":["Long novels are lighter to download: after each chapter, only the new part is saved instead of the whole book.","EPUB pages no longer break when the title has quotation marks or the text has unusual characters.","On sites whose chapters open in a hidden frame (such as 99csw and ciweimao), a stuck chapter is now reported and retried instead of hanging forever.","The default is now <b>1 thread</b> with a 2-second pause between chapters. If you have saved settings, your thread count is kept."],"zh":["下载长篇小说更省资源：每章下载后只保存新增部分，不再重写整本书。","书名含引号或正文含特殊字符时，EPUB 页面不再损坏。","在需要用隐藏框架打开章节的网站（如 99csw、刺猬猫），卡住的章节会报错并重试，不再一直挂起。","默认改为 <b>1 线程</b>，每章间隔 2 秒。已保存过设置的，线程数保持不变。"]},{"version":"3.5.448.33","vi":["Vá bảo mật: website không còn gọi được các hàm của script, đọc lịch sử tải hay chỉnh cài đặt trong bảng Novel Downloader.","Chọn vài chương không còn tải lố rồi báo lỗi. Chương chia nhiều trang được tải đủ trang, và script tải đúng <b>số luồng</b> đã đặt.","Khi có chương lỗi, phần đã tải vẫn được giữ trong <b>Hàng đợi</b> để tải tiếp, kể cả sau khi tải lại trang."],"en":["Security fix: websites can no longer call the script's functions, read the download history or change settings in the Novel Downloader panels.","Downloading a few chapters no longer fetches extra ones and fails. Chapters split across pages are downloaded in full, and the <b>thread</b> setting now takes effect.","When some chapters fail, the downloaded ones stay in the <b>Queue</b> so you can continue, even after reloading the page."],"zh":["安全修复：网站无法再调用脚本函数、读取下载记录或更改 Novel Downloader 面板中的设置。","下载部分章节时不再多下载其他章节并报错。多页章节会完整下载，<b>线程数</b>设置也会生效。","部分章节失败时，已下载内容会保留在<b>队列</b>中，刷新页面后仍可继续。"]},{"version":"3.5.448.32","vi":["Bảng tiến độ giữ nguyên danh sách chương sau khi tải xong và nằm sát góc dưới bên phải. Chương cuối đang tải không còn bị tính nhầm là lỗi rồi tải lại."],"en":["The progress list keeps its chapters after a download finishes and sits in the bottom right corner. The last chapters are no longer counted as failed and downloaded again while still loading."],"zh":["下载完成后，进度面板会保留章节列表，并固定在右下角。仍在下载的最后几章不再被误判为失败而重复下载。"]},{"version":"3.5.448.31","vi":["Hoàn tất đa ngôn ngữ: thông báo, lỗi, log, Debug Bridge, Hướng dẫn, Changelog và thông tin trong file TXT/ZIP/EPUB đều theo <b>Ngôn ngữ giao diện</b> đã chọn."],"en":["Completed the translation: notices, errors, logs, Debug Bridge, the guide, this changelog and the labels in TXT/ZIP/EPUB files now follow the <b>Interface language</b> setting."],"zh":["完善多语言支持：提示、错误、日志、调试桥、使用说明、更新记录以及 TXT/ZIP/EPUB 文件中的标签，均会使用所选的<b>界面语言</b>。"]},{"version":"3.5.448.30","vi":["Nút yêu cầu rule tự nhận diện website đã có rule hay chưa, tách riêng thêm web mới và báo lỗi rule, tự điền link, thông tin trang và log."],"en":["The rule request button now detects whether a site has a rule, separates new sites from rule problems, and fills in links, page details and logs."],"zh":["规则申请按钮现可识别网站是否已有规则，区分新增网站与反馈问题，并自动填写链接、页面信息和日志。"]},{"version":"3.5.448.29","vi":["Làm lại giao diện: mọi bảng dùng chung một kiểu nút, ô nhập, màu và chữ. Bảng tải chia theo từng mục, nút tải và tiến độ luôn hiện ở cuối bảng, có lối tắt sang Quản lý tải xuống. Dùng được trên màn hình điện thoại."],"en":["Redesigned interface: every panel now shares the same buttons, fields, colors and type. The downloader is grouped into sections, keeps progress and download buttons in view, links to the download manager and fits phone screens."],"zh":["界面全新改版：所有面板统一按钮、输入框、颜色和字体。下载面板按项目分组，进度和下载按钮始终可见，可直接打开下载管理器，并适配手机屏幕。"]},{"version":"3.5.448.28","vi":["Thêm hỗ trợ 乐文小说 (ilwxs.com, cả bản di động và máy tính). Chương web chưa có nội dung sẽ báo lỗi thay vì lưu trang thông báo (#46)."],"en":["Added support for 乐文小说 (ilwxs.com, mobile and desktop). Chapters the site has not published yet fail instead of saving its notice page (#46)."],"zh":["新增支持乐文小说 (ilwxs.com，手机版和电脑版)。网站尚无正文的章节会报错，不再保存提示页 (#46)。"]},{"version":"3.5.448.27","vi":["Sửa liên kết chương trong mục lục EPUB 2 và 3 (#45). Hãy tải lại EPUB để dùng mục lục mới."],"en":["Fixed chapter links in EPUB 2 and 3 tables of contents (#45). Download the EPUB again to get the corrected links."],"zh":["修复 EPUB 2 和 3 目录中的章节链接 (#45)。请重新下载 EPUB 文件。"]},{"version":"3.5.448.26","vi":["WikiCV tải bản convert tiếng Việt và đọc đúng dấu trên Safari. Người quản lý truyện có thể chọn raw tiếng Trung (#44, #45)."],"en":["WikiCV now downloads the Vietnamese version and reads UTF-8 on Safari. Book managers can choose the Chinese original (#44, #45)."],"zh":["WikiCV 默认下载越南语译文，修复 Safari 乱码。作品管理员可选择中文原文 (#44, #45)。"]},{"version":"3.5.448.25","vi":["Sửa lỗi trang mục lục trống trên xsw.tw (#43). Thêm lựa chọn ngôn ngữ giao diện và văn án cho TXT/ZIP trong phần Hiển thị."],"en":["Fixed empty xsw.tw catalog pages (#43). Choose the interface language and whether TXT/ZIP include the synopsis under More settings."],"zh":["修复 xsw.tw 目录页为空的问题 (#43)。更多设置中可选择界面语言和 TXT/ZIP 是否包含简介。"]},{"version":"3.5.448.21","vi":["Sửa tải truyện trên <b>52书库</b> và thêm tên miền <b>256wx.org</b> cho <b>256文学</b>. Cập nhật thông tin truyện, mục lục và vùng nội dung theo bố cục hiện tại (<b>#32</b>).","Không lưu toàn bộ trang web khi thiếu vùng nội dung chương. Tải thật và xem thử đều báo lỗi để tránh ghép trang lỗi vào file truyện.","Nếu bản tải dở trước đây đã lưu sai nội dung, hãy tải lại từ đầu sau khi cập nhật. Với hai web này, mỗi mục trong danh sách tương ứng một trang đọc của web."],"en":["Fixed downloads on <b>52书库</b> and added the <b>256wx.org</b> domain for <b>256文学</b>. Book info, catalog and content areas match the current layout (<b>#32</b>).","The whole web page is no longer saved when the chapter content is missing. Downloads and previews report an error instead of adding a broken page to the book.","If an earlier unfinished download saved the wrong content, start over after updating. On these two sites, each list item is one reader page."],"zh":["修复 <b>52书库</b>的下载，并为 <b>256文学</b>添加域名 <b>256wx.org</b>。书籍信息、目录和正文区域已按当前页面布局更新 (<b>#32</b>)。","缺少章节正文区域时，不再保存整个网页。下载和预览都会报错，避免将错误页面写入作品文件。","如果之前未完成的下载保存了错误内容，请在更新后重新下载。这两个网站的列表中，每一项对应一个阅读页面。"]},{"title":{"vi":"Các bản trước (tóm tắt)","en":"Earlier versions (summary)","zh":"更早版本（摘要）"},"vi":["v3.5.448.19: thêm Talebed với phân trang mục lục, chữ Trung, bìa canvas và cửa sổ xác minh tự động (#31).","v3.5.448.18: thêm Shuqi, sửa Fantinovels, bổ sung <code>user_key</code> tùy chọn cho JJWXC và chặn lưu nội dung có kiểu mã hóa chưa hỗ trợ.","v3.5.448.17: hàng chờ tải liên tab, lưu task chờ/tiếp tục, giảm spam log, sửa iHuaben, thêm XJJXS/AZXXS, form Yêu cầu rule, EPUB 2/3 và nâng cấp Rule Editor.","v3.5.448.15: nâng UX chọn/xem thử chương, refresh info/mục lục, rule POPO, tên file/credit và cơ chế an toàn Debug Bridge.","v3.5.448.12: thêm Rule Editor, Danh sách hỗ trợ, Debug Bridge, khôi phục task tải dở và cải thiện Console/Quản lý tải xuống.","v3.5.448.x: bỏ phụ thuộc AntiClear, thêm nút nổi Novel Downloader, Hướng dẫn/Changelog trong script, tab Cài đặt và thanh tiến độ sticky <b>x / y</b>.","v3.5.447.x: đưa UI vào Shadow Root, thêm bảng Console trong UI, cải thiện Quản lý tải xuống, queue/history/resume, dọn thẻ cũ sau 30 ngày.","Các bản cũ hơn: bổ sung rule web, cải thiện tải thủ công, tải ảnh/EPUB/TEXT/ZIP và helper viết rule tùy chỉnh."],"en":["v3.5.448.19: added Talebed with catalog paging, Chinese text, canvas covers and an automatic verification window (#31).","v3.5.448.18: added Shuqi, fixed Fantinovels, added the optional <code>user_key</code> for JJWXC and stopped saving content with unsupported encryption.","v3.5.448.17: download queue across tabs, saved queued/resumable tasks, fewer logs, iHuaben fix, XJJXS/AZXXS, the rule request form, EPUB 2/3 and Rule Editor improvements.","v3.5.448.15: better chapter selection and preview, info/catalog refresh, POPO rule, file names and credit, and Debug Bridge safety checks.","v3.5.448.12: added Rule Editor, the supported sites list and Debug Bridge, restored unfinished downloads and improved the Console and download manager.","v3.5.448.x: no longer needs AntiClear. Added the Novel Downloader floating button, the in-script guide and changelog, the Settings tab and the sticky <b>x / y</b> progress bar.","v3.5.447.x: moved the UI into a Shadow Root, added the Console panel, improved the download manager with queue/history/resume and removed old cards after 30 days.","Older versions: more site rules, better manual downloads, image/EPUB/TEXT/ZIP downloads and helpers for custom rules."],"zh":["v3.5.448.19：新增 Talebed，支持目录分页、中文内容、canvas 封面和自动验证窗口 (#31)。","v3.5.448.18：新增书旗，修复 Fantinovels，为晋江添加可选的 <code>user_key</code>，并阻止保存采用不支持加密方式的内容。","v3.5.448.17：跨标签页下载队列，保存等待和续传任务，减少重复日志，修复 iHuaben，新增 XJJXS/AZXXS、申请规则表单、EPUB 2/3，并升级规则编辑器。","v3.5.448.15：改进章节选择和预览、刷新信息和目录、POPO 规则、文件名和署名，以及调试桥安全机制。","v3.5.448.12：新增规则编辑器、支持网站列表和调试桥，可恢复未完成的下载，并改进控制台和下载管理器。","v3.5.448.x：不再依赖 AntiClear，新增 Novel Downloader 悬浮按钮、脚本内的使用说明和更新记录、设置标签，以及固定显示的 <b>x / y</b> 进度条。","v3.5.447.x：将界面移入 Shadow Root，新增控制台面板，改进下载管理器的队列、历史和续传，并在 30 天后清理旧卡片。","更早版本：新增网站规则，改进手动下载、图片/EPUB/TEXT/ZIP 下载以及自定义规则辅助函数。"]}];
     // @nd-build:i18n-end
 
     let uiLanguage = resolveUiLanguage(GM_getValue('config', {}).uiLanguage);
@@ -2860,6 +2880,7 @@ function decryptDES(encrypted, key, iv) {
     }
     const Config = {
         thread: 1,
+        imageThread: 4,
         retry: 3,
         timeout: 60000,
         reference: true,
@@ -3902,6 +3923,13 @@ function decryptDES(encrypted, key, iv) {
 
         // ?thread:下载线程数 通常来说不用设置
 
+        // ?comic: true với web truyện tranh. Chương chỉ lấy các thẻ <img> (data-original, data-src hoặc src) trong content.
+        //   Bảng tải hiện nút CBZ, ZIP ảnh và EPUB thay cho TXT.
+        // ?imageThread: số ảnh tải cùng lúc tối đa, dùng khi web dễ chặn
+        // ?refreshImages: async (chapter)=>content mới, gọi khi còn ảnh lỗi (link hết hạn hoặc cần đổi máy chủ).
+        //   Phải trả về đủ số ảnh, đúng thứ tự cũ
+        // ?onImage: ({url,ok,bytes,duration,responseHeaders})=>null, gọi sau mỗi lần tải ảnh
+
         // ?vip:{} 对于vip页面
         //  可用key: chapterTitle,iframe,deal,content,contentCheck,elementRemove,contentReplace,chapterPrev,chapterNext
     };
@@ -3974,25 +4002,9 @@ function decryptDES(encrypted, key, iv) {
     // ============================================================================
 
     Rule.special = [
-        { // https://manhua.dmzj.com/
-            siteName: '动漫之家',
-            url: '://manhua.dmzj.com/[a-z0-9]+/',
-            chapterUrl: '://manhua.dmzj.com/[a-z0-9]+/\\d+.shtml',
-            title: '.anim_title_text h1',
-            writer: '.anim-main_list a[href^="../tags/"]',
-            intro: '.line_height_content',
-            cover: '#cover_pic',
-            chapter: '[class^="cartoon_online_border"]>ul>li>a',
-            volume: '.h2_title2>h2',
-            chapterTitle: '.display_middle',
-            content: '#center_box',
-            iframe: true,
-            contentReplace: [
-                [/<img id="img_\d+" style=".*?" data-original="(.*?)" src=".*?">/g, '<img src="$1">'],
-            ],
-        },
-        { // https://www.manhuabei.com/ https://www.manhuafen.com/
+        { // https://www.manhuabei.com/ https://www.manhuafen.com/ và các web dùng chung giao diện SinMH
             siteName: '漫画堆',
+            comic: true,
             filter: () => ($('.dmzj-logo').length && $('.wrap_intro_l_comic').length && $('.wrap_intro_r').length && $('.list_con_li').length
                 ? 1
                 : $('.foot-detail:contains("漫画")').length && $('.dm_logo').length && $('.chapter-view').length ? 2 : 0),
@@ -4003,35 +4015,137 @@ function decryptDES(encrypted, key, iv) {
             chapter: '.list_con_li>li>a',
             volume: '.zj_list_head>h2>em',
             chapterTitle: '.head_title>h2',
-            iframe: (win) => $('<div class="nd3-images">').html(win.chapterImages.map((item, index, arr) => `<img data-src="${win.SinMH.getChapterImage(index + 1)}" /><p class="img_info">(${index + 1}/${arr.length})</p>`).join('')).appendTo(win.document.body),
-            content: '.nd3-images',
-            contentReplace: [
-                [/<img data-src/g, '<img src'],
-            ],
-        },
-        { // https://www.manhuagui.com/
-            siteName: '漫画柜',
-            url: '://www.manhuagui.com/comic/\\d+/$',
-            chapterUrl: '://www.manhuagui.com/comic/\\d+/\\d+.html',
-            title: '.book-title>h1',
-            writer: '.detail-list [href^="/author/"]',
-            intro: '#intro-all',
-            cover: '.book-cover>.hcover>img',
-            chapter: '.chapter-list a',
-            volume: 'h4>span',
-            chapterTitle: '.title h2',
-            content: (doc, res, request) => {
-                let info = res.responseText.match(/window\["\\x65\\x76\\x61\\x6c"\](.*?)<\/script>/)[1];
-                info = window.eval(info); // eslint-disable-line no-eval
-                info = info.match(/^SMH.imgData(.*?).preInit\(\);/)[1];
-                info = window.eval(info); // eslint-disable-line no-eval
-                const a = info.files.map((item, index, arr) => `<img src="https://us.hamreus.com${info.path}${item}?e=${info.sl.e}&m=${info.sl.m}" /><p class="img_info">(${index + 1}/${arr.length})</p>`);
-                return a.join('');
+            iframe: (win) => {
+                const { chapterImages, SinMH } = win;
+                if (!chapterImages?.length || !SinMH) throw new Error(ndText('{0}: Trang chương không có danh sách ảnh', '漫画堆'));
+                const pages = win.document.createElement('div');
+                pages.className = 'nd3-images';
+                for (let page = 1; page <= chapterImages.length; page++) {
+                    const image = win.document.createElement('img');
+                    image.setAttribute('data-src', SinMH.getChapterImage(page));
+                    pages.append(image);
+                }
+                win.document.body.append(pages);
             },
-            contentReplace: [
-                [/<img id="img_\d+" style=".*?" data-original="(.*?)" src=".*?">/g, '<img src="$1">'],
-            ],
+            content: '.nd3-images',
         },
+        (() => { // https://www.manhuagui.com/ https://tw.manhuagui.com/
+            const SITE_NAME = '漫画柜';
+            const IMAGE_HOSTS = ['i', 'eu', 'us'];
+            let imageHost = 0;
+
+            const getCatalogUrl = () => `${location.origin}${location.pathname.match(/^\/comic\/\d+/)[0]}/`;
+
+            // LZString.decompressFromBase64. Tự giải để không phụ thuộc biến của trang.
+            function decompress(text) {
+                const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+                const source = text.replace(/=+$/, '');
+                let position = 0;
+                const read = (count) => {
+                    let value = 0;
+                    for (let i = 0; i < count; i++, position++) {
+                        const code = alphabet.indexOf(source[position / 6 | 0] || '?');
+                        if (code < 0) throw new Error(ndText('{0}: Dữ liệu trang bị lỗi', SITE_NAME));
+                        value |= (code >> (5 - position % 6) & 1) << i;
+                    }
+                    return value;
+                };
+                const words = ['', '', ''];
+                let width = 2;
+                let previous = '';
+                let result = '';
+                while (true) {
+                    let code = read(width);
+                    if (code === 2) return result;
+                    if (code < 2) {
+                        words.push(String.fromCharCode(read(code ? 16 : 8)));
+                        code = words.length - 1;
+                    }
+                    if (!previous) {
+                        previous = words[code];
+                        result = previous;
+                        width = 3;
+                        continue;
+                    }
+                    if (words.length >= 2 ** width) width++;
+                    const entry = words[code] ?? previous + previous[0];
+                    result += entry;
+                    words.push(previous + entry[0]);
+                    if (words.length >= 2 ** width) width++;
+                    previous = entry;
+                }
+            }
+
+            // Trang chương giấu danh sách ảnh trong một đoạn script nén. Đọc như dữ liệu, không chạy script đó.
+            function readChapterData(html) {
+                const packed = html.match(/\}\s*\(\s*'((?:\\.|[^'\\])*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'([\w+/=]+)'/);
+                if (!packed) throw new Error(ndText('{0}: Trang chương không có danh sách ảnh', SITE_NAME));
+                const base = Number(packed[2]);
+                const encode = (value) => (value < base ? '' : encode(Math.floor(value / base)))
+                    + (value % base > 35 ? String.fromCharCode(value % base + 29) : (value % base).toString(36));
+                const words = new Map(decompress(packed[4]).split('|').map((word, index) => [encode(index), word]));
+                const script = packed[1].replace(/\\(.)/g, '$1').replace(/\b\w+\b/g, (word) => words.get(word) || word);
+                const data = script.match(/SMH\.imgData\((\{.*\})\)\.preInit/);
+                if (!data) throw new Error(ndText('{0}: Trang chương không có danh sách ảnh', SITE_NAME));
+                return JSON.parse(data[1]);
+            }
+
+            async function loadChapter(chapter) {
+                const data = readChapterData(await Rule.helpers.requestText(chapter.url));
+                const query = data.sl ? `?${new URLSearchParams({ e: data.sl.e, m: data.sl.m })}` : '';
+                const content = data.files.map((file) => {
+                    // Tên file có khi đã mã hóa sẵn, có khi chưa.
+                    const path = encodeURI(data.path + file).replace(/%25([\da-f]{2})/gi, '%$1');
+                    return `<img data-src="https://${IMAGE_HOSTS[imageHost]}.hamreus.com${path}${query.replace(/&/g, '&amp;')}">`;
+                }).join('');
+                return { title: chapter.title || data.cname, content };
+            }
+
+            function compareChapters(a, b) {
+                const [first, second] = [a, b].map(({ title }) => parseFloat(title.match(/\d+(?:\.\d+)?/)?.[0]));
+                if (first !== second && first >= 0 && second >= 0) return first - second;
+                return a.url.match(/(\d+)\.html/)[1] - b.url.match(/(\d+)\.html/)[1];
+            }
+
+            return {
+                siteName: SITE_NAME,
+                comic: true,
+                imageThread: 2, // Web khóa IP khi tải dồn dập.
+                url: '://(?:www|tw)\\.manhuagui\\.com/comic/\\d+/?(?:[?#]|$)',
+                chapterUrl: '://(?:www|tw)\\.manhuagui\\.com/comic/\\d+/\\d+\\.html',
+                infoPage: () => getCatalogUrl(),
+                title: '.book-title>h1',
+                writer: '.detail-list [href^="/author/"]',
+                intro: '#intro-all',
+                cover: '.book-cover>.hcover>img',
+                getChapters: async (doc = document) => {
+                    const catalogUrl = getCatalogUrl();
+                    const catalog = location.href.split(/[?#]/)[0] === catalogUrl ? doc : await Rule.helpers.requestDoc(catalogUrl);
+                    // Truyện có cảnh báo tuổi giấu mục lục trong __VIEWSTATE.
+                    const hidden = catalog.querySelector('#__VIEWSTATE')?.value;
+                    const root = catalog.querySelector('.chapter-list') || !hidden ? catalog : Rule.helpers.parseHtml(decompress(hidden));
+                    const chapters = [];
+                    for (const list of root.querySelectorAll('.chapter-list')) {
+                        let heading = list.previousElementSibling;
+                        while (heading && heading.tagName !== 'H4') heading = heading.previousElementSibling;
+                        const volume = heading?.textContent.trim() || '';
+                        const items = [...list.querySelectorAll('a[href*="/comic/"]')].map((link) => ({
+                            title: (link.getAttribute('title') || link.textContent).trim(),
+                            url: new URL(link.getAttribute('href'), catalogUrl).href,
+                            volume,
+                        })).filter((item) => /\/\d+\.html$/.test(item.url));
+                        chapters.push(...items.sort(compareChapters));
+                    }
+                    if (!chapters.length) throw new Error(ndText('{0}: Không tìm thấy mục lục. Truyện có thể đã bị ẩn.', SITE_NAME));
+                    return chapters;
+                },
+                deal: loadChapter,
+                refreshImages: async (chapter) => {
+                    imageHost = (imageHost + 1) % IMAGE_HOSTS.length;
+                    return (await loadChapter(chapter)).content;
+                },
+            };
+        })(),
         // 文学
         { //https://www.uuks.org/
             siteName: 'UUks',
@@ -14415,6 +14529,134 @@ function decryptDES(encrypted, key, iv) {
                 return Array.from(chapters.values());
             },
         },
+        (() => { // https://mangadex.org/ - API: https://api.mangadex.org/docs/
+            const API = 'https://api.mangadex.org';
+            const RATINGS = ['safe', 'suggestive', 'erotica', 'pornographic'];
+            const mangaCache = new Map();
+
+            const getPageId = (type) => location.pathname.match(new RegExp(`^/${type}/([\\da-f-]{36})`))?.[1];
+
+            async function api(path, params = {}) {
+                const query = new URLSearchParams();
+                for (const [name, value] of Object.entries(params)) [].concat(value).forEach((item) => query.append(name, item));
+                const response = await xhr.sync(`${API}${path}?${query}`, null, { method: 'GET', responseType: 'text' });
+                if (response.status === 429) throw new Error(ndText('MangaDex: Gọi quá nhanh, hãy chờ vài phút rồi thử lại.'));
+                if (response.status !== 200) throw new Error(ndText('HTTP {0} khi tải {1}', response.status, API + path));
+                return JSON.parse(response.responseText);
+            }
+
+            async function getPageChapter() {
+                const id = getPageId('chapter');
+                return id ? (await api(`/chapter/${id}`)).data : null;
+            }
+
+            async function getManga() {
+                const id = getPageId('title') || (await getPageChapter()).relationships.find((item) => item.type === 'manga').id;
+                if (!mangaCache.has(id)) {
+                    mangaCache.set(id, (await api(`/manga/${id}`, { 'includes[]': ['author', 'artist', 'cover_art'] })).data);
+                }
+                return mangaCache.get(id);
+            }
+
+            const languageOrder = () => [...new Set([uiLanguage, 'vi', 'en', 'zh', 'zh-hk'])];
+            const pickText = (texts = {}) => languageOrder().map((language) => texts[language]).find(Boolean) || Object.values(texts)[0] || '';
+
+            async function chooseLanguage(languages) {
+                const pageChapter = await getPageChapter();
+                if (pageChapter) return pageChapter.attributes.translatedLanguage;
+                if (languages.length < 2) return languages[0];
+                const names = new Intl.DisplayNames([uiLanguage], { type: 'language' });
+                const order = languageOrder();
+                const rank = (language) => (order.includes(language) ? order.indexOf(language) : order.length);
+                const buttons = new Map([...languages].sort((a, b) => rank(a) - rank(b))
+                    // Mã riêng của MangaDex: es-la là Mỹ Latinh, đuôi -ro là bản phiên âm Latinh.
+                    .map((language) => [names.of(language.replace(/^es-la$/, 'es-419').replace(/-ro$/, '-Latn')), language]));
+                const choice = await showCustomConfirm(ndText('Chọn bản dịch muốn tải:'), [...buttons.keys(), 'Hủy'], { buttonClasses: ['primary'] });
+                const picked = [...buttons].find(([name]) => name.toLowerCase() === choice);
+                if (!picked) throw Object.assign(new Error(ndText('Hủy')), { ndSelectionCancelled: true });
+                return picked[1];
+            }
+
+            async function getFeed(mangaId, language) {
+                const items = [];
+                for (let total = 1; items.length < total;) {
+                    const page = await api(`/manga/${mangaId}/feed`, {
+                        limit: 500,
+                        offset: items.length,
+                        'translatedLanguage[]': language,
+                        'contentRating[]': RATINGS,
+                        'includes[]': 'scanlation_group',
+                        'order[volume]': 'asc',
+                        'order[chapter]': 'asc',
+                    });
+                    items.push(...page.data);
+                    total = page.data.length ? page.total : 0;
+                }
+                return items;
+            }
+
+            async function loadPages(chapter) {
+                const { baseUrl, chapter: { hash, data } } = await api(`/at-home/server/${chapter.url.split('/').pop()}`);
+                return data.map((file) => `<img data-src="${baseUrl}/data/${hash}/${file}">`).join('');
+            }
+
+            return {
+                siteName: 'MangaDex',
+                comic: true,
+                url: '://mangadex\\.org/title/[\\da-f-]{36}',
+                chapterUrl: '://mangadex\\.org/chapter/[\\da-f-]{36}',
+                title: async () => pickText((await getManga()).attributes.title),
+                writer: async () => [...new Set((await getManga()).relationships
+                    .filter((item) => ['author', 'artist'].includes(item.type) && item.attributes)
+                    .map((item) => item.attributes.name))].join(', '),
+                intro: async () => pickText((await getManga()).attributes.description).replace(/[&<>]/g, (char) => `&#${char.charCodeAt(0)};`),
+                cover: async () => {
+                    const manga = await getManga();
+                    const fileName = manga.relationships.find((item) => item.type === 'cover_art')?.attributes?.fileName;
+                    return fileName ? `https://uploads.mangadex.org/covers/${manga.id}/${fileName}` : '';
+                },
+                getChapters: async () => {
+                    const manga = await getManga();
+                    const language = await chooseLanguage((manga.attributes.availableTranslatedLanguages || []).filter(Boolean));
+                    const groupOf = (item) => item.relationships.filter((relation) => relation.type === 'scanlation_group')
+                        .map((relation) => relation.attributes?.name).filter(Boolean).join(', ');
+                    // Chương có externalUrl nằm ở web khác, MangaDex không giữ ảnh.
+                    const items = language ? (await getFeed(manga.id, language)).filter((item) => !item.attributes.externalUrl && item.attributes.pages) : [];
+                    if (!items.length) throw new Error(ndText('MangaDex: Không có chương nào đọc được trên web này.'));
+                    const groupSizes = new Map();
+                    items.forEach((item) => groupSizes.set(groupOf(item), (groupSizes.get(groupOf(item)) || 0) + 1));
+                    // Nhiều nhóm dịch cùng một chương thì lấy nhóm dịch nhiều chương nhất.
+                    const chapters = new Map();
+                    for (const item of items) {
+                        const { volume, chapter } = item.attributes;
+                        const key = chapter === null ? item.id : `${volume}|${chapter}`;
+                        const current = chapters.get(key);
+                        if (!current || groupSizes.get(groupOf(item)) > groupSizes.get(groupOf(current))) chapters.set(key, item);
+                    }
+                    return [...chapters.values()].map((item) => {
+                        const { volume, chapter, title } = item.attributes;
+                        return {
+                            title: [chapter === null ? '' : `Ch. ${chapter}`, title].filter(Boolean).join(' - ') || 'Oneshot',
+                            url: `https://mangadex.org/chapter/${item.id}`,
+                            volume: volume ? `Vol. ${volume}` : '',
+                            translator: groupOf(item),
+                        };
+                    });
+                },
+                deal: async (chapter) => ({ title: chapter.title, content: await loadPages(chapter) }),
+                refreshImages: loadPages, // Link ảnh chỉ dùng được khoảng 15 phút.
+                // MangaDex yêu cầu báo kết quả tải từ các máy chủ do cộng đồng góp.
+                onImage: ({ url, ok, bytes, duration, responseHeaders }) => {
+                    if (/(^|\.)mangadex\.org$/.test(new URL(url).hostname)) return;
+                    GM_xmlhttpRequest({
+                        method: 'POST',
+                        url: 'https://api.mangadex.network/report',
+                        headers: { 'Content-Type': 'application/json' },
+                        data: JSON.stringify({ url, success: ok, bytes, duration, cached: /^x-cache:\s*hit/im.test(responseHeaders) }),
+                    });
+                },
+            };
+        })(),
     ];
     Rule.template = [ // 模板网站
         { // http://www.xbiquge.la/54/54439/
@@ -15007,6 +15249,7 @@ function decryptDES(encrypted, key, iv) {
             '      <label class="nd-field"><span>Thời gian chờ giữa các chương (ms):</span><input type="number" name="delayBetweenChapters" min="0" placeholder="2000"></label>',
             '      <label class="nd-field"><span>Thời gian chờ - timeout:</span><input type="number" name="timeout"></label>',
             '      <label class="nd-field"><span>Luồng tải xuống:</span><input type="number" name="thread"></label>',
+            '      <label class="nd-field"><span>Số ảnh tải cùng lúc:</span><input type="number" name="imageThread" min="1" max="10" placeholder="4"></label>',
             '      <label class="nd-field"><span>Số lần thử lại:</span><input type="number" name="retry"></label>',
             '    </div>',
             '    <div class="nd-main-sentence">',
@@ -15036,6 +15279,7 @@ function decryptDES(encrypted, key, iv) {
             '  </div>',
             '  <div name="buttons">',
             '    <div class="nd-main-downloads">',
+            `      <button type="button" name="download" class="primary" format="cbz" title="Tải xuống - CBZ, mỗi chương một file">${icon('download')}CBZ</button>`,
             `      <button type="button" name="download" class="primary" format="text" title="Tải xuống - TXT">${icon('download')}TXT</button>`,
             `      <button type="button" name="download" class="primary" format="zip" title="Tải xuống - ZIP">${icon('download')}ZIP</button>`,
             `      <button type="button" name="download" class="primary" format="epub" title="Tải xuống - EPUB">${icon('download')}EPUB</button>`,
@@ -15051,6 +15295,10 @@ function decryptDES(encrypted, key, iv) {
             '</footer>',
         ].join('');
         const container = $('<div class="novel-downloader-v3"></div>').html(html);
+        if (Storage.rule.comic) {
+            container.addClass('is-comic');
+            container.find('[name="download"][format="zip"]').attr('title', 'Tải xuống - ZIP, gộp mọi chương');
+        }
         localizeTemplate(container[0]);
         uiRoot.appendChild(container[0]);
         const toggleAdvancedConfig = (expanded) => {
@@ -15384,14 +15632,16 @@ function decryptDES(encrypted, key, iv) {
                 try {
                     const result = await loadChapterPreview(chapter);
                     const chapterTitle = String(result.title || chapter.title || ndText('Chương xem thử')).replace(/\s+/g, ' ').trim();
-                    const chapterContent = await processChapterContentForOutput(
-                        result.content,
-                        result.rule || Storage.rule,
-                        'text'
-                    );
+                    const previewRule = result.rule || Storage.rule;
+                    const imageUrls = previewRule.comic ? getChapterImageUrls(result.content, chapter.url, previewRule) : null;
+                    const chapterContent = imageUrls
+                        ? imageUrls.join('\n')
+                        : await processChapterContentForOutput(result.content, previewRule, 'text');
                     previewTitle.textContent = `${index + 1}. ${chapterTitle}`;
                     previewState.dataset.tone = 'success';
-                    previewState.textContent = ndText('Đã lấy và xử lý nội dung như file xuất.');
+                    previewState.textContent = imageUrls
+                        ? ndText('Chương có {0} ảnh.', imageUrls.length)
+                        : ndText('Đã lấy và xử lý nội dung như file xuất.');
                     previewContent.textContent = chapterContent;
                     previewCopyValue = `${chapterTitle}\n${chapterContent}`;
                     copyChapterButton.disabled = false;
@@ -15614,6 +15864,7 @@ function decryptDES(encrypted, key, iv) {
             });
             Storage.title = document.title;
 
+            chapters.forEach((chapter, index) => { chapter.catalogOrder = index + 1; });
             let selectedForDownload = chapters.slice();
             Storage.rule.vip = { ...Storage.rule, ...Storage.rule.vip || {} };
 
@@ -16080,7 +16331,7 @@ function decryptDES(encrypted, key, iv) {
                 for (let i = 0; i < chapters.length; i++) {
                     const chapter = chapters[i];
 
-                    if (Config.volume) {
+                    if (Config.volume && !(Storage.rule.comic && format !== 'epub')) {
                         // if (i > 0 && chapters[i - 1].volume !== chapter.volume) {
                         //   const title = `【${chapters[i - 1].volume}】-分卷-结束`;
                         //   chapters.splice(i, 0, {
@@ -16109,7 +16360,12 @@ function decryptDES(encrypted, key, iv) {
                     const rule = vipChapters.includes(chapter.url) ? Storage.rule.vip : Storage.rule;
                     let content = chapter.contentRaw || chapter.content;
                     if (!content) continue;
-                    content = await processChapterContentForOutput(content, rule, format);
+                    if (!rule.comic) {
+                        content = await processChapterContentForOutput(content, rule, format);
+                    } else if (!chapter.isVolumeHeading) {
+                        content = getChapterImageUrls(content, chapter.url, rule)
+                            .map((url) => `<img data-src="${ndEscapeHtml(url)}">`).join('');
+                    }
                     chapter.content = content;
 
                     if (!chapter.title) continue;
@@ -16126,15 +16382,31 @@ function decryptDES(encrypted, key, iv) {
                 }
 
                 //hết
-                await downloadTo[format](chapters, { epubVersion, tmTransfer });
+                const exported = await downloadTo[format](chapters, {
+                    epubVersion,
+                    tmTransfer,
+                    isCancelled: () => downloadManagerCancelled,
+                    onImageProgress: (completed, total) => {
+                        updateMainProgress(completed, total);
+                        container.find('[name="progress-text"]').text(ndText('{0} / {1} ảnh', completed, total));
+                        document.title = `[${ndText('{0} / {1} ảnh', completed, total)}]${Storage.title}`;
+                    },
+                });
+                if (downloadManagerCancelled) return;
+                const missingImages = exported?.missingImages || 0;
+                const missingImageSummary = missingImages ? ndText('Thiếu {0} ảnh không tải được', missingImages) : '';
+                if (missingImages) ndShowToast(missingImageSummary, 'warning', 8000);
                 if (force) {
                     await archiveDownloadManagerTask('forced_saved', {
                         forcedSavedAt: new Date().toISOString(),
-                        errorSummary: failedChapters.length ? ndText('{0} chương chưa tải khi buộc lưu', failedChapters.length) : ''
+                        errorSummary: failedChapters.length ? ndText('{0} chương chưa tải khi buộc lưu', failedChapters.length) : missingImageSummary
                     });
                     await persistDownloadResumeData();
                 } else {
-                    await finishDownloadManagerTask(failedChapters.length > 0 ? 'completed_with_errors' : 'completed');
+                    await finishDownloadManagerTask(
+                        failedChapters.length > 0 || missingImages ? 'completed_with_errors' : 'completed',
+                        missingImages ? { errorSummary: missingImageSummary } : {}
+                    );
                 }
                 if (!force) {
                     container.find('[name="buttons"]').find('[name="download"]').attr('disabled', null);
@@ -16330,6 +16602,7 @@ function decryptDES(encrypted, key, iv) {
                         chapter.contentRaw = ''; // Đánh dấu lỗi để có thể thử lại
                         throw new Error(ndText('Nội dung rỗng hoặc quá ngắn')); // Ném lỗi để onChapterFailed xử lý
                     } else {
+                        assertComicChapter(content, chapter.url, rule);
                         chapter.content = content;
                         chapter.contentRaw = content;
                         chapter.document = res.responseText;
@@ -16457,6 +16730,7 @@ function decryptDES(encrypted, key, iv) {
                         try {
                             const rule = vipChapters.includes(chapter.url) ? Storage.rule.vip : Storage.rule;
                             const result = await rule.deal(chapter);
+                            assertComicChapter(typeof result === 'string' ? result : result?.content, chapter.url, rule);
                             if (typeof result === "string") {
                                 if (result.trim().length < 1) throw new Error(ndText('Nội dung rỗng hoặc quá ngắn'));
                                 chapter.document = result;
@@ -16750,6 +17024,8 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 [name="progress-text"]{font-weight:700;font-variant-numeric:tabular-nums;}',
             '.novel-downloader-v3 [name="buttons"]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;}',
             '.novel-downloader-v3 .nd-main-downloads{flex:1 1 300px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}',
+            '.novel-downloader-v3.is-comic .nd-main-downloads{grid-template-columns:repeat(3,minmax(0,1fr));}',
+            '.novel-downloader-v3:not(.is-comic) .nd-main-downloads [format="cbz"],.novel-downloader-v3.is-comic .nd-main-downloads :is([format="text"],[format="tm"]){display:none;}',
             '.novel-downloader-v3 .nd-main-downloads button{min-height:38px;padding:5px 6px;}',
             '.novel-downloader-v3 .nd-main-tools{display:flex;align-items:center;gap:4px;margin-left:auto;}',
             '.novel-downloader-v3 [name="force-save"]:disabled{display:none;}',
@@ -17183,6 +17459,243 @@ function decryptDES(encrypted, key, iv) {
         return stripInvalidXmlChars(new XMLSerializer().serializeToString(holder));
     }
 
+    // ============================================================================
+    // Images & Comic Export
+    // ============================================================================
+
+    // Đọc bằng DOMParser để trình duyệt không tự tải ảnh khi mới chỉ cần link.
+    function getChapterImageUrls(content, baseUrl, rule = Storage.rule) {
+        const doc = new window.DOMParser().parseFromString(String(content || ''), 'text/html');
+        if (typeof rule?.elementRemove === 'string') $(rule.elementRemove, doc.body).remove();
+        return [...doc.querySelectorAll('img')].map((node) => getImageUrl(node, baseUrl)).filter(Boolean);
+    }
+
+    function getImageUrl(node, baseUrl) {
+        const source = ['data-original', 'data-src', 'src'].map((name) => (node.getAttribute(name) || '').trim()).find(Boolean);
+        try {
+            return source ? new URL(source, baseUrl || window.location.href).href : '';
+        } catch (error) {
+            console.warn(ndText('[ND] Bỏ qua URL ảnh không hợp lệ: {0}', source));
+            return '';
+        }
+    }
+
+    function assertComicChapter(content, url, rule) {
+        if (rule.comic && content && !getChapterImageUrls(content, url, rule).length) throw new Error(ndText('Chương không có ảnh'));
+    }
+
+    function requestImage({ url, referer }) {
+        const inline = url.match(/^data:[^,]*;base64,(.*)$/s);
+        if (inline) return Promise.resolve({ bytes: ndBase64ToUint8Array(inline[1]), responseHeaders: '' });
+        const fail = (message, status) => Object.assign(new Error(message), { status });
+        return new Promise((resolve, reject) => {
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url,
+                headers: referer ? { Referer: referer } : undefined,
+                responseType: 'arraybuffer',
+                timeout: Config.timeout,
+                onload: (res) => (res.status >= 200 && res.status < 300 && res.response
+                    ? resolve({ bytes: new Uint8Array(res.response), responseHeaders: res.responseHeaders || '' })
+                    : reject(fail(ndText('HTTP {0} khi tải {1}', res.status, url), res.status))),
+                onerror: () => reject(fail(ndText('Không tải được {0}', url))),
+                ontimeout: () => reject(fail(ndText('Timeout khi tải {0}', url))),
+            });
+        });
+    }
+
+    async function downloadImage(image) {
+        const { url } = image;
+        const startedAt = Date.now();
+        let bytes = 0;
+        let ok = false;
+        let responseHeaders = '';
+        try {
+            const response = await requestImage(image);
+            ({ responseHeaders } = response);
+            bytes = response.bytes.length;
+            const type = detectImageMime(response.bytes);
+            if (!type) throw new Error(ndText('Link không trả về ảnh: {0}', url));
+            image.blob = new window.Blob([response.bytes], { type });
+            ok = true;
+        } finally {
+            try {
+                Storage.rule.onImage?.({ url, ok, bytes, duration: Date.now() - startedAt, responseHeaders });
+            } catch (error) {
+                console.warn(error);
+            }
+        }
+    }
+
+    // Ảnh tải xong có blob. Ảnh lỗi giữ nguyên để người gọi thử lại hoặc báo thiếu.
+    async function downloadImages(images, { onImage = () => {}, isCancelled = () => false } = {}) {
+        const queue = [...new Set(images)].filter((image) => !image.blob);
+        const limit = Math.min(Config.imageThread || 4, Storage.rule.imageThread || Infinity, 10);
+        const retries = Math.max(0, Config.retry || 0);
+        const worker = async () => {
+            while (queue.length && !isCancelled()) {
+                const image = queue.shift();
+                for (let attempt = 0; attempt <= retries && !image.blob; attempt++) {
+                    if (attempt) await waitInMs(1000 * 2 ** (attempt - 1));
+                    await xhr.waitWhilePaused();
+                    if (isCancelled()) return;
+                    try {
+                        await downloadImage(image);
+                        onImage();
+                    } catch (error) {
+                        console.warn(ndText('[ND] Lỗi tải ảnh (lần {0}):', attempt + 1), error.message);
+                        // Các mã 4xx này không tự hết khi gọi lại cùng một link.
+                        if (error.status >= 400 && error.status < 500 && ![408, 425, 429].includes(error.status)) break;
+                    }
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: Math.max(1, limit) }, worker));
+    }
+
+    const getMissingImages = (groups) => [...new Set(groups.flatMap((group) => group.images))].filter((image) => !image.blob);
+
+    // Mỗi group là một chương: { chapter, images: [{ url, referer }] }. onGroup nhận chương đã đủ ảnh,
+    // hoặc chương thiếu ảnh khi người dùng chọn lưu luôn. Trả về số ảnh thiếu.
+    async function downloadImageGroups(groups, { ask = false, onGroup = async () => {}, onImageProgress = () => {}, isCancelled = () => false } = {}) {
+        const total = new Set(groups.flatMap((group) => group.images)).size;
+        let completed = 0;
+        const options = { isCancelled, onImage: () => onImageProgress(++completed, total) };
+        if (total) onImageProgress(0, total);
+        let pending = groups;
+        while (pending.length) {
+            const unfinished = [];
+            let failedInRow = 0;
+            for (const group of pending) {
+                // Hai chương liền không tải được ảnh nào thì web đang chặn hoặc mất mạng, chạy tiếp chỉ tốn thời gian.
+                if (ask && failedInRow >= 2) {
+                    unfinished.push(group);
+                    continue;
+                }
+                await downloadImages(group.images, options);
+                if (getMissingImages([group]).length && typeof Storage.rule.refreshImages === 'function' && !isCancelled()) {
+                    try {
+                        const urls = getChapterImageUrls(await Storage.rule.refreshImages(group.chapter), group.chapter.url);
+                        if (urls.length !== group.images.length) throw new Error(ndText('Số ảnh của chương đã thay đổi'));
+                        group.images.forEach((image, index) => { if (!image.blob) image.url = urls[index]; });
+                        await downloadImages(group.images, options);
+                    } catch (error) {
+                        console.warn(ndText('[ND] Không lấy lại được link ảnh:'), group.chapter.title, error);
+                    }
+                }
+                if (isCancelled()) return 0;
+                const missing = getMissingImages([group]).length;
+                if (missing) {
+                    failedInRow = missing === group.images.length ? failedInRow + 1 : 0;
+                    unfinished.push(group);
+                } else {
+                    failedInRow = 0;
+                    await onGroup(group);
+                }
+            }
+            pending = unfinished;
+            if (!pending.length || !ask) break;
+            const names = pending.slice(0, 5).map((group) => `• ${group.chapter.title || group.chapter.url}`);
+            if (pending.length > names.length) names.push('…');
+            const choice = await showCustomConfirm(
+                `${ndText('Còn {0} ảnh ở {1} chương chưa tải được:', getMissingImages(pending).length, pending.length)}\n${names.join('\n')}`,
+                ['Thử lại ảnh lỗi', 'Lưu bản thiếu ảnh'],
+                { buttonClasses: ['primary', ''] }
+            );
+            if (isCancelled()) return 0;
+            if (choice !== 'thử lại ảnh lỗi') break; // i18n-ignore
+        }
+        for (const group of pending) await onGroup(group);
+        return getMissingImages(groups).length;
+    }
+
+    const cleanFileName = (name) => String(name || '').replace(/[\\/:*?"<>|\s\x00-\x1f]+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '');
+
+    function getComicInfoXml({ chapter, images }) {
+        const { book } = Storage;
+        const fields = {
+            Title: chapter.title,
+            Series: book.title,
+            Number: String(chapter.title || '').match(/(\d+(?:\.\d+)?)\s*[话話回章]|(?:chapter|chap|ch\.?|chương)\s*(\d+(?:\.\d+)?)/i)?.slice(1).find(Boolean), // i18n-ignore
+            Summary: book.intro,
+            Writer: book.writer,
+            Translator: chapter.translator,
+            Web: chapter.url,
+            PageCount: images.length,
+        };
+        const body = Object.entries(fields).filter(([, value]) => value)
+            .map(([name, value]) => `<${name}>${escapeDownloadXml(value)}</${name}>`).join('');
+        return `<?xml version="1.0" encoding="UTF-8"?>\n<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${body}</ComicInfo>`;
+    }
+
+    // perChapter: mỗi chương một file CBZ, lưu ngay khi đủ ảnh để không giữ cả bộ trong bộ nhớ.
+    // Ngược lại gộp cả bộ vào một ZIP, mỗi chương một thư mục.
+    async function exportComic(chapters, options, perChapter) {
+        const bookTitle = cleanFileName(Storage.book.title || chapters[0]?.title) || 'comic';
+        const groups = chapters.map((chapter, index) => ({
+            chapter,
+            number: !Config.sort && chapter.catalogOrder || index + 1,
+            images: chapter.isVolumeHeading ? [] : getChapterImageUrls(chapter.content, chapter.url).map((url) => ({ url, referer: chapter.url })),
+        })).filter((group) => group.images.length);
+        const numberWidth = Math.max(3, ...groups.map((group) => String(group.number).length));
+        const usedNames = new Set();
+        const getName = ({ chapter, number }) => {
+            const base = cleanFileName([String(number).padStart(numberWidth, '0'), chapter.volume, chapter.title].filter(Boolean).join(' '));
+            let name = base;
+            for (let copy = 2; usedNames.has(name); copy++) name = `${base} (${copy})`;
+            usedNames.add(name);
+            return name;
+        };
+        const addPages = (zip, group, folder = '') => {
+            const width = Math.max(3, String(group.images.length).length);
+            const missing = [];
+            group.images.forEach((image, index) => {
+                const page = String(index + 1).padStart(width, '0');
+                if (image.blob) zip.file(`${folder}${page}.${getEpubImageMeta(image.blob).extension}`, image.blob);
+                else missing.push(`${page}: ${image.url}`);
+            });
+            if (missing.length) zip.file(`${folder}thieu-anh.txt`, missing.join('\n'));
+            zip.file(`${folder}ComicInfo.xml`, getComicInfoXml(group));
+        };
+        // Ảnh đã nén sẵn, nén thêm chỉ tốn CPU.
+        const pack = (zip, mimeType) => zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType });
+        const book = perChapter ? null : new JSZip();
+        let overwriteChoice;
+
+        const missingImages = await downloadImageGroups(groups, {
+            ...options,
+            ask: true,
+            onGroup: async (group) => {
+                if (!group.images.some((image) => image.blob)) return;
+                const name = getName(group);
+                if (book) {
+                    addPages(book, group, `${name}/`);
+                    return;
+                }
+                const zip = new JSZip();
+                addPages(zip, group);
+                await download(await pack(zip, 'application/vnd.comicbook+zip'), `${bookTitle} - ${name}.cbz`, true, {
+                    quiet: true,
+                    confirmOverwrite: async (ask) => (overwriteChoice = overwriteChoice || await ask()),
+                });
+                // Giữ dấu đã tải, bỏ dữ liệu ảnh.
+                for (const image of group.images) if (image.blob) image.blob = true;
+                if (!Storage.downloadDirHandle) await waitInMs(400); // Trình duyệt bỏ bớt file khi nhận quá nhiều lượt lưu cùng lúc.
+            },
+        });
+        if (options.isCancelled?.()) return { missingImages: 0 };
+        if (book && groups.some((group) => group.images.some((image) => image.blob))) {
+            try {
+                const cover = Storage.book.cover || Storage.book.coverBlob ? await loadBookCover() : null;
+                if (cover) book.file(`cover.${getEpubImageMeta(cover).extension}`, cover);
+            } catch (error) {
+                console.warn(ndText('[ND] Không tải được ảnh bìa:'), error);
+            }
+            await download(await pack(book, 'application/zip'), `${bookTitle}__${cleanFileName(Storage.book.writer) || 'novelDownloader'}.zip`);
+        }
+        return { missingImages };
+    }
+
     // Đưa truyện sang Thư viện TM Translate qua CustomEvent trên document.
     // Trang web nghe được event này nên chỉ gửi nội dung truyện, không gửi cấu hình hay API của ND.
     const tmTranslateLink = {
@@ -17341,49 +17854,38 @@ function decryptDES(encrypted, key, iv) {
             const coverMeta = getEpubImageMeta(cover);
             const coverName = `cover.${coverMeta.extension}`;
 
-            const imageAssets = [];
-            const preparedContents = [];
-            for (const chapter of chapters) {
+            const assetByUrl = new Map();
+            const chapterDoms = chapters.map((chapter) => {
                 const contentDom = $('<div>').html(chapter.content || '');
-                for (const imageNode of contentDom.find('img').toArray()) {
-                    const rawUrl = $(imageNode).attr('src') || $(imageNode).attr('data-src') || '';
-                    if (!rawUrl) continue;
-                    let absoluteUrl;
-                    try {
-                        absoluteUrl = new URL(rawUrl, chapter.url || sourceUrl).href;
-                    } catch (error) {
-                        console.warn(ndText('[ND EPUB] Bỏ qua URL ảnh không hợp lệ: {0}', rawUrl));
-                        $(imageNode).remove();
-                        continue;
-                    }
-                    let asset = imageAssets.find((item) => item.url === absoluteUrl);
-                    if (!asset) {
-                        try {
-                            const response = await xhr.sync(absoluteUrl, null, {
-                                responseType: 'arraybuffer',
-                                timeout: Config.timeout * 10,
-                            });
-                            const typeMatch = String(response.responseHeaders || '').match(/content-type:\s*([^;\r\n]+)/i);
-                            const blob = new window.Blob([response.response], { type: typeMatch ? typeMatch[1] : 'image/jpeg' });
-                            const meta = getEpubImageMeta(blob);
-                            const number = String(imageAssets.length + 1).padStart(4, '0');
-                            asset = { id: `image-${number}`, name: `image-${number}.${meta.extension}`, url: absoluteUrl, blob, mime: meta.mime };
-                            imageAssets.push(asset);
-                        } catch (error) {
-                            console.warn(ndText('[ND EPUB] Bỏ qua ảnh không tải được: {0}', absoluteUrl), error);
-                        }
-                    }
-                    if (asset) {
-                        $(imageNode)
+                const nodes = contentDom.find('img').toArray().map((node) => {
+                    const url = getImageUrl(node, chapter.url || sourceUrl);
+                    if (!url) return { node };
+                    if (!assetByUrl.has(url)) assetByUrl.set(url, { url, referer: Storage.rule.comic ? chapter.url : '' });
+                    return { node, asset: assetByUrl.get(url) };
+                });
+                return { chapter, contentDom, nodes, images: nodes.map((item) => item.asset).filter(Boolean) };
+            });
+            const missingImages = await downloadImageGroups(chapterDoms, { ...options, ask: Boolean(Storage.rule.comic) });
+            if (options.isCancelled?.()) return { missingImages: 0 };
+            const imageAssets = [...assetByUrl.values()].filter((asset) => asset.blob);
+            imageAssets.forEach((asset, index) => {
+                const meta = getEpubImageMeta(asset.blob);
+                const number = String(index + 1).padStart(4, '0');
+                Object.assign(asset, { id: `image-${number}`, name: `image-${number}.${meta.extension}`, mime: meta.mime });
+            });
+            const preparedContents = chapterDoms.map(({ contentDom, nodes }) => {
+                for (const { node, asset } of nodes) {
+                    if (asset?.blob) {
+                        $(node)
                             .attr('src', `../Images/${asset.name}`)
-                            .attr('alt', $(imageNode).attr('alt') || '')
+                            .attr('alt', $(node).attr('alt') || '')
                             .removeAttr('srcset data-src data-original loading');
                     } else {
-                        $(imageNode).remove();
+                        $(node).remove();
                     }
                 }
-                preparedContents.push(contentDom.html() || '');
-            }
+                return contentDom.html() || '';
+            });
 
             const files = {
                 'META-INF/container.xml': '<?xml version="1.0" encoding="UTF-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
@@ -17474,15 +17976,18 @@ function decryptDES(encrypted, key, iv) {
 
             const zip = new JSZip();
             zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
-            Object.entries(files).forEach(([name, content]) => zip.file(name, content));
+            Object.entries(files).forEach(([name, content]) => zip.file(name, content, /^OEBPS\/Images\//.test(name) ? { compression: 'STORE' } : {}));
             const file = await zip.generateAsync({
                 type: 'blob',
                 compression: 'DEFLATE',
                 compressionOptions: { level: 9 },
             });
             download(file, `${title}__${writer}.epub`);
+            return { missingImages };
         },
-        zip: async (chapters) => {
+        cbz: (chapters, options = {}) => exportComic(chapters, options, true),
+        zip: async (chapters, options = {}) => {
+            if (Storage.rule.comic) return exportComic(chapters, options, false);
             const { length } = String(chapters.length);
             const title = Storage.book.title || Storage.book.chapters[0].title;
             const writer = Storage.book.writer || 'novelDownloader';
@@ -17771,7 +18276,7 @@ function decryptDES(encrypted, key, iv) {
         });
     }
 
-    async function download(content, name, force) {
+    async function download(content, name, force, { quiet = false, confirmOverwrite = (ask) => ask() } = {}) {
         const lastDownload = Storage.lastDownload || {};
         const time = new Date().getTime();
         if (!force && time - lastDownload.time <= 5 * 1000 &&
@@ -17790,11 +18295,11 @@ function decryptDES(encrypted, key, iv) {
             content,
             name,
             dirHandle: Storage.downloadDirHandle,
-            confirmOverwrite: (fileName) => showCustomConfirm(
+            confirmOverwrite: (fileName) => confirmOverwrite(() => showCustomConfirm(
                 ndText('Tệp "{0}" đã tồn tại. Bạn muốn làm gì?', fileName),
                 ['Ghi đè', 'Đổi tên', 'Hủy']
-            ),
-            toast: ndShowToast,
+            )),
+            toast: quiet ? (text, type, duration) => (type === 'error' ? ndShowToast(text, type, duration) : undefined) : ndShowToast,
             translate: ndText,
             saveAsFallback: saveAs
         });

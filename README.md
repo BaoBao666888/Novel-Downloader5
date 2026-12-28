@@ -10,6 +10,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
 
 *   **Hỗ trợ nhiều trang web:** Tải truyện từ các trang phổ biến như Fanqie, JJWXC, Qidian, 69shuba, PO18, và nhiều trang khác.
 *   **Định dạng đa dạng:** Lưu truyện dưới dạng file `.txt`, `.epub` (EPUB 2 hoặc EPUB 3, có ảnh bìa và ảnh chương), hoặc `.zip` (mỗi chương một file text).
+*   **Tải truyện tranh:** Trên web truyện tranh, tải ảnh gốc thành `.cbz` (mỗi chương một file), `.zip` (gộp mọi chương) hoặc `.epub`. Ảnh tải song song, tự thử lại khi lỗi.
 *   **Tùy chỉnh linh hoạt:** Cho phép cấu hình số luồng tải, thời gian chờ, định dạng tiêu đề, xử lý văn bản, v.v.
 *   **Hỗ trợ tải ảnh:** Có thể tải ảnh bìa và ảnh trong nội dung truyện khi xuất ra file EPUB.
 *   **Giao diện người dùng:** Cung cấp bảng điều khiển để dễ dàng cấu hình và bắt đầu quá trình tải.
@@ -28,7 +29,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   Greasemonkey (Chủ yếu cho Firefox phiên bản cũ hơn)
     *   [ScriptCat](https://scriptcat.org/) (Đã dùng thử, khá mượt nhưng chưa hỗ trợ :>)
 2.  **Cài đặt script:** Nhấn vào link sau và làm theo hướng dẫn của trình quản lý userscript:
-    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.32)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
+    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.38)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
 
 ## Hướng dẫn sử dụng
 
@@ -46,6 +47,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   Bỏ chọn **Kèm văn án trong TXT và ZIP** để bỏ phần giới thiệu khỏi TXT và file thông tin trong ZIP. Văn án trong EPUB và ô tóm tắt vẫn được giữ. Script ghi nhớ cả hai lựa chọn.
 5.  **Chọn chương:** Bấm `Chọn chương` để mở danh sách chương trong popup. Nhập phạm vi như `1-25, 35, 50`. Dòng trạng thái sẽ báo số chương hợp lệ, còn thẻ chương thường/VIP được phân màu riêng. Bấm một thẻ rồi chọn `Lấy thử chap`, hoặc nhấp đúp thẻ để xem ngay title và nội dung. Nội dung xem thử được làm sạch giống file xuất. Nút `Copy chương` sao chép theo dạng `title\ncontent`.
 6.  **Bắt đầu tải:** Nhấn `TXT`, `ZIP` hoặc `EPUB` ở cuối bảng. Khi tải EPUB, chọn EPUB 2 để tương thích máy đọc cũ hoặc EPUB 3 cho metadata/nav hiện đại. Cả ba định dạng dùng tên file theo dạng `tên truyện__tác giả`. Nút `TM` tải rồi đưa truyện thẳng vào Thư viện của **TM Translate** (v3.5.5.21 trở lên, bật trên cùng trang). Gửi lại bộ đã có thì chỉ tải chương mới.
+    *   Trên web truyện tranh, hàng nút là `CBZ`, `ZIP` và `EPUB`. `CBZ` lưu mỗi chương một file ngay khi đủ ảnh, hợp với bộ dài; nên chọn thư mục lưu trước để trình duyệt không hỏi từng file. `ZIP` giữ mọi ảnh trong bộ nhớ đến khi tải xong, nên chỉ hợp với số chương vừa phải. Ảnh nào vẫn lỗi thì script hỏi thử lại hay lưu bản thiếu ảnh. Bản thiếu có file `thieu-anh.txt` ghi số trang và link.
 7.  **Theo dõi:** Theo dõi thanh tiến trình trên bảng điều khiển hoặc mở `Quản lý tải xuống` để xem queue/lịch sử. Bảng này có nút copy summary/lỗi, xóa lịch sử, xóa task treo và nạp lại task đã lưu khi tab bị đóng giữa chừng. Sau khi nạp, chọn lại phạm vi rồi bấm định dạng tải. Script không tự chạy phạm vi cũ.
 8.  **Lưu file:** Có thể dùng nút `Chọn thư mục lưu` để ghi trực tiếp bằng File System Access API. Nếu trình duyệt không hỗ trợ hoặc không cấp quyền, script tự fallback về hộp lưu mặc định của trình duyệt.
 
@@ -163,6 +165,7 @@ Script hỗ trợ một danh sách lớn các trang web. Trong UI tải chính h
 *   晚安小说网 (azxxs.com)
 *   洋柿子书城 (talebed.com)
 *   乐文小说 (ilwxs.com)
+*   Truyện tranh: MangaDex (mangadex.org), 漫画柜 (manhuagui.com), 漫画堆 (manhuabei.com)
 *   Và nhiều trang khác...
 
 *(Bạn có thể tự thêm hoặc sửa rule trong `src/rules`, sau đó chạy build để sinh lại userscript chính).*

@@ -895,6 +895,22 @@
     "Cài đặt nâng cao": {
       "en": "Advanced settings",
       "zh": "高级设置"
+    },
+    "Tải xuống - CBZ, mỗi chương một file": {
+      "en": "Download CBZ, one file per chapter",
+      "zh": "下载 CBZ，每章一个文件"
+    },
+    "Tải xuống - ZIP, gộp mọi chương": {
+      "en": "Download ZIP, all chapters in one file",
+      "zh": "下载 ZIP，所有章节合为一个文件"
+    },
+    "Số ảnh tải cùng lúc:": {
+      "en": "Images at a time:",
+      "zh": "同时下载图片数："
+    },
+    "Chương có {0} ảnh.": {
+      "en": "The chapter has {0} images.",
+      "zh": "本章有 {0} 张图片。"
     }
   },
   "Yêu cầu rule": {
@@ -1945,6 +1961,54 @@
     "Bìa": {
       "en": "Cover",
       "zh": "封面"
+    },
+    "{0} / {1} ảnh": {
+      "en": "{0} / {1} images",
+      "zh": "{0} / {1} 张图片"
+    },
+    "Thiếu {0} ảnh không tải được": {
+      "en": "{0} images could not be downloaded",
+      "zh": "有 {0} 张图片未能下载"
+    },
+    "Chương không có ảnh": {
+      "en": "The chapter has no images",
+      "zh": "章节没有图片"
+    },
+    "[ND] Bỏ qua URL ảnh không hợp lệ: {0}": {
+      "en": "[ND] Skipped an invalid image URL: {0}",
+      "zh": "[ND] 已跳过无效的图片链接：{0}"
+    },
+    "Link không trả về ảnh: {0}": {
+      "en": "The link did not return an image: {0}",
+      "zh": "链接未返回图片：{0}"
+    },
+    "[ND] Lỗi tải ảnh (lần {0}):": {
+      "en": "[ND] Image download failed (attempt {0}):",
+      "zh": "[ND] 图片下载失败（第 {0} 次）："
+    },
+    "Số ảnh của chương đã thay đổi": {
+      "en": "The number of images in the chapter changed",
+      "zh": "章节图片数量已变化"
+    },
+    "[ND] Không lấy lại được link ảnh:": {
+      "en": "[ND] Could not get new image links:",
+      "zh": "[ND] 无法重新获取图片链接："
+    },
+    "Còn {0} ảnh ở {1} chương chưa tải được:": {
+      "en": "{0} images in {1} chapters are not downloaded yet:",
+      "zh": "还有 {1} 章共 {0} 张图片未下载："
+    },
+    "Thử lại ảnh lỗi": {
+      "en": "Retry failed images",
+      "zh": "重试失败的图片"
+    },
+    "Lưu bản thiếu ảnh": {
+      "en": "Save with missing images",
+      "zh": "缺图保存"
+    },
+    "[ND] Không tải được ảnh bìa:": {
+      "en": "[ND] Could not download the cover:",
+      "zh": "[ND] 封面下载失败："
     }
   },
   "Lỗi và log chung": {
@@ -2479,14 +2543,6 @@
     "[ND EPUB] Không tải được bìa gốc, dùng bìa tạo tự động:": {
       "en": "[ND EPUB] Could not load the original cover, using a generated one:",
       "zh": "[ND EPUB] 无法加载原封面，使用自动生成的封面："
-    },
-    "[ND EPUB] Bỏ qua URL ảnh không hợp lệ: {0}": {
-      "en": "[ND EPUB] Skipped an invalid image URL: {0}",
-      "zh": "[ND EPUB] 已跳过无效的图片网址：{0}"
-    },
-    "[ND EPUB] Bỏ qua ảnh không tải được: {0}": {
-      "en": "[ND EPUB] Skipped an image that could not be loaded: {0}",
-      "zh": "[ND EPUB] 已跳过无法加载的图片：{0}"
     },
     "Không tìm thấy nội dung chương với bộ chọn: {0}": {
       "en": "Chapter content not found with selector: {0}",
@@ -3645,6 +3701,30 @@
     "ilwxs.com: Không tìm thấy chương ở trang mục lục {0}": {
       "en": "ilwxs.com: No chapters found on catalog page {0}",
       "zh": "ilwxs.com：目录页 {0} 未找到章节"
+    },
+    "{0}: Trang chương không có danh sách ảnh": {
+      "en": "{0}: The chapter page has no image list",
+      "zh": "{0}：章节页没有图片列表"
+    },
+    "{0}: Dữ liệu trang bị lỗi": {
+      "en": "{0}: The page data is broken",
+      "zh": "{0}：页面数据损坏"
+    },
+    "{0}: Không tìm thấy mục lục. Truyện có thể đã bị ẩn.": {
+      "en": "{0}: Catalog not found. The comic may be hidden.",
+      "zh": "{0}：未找到目录，漫画可能已被屏蔽。"
+    },
+    "MangaDex: Gọi quá nhanh, hãy chờ vài phút rồi thử lại.": {
+      "en": "MangaDex: Too many requests. Wait a few minutes and try again.",
+      "zh": "MangaDex：请求过快，请等几分钟后重试。"
+    },
+    "Chọn bản dịch muốn tải:": {
+      "en": "Choose a translation to download:",
+      "zh": "选择要下载的译本："
+    },
+    "MangaDex: Không có chương nào đọc được trên web này.": {
+      "en": "MangaDex: No chapters can be read on this site.",
+      "zh": "MangaDex：本站没有可阅读的章节。"
     }
   }
 }

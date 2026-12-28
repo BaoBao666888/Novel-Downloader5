@@ -6,14 +6,15 @@ const { test } = require('node:test');
 
 const core = fs.readFileSync(path.resolve(__dirname, '../../src/novelDownloaderVietSub.core.user.js'), 'utf8');
 const start = core.indexOf('epub: async (chapters, options');
-const end = core.indexOf('zip: async (chapters)', start);
+const end = core.indexOf('cbz: (chapters', start);
 
 // Run the production exporter, capturing the archive entries before compression.
 async function exportBook(epubVersion, chapters, intro) {
     const files = new Map();
     const { epub } = vm.runInNewContext('({' + core.slice(start, end) + '})', {
         ndText: text => text,
-        Storage: { book: { intro, coverBlob: 'cover' } },
+        Storage: { rule: {}, book: { intro, coverBlob: 'cover' } },
+        downloadImageGroups: async () => 0,
         Config: {}, window: { location: { href: 'https://example.org/book' } },
         $: () => ({
             attr: () => 'vi',

@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.37
+// @version     3.5.448.38
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -1946,6 +1946,7 @@ function decryptDES(encrypted, key, iv) {
     }
     const Config = {
         thread: 1,
+        imageThread: 4,
         retry: 3,
         timeout: 60000,
         reference: true,
@@ -2988,6 +2989,13 @@ function decryptDES(encrypted, key, iv) {
 
         // ?thread:下载线程数 通常来说不用设置
 
+        // ?comic: true với web truyện tranh. Chương chỉ lấy các thẻ <img> (data-original, data-src hoặc src) trong content.
+        //   Bảng tải hiện nút CBZ, ZIP ảnh và EPUB thay cho TXT.
+        // ?imageThread: số ảnh tải cùng lúc tối đa, dùng khi web dễ chặn
+        // ?refreshImages: async (chapter)=>content mới, gọi khi còn ảnh lỗi (link hết hạn hoặc cần đổi máy chủ).
+        //   Phải trả về đủ số ảnh, đúng thứ tự cũ
+        // ?onImage: ({url,ok,bytes,duration,responseHeaders})=>null, gọi sau mỗi lần tải ảnh
+
         // ?vip:{} 对于vip页面
         //  可用key: chapterTitle,iframe,deal,content,contentCheck,elementRemove,contentReplace,chapterPrev,chapterNext
     };
@@ -3618,6 +3626,7 @@ function decryptDES(encrypted, key, iv) {
             '      <label class="nd-field"><span>Thời gian chờ giữa các chương (ms):</span><input type="number" name="delayBetweenChapters" min="0" placeholder="2000"></label>',
             '      <label class="nd-field"><span>Thời gian chờ - timeout:</span><input type="number" name="timeout"></label>',
             '      <label class="nd-field"><span>Luồng tải xuống:</span><input type="number" name="thread"></label>',
+            '      <label class="nd-field"><span>Số ảnh tải cùng lúc:</span><input type="number" name="imageThread" min="1" max="10" placeholder="4"></label>',
             '      <label class="nd-field"><span>Số lần thử lại:</span><input type="number" name="retry"></label>',
             '    </div>',
             '    <div class="nd-main-sentence">',
@@ -3647,6 +3656,7 @@ function decryptDES(encrypted, key, iv) {
             '  </div>',
             '  <div name="buttons">',
             '    <div class="nd-main-downloads">',
+            `      <button type="button" name="download" class="primary" format="cbz" title="Tải xuống - CBZ, mỗi chương một file">${icon('download')}CBZ</button>`,
             `      <button type="button" name="download" class="primary" format="text" title="Tải xuống - TXT">${icon('download')}TXT</button>`,
             `      <button type="button" name="download" class="primary" format="zip" title="Tải xuống - ZIP">${icon('download')}ZIP</button>`,
             `      <button type="button" name="download" class="primary" format="epub" title="Tải xuống - EPUB">${icon('download')}EPUB</button>`,
@@ -3662,6 +3672,10 @@ function decryptDES(encrypted, key, iv) {
             '</footer>',
         ].join('');
         const container = $('<div class="novel-downloader-v3"></div>').html(html);
+        if (Storage.rule.comic) {
+            container.addClass('is-comic');
+            container.find('[name="download"][format="zip"]').attr('title', 'Tải xuống - ZIP, gộp mọi chương');
+        }
         localizeTemplate(container[0]);
         uiRoot.appendChild(container[0]);
         const toggleAdvancedConfig = (expanded) => {
@@ -3995,14 +4009,16 @@ function decryptDES(encrypted, key, iv) {
                 try {
                     const result = await loadChapterPreview(chapter);
                     const chapterTitle = String(result.title || chapter.title || ndText('Chương xem thử')).replace(/\s+/g, ' ').trim();
-                    const chapterContent = await processChapterContentForOutput(
-                        result.content,
-                        result.rule || Storage.rule,
-                        'text'
-                    );
+                    const previewRule = result.rule || Storage.rule;
+                    const imageUrls = previewRule.comic ? getChapterImageUrls(result.content, chapter.url, previewRule) : null;
+                    const chapterContent = imageUrls
+                        ? imageUrls.join('\n')
+                        : await processChapterContentForOutput(result.content, previewRule, 'text');
                     previewTitle.textContent = `${index + 1}. ${chapterTitle}`;
                     previewState.dataset.tone = 'success';
-                    previewState.textContent = ndText('Đã lấy và xử lý nội dung như file xuất.');
+                    previewState.textContent = imageUrls
+                        ? ndText('Chương có {0} ảnh.', imageUrls.length)
+                        : ndText('Đã lấy và xử lý nội dung như file xuất.');
                     previewContent.textContent = chapterContent;
                     previewCopyValue = `${chapterTitle}\n${chapterContent}`;
                     copyChapterButton.disabled = false;
@@ -4225,6 +4241,7 @@ function decryptDES(encrypted, key, iv) {
             });
             Storage.title = document.title;
 
+            chapters.forEach((chapter, index) => { chapter.catalogOrder = index + 1; });
             let selectedForDownload = chapters.slice();
             Storage.rule.vip = { ...Storage.rule, ...Storage.rule.vip || {} };
 
@@ -4691,7 +4708,7 @@ function decryptDES(encrypted, key, iv) {
                 for (let i = 0; i < chapters.length; i++) {
                     const chapter = chapters[i];
 
-                    if (Config.volume) {
+                    if (Config.volume && !(Storage.rule.comic && format !== 'epub')) {
                         // if (i > 0 && chapters[i - 1].volume !== chapter.volume) {
                         //   const title = `【${chapters[i - 1].volume}】-分卷-结束`;
                         //   chapters.splice(i, 0, {
@@ -4720,7 +4737,12 @@ function decryptDES(encrypted, key, iv) {
                     const rule = vipChapters.includes(chapter.url) ? Storage.rule.vip : Storage.rule;
                     let content = chapter.contentRaw || chapter.content;
                     if (!content) continue;
-                    content = await processChapterContentForOutput(content, rule, format);
+                    if (!rule.comic) {
+                        content = await processChapterContentForOutput(content, rule, format);
+                    } else if (!chapter.isVolumeHeading) {
+                        content = getChapterImageUrls(content, chapter.url, rule)
+                            .map((url) => `<img data-src="${ndEscapeHtml(url)}">`).join('');
+                    }
                     chapter.content = content;
 
                     if (!chapter.title) continue;
@@ -4737,15 +4759,31 @@ function decryptDES(encrypted, key, iv) {
                 }
 
                 //hết
-                await downloadTo[format](chapters, { epubVersion, tmTransfer });
+                const exported = await downloadTo[format](chapters, {
+                    epubVersion,
+                    tmTransfer,
+                    isCancelled: () => downloadManagerCancelled,
+                    onImageProgress: (completed, total) => {
+                        updateMainProgress(completed, total);
+                        container.find('[name="progress-text"]').text(ndText('{0} / {1} ảnh', completed, total));
+                        document.title = `[${ndText('{0} / {1} ảnh', completed, total)}]${Storage.title}`;
+                    },
+                });
+                if (downloadManagerCancelled) return;
+                const missingImages = exported?.missingImages || 0;
+                const missingImageSummary = missingImages ? ndText('Thiếu {0} ảnh không tải được', missingImages) : '';
+                if (missingImages) ndShowToast(missingImageSummary, 'warning', 8000);
                 if (force) {
                     await archiveDownloadManagerTask('forced_saved', {
                         forcedSavedAt: new Date().toISOString(),
-                        errorSummary: failedChapters.length ? ndText('{0} chương chưa tải khi buộc lưu', failedChapters.length) : ''
+                        errorSummary: failedChapters.length ? ndText('{0} chương chưa tải khi buộc lưu', failedChapters.length) : missingImageSummary
                     });
                     await persistDownloadResumeData();
                 } else {
-                    await finishDownloadManagerTask(failedChapters.length > 0 ? 'completed_with_errors' : 'completed');
+                    await finishDownloadManagerTask(
+                        failedChapters.length > 0 || missingImages ? 'completed_with_errors' : 'completed',
+                        missingImages ? { errorSummary: missingImageSummary } : {}
+                    );
                 }
                 if (!force) {
                     container.find('[name="buttons"]').find('[name="download"]').attr('disabled', null);
@@ -4941,6 +4979,7 @@ function decryptDES(encrypted, key, iv) {
                         chapter.contentRaw = ''; // Đánh dấu lỗi để có thể thử lại
                         throw new Error(ndText('Nội dung rỗng hoặc quá ngắn')); // Ném lỗi để onChapterFailed xử lý
                     } else {
+                        assertComicChapter(content, chapter.url, rule);
                         chapter.content = content;
                         chapter.contentRaw = content;
                         chapter.document = res.responseText;
@@ -5068,6 +5107,7 @@ function decryptDES(encrypted, key, iv) {
                         try {
                             const rule = vipChapters.includes(chapter.url) ? Storage.rule.vip : Storage.rule;
                             const result = await rule.deal(chapter);
+                            assertComicChapter(typeof result === 'string' ? result : result?.content, chapter.url, rule);
                             if (typeof result === "string") {
                                 if (result.trim().length < 1) throw new Error(ndText('Nội dung rỗng hoặc quá ngắn'));
                                 chapter.document = result;
@@ -5361,6 +5401,8 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 [name="progress-text"]{font-weight:700;font-variant-numeric:tabular-nums;}',
             '.novel-downloader-v3 [name="buttons"]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;}',
             '.novel-downloader-v3 .nd-main-downloads{flex:1 1 300px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}',
+            '.novel-downloader-v3.is-comic .nd-main-downloads{grid-template-columns:repeat(3,minmax(0,1fr));}',
+            '.novel-downloader-v3:not(.is-comic) .nd-main-downloads [format="cbz"],.novel-downloader-v3.is-comic .nd-main-downloads :is([format="text"],[format="tm"]){display:none;}',
             '.novel-downloader-v3 .nd-main-downloads button{min-height:38px;padding:5px 6px;}',
             '.novel-downloader-v3 .nd-main-tools{display:flex;align-items:center;gap:4px;margin-left:auto;}',
             '.novel-downloader-v3 [name="force-save"]:disabled{display:none;}',
@@ -5794,6 +5836,243 @@ function decryptDES(encrypted, key, iv) {
         return stripInvalidXmlChars(new XMLSerializer().serializeToString(holder));
     }
 
+    // ============================================================================
+    // Images & Comic Export
+    // ============================================================================
+
+    // Đọc bằng DOMParser để trình duyệt không tự tải ảnh khi mới chỉ cần link.
+    function getChapterImageUrls(content, baseUrl, rule = Storage.rule) {
+        const doc = new window.DOMParser().parseFromString(String(content || ''), 'text/html');
+        if (typeof rule?.elementRemove === 'string') $(rule.elementRemove, doc.body).remove();
+        return [...doc.querySelectorAll('img')].map((node) => getImageUrl(node, baseUrl)).filter(Boolean);
+    }
+
+    function getImageUrl(node, baseUrl) {
+        const source = ['data-original', 'data-src', 'src'].map((name) => (node.getAttribute(name) || '').trim()).find(Boolean);
+        try {
+            return source ? new URL(source, baseUrl || window.location.href).href : '';
+        } catch (error) {
+            console.warn(ndText('[ND] Bỏ qua URL ảnh không hợp lệ: {0}', source));
+            return '';
+        }
+    }
+
+    function assertComicChapter(content, url, rule) {
+        if (rule.comic && content && !getChapterImageUrls(content, url, rule).length) throw new Error(ndText('Chương không có ảnh'));
+    }
+
+    function requestImage({ url, referer }) {
+        const inline = url.match(/^data:[^,]*;base64,(.*)$/s);
+        if (inline) return Promise.resolve({ bytes: ndBase64ToUint8Array(inline[1]), responseHeaders: '' });
+        const fail = (message, status) => Object.assign(new Error(message), { status });
+        return new Promise((resolve, reject) => {
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url,
+                headers: referer ? { Referer: referer } : undefined,
+                responseType: 'arraybuffer',
+                timeout: Config.timeout,
+                onload: (res) => (res.status >= 200 && res.status < 300 && res.response
+                    ? resolve({ bytes: new Uint8Array(res.response), responseHeaders: res.responseHeaders || '' })
+                    : reject(fail(ndText('HTTP {0} khi tải {1}', res.status, url), res.status))),
+                onerror: () => reject(fail(ndText('Không tải được {0}', url))),
+                ontimeout: () => reject(fail(ndText('Timeout khi tải {0}', url))),
+            });
+        });
+    }
+
+    async function downloadImage(image) {
+        const { url } = image;
+        const startedAt = Date.now();
+        let bytes = 0;
+        let ok = false;
+        let responseHeaders = '';
+        try {
+            const response = await requestImage(image);
+            ({ responseHeaders } = response);
+            bytes = response.bytes.length;
+            const type = detectImageMime(response.bytes);
+            if (!type) throw new Error(ndText('Link không trả về ảnh: {0}', url));
+            image.blob = new window.Blob([response.bytes], { type });
+            ok = true;
+        } finally {
+            try {
+                Storage.rule.onImage?.({ url, ok, bytes, duration: Date.now() - startedAt, responseHeaders });
+            } catch (error) {
+                console.warn(error);
+            }
+        }
+    }
+
+    // Ảnh tải xong có blob. Ảnh lỗi giữ nguyên để người gọi thử lại hoặc báo thiếu.
+    async function downloadImages(images, { onImage = () => {}, isCancelled = () => false } = {}) {
+        const queue = [...new Set(images)].filter((image) => !image.blob);
+        const limit = Math.min(Config.imageThread || 4, Storage.rule.imageThread || Infinity, 10);
+        const retries = Math.max(0, Config.retry || 0);
+        const worker = async () => {
+            while (queue.length && !isCancelled()) {
+                const image = queue.shift();
+                for (let attempt = 0; attempt <= retries && !image.blob; attempt++) {
+                    if (attempt) await waitInMs(1000 * 2 ** (attempt - 1));
+                    await xhr.waitWhilePaused();
+                    if (isCancelled()) return;
+                    try {
+                        await downloadImage(image);
+                        onImage();
+                    } catch (error) {
+                        console.warn(ndText('[ND] Lỗi tải ảnh (lần {0}):', attempt + 1), error.message);
+                        // Các mã 4xx này không tự hết khi gọi lại cùng một link.
+                        if (error.status >= 400 && error.status < 500 && ![408, 425, 429].includes(error.status)) break;
+                    }
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: Math.max(1, limit) }, worker));
+    }
+
+    const getMissingImages = (groups) => [...new Set(groups.flatMap((group) => group.images))].filter((image) => !image.blob);
+
+    // Mỗi group là một chương: { chapter, images: [{ url, referer }] }. onGroup nhận chương đã đủ ảnh,
+    // hoặc chương thiếu ảnh khi người dùng chọn lưu luôn. Trả về số ảnh thiếu.
+    async function downloadImageGroups(groups, { ask = false, onGroup = async () => {}, onImageProgress = () => {}, isCancelled = () => false } = {}) {
+        const total = new Set(groups.flatMap((group) => group.images)).size;
+        let completed = 0;
+        const options = { isCancelled, onImage: () => onImageProgress(++completed, total) };
+        if (total) onImageProgress(0, total);
+        let pending = groups;
+        while (pending.length) {
+            const unfinished = [];
+            let failedInRow = 0;
+            for (const group of pending) {
+                // Hai chương liền không tải được ảnh nào thì web đang chặn hoặc mất mạng, chạy tiếp chỉ tốn thời gian.
+                if (ask && failedInRow >= 2) {
+                    unfinished.push(group);
+                    continue;
+                }
+                await downloadImages(group.images, options);
+                if (getMissingImages([group]).length && typeof Storage.rule.refreshImages === 'function' && !isCancelled()) {
+                    try {
+                        const urls = getChapterImageUrls(await Storage.rule.refreshImages(group.chapter), group.chapter.url);
+                        if (urls.length !== group.images.length) throw new Error(ndText('Số ảnh của chương đã thay đổi'));
+                        group.images.forEach((image, index) => { if (!image.blob) image.url = urls[index]; });
+                        await downloadImages(group.images, options);
+                    } catch (error) {
+                        console.warn(ndText('[ND] Không lấy lại được link ảnh:'), group.chapter.title, error);
+                    }
+                }
+                if (isCancelled()) return 0;
+                const missing = getMissingImages([group]).length;
+                if (missing) {
+                    failedInRow = missing === group.images.length ? failedInRow + 1 : 0;
+                    unfinished.push(group);
+                } else {
+                    failedInRow = 0;
+                    await onGroup(group);
+                }
+            }
+            pending = unfinished;
+            if (!pending.length || !ask) break;
+            const names = pending.slice(0, 5).map((group) => `• ${group.chapter.title || group.chapter.url}`);
+            if (pending.length > names.length) names.push('…');
+            const choice = await showCustomConfirm(
+                `${ndText('Còn {0} ảnh ở {1} chương chưa tải được:', getMissingImages(pending).length, pending.length)}\n${names.join('\n')}`,
+                ['Thử lại ảnh lỗi', 'Lưu bản thiếu ảnh'],
+                { buttonClasses: ['primary', ''] }
+            );
+            if (isCancelled()) return 0;
+            if (choice !== 'thử lại ảnh lỗi') break; // i18n-ignore
+        }
+        for (const group of pending) await onGroup(group);
+        return getMissingImages(groups).length;
+    }
+
+    const cleanFileName = (name) => String(name || '').replace(/[\\/:*?"<>|\s\x00-\x1f]+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '');
+
+    function getComicInfoXml({ chapter, images }) {
+        const { book } = Storage;
+        const fields = {
+            Title: chapter.title,
+            Series: book.title,
+            Number: String(chapter.title || '').match(/(\d+(?:\.\d+)?)\s*[话話回章]|(?:chapter|chap|ch\.?|chương)\s*(\d+(?:\.\d+)?)/i)?.slice(1).find(Boolean), // i18n-ignore
+            Summary: book.intro,
+            Writer: book.writer,
+            Translator: chapter.translator,
+            Web: chapter.url,
+            PageCount: images.length,
+        };
+        const body = Object.entries(fields).filter(([, value]) => value)
+            .map(([name, value]) => `<${name}>${escapeDownloadXml(value)}</${name}>`).join('');
+        return `<?xml version="1.0" encoding="UTF-8"?>\n<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${body}</ComicInfo>`;
+    }
+
+    // perChapter: mỗi chương một file CBZ, lưu ngay khi đủ ảnh để không giữ cả bộ trong bộ nhớ.
+    // Ngược lại gộp cả bộ vào một ZIP, mỗi chương một thư mục.
+    async function exportComic(chapters, options, perChapter) {
+        const bookTitle = cleanFileName(Storage.book.title || chapters[0]?.title) || 'comic';
+        const groups = chapters.map((chapter, index) => ({
+            chapter,
+            number: !Config.sort && chapter.catalogOrder || index + 1,
+            images: chapter.isVolumeHeading ? [] : getChapterImageUrls(chapter.content, chapter.url).map((url) => ({ url, referer: chapter.url })),
+        })).filter((group) => group.images.length);
+        const numberWidth = Math.max(3, ...groups.map((group) => String(group.number).length));
+        const usedNames = new Set();
+        const getName = ({ chapter, number }) => {
+            const base = cleanFileName([String(number).padStart(numberWidth, '0'), chapter.volume, chapter.title].filter(Boolean).join(' '));
+            let name = base;
+            for (let copy = 2; usedNames.has(name); copy++) name = `${base} (${copy})`;
+            usedNames.add(name);
+            return name;
+        };
+        const addPages = (zip, group, folder = '') => {
+            const width = Math.max(3, String(group.images.length).length);
+            const missing = [];
+            group.images.forEach((image, index) => {
+                const page = String(index + 1).padStart(width, '0');
+                if (image.blob) zip.file(`${folder}${page}.${getEpubImageMeta(image.blob).extension}`, image.blob);
+                else missing.push(`${page}: ${image.url}`);
+            });
+            if (missing.length) zip.file(`${folder}thieu-anh.txt`, missing.join('\n'));
+            zip.file(`${folder}ComicInfo.xml`, getComicInfoXml(group));
+        };
+        // Ảnh đã nén sẵn, nén thêm chỉ tốn CPU.
+        const pack = (zip, mimeType) => zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType });
+        const book = perChapter ? null : new JSZip();
+        let overwriteChoice;
+
+        const missingImages = await downloadImageGroups(groups, {
+            ...options,
+            ask: true,
+            onGroup: async (group) => {
+                if (!group.images.some((image) => image.blob)) return;
+                const name = getName(group);
+                if (book) {
+                    addPages(book, group, `${name}/`);
+                    return;
+                }
+                const zip = new JSZip();
+                addPages(zip, group);
+                await download(await pack(zip, 'application/vnd.comicbook+zip'), `${bookTitle} - ${name}.cbz`, true, {
+                    quiet: true,
+                    confirmOverwrite: async (ask) => (overwriteChoice = overwriteChoice || await ask()),
+                });
+                // Giữ dấu đã tải, bỏ dữ liệu ảnh.
+                for (const image of group.images) if (image.blob) image.blob = true;
+                if (!Storage.downloadDirHandle) await waitInMs(400); // Trình duyệt bỏ bớt file khi nhận quá nhiều lượt lưu cùng lúc.
+            },
+        });
+        if (options.isCancelled?.()) return { missingImages: 0 };
+        if (book && groups.some((group) => group.images.some((image) => image.blob))) {
+            try {
+                const cover = Storage.book.cover || Storage.book.coverBlob ? await loadBookCover() : null;
+                if (cover) book.file(`cover.${getEpubImageMeta(cover).extension}`, cover);
+            } catch (error) {
+                console.warn(ndText('[ND] Không tải được ảnh bìa:'), error);
+            }
+            await download(await pack(book, 'application/zip'), `${bookTitle}__${cleanFileName(Storage.book.writer) || 'novelDownloader'}.zip`);
+        }
+        return { missingImages };
+    }
+
     // Đưa truyện sang Thư viện TM Translate qua CustomEvent trên document.
     // Trang web nghe được event này nên chỉ gửi nội dung truyện, không gửi cấu hình hay API của ND.
     const tmTranslateLink = {
@@ -5952,49 +6231,38 @@ function decryptDES(encrypted, key, iv) {
             const coverMeta = getEpubImageMeta(cover);
             const coverName = `cover.${coverMeta.extension}`;
 
-            const imageAssets = [];
-            const preparedContents = [];
-            for (const chapter of chapters) {
+            const assetByUrl = new Map();
+            const chapterDoms = chapters.map((chapter) => {
                 const contentDom = $('<div>').html(chapter.content || '');
-                for (const imageNode of contentDom.find('img').toArray()) {
-                    const rawUrl = $(imageNode).attr('src') || $(imageNode).attr('data-src') || '';
-                    if (!rawUrl) continue;
-                    let absoluteUrl;
-                    try {
-                        absoluteUrl = new URL(rawUrl, chapter.url || sourceUrl).href;
-                    } catch (error) {
-                        console.warn(ndText('[ND EPUB] Bỏ qua URL ảnh không hợp lệ: {0}', rawUrl));
-                        $(imageNode).remove();
-                        continue;
-                    }
-                    let asset = imageAssets.find((item) => item.url === absoluteUrl);
-                    if (!asset) {
-                        try {
-                            const response = await xhr.sync(absoluteUrl, null, {
-                                responseType: 'arraybuffer',
-                                timeout: Config.timeout * 10,
-                            });
-                            const typeMatch = String(response.responseHeaders || '').match(/content-type:\s*([^;\r\n]+)/i);
-                            const blob = new window.Blob([response.response], { type: typeMatch ? typeMatch[1] : 'image/jpeg' });
-                            const meta = getEpubImageMeta(blob);
-                            const number = String(imageAssets.length + 1).padStart(4, '0');
-                            asset = { id: `image-${number}`, name: `image-${number}.${meta.extension}`, url: absoluteUrl, blob, mime: meta.mime };
-                            imageAssets.push(asset);
-                        } catch (error) {
-                            console.warn(ndText('[ND EPUB] Bỏ qua ảnh không tải được: {0}', absoluteUrl), error);
-                        }
-                    }
-                    if (asset) {
-                        $(imageNode)
+                const nodes = contentDom.find('img').toArray().map((node) => {
+                    const url = getImageUrl(node, chapter.url || sourceUrl);
+                    if (!url) return { node };
+                    if (!assetByUrl.has(url)) assetByUrl.set(url, { url, referer: Storage.rule.comic ? chapter.url : '' });
+                    return { node, asset: assetByUrl.get(url) };
+                });
+                return { chapter, contentDom, nodes, images: nodes.map((item) => item.asset).filter(Boolean) };
+            });
+            const missingImages = await downloadImageGroups(chapterDoms, { ...options, ask: Boolean(Storage.rule.comic) });
+            if (options.isCancelled?.()) return { missingImages: 0 };
+            const imageAssets = [...assetByUrl.values()].filter((asset) => asset.blob);
+            imageAssets.forEach((asset, index) => {
+                const meta = getEpubImageMeta(asset.blob);
+                const number = String(index + 1).padStart(4, '0');
+                Object.assign(asset, { id: `image-${number}`, name: `image-${number}.${meta.extension}`, mime: meta.mime });
+            });
+            const preparedContents = chapterDoms.map(({ contentDom, nodes }) => {
+                for (const { node, asset } of nodes) {
+                    if (asset?.blob) {
+                        $(node)
                             .attr('src', `../Images/${asset.name}`)
-                            .attr('alt', $(imageNode).attr('alt') || '')
+                            .attr('alt', $(node).attr('alt') || '')
                             .removeAttr('srcset data-src data-original loading');
                     } else {
-                        $(imageNode).remove();
+                        $(node).remove();
                     }
                 }
-                preparedContents.push(contentDom.html() || '');
-            }
+                return contentDom.html() || '';
+            });
 
             const files = {
                 'META-INF/container.xml': '<?xml version="1.0" encoding="UTF-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
@@ -6085,15 +6353,18 @@ function decryptDES(encrypted, key, iv) {
 
             const zip = new JSZip();
             zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
-            Object.entries(files).forEach(([name, content]) => zip.file(name, content));
+            Object.entries(files).forEach(([name, content]) => zip.file(name, content, /^OEBPS\/Images\//.test(name) ? { compression: 'STORE' } : {}));
             const file = await zip.generateAsync({
                 type: 'blob',
                 compression: 'DEFLATE',
                 compressionOptions: { level: 9 },
             });
             download(file, `${title}__${writer}.epub`);
+            return { missingImages };
         },
-        zip: async (chapters) => {
+        cbz: (chapters, options = {}) => exportComic(chapters, options, true),
+        zip: async (chapters, options = {}) => {
+            if (Storage.rule.comic) return exportComic(chapters, options, false);
             const { length } = String(chapters.length);
             const title = Storage.book.title || Storage.book.chapters[0].title;
             const writer = Storage.book.writer || 'novelDownloader';
@@ -6382,7 +6653,7 @@ function decryptDES(encrypted, key, iv) {
         });
     }
 
-    async function download(content, name, force) {
+    async function download(content, name, force, { quiet = false, confirmOverwrite = (ask) => ask() } = {}) {
         const lastDownload = Storage.lastDownload || {};
         const time = new Date().getTime();
         if (!force && time - lastDownload.time <= 5 * 1000 &&
@@ -6401,11 +6672,11 @@ function decryptDES(encrypted, key, iv) {
             content,
             name,
             dirHandle: Storage.downloadDirHandle,
-            confirmOverwrite: (fileName) => showCustomConfirm(
+            confirmOverwrite: (fileName) => confirmOverwrite(() => showCustomConfirm(
                 ndText('Tệp "{0}" đã tồn tại. Bạn muốn làm gì?', fileName),
                 ['Ghi đè', 'Đổi tên', 'Hủy']
-            ),
-            toast: ndShowToast,
+            )),
+            toast: quiet ? (text, type, duration) => (type === 'error' ? ndShowToast(text, type, duration) : undefined) : ndShowToast,
             translate: ndText,
             saveAsFallback: saveAs
         });

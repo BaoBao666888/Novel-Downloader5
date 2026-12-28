@@ -183,7 +183,7 @@ function chapterLoadContext({ contentCheck } = {}) {
     const rule = { chapterTitle: () => 'Chapter 1', content: '#content', contentCheck };
     Object.assign(context, {
         window: {}, Config: {}, Rule: {},
-        Storage: { rule, book: { title: 'Book' }, debug: {} },
+        Storage: { rule, book: { title: 'Book' }, debug: {} }, assertComicChapter() {},
         vipChapters: [], chaptersDownloaded: [], failedCount: 0,
         progress: 0, persisted: 0,
     });
