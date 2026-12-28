@@ -2,13 +2,14 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.41
+// @version     3.5.448.42
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
 // @icon        https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/Logo.png
 // @downloadURL https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js
 // @updateURL   https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-trusted-types.js?v=1.0.0
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jquery/3.1.0/jquery.js
 
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.2.0
@@ -5537,7 +5538,8 @@ function decryptDES(encrypted, key, iv) {
                 const removeSelector = Storage.rule.elementRemove || Rule.elementRemove;
                 if (removeSelector) $(`${removeSelector},script,style,iframe`, introContainer).remove();
             }
-            Storage.book.intro = html2Text(introContainer.html() || introContainer.text(), Storage.rule.contentReplace).trim();
+            // html() để lại &amp;, &lt;... trong văn án. Textarea giải mã chúng mà không tạo thẻ.
+            Storage.book.intro = $('<textarea>').html(html2Text(introContainer.html() || introContainer.text(), Storage.rule.contentReplace)).val().trim();
             delete Storage.book.coverBlob; // Rule có thể tự gán coverBlob khi lấy bìa.
             Storage.book.cover = await getFromRule(Storage.rule.cover, { attr: 'src', document: infoPage || document }, [], '');
             for (const name of ['title', 'writer', 'intro', 'cover']) {

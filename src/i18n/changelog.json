@@ -1,5 +1,20 @@
 [
   {
+    "version": "3.5.448.42",
+    "vi": [
+      "Sửa lỗi không hiện nút mở Novel Downloader trên <b>MangaDex</b> và các web chặn gán HTML (Trusted Types).",
+      "Văn án không còn hiện mã như <code>&amp;amp;</code> thay cho ký tự <code>&amp;</code>."
+    ],
+    "en": [
+      "Fixed the missing Novel Downloader button on <b>MangaDex</b> and other sites that block HTML assignment (Trusted Types).",
+      "The synopsis no longer shows codes such as <code>&amp;amp;</code> instead of <code>&amp;</code>."
+    ],
+    "zh": [
+      "修复在 <b>MangaDex</b> 及其他限制 HTML 赋值（Trusted Types）的网站上不显示 Novel Downloader 按钮的问题。",
+      "简介不再把 <code>&amp;</code> 显示为 <code>&amp;amp;</code> 等代码。"
+    ]
+  },
+  {
     "version": "3.5.448.41",
     "vi": [
       "Bảng tải gọn hơn: <b>Thêm chương trước</b>, <b>Thêm chương sau</b> và <b>URL hàng loạt</b> chuyển vào <b>Cài đặt nâng cao</b>.",

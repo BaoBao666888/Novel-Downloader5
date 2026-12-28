@@ -29,7 +29,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   Greasemonkey (Chủ yếu cho Firefox phiên bản cũ hơn)
     *   [ScriptCat](https://scriptcat.org/) (Đã dùng thử, khá mượt nhưng chưa hỗ trợ :>)
 2.  **Cài đặt script:** Nhấn vào link sau và làm theo hướng dẫn của trình quản lý userscript:
-    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.41)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
+    *   **[Cài đặt novelDownloaderVietSub (v3.5.448.42)](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js)**
 
 ## Hướng dẫn sử dụng
 
@@ -251,6 +251,7 @@ Rule.special.push({
 *   **src/i18n/**: Toàn bộ chữ của Novel Downloader bằng tiếng Việt, Anh và Trung. Xem [cách sửa hoặc thêm câu](src/i18n/README.md).
 *   **src/rules/special\\*** và **src/rules/template\\***: Rule gốc đã tách theo file riêng để sửa/thêm từng site dễ hơn.
 *   **auto inject tokenOptions.user.js:** Script phụ tự tạo window.tokenOptions (token JJWXC, API Fanqie) cho novelDownloaderVietSub; [Cài đặt](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/auto%20inject%20tokenOptions.user.js).
+*   **nd-trusted-types.js:** Cho UI chạy trên web bật Trusted Types (như MangaDex). Chỉ mở cho code của Novel Downloader, code của web vẫn bị chặn như cũ.
 *   **nd-ui-theme.js:** Style chung cho mọi bảng của Novel Downloader: biến màu, cỡ chữ, bo góc, thứ tự lớp (`--nd-ui-*`), nút, ô nhập và khung cửa sổ (`nd-modal`, `nd-window`, `nd-note`, `nd-tag`). Có hai bộ màu sáng và tối, đổi bằng `NDUITheme.setTheme`. Đổi giao diện thì sửa ở đây, UI mới chỉ cần dùng lại các class này.
 *   **nd-console-panel.js:** Panel console trong UI chính, bắt `console.log/info/warn/error/debug`, giữ màu `%c`, hỗ trợ copy/xóa/ẩn.
 *   **nd-download-manager.js:** Module quản lý tải xuống, lưu queue/lịch sử bằng GM storage và cung cấp action copy lỗi, clear history, hủy/retry runtime.
