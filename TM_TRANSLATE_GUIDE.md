@@ -1,6 +1,6 @@
 # 🌸 Hướng dẫn TM Translate
 
-> Dành cho **TM Translate v3.5.5.21_beta**.
+> Dành cho **TM Translate v3.5.5.22_beta**.
 >
 > 🌐 Dịch trang · 📚 Thư viện · ✏️ Edit Name · 📷 OCR · 🔊 TTS
 
@@ -22,7 +22,7 @@ Xem thêm [yêu cầu cài đặt](README.md#cài-đặt). Trên Android có th�
 2. Bấm **Dịch Trang**.
 3. Nếu trang tải thêm nội dung khi cuộn, bật **Tự động dịch khi cuộn** trong Cài đặt.
 
-Muốn dịch riêng một đoạn, bôi đen chữ trong trang rồi bấm nút **D** màu xanh lá. Chỉ phần chữ đã chọn được thay bằng bản dịch Việt, còn phần trước/sau và các thẻ HTML giữ nguyên. Cách này không bật chế độ rút gọn hay dịch tự động. Ô nhập, nội dung chỉnh sửa và Reader trong Thư viện không được sửa bằng nút D.
+Muốn dịch riêng một đoạn, bôi đen chữ trong trang rồi bấm nút **Dịch** (nút đậm màu). Chỉ phần chữ đã chọn được thay bằng bản dịch Việt, còn phần trước/sau và các thẻ HTML giữ nguyên. Cách này không bật chế độ rút gọn hay dịch tự động. Ô nhập, nội dung chỉnh sửa và Reader trong Thư viện không được sửa bằng nút này.
 
 Nếu trang đổi nội dung trong lúc chờ hoặc dịch lỗi, script giữ nguyên chữ gốc và báo để bạn chọn lại. Bỏ vùng chọn trước khi bấm D nếu muốn dịch toàn trang.
 
@@ -38,7 +38,7 @@ Bấm **Quay về** để khôi phục trang gốc. Bản 3.5.5.16 giữ nguyên
 4. Chọn nơi lưu rồi bấm **Tiếp tục**.
 5. Giữ **Tùy chỉnh trước khi nhập** nếu muốn xem và sửa thông tin/chương. Bỏ chọn để nhập nhanh theo mặc định.
 
-Truyện vừa import hoặc vừa đọc sẽ nằm đầu Thư viện. Bấm **Mở** để vào trang Thông tin. Nếu đã đọc dở, script mở tiếp vị trí gần nhất.
+Truyện vừa import hoặc vừa đọc sẽ nằm đầu Thư viện. Bấm **Đọc** để vào trang Thông tin. Nếu đã đọc dở, script mở tiếp vị trí gần nhất.
 
 ### 📥 Nhận truyện thẳng từ Novel Downloader
 
@@ -52,21 +52,21 @@ Truyện đã import từ file trước đây chưa có thông tin nguồn, nên
 
 ## 2. 🧭 Các nút chính
 
-- 🟢 **Dịch Trang:** dịch đoạn đang bôi đen, hoặc dịch toàn trang nếu không chọn chữ.
-- 🟩 **Thư viện:** import, đọc, chỉnh sửa, xuất và sao lưu truyện.
-- 🔵 **Edit Name / Bút chì:** bật chế độ sửa tên Trung → Việt trên trang.
-- ⚪ **Dịch Nhanh:** dán một đoạn văn để dịch riêng.
-- 📷 **OCR:** nhận dạng và dịch chữ trong ảnh.
-- ⚫ **Style:** chỉnh giao diện đọc rút gọn của trang web.
-- 🟡 **Quay về:** trả trang về nội dung gốc.
+- **Dịch Trang** (nút đậm màu): dịch đoạn đang bôi đen, hoặc dịch toàn trang nếu không chọn chữ.
+- **Thư viện** (quyển sách): import, đọc, chỉnh sửa, xuất và sao lưu truyện.
+- **Edit Name** (bút chì): bật chế độ sửa tên Trung → Việt trên trang.
+- **Dịch Nhanh** (khung chat): dán một đoạn văn để dịch riêng.
+- **OCR** (khung quét chữ): nhận dạng và dịch chữ trong ảnh.
+- **Style** (thanh trượt): chỉnh giao diện đọc rút gọn của trang web.
+- **Quay về** (mũi tên vòng): trả trang về nội dung gốc.
 
-Có thể ẩn/hiện và sắp xếp các nút trong **Cài đặt**. Trên điện thoại, các thanh công cụ dài có thể vuốt ngang.
+Bật/tắt từng nút ở **Cài đặt → Chung → Nút nổi trên trang**. Trên điện thoại, các thanh công cụ dài có thể vuốt ngang.
 
 ## 3. ✏️ Dịch trang và Edit Name
 
 ### 🖊️ Sửa một Name trên trang
 
-1. Bật **Edit Name**. Nút bút chì sẽ có màu xanh.
+1. Bật **Edit Name**. Nút bút chì sẽ đổi sang màu đậm.
 2. Bôi đen tên hoặc cụm tiếng Việt cần sửa.
 3. Bấm **Bút chì**, kiểm tra cặp Trung/Việt rồi lưu.
 
@@ -216,7 +216,7 @@ Xem thêm [hướng dẫn TTS Reader](https://github.com/BaoBao666888/Novel-Down
 ## 7. ⚙️ Cài đặt
 
 - **Bộ Tên:** tạo, chọn, nhập và xuất Name Chung.
-- **Chung:** nút nổi, tự dịch khi cuộn, giao diện và hành vi dịch.
+- **Chung:** chủ đề Tự động / Sáng / Tối, nút nổi, tự dịch khi cuộn, giao diện và hành vi dịch.
 - **Thư viện:** Reader, màu sắc, font, sao lưu tự động và tùy chọn đọc.
 - **TTS:** giọng, tốc độ, nguồn đọc và tự chuyển đoạn/chương.
 - **OCR:** chế độ quét, nguồn ảnh và model.
@@ -281,6 +281,13 @@ Lần chuyển đổi đầu sẽ nén dữ liệu cũ. Không đóng tab giữa
 Nếu delay đã thấp hơn 800 ms, xuất RAW dùng tối thiểu 800 ms giữa hai request. Khi request lỗi, script tăng thời gian chờ dần tới giới hạn. Sau khi server ổn định, nhịp gửi trở về mức xuất bình thường.
 
 ## 10. 📝 Thay đổi gần đây
+
+### v3.5.5.22_beta
+
+- Giao diện mới đồng bộ với Novel Downloader: cùng màu, cùng kiểu nút, icon tự vẽ.
+- Thêm chủ đề **Tự động / Sáng / Tối** ở **Cài đặt → Chung**. Tự động đi theo trình duyệt. Trang đọc truyện dùng màu mặc định cũng đổi theo, màu tự chọn thì giữ nguyên.
+- Công tắc các nút nổi được gom về một chỗ trong **Cài đặt → Chung**.
+- Toàn bộ chữ của giao diện nằm trong `tools/TM_Texts.js`, sửa chữ ở đó mà không cần đụng vào code.
 
 ### v3.5.5.21_beta
 

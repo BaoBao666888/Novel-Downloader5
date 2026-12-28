@@ -2,7 +2,7 @@
 // @name         TM Translate
 // @author       QuocBao
 // @namespace    http://tampermonkey.net/
-// @version      3.5.5.21_beta
+// @version      3.5.5.22_beta
 // @license      AGPL-3.0-only
 // @description  Dịch trang, quản lý name-sets, sửa tên, Thư viện đọc offline, OCR và TTS.
 // @icon         data:image/png;base64,AAABAAEAQEAAAAEAIAAoQgAAFgAAACgAAABAAAAAgAAAAAEAIAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAA+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNf9BjDb/QYw2/0GMNv9BjDb/QYw2/0GMNv9BjDb/QYw2/0GMNv9BjDb/QYw2/0GMNv9BjDb/QIs1/z+LNP8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z+KNP81hCn/L4Ek/zCCJf8wgiX/MIIl/zCCJf8wgiX/MIIl/zCCJf8wgiX/MIIk/zCCJP8xgiX/MoMm/zWFKv86hy7/Pooz/0GMNv9BjDb/P4s0/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNf83hiz/gbJ6/7HQrf+py6T/qsum/6rLpv+qy6b/qsum/6rLpv+qy6b/qsum/6jKo/+fxZr/kLuJ/36xd/9oo1//UJVH/zyJMf8xgiX/MoIm/zqIL/9BjDb/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9AizX/M4Mo/8DZvP///////P38//////////////////////////////////////////////////////////////////X59f/b6dr/tNGw/4CyeP9Ok0T/M4Mn/zSEKP8/izT/QYw2/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs1/zOEKP+71rj///////n8+f/8/fz//P38//z9/P/8/fz//P38//z9/P/8/fz//P38//z9/P/8/fz//f79//7//v//////////////////////8/jz/7zWuf9wqGj/OIYt/zOEKP9AizX/P4s0/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz//////////////////v79//3+/f/9/v3//f79//7+/v/+/v7//v/+/////////////v/+//3+/f/8/fz//f79/////////////////9Pk0f9yqWr/M4Mo/zmHLv9BjDb/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38///////////////////////////////////////////////////////9/v3//P38//z9/P/9/v3////////////+//7//P38//3+/f///////////8DYvP9Nk0P/MoMn/0GMNv8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P/////////////////h7N//1+fV/9vp2f/e69z/5/Dl//P48v/9/v3///////////////////////7//v/8/fz//v7+/////////////f79//3+/P//////7/Xu/3Wrbv8wgiT/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////Yp9Z/zODJ/89iTP/PYoy/0ONOP9Mk0L/WptR/3Gpaf+Qu4n/ttKy/+Ds3v/9/v3////////////9/vz//v7+/////////////P38//7+/v//////lL6O/zGCJv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShXP82hSv/QIs1/z6KM/88iTH/Oogv/zeGLP80hCj/MYIl/zKDJv8+ijP/Yp9Z/6THn//s8+v///////7+/f/9/v3////////////+/v3//P38//////+awpX/MYIl/0GMNv8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVz/NoUr/0CLNf8+ijP/P4o0/z+LNP8/izX/QIs1/0GMNv9BjDb/Pooz/zaFK/8wgST/Ro88/5nBk//1+fT///////z9/P////////////7//v/8/fz//////4a2gP8xgiX/QYw2/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9AizX/QYw3/zyJMf8vgSP/VZhL/9Hjzv///////P38/////////////v7+///////6/Pr/YJ9Y/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8/ijT/Qow3/zeGLP85hy7/udW2///////8/fz////////////9/v3//////9Pk0P87iDD/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9BjDb/PYky/zWEKf+/2Lv///////39/P////////////z9/P//////hrV//zGCJf9BjDb/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNf87iTD/QIs1/93q2////////f79///////+/v3//////93q2/8/ijT/PYoy/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QYw2/zOEKP9ppGH///////7//v////////////3+/f//////dqxv/zODJ/9AjDb/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9BjDb/MYIm/7jUtP///////f38///////8/fz//////7nUtf8ygyf/QYw2/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs1/zaFKv9koVz//////////////////v7+///////p8uj/RY47/zyJMf8/ijT/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8/ijT/O4gw/9ro1////////f79///////+//7//////2aiXv81hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QYw2/zCCJP+oyqP///////z9/P///////P38//////+JuIP/MYIl/0GMNv8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0GMNv8ygyb/gbJ6///////9/vz///////z9/P//////qMqj/zGCJf9BjDb/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9AizX/NYUq/2ejX////////v/+///////8/fz//////7zWuf8zgyf/QIw2/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/P4s1/ziGLP9am1D/+/37///////+//7//f79///////K38f/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z+LNP85hy7/U5dJ//j7+P///////v/+//3+/f//////0+TR/zmHLf8/izT/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8/izT/OYcu/1OWSf/3+vf///////7//v/9/v3//////9bm1P86hy7/P4o0/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/P4s0/ziGLf9XmU7/+vz6///////+//7//f79///////R487/OIYs/z+LNP8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNf82hSv/YqBa//////////////////3+/f//////xtzD/zWEKf9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9BjDb/M4Mn/3itcf///////f79///////8/fz//////7bSsv8ygyb/QYw2/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QYw2/zCCJP+bwpX///////z9/P///////P38//////+dw5f/MIIk/0GMNv8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNf81hSr/yd7F///////9/v3///////3+/f//////fK90/zKDJ/9BjDb/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z+LNP85hy7/UZZI//b69v///////v/+//7//v//////+vz6/1eZTf84hi3/P4s0/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9CjDf/MIIk/5W/j////////P38///////9/v3//////9Xl0/86hy//P4o0/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8/izT/O4gw/0ePPP/r8ur///////7+/v///////P38//////+XwJH/MIIl/0GMNv8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Qow3/y+BI/+tzaj///////39/P///////v/+///////2+fX/VZdL/zmHLf8/izT/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8/ijT/Qo04/y2AIf+Cs3v///////3+/f////////////z9/P//////sM+r/zKCJv9BjDb/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////ZKFb/zaFKv9AizX/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9BjDb/Pooz/y2AIf99sHb//P38///////+//7///////7+/v//////8/fy/1KWSf85hy7/P4s0/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////2ShW/82hSr/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/P4o0/0GMNv9AizX/M4Mn/zuIMP+gxZr//v/+//7+/v/+//7////////////8/fv//////4y5hf8xgiX/QYw2/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////9koVv/NoUq/0CLNf8+ijP/Pooz/z6KM/8+ijP/P4o0/0CLNf9BjDb/QYw2/zyJMf8ygyb/N4Yr/3Oqa//b6dn///////3+/P/+//7////////////7/fv//////7nUtf80hCn/QIs1/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz/////////////////Z6Je/zmHLv9DjTj/QYw2/0GMNv9AizX/Pooz/zuIMP82hSv/MYIl/zKDJ/9Gjzz/frF3/9Hjzv////////////3+/f/+//7////////////7/fv//////8zgyf89iTL/PIkx/z+LNP8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38/////////////////1maUP8nfBv/MoMn/zGCJf8ygyb/NYQp/zuIMP9JkT//YZ9Z/4e2gf+51LX/7PPr/////////////f79//3+/f////////////7+/f/8/fz//////8fdxP8/ijT/O4gv/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+917r///////z9/P////////////////+71bf/psmh/6vMpv+uzqn/t9Oz/8jdxf/a6dj/8PXv//7//v/////////////////9/v3//f79/////////////v/+//z9/P/+//7//////6rLpf84hi3/O4gw/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNv8zgyj/vde6///////8/fz///////////////////////////////////////////////////////////////7//P38//z9/P/+/v7////////////+/v7//P38//7+/v//////6/Pq/3mucv8xgiX/Pooz/0CLNf8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9Aizb/M4Mo/73Xuv///////P38//////////////////3+/P/8/fz//P38//z9/P/8/fz//f79//3+/f/+/v7//////////////////v7+//z9/P/9/v3////////////4+/f/qMqj/0ePPf8ygyb/QYw2/z+KNP8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/QIs2/zODKP+81rj///////v8+v/9/v3//f79//3+/f/9/v3//f79//3+/f/9/v3//f79//3+/f/9/vz//P38//z9/P/9/v3////////////+//7//////+vz6v+myaH/VZhL/zCCJP87iDD/QYw2/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/0CLNf8zgyj/wNi8///////8/fz///////////////////////////////////////////////////////////////////////3+/f/l7+P/t9Oz/3uvdP9Gjzv/MIIl/ziHLf9BjDb/P4s0/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/9AizX/NYQp/6HGnP/l7+T/2ejX/9vp2f/b6dn/2+nZ/9vp2f/b6dn/2+nZ/9vp2f/a6Nj/1OXS/8jdxf+10rH/ncSY/36xd/9enVX/Qow3/zKCJv8ygyb/PIkx/0GMNv8/izT/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/87iDD/PIgx/zyIMf88iDH/PIgx/zyIMf88iDH/PIgx/zyIMf88iTH/O4gw/ziGLf81hCn/MYIm/zCCJP8ygyb/N4Yr/z2JMv9BjDb/QYw2/z+KNP8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/P4o0/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8/izT/QIs1/0GMNv9BjDb/QYw2/0CLNf8+ijT/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/Pooz/z6KM/8+ijP/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
@@ -52,6 +52,8 @@
 // @require      https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/TM_BERT_Analyzer.js?v=20261031b
 // @require      https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/TM_Name_Analyzer.js?v=20261031b
 // @require      https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/TTS_Reader_Core.user.js?v=20260629
+// @require      https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.2.0
+// @require      https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/TM_Texts.js?v=1.0.0
 // @require      https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js
 // @require      https://unpkg.com/@oovz/esearch-ocr/dist/eSearchOCR.umd.js
 // @require      https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.wasm.min.js
@@ -63,6 +65,9 @@
 
 (async function () {
     'use strict';
+
+    // Chữ của giao diện nằm trong tools/TM_Texts.js, sửa câu chữ thì sửa ở đó.
+    const { text: tmText, html: tmHtml } = window.TMTexts;
 
     // Tampermonkey 5.5 vẫn đưa toàn bộ storage của script vào bundle khởi tạo,
     // kể cả khi code chỉ gọi GM.getValue bất đồng bộ. Vì vậy các record lớn của
@@ -141,12 +146,12 @@
         return tmStorageUsageReady ? tmStorageUsageBytes : null;
     }
 
-    function tmCreateStorageLimitError(projectedBytes, label = 'dữ liệu mới') {
+    function tmCreateStorageLimitError(projectedBytes, label = tmText('dữ liệu mới')) {
         const usedMiB = (tmStorageUsageBytes / 1024 / 1024).toFixed(1);
         const projectedMiB = (projectedBytes / 1024 / 1024).toFixed(1);
         const error = new Error(
-            `Kho Tampermonkey đang dùng khoảng ${usedMiB} MiB và ${label} có thể đẩy lên ${projectedMiB} MiB, `
-            + `vượt ngưỡng an toàn 50 MiB. Cache dịch đã được dọn nếu có. Hãy sao lưu rồi xóa bớt truyện, dùng bìa nhỏ hơn hoặc chọn lưu trên thiết bị.`
+            tmText('Kho Tampermonkey đang dùng khoảng {0} MiB và {1} có thể đẩy lên {2} MiB, ', usedMiB, label, projectedMiB)
+            + tmText('vượt ngưỡng an toàn 50 MiB. Cache dịch đã được dọn nếu có. Hãy sao lưu rồi xóa bớt truyện, dùng bìa nhỏ hơn hoặc chọn lưu trên thiết bị.')
         );
         error.code = 'TM_STORAGE_LIMIT';
         error.projectedBytes = projectedBytes;
@@ -188,7 +193,7 @@
             });
         }
         if (codec?.gzipSync) return codec.gzipSync(bytes, { level: 6 });
-        throw new Error('Trình duyệt không hỗ trợ nén gzip.');
+        throw new Error(tmText('Trình duyệt không hỗ trợ nén gzip.'));
     }
 
     async function tmGunzipBytes(bytes) {
@@ -203,7 +208,7 @@
             });
         }
         if (codec?.gunzipSync) return codec.gunzipSync(bytes);
-        throw new Error('Trình duyệt không hỗ trợ giải nén gzip.');
+        throw new Error(tmText('Trình duyệt không hỗ trợ giải nén gzip.'));
     }
 
     async function tmEncodeStorageValue(key, value) {
@@ -238,7 +243,7 @@
             'background:rgba(2,6,23,.92)', 'color:#e5e7eb',
             'font:16px/1.55 system-ui,-apple-system,sans-serif'
         ].join(';');
-        notice.innerHTML = `<div style="width:min(520px,100%);padding:24px;border:1px solid #334155;border-radius:16px;background:#111827;box-shadow:0 20px 60px #0008">
+        notice.innerHTML = tmHtml`<div style="width:min(520px,100%);padding:24px;border:1px solid #334155;border-radius:16px;background:#111827;box-shadow:0 20px 60px #0008">
             <div style="font-size:20px;font-weight:800;margin-bottom:10px">Đang thu gọn dữ liệu TM Translate</div>
             <div data-tm-storage-status>Đang chuẩn bị nén ${total} mục thư viện cũ…</div>
             <div style="height:8px;margin-top:16px;border-radius:999px;background:#334155;overflow:hidden"><div data-tm-storage-progress style="width:0;height:100%;background:#3b82f6;transition:width .15s"></div></div>
@@ -294,7 +299,7 @@
                     }
                 }
                 const done = i + 1;
-                if (status) status.textContent = `Đang nén dữ liệu thư viện… ${done}/${keys.length}`;
+                if (status) status.textContent = tmText('Đang nén dữ liệu thư viện… {0}/{1}', done, keys.length);
                 if (progress) progress.style.width = `${Math.round(done / keys.length * 100)}%`;
                 if (done % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0));
             }
@@ -308,7 +313,7 @@
                 sourceBytes,
                 storedBytes
             };
-            if (status) status.textContent = 'Đang ghi kho dữ liệu đã nén vào Tampermonkey…';
+            if (status) status.textContent = tmText('Đang ghi kho dữ liệu đã nén vào Tampermonkey…');
             if (typeof GM.setValues === 'function') await GM.setValues(updates);
             else {
                 for (const [key, value] of Object.entries(updates)) await GM.setValue(key, value);
@@ -317,11 +322,11 @@
             // GM.setValues cập nhật sandbox ngay nhưng Tampermonkey 5.5 không trả ACK
             // khi storage.local đã ghi xong. Giữ tab lại một nhịp để lần ghi cuối ổn định.
             await new Promise(resolve => setTimeout(resolve, 4000));
-            if (status) status.textContent = `Hoàn tất: đã nén ${compressedKeys}/${keys.length} mục. TM Translate đang mở…`;
+            if (status) status.textContent = tmText('Hoàn tất: đã nén {0}/{1} mục. TM Translate đang mở…', compressedKeys, keys.length);
             await new Promise(resolve => setTimeout(resolve, 500));
             notice?.remove();
         } catch (err) {
-            if (status) status.textContent = `Không thể thu gọn storage: ${err?.message || err}. Hãy tải lại trang để thử tiếp.`;
+            if (status) status.textContent = tmText('Không thể thu gọn storage: {0}. Hãy tải lại trang để thử tiếp.', err?.message || err);
             if (progress) progress.style.background = '#ef4444';
             console.error('[tm-translate] Migration nén storage thất bại:', err);
             throw err;
@@ -422,7 +427,7 @@
         return tmBootstrapStorage.has(key) ? tmBootstrapStorage.get(key) : fallback;
     }
 
-    async function tmStorageAssertBatchFits(entries, label = 'dữ liệu import', options = {}) {
+    async function tmStorageAssertBatchFits(entries, label = tmText('dữ liệu import'), options = {}) {
         const uniqueEntries = new Map();
         for (const entry of entries || []) {
             if (!entry || !entry.key) continue;
@@ -582,6 +587,7 @@
         allowCopyWhenEditing: true,
         showLibraryButton: true,
         showHelpButton: true,
+        uiTheme: 'auto', // auto (theo trình duyệt) | light | dark
         readerPrefetchPercent: 50,
         libraryBackupIntervalHours: 6,
         libraryNameAnalyzer: {
@@ -908,17 +914,17 @@
     function describeTtsProvider(providerId) {
         switch (String(providerId || 'browser')) {
             case 'tiktok':
-                return 'TikTok cần cookie phiên. Có thể dán Cookie header, JSON cookies hoặc Netscape cookie file.';
+                return tmText('TikTok cần cookie phiên. Có thể dán Cookie header, JSON cookies hoặc Netscape cookie file.');
             case 'google':
-                return 'Google Translate TTS chọn theo ngôn ngữ, không cần cookie riêng.';
+                return tmText('Google Translate TTS chọn theo ngôn ngữ, không cần cookie riêng.');
             case 'gemini':
-                return 'Gemini cần đăng nhập gemini.google.com trên trình duyệt hiện tại.';
+                return tmText('Gemini cần đăng nhập gemini.google.com trên trình duyệt hiện tại.');
             case 'bing':
-                return 'Bing lấy token từ bing.com/translator, nên mở trang đó một lần nếu request lỗi token.';
+                return tmText('Bing lấy token từ bing.com/translator, nên mở trang đó một lần nếu request lỗi token.');
             case 'zalo':
-                return 'Zalo AI TTS cần một hoặc nhiều API key, mỗi dòng một key.';
+                return tmText('Zalo AI TTS cần một hoặc nhiều API key, mỗi dòng một key.');
             default:
-                return 'Browser Web Speech dùng giọng có sẵn của trình duyệt/hệ điều hành.';
+                return tmText('Browser Web Speech dùng giọng có sẵn của trình duyệt/hệ điều hành.');
         }
     }
 
@@ -944,7 +950,7 @@
     let translatedBodyClone = null;
 
     /* ================== VERSION ================== */
-    const CURRENT_VERSION = '3.5.5.21_beta';
+    const CURRENT_VERSION = '3.5.5.22_beta';
     const TM_VERSION_KEY = 'tm_translate_version';
     const TTS_STORAGE_KEY = 'twd_tts_reader_settings_v1';
     const TTS_DEFAULT_SETTINGS = {
@@ -1004,6 +1010,53 @@
     tmUIRoot.id = 'tm-ui-root';
     tmUIRoot.style.cssText = 'pointer-events:auto;';
     tmShadow.appendChild(tmUIRoot);
+
+    // Style, chủ đề sáng/tối và icon dùng chung với Novel Downloader (nd-ui-theme.js).
+    const ndTheme = window.NDUITheme;
+    ndTheme.ensure(tmShadow);
+
+    // Icon riêng của TM Translate, vẽ cùng lưới 24x24 với nd-ui-theme.js.
+    const TM_ICONS = {
+        arrowDown: '<path d="M12 4.5v15M6 13.5l6 6 6-6"/>',
+        arrowUp: '<path d="M12 19.5v-15M6 10.5l6-6 6 6"/>',
+        auto: '<circle cx="12" cy="12" r="8.4"/><path d="M12 3.6a8.4 8.4 0 0 1 0 16.8z" fill="currentColor"/>',
+        ban: '<circle cx="12" cy="12" r="8.6"/><path d="M6 6l12 12"/>',
+        filter: '<path d="M3.5 5h17l-6.6 7.6v6.2l-3.8-2v-4.2z"/>',
+        help: '<circle cx="12" cy="12" r="8.8"/><path d="M9.3 9.6a2.8 2.8 0 1 1 4.2 2.4c-1 .6-1.5 1.1-1.5 2.2M12 17v.1"/>',
+        info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.4M12 7.6v.1"/>',
+        menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
+        moon: '<path d="M19.8 14.4A8.2 8.2 0 0 1 9.6 4.2a8.2 8.2 0 1 0 10.2 10.2z"/>',
+        next: '<path d="M9.5 6.5L15 12l-5.5 5.5"/>',
+        pause: '<path d="M8.5 5v14M15.5 5v14"/>',
+        prev: '<path d="M14.5 6.5L9 12l5.5 5.5"/>',
+        scan: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 9.5h8M12 9.5v6"/>',
+        search: '<circle cx="10.6" cy="10.6" r="6.4"/><path d="M15.4 15.4l5 5"/>',
+        skip: '<path d="M6 5l9 7-9 7zM18 5v14"/>',
+        spark: '<path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9zM18.5 15.5v5M16 18h5"/>',
+        stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+        translate: '<path d="M3.5 6h10M8.5 3.8V6M11.5 6c-.8 4-3.6 7-7.5 8.6M6 9.5c1.2 2.2 3 3.9 5.2 4.9M12 20.2l4.2-9.7 4.2 9.7M13.5 17h5.4"/>',
+        undo: '<path d="M8.5 5L4 9.5 8.5 14M4.5 9.5h9.7a5.3 5.3 0 0 1 0 10.6H8"/>',
+        upload: '<path d="M12 15.6V4.2M7 9l5-5 5 5M4.5 19.8h15"/>',
+        voice: '<path d="M4 9.5v5h3.6l5 4.2V5.3l-5 4.2zM16 9a4.2 4.2 0 0 1 0 6M18.4 6.4a8 8 0 0 1 0 11.2"/>'
+    };
+
+    function tmIcon(name) {
+        const paths = TM_ICONS[name];
+        return paths
+            ? `<svg class="nd-icon" data-icon="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+            : ndTheme.icon(name);
+    }
+
+    function tmIsDarkTheme() {
+        return tmShadowHost.getAttribute('data-nd-theme') === 'dark';
+    }
+
+    // Truyện đang đọc dùng màu mặc định thì cũng đổi sáng/tối theo chủ đề.
+    function tmApplyTheme(value = config.uiTheme) {
+        ndTheme.setTheme(value);
+        if (libReaderUI && libReaderState) libReaderApplySettings();
+    }
 
     // Helpers: tìm/xóa element trong shadow root
     function tmEl(id) { return tmUIRoot.querySelector('#' + id); }
@@ -1277,9 +1330,9 @@
         if (!tmShadow.querySelector('#tm-shadow-styles')) {
             const uiCSS = `
         :host {
-            --tm-primary: #007bff; --tm-dark: #343a40; --tm-light: #f8f9fa;
-            --tm-white: #ffffff; --tm-border-color: #dee2e6; --tm-shadow: 0 8px 25px rgba(0,0,0,0.15);
-            --tm-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --tm-primary: var(--nd-ui-accent); --tm-dark: var(--nd-ui-text); --tm-light: var(--nd-ui-bg-soft);
+            --tm-white: var(--nd-ui-bg); --tm-border-color: var(--nd-ui-line); --tm-secondary: var(--nd-ui-muted);
+            --tm-shadow: var(--nd-ui-shadow-sm); --tm-font: var(--nd-ui-font);
         }
         #tm-ui-root {
             font-family: var(--tm-font);
@@ -1288,16 +1341,21 @@
             color: var(--tm-dark);
         }
         .tm-float-btn {
-            position: fixed; width: 48px; height: 48px; border-radius: 50%; color: var(--tm-white);
-            display: flex; align-items: center; justify-content: center; z-index: 2147483640;
-            cursor: pointer; box-shadow: var(--tm-shadow); transition: all 0.2s ease-in-out;
+            position: fixed; z-index: 2147483640; display: flex; align-items: center; justify-content: center;
+            width: 46px; height: 46px; min-height: 0; padding: 0; border: 1px solid var(--nd-ui-line); border-radius: 50%;
+            background: var(--nd-ui-bg); color: var(--nd-ui-accent); cursor: pointer; box-shadow: var(--tm-shadow);
+            transition: transform 0.15s ease, background 0.15s ease;
         }
-        .tm-float-btn:hover { transform: scale(1.1); }
+        .tm-float-btn:hover { background: var(--nd-ui-accent-soft); transform: scale(1.06); }
+        .tm-float-btn .nd-icon { width: 22px; height: 22px; }
+        .tm-float-btn.is-main { border-color: var(--nd-ui-accent); background: var(--nd-ui-accent); color: var(--nd-ui-on-accent); }
+        .tm-float-btn.is-main:hover { background: var(--nd-ui-accent-hover); }
         #tm-selection-action-bar {
             position: fixed;
             z-index: 2147483661;
-            background: rgba(33, 37, 41, 0.96);
-            color: var(--tm-white);
+            border: 1px solid var(--nd-ui-line);
+            background: var(--nd-ui-bg);
+            color: var(--nd-ui-text);
             border-radius: 999px;
             padding: 5px;
             font-size: 12px;
@@ -1332,8 +1390,8 @@
             touch-action: manipulation;
         }
         .tm-selection-action-btn:hover,
-        .tm-selection-action-btn:focus-visible { background: rgba(255,255,255,0.14); outline: none; }
-        .tm-selection-action-btn[data-action="edit"] { background: var(--tm-primary); }
+        .tm-selection-action-btn:focus-visible { background: var(--nd-ui-bg-hover); outline: none; }
+        .tm-selection-action-btn[data-action="edit"] { background: var(--nd-ui-accent); color: var(--nd-ui-on-accent); }
         .tm-selection-action-btn[disabled] { opacity: 0.52; cursor: not-allowed; }
         #tm-selection-action-modal .tm-modal-box { width: min(520px, calc(100vw - 24px)); }
         .tm-selection-action-note {
@@ -1356,13 +1414,13 @@
             width: 16px;
             height: 16px;
             margin: 0;
-            accent-color: var(--tm-primary);
+            accent-color: var(--nd-ui-accent);
         }
         .tm-modal-wrapper {
             position: fixed; inset: 0; z-index: 2147483645;
             display: flex; align-items: center; justify-content: center; font-family: var(--tm-font);
         }
-        .tm-modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.5); }
+        .tm-modal-backdrop { position: absolute; inset: 0; background: var(--nd-ui-backdrop); }
         .tm-modal-box {
             position: relative; background: var(--tm-white); padding: 0; border-radius: 12px;
             box-shadow: var(--tm-shadow); max-width: 95vw; max-height: 90vh;
@@ -1375,52 +1433,59 @@
         }
         .tm-modal-content { padding: 20px; overflow-y: auto; color: var(--tm-dark); }
         .tm-modal-footer { padding: 12px 20px; border-top: 1px solid var(--tm-border-color); display: flex; justify-content: flex-end; gap: 8px; background-color: var(--tm-light); }
-        .tm-btn { padding: 8px 16px; border-radius: 6px; border: 1px solid #ccc; background: #f7f7f7; cursor: pointer; transition: background 0.2s; font-size: 14px; }
-        .tm-btn:hover { background: #e9e9e9; }
-        .tm-btn-primary { background: var(--tm-primary); color: white; border-color: var(--tm-primary); }
-        .tm-btn-primary:hover { background: #0056b3; }
+        .tm-btn { font-size: 14px; }
+        .tm-btn-primary { border-color: var(--nd-ui-accent); background: var(--nd-ui-accent); color: var(--nd-ui-on-accent); }
+        .tm-btn-primary:hover:enabled { border-color: var(--nd-ui-accent-hover); background: var(--nd-ui-accent-hover); }
+        .tm-btn-small { min-height: 28px; padding: 3px 9px; font-size: 12px; }
+        .tm-btn.nd-icon-btn, .tm-btn.nd-close { padding: 0; }
+        .tm-suggest-item { padding: 5px 8px; border-radius: 4px; cursor: pointer; }
+        .tm-suggest-item:hover { background: var(--nd-ui-accent-soft); }
+        .tm-label input[type="checkbox"] { vertical-align: -3px; }
+        .tm-row > .tm-btn { flex: none; }
+        .tm-tools { flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+        .tm-hint { margin: 4px 0 12px; color: var(--nd-ui-muted); font-size: 13px; }
+        .tm-hint.is-small { font-size: 12px; }
+        .tm-hint.is-danger { color: var(--nd-ui-danger); }
+        .tm-modal-content hr { margin: 20px 0; border: 0; border-top: 1px solid var(--nd-ui-line); }
+        .tm-modal-content summary { display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; list-style: none; }
+        .tm-modal-content summary::before { content: ""; width: 7px; height: 7px; margin: 0 4px 0 2px; border: solid var(--nd-ui-muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+        .tm-modal-content details[open] > summary::before { transform: rotate(45deg); }
+        .tm-list-row { display: flex; align-items: center; gap: 6px; padding: 6px 4px; border-bottom: 1px solid var(--nd-ui-line); }
+        .tm-list-row:last-child { border-bottom: 0; }
+        .tm-list-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; user-select: text; }
+        .tm-choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+        .tm-choice label { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 13px; border: 1px solid var(--nd-ui-line-strong); border-radius: var(--nd-ui-radius); color: var(--nd-ui-muted); font-weight: 600; cursor: pointer; }
+        .tm-choice label:hover { background: var(--nd-ui-bg-hover); }
+        .tm-choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+        .tm-choice label:has(input:checked) { border-color: var(--nd-ui-accent); background: var(--nd-ui-accent-soft); color: var(--nd-ui-accent); }
+        .tm-choice label:has(input:focus-visible) { outline: 2px solid var(--nd-ui-accent); outline-offset: 1px; }
         .tm-lib-export-recommended {
-            position: relative; overflow: visible; padding-right: 22px; border-color: #f59e0b;
-            background: linear-gradient(135deg, #fff7ed 0%, #eff6ff 100%); color: #1f2937; font-weight: 600;
+            position: relative; overflow: visible; padding-right: 22px; border-color: var(--nd-ui-accent); background: var(--nd-ui-accent-soft);
         }
-        .tm-lib-export-recommended:hover { background: linear-gradient(135deg, #ffedd5 0%, #dbeafe 100%); }
         .tm-lib-export-badge {
             position: absolute; top: -8px; right: -7px; padding: 1px 5px; border-radius: 999px;
-            background: linear-gradient(90deg, #f97316, #ec4899); color: #fff; font-size: 9px; line-height: 1.25;
-            box-shadow: 0 3px 8px rgba(236,72,153,0.28); pointer-events: none;
+            background: var(--nd-ui-accent); color: var(--nd-ui-on-accent); font-size: 9px; line-height: 1.25;
+            pointer-events: none;
         }
         #tm-lib-list-modal {
-            all: initial;
             position: fixed; inset: 0; z-index: 2147483661;
             display: flex; align-items: stretch; justify-content: stretch;
             width: 100vw; height: 100vh; height: 100dvh;
             font-family: var(--tm-font); font-size: 14px; line-height: 1.5;
-            color: #172033; pointer-events: auto;
+            color: var(--nd-ui-text); pointer-events: auto;
         }
         #tm-lib-list-modal,
         #tm-lib-list-modal * { box-sizing: border-box; }
-        #tm-lib-list-modal button,
-        #tm-lib-list-modal input {
-            font: inherit; color: inherit; letter-spacing: 0; text-transform: none;
-        }
-        #tm-lib-list-modal button {
-            -webkit-appearance: none; appearance: none; margin: 0;
-            border-style: solid; text-align: center; touch-action: manipulation;
-        }
-        #tm-lib-list-modal input {
-            margin: 0; min-width: 0; color: #172033;
-        }
         #tm-lib-list-modal h2,
         #tm-lib-list-modal p { margin: 0; }
-        #tm-lib-list-modal .tm-modal-backdrop { background: rgba(15,23,42,0.72); }
         .tm-library-shell {
             position: relative; z-index: 1; width: 100vw; height: 100vh; height: 100dvh;
             display: flex; flex-direction: column;
-            background: #f6f7f9; color: #172033; overflow: hidden; font-family: var(--tm-font);
+            background: var(--nd-ui-bg-soft); color: var(--nd-ui-text); overflow: hidden; font-family: var(--tm-font);
         }
         .tm-library-titleblock { min-width: 0; display: grid; gap: 2px; }
-        .tm-library-titleblock h2 { margin: 0; font-size: 23px; line-height: 1.1; letter-spacing: 0; color: #111827; }
-        .tm-library-muted { color: #64748b; font-size: 12px; line-height: 1.35; }
+        .tm-library-titleblock h2 { margin: 0; font-size: 23px; line-height: 1.1; letter-spacing: 0; color: var(--nd-ui-text); }
+        .tm-library-muted { color: var(--nd-ui-muted); font-size: 12px; line-height: 1.35; }
         .tm-library-status { min-width: 0; width: 100%; overflow: hidden; white-space: nowrap; }
         .tm-library-status-track { display: inline-flex; min-width: 100%; width: max-content; align-items: baseline; }
         .tm-library-status-copy { display: none; flex: 0 0 auto; }
@@ -1431,41 +1496,39 @@
         }
         .tm-library-status.is-marquee .tm-library-status-copy { display: block; }
         .tm-library-status:hover .tm-library-status-track { animation-play-state: paused; }
-        .tm-library-close { flex: 0 0 auto; min-width: 38px; min-height: 34px; padding: 6px 10px; font-weight: 800; font-size: 18px; line-height: 1; }
         .tm-library-searchbox { position: relative; display: grid; gap: 6px; min-width: 0; }
         .tm-library-searchrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
         .tm-library-searchrow .tm-input { margin: 0; min-height: 38px; }
         .tm-library-filter-pop {
             position: absolute; top: calc(100% + 6px); right: 0; z-index: 8; width: min(260px, 84vw);
-            padding: 10px; border: 1px solid #d8dde6; border-radius: 10px; background: #fff;
-            box-shadow: 0 14px 34px rgba(15,23,42,0.16); display: none;
+            padding: 10px; border: 1px solid var(--nd-ui-line); border-radius: 10px; background: var(--nd-ui-bg);
+            box-shadow: var(--tm-shadow); display: none;
         }
         .tm-library-filter-pop.open { display: grid; gap: 8px; }
-        .tm-library-check { display: flex; align-items: center; gap: 8px; color: #334155; font-size: 13px; }
+        .tm-library-check { display: flex; align-items: center; gap: 8px; color: var(--nd-ui-text); font-size: 13px; }
         .tm-library-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
         .tm-library-backup-status {
-            max-width: min(34vw, 300px); padding: 5px 9px; border: 1px solid #d8dde6; border-radius: 999px;
-            background: #fff; color: #475569; font-size: 12px; line-height: 1.25; white-space: nowrap;
+            max-width: min(34vw, 300px); padding: 5px 9px; border: 1px solid var(--nd-ui-line); border-radius: 999px;
+            background: var(--nd-ui-bg); color: var(--nd-ui-muted); font-size: 12px; line-height: 1.25; white-space: nowrap;
             overflow: hidden; text-overflow: ellipsis;
         }
         .tm-library-menu-wrap { position: relative; flex: 0 0 auto; }
-        .tm-library-menu-btn { min-width: 38px; min-height: 34px; padding: 6px 10px; font-size: 18px; line-height: 1; font-weight: 800; }
         .tm-library-menu {
             position: absolute; right: 0; top: calc(100% + 8px); z-index: 10; width: min(280px, 86vw);
-            display: none; grid-template-columns: 1fr; gap: 7px; padding: 10px; border: 1px solid #d8dde6;
-            border-radius: 10px; background: #fff; box-shadow: 0 16px 38px rgba(15,23,42,0.18);
+            display: none; grid-template-columns: 1fr; gap: 7px; padding: 10px; border: 1px solid var(--nd-ui-line);
+            border-radius: 10px; background: var(--nd-ui-bg); box-shadow: var(--tm-shadow);
         }
         .tm-library-menu.open { display: grid; }
-        .tm-library-menu .tm-btn { width: 100%; min-height: 36px; text-align: left; }
+        .tm-library-menu .tm-btn { width: 100%; min-height: 36px; justify-content: flex-start; }
         .tm-library-menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-        .tm-library-menu-row .tm-btn { text-align: center; }
+        .tm-library-menu-row .tm-btn { justify-content: center; }
         .tm-library-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
         .tm-library-topbar {
             flex: 0 0 auto; display: grid; grid-template-columns: minmax(180px, 0.7fr) minmax(280px, 1.2fr) auto;
-            align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid #d8dde6;
-            background: rgba(246,247,249,0.92);
+            align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--nd-ui-line);
+            background: var(--nd-ui-bg-soft);
         }
-        .tm-library-result-meta { font-size: 12px; color: #64748b; }
+        .tm-library-result-meta { font-size: 12px; color: var(--nd-ui-muted); }
         .tm-library-load-hint { max-width: min(24vw, 280px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .tm-library-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 22px 30px; }
         .tm-library-grid {
@@ -1474,13 +1537,12 @@
         }
         .tm-library-card {
             display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 12px; min-height: 146px;
-            padding: 10px; border: 1px solid #d8dde6; border-radius: 8px; background: #fff;
-            box-shadow: 0 8px 20px rgba(15,23,42,0.05);
+            padding: 10px; border: 1px solid var(--nd-ui-line); border-radius: 8px; background: var(--nd-ui-bg);
         }
         .tm-library-cover-wrap { position: relative; width: 82px; min-width: 82px; }
         .tm-library-cover {
-            width: 82px; height: 120px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1;
-            background: #e2e8f0; display: block;
+            width: 82px; height: 120px; object-fit: cover; border-radius: 6px; border: 1px solid var(--nd-ui-line);
+            background: var(--nd-ui-bg-soft); display: block;
         }
         .tm-library-cover-btn {
             width: 100%; min-height: 24px; margin-top: 6px; padding: 3px 5px; font-size: 11px;
@@ -1488,7 +1550,7 @@
         .tm-library-card-main { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
         .tm-library-title {
             position: relative; width: 100%; height: 1.35em; overflow: hidden; white-space: nowrap;
-            font-weight: 800; font-size: 15px; line-height: 1.25; color: #111827;
+            font-weight: 800; font-size: 15px; line-height: 1.25; color: var(--nd-ui-text);
         }
         .tm-library-title-track { display: inline-flex; min-width: 100%; width: max-content; align-items: baseline; }
         .tm-library-title-text { display: block; flex: 0 0 auto; }
@@ -1505,27 +1567,26 @@
             0%, 14% { transform: translateX(0); }
             100% { transform: translateX(calc(-1 * var(--tm-marquee-shift, 0px))); }
         }
-        .tm-library-author, .tm-library-meta, .tm-library-progress { font-size: 12px; line-height: 1.35; color: #64748b; }
-        .tm-library-progress { color: #334155; }
+        .tm-library-author, .tm-library-meta, .tm-library-progress { font-size: 12px; line-height: 1.35; color: var(--nd-ui-muted); }
+        .tm-library-progress { color: var(--nd-ui-text); }
         .tm-library-card-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
-        .tm-library-card-actions .tm-btn { min-height: 28px; padding: 5px 8px; font-size: 12px; }
+        .tm-library-card-actions .tm-btn { min-height: 32px; font-size: 13px; }
+        .tm-library-card-actions .tm-lib-open { flex: 1 1 auto; }
         .tm-library-empty {
-            padding: 36px 16px; border: 1px dashed #cbd5e1; border-radius: 10px; text-align: center;
-            color: #64748b; background: #fff;
+            padding: 36px 16px; border: 1px dashed var(--nd-ui-line); border-radius: 10px; text-align: center;
+            color: var(--nd-ui-muted); background: var(--nd-ui-bg);
         }
         .tm-library-loadmore { margin: 18px auto 0; display: block; min-width: 160px; }
         .tm-library-loadmore[hidden], .tm-library-load-hint[hidden] { display: none !important; }
         @media (max-width: 860px) {
             .tm-library-titleblock h2 { font-size: 21px; }
-            .tm-library-close { min-width: 34px; min-height: 34px; padding: 5px 8px; }
-            .tm-library-searchbox { gap: 6px; }
+                .tm-library-searchbox { gap: 6px; }
             .tm-library-searchrow { gap: 6px; }
             .tm-library-searchrow .tm-input { min-height: 36px; padding: 6px 10px; font-size: 13px; }
             .tm-library-searchrow .tm-btn { min-height: 36px; padding: 6px 10px; }
             .tm-library-toolbar { justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
             .tm-library-backup-status { max-width: 96px; padding: 4px 8px; font-size: 11px; }
-            .tm-library-menu-btn { min-width: 34px; min-height: 32px; padding: 5px 9px; }
-            .tm-library-menu { right: 0; }
+                .tm-library-menu { right: 0; }
             .tm-library-topbar {
                 grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 9px 12px;
             }
@@ -1540,26 +1601,30 @@
             .tm-library-cover-btn { min-height: 22px; padding: 2px 4px; font-size: 10px; }
             .tm-library-title { font-size: 14px; }
             .tm-library-author, .tm-library-meta, .tm-library-progress { font-size: 11px; }
-            .tm-library-card-actions .tm-btn { min-height: 26px; padding: 4px 7px; font-size: 11px; }
         }
         @media (max-width: 560px) {
             .tm-library-load-hint { display: none; }
             .tm-library-backup-status { max-width: 90px; }
         }
-        .tm-input, .tm-select, .tm-textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--tm-border-color); border-radius: 6px; margin-top: 4px; margin-bottom: 12px; box-sizing: border-box; font-size: 14px; }
+        .tm-input, .tm-select, .tm-textarea { margin-top: 4px; margin-bottom: 12px; font-size: 14px; }
+        .tm-input[type="color"] { padding: 3px; cursor: pointer; }
+        .tm-modal-content input[type="range"] { width: 100%; min-height: 0; padding: 0; border: 0; accent-color: var(--nd-ui-accent); }
+        input[type="file"]::file-selector-button { margin-right: 10px; padding: 3px 10px; border: 1px solid var(--nd-ui-line-strong); border-radius: var(--nd-ui-radius); background: var(--nd-ui-bg-soft); color: var(--nd-ui-text); font: inherit; cursor: pointer; }
         .tm-label { font-weight: 600; font-size: 14px; display: block; margin-bottom: 4px; }
         .tm-row { display: flex; gap: 16px; }
         .tm-col { flex: 1; }
         .tm-tabs-nav { display: flex; border-bottom: 1px solid var(--tm-border-color); background: var(--tm-light); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
-        .tm-tab-btn { flex: 0 0 auto; padding: 12px 20px; cursor: pointer; border: none; background: none; font-size: 15px; color: var(--tm-dark); white-space: nowrap; }
-        .tm-tab-btn.active { background: var(--tm-white); border-bottom: 3px solid var(--tm-primary); }
+        .tm-tab-btn { flex: 0 0 auto; gap: 7px; min-height: 44px; padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--nd-ui-muted); font-size: 14px; white-space: nowrap; }
+        .tm-tab-btn .nd-icon { width: 16px; height: 16px; }
+        .tm-tab-btn:hover { background: var(--nd-ui-bg-hover); color: var(--nd-ui-text); }
+        .tm-tab-btn.active { border-bottom-color: var(--nd-ui-accent); background: var(--nd-ui-bg); color: var(--nd-ui-accent); }
         .tm-tab-content { display: none; }
         .tm-tab-content.active { display: block; }
         #tm-style-panel .tm-modal-box { width: 340px; }
-        .tm-bg-swatch { width: 32px; height: 32px; border: 1px solid #ddd; cursor: pointer; border-radius: 50%; transition: transform 0.2s; }
+        .tm-bg-swatch { width: 32px; height: 32px; border: 1px solid var(--nd-ui-line); cursor: pointer; border-radius: 50%; transition: transform 0.2s; }
         .tm-bg-swatch:hover { transform: scale(1.1); }
         .tm-bg-swatch.active { box-shadow: 0 0 0 3px var(--tm-primary); }
-        .tm-preview-box { border: 1px solid var(--tm-border-color); padding: 8px; min-height: 200px; max-height: 400px; overflow: auto; background: #fafafa; border-radius: 6px; color: var(--tm-dark); }
+        .tm-preview-box { border: 1px solid var(--tm-border-color); padding: 8px; min-height: 200px; max-height: 400px; overflow: auto; background: var(--nd-ui-bg-soft); border-radius: 6px; color: var(--tm-dark); }
         #tm-settings-modal { padding: 12px; box-sizing: border-box; }
         #tm-settings-modal .tm-modal-box {
             width: min(980px, calc(100vw - 24px)) !important;
@@ -1570,60 +1635,60 @@
         .tm-book-info-shell {
             position: relative; z-index: 1; width: min(980px, 100vw); height: min(94vh, 920px);
             display: flex; flex-direction: column; overflow: hidden; border-radius: 18px;
-            background: #f7f4ee; color: #1f2937; box-shadow: 0 24px 80px rgba(0,0,0,.28);
+            background: var(--nd-ui-bg-soft); color: var(--nd-ui-text); box-shadow: var(--nd-ui-shadow);
         }
         .tm-book-info-head {
             flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-            padding: 12px 16px; border-bottom: 1px solid #d8d3ca; background: rgba(255,255,255,.62);
+            padding: 12px 16px; border-bottom: 1px solid var(--nd-ui-line); background: var(--nd-ui-bg-soft);
         }
         .tm-book-info-head h2 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; }
         .tm-book-info-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px; }
         .tm-book-info-hero { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 20px; margin-bottom: 18px; }
-        .tm-book-info-cover { width: 150px; height: 220px; object-fit: cover; border-radius: 10px; border: 1px solid #c9c2b7; background: #e5e7eb; }
+        .tm-book-info-cover { width: 150px; height: 220px; object-fit: cover; border-radius: 10px; border: 1px solid var(--nd-ui-line); background: var(--nd-ui-bg-soft); }
         .tm-book-info-main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
         .tm-book-info-title { margin: 0; font-size: clamp(24px, 4vw, 38px); line-height: 1.16; overflow-wrap: anywhere; }
-        .tm-book-info-author { color: #5b6472; font-weight: 700; }
-        .tm-book-info-description { white-space: pre-wrap; line-height: 1.65; color: #374151; }
+        .tm-book-info-author { color: var(--nd-ui-muted); font-weight: 700; }
+        .tm-book-info-description { white-space: pre-wrap; line-height: 1.65; color: var(--nd-ui-text); }
         .tm-book-info-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
         .tm-book-info-links { display: flex; flex-wrap: wrap; gap: 8px; }
-        .tm-book-info-links a { color: #0b63ce; overflow-wrap: anywhere; }
+        .tm-book-info-links a { color: var(--nd-ui-accent); overflow-wrap: anywhere; }
         .tm-book-info-toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 7px; }
-        .tm-book-info-chapter { width: 100%; text-align: left; padding: 9px 11px; border: 1px solid #d8d3ca; border-radius: 9px; background: rgba(255,255,255,.55); }
+        .tm-book-info-chapter { justify-content: flex-start; width: 100%; font-weight: 400; text-align: left; padding: 9px 11px; border: 1px solid var(--nd-ui-line); border-radius: 9px; background: var(--nd-ui-bg-soft); }
         .tm-name-manager-list { display: grid; gap: 7px; margin-bottom: 14px; }
         .tm-name-manager-row { display: grid; grid-template-columns: minmax(90px,.8fr) minmax(120px,1fr) auto auto; gap: 7px; align-items: center; }
-        .tm-name-manager-preview { min-height: 140px; max-height: 260px; overflow: auto; border: 1px solid var(--tm-border-color); border-radius: 8px; padding: 8px; background: #fafafa; }
+        .tm-name-manager-preview { min-height: 140px; max-height: 260px; overflow: auto; border: 1px solid var(--tm-border-color); border-radius: 8px; padding: 8px; background: var(--nd-ui-bg-soft); }
         .tm-name-manager-common { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 14px; }
         .tm-name-manager-common label { display: inline-flex; align-items: center; gap: 6px; }
         .tm-name-analyzer-launch {
             display: flex; align-items: center; justify-content: space-between; gap: 12px;
-            margin: 0 0 14px; padding: 11px 12px; border: 1px solid #bfdbfe; border-radius: 10px;
-            background: linear-gradient(135deg, #eff6ff, #f5f3ff); color: #1e3a8a;
+            margin: 0 0 14px; padding: 11px 12px; border: 1px solid var(--nd-ui-line); border-radius: 10px;
+            background: var(--nd-ui-accent-soft); color: var(--nd-ui-accent);
         }
         .tm-name-analyzer-launch-copy { min-width: 0; font-size: 12px; line-height: 1.45; }
         .tm-name-analyzer-launch-copy b { display: block; margin-bottom: 2px; font-size: 14px; }
         #tm-lib-name-analyzer .tm-modal-box { width: min(980px, calc(100vw - 24px)); height: min(88vh, 850px); }
         #tm-lib-name-analyzer .tm-modal-content { flex: 1 1 auto; min-height: 0; }
-        .tm-name-analyzer-intro { margin: 0 0 14px; color: #64748b; font-size: 13px; line-height: 1.5; }
+        .tm-name-analyzer-intro { margin: 0 0 14px; color: var(--nd-ui-muted); font-size: 13px; line-height: 1.5; }
         .tm-name-analyzer-config { display: grid; gap: 14px; }
         .tm-name-analyzer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-        .tm-name-analyzer-field { min-width: 0; padding: 10px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
+        .tm-name-analyzer-field { min-width: 0; padding: 10px; border: 1px solid var(--nd-ui-line); border-radius: 9px; background: var(--nd-ui-bg-soft); }
         .tm-name-analyzer-field .tm-input { margin-bottom: 0; }
         .tm-name-analyzer-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
         .tm-name-analyzer-checks label { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; }
-        .tm-name-analyzer-checks input { width: 17px; height: 17px; margin: 0; accent-color: var(--tm-primary); }
+        .tm-name-analyzer-checks input { width: 17px; height: 17px; margin: 0; accent-color: var(--nd-ui-accent); }
         .tm-name-analyzer-engine {
             display: grid !important; grid-template-columns: auto minmax(0, 1fr); align-items: start !important;
-            min-width: 170px; padding: 9px 10px; border: 1px solid #dbe4f0; border-radius: 9px; background: #fff;
+            min-width: 170px; padding: 9px 10px; border: 1px solid var(--nd-ui-line); border-radius: 9px; background: var(--nd-ui-bg);
         }
-        .tm-name-analyzer-engine small { display: block; color: #64748b; font-size: 11px; line-height: 1.35; }
+        .tm-name-analyzer-engine small { display: block; color: var(--nd-ui-muted); font-size: 11px; line-height: 1.35; }
         .tm-name-analyzer-engine.is-unavailable { opacity: .62; }
         .tm-name-analyzer-local-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 9px; }
-        .tm-name-analyzer-local-status { min-width: 180px; color: #64748b; font-size: 11px; line-height: 1.4; }
-        .tm-name-analyzer-warning { padding: 9px 11px; border: 1px solid #fde68a; border-radius: 9px; background: #fffbeb; color: #854d0e; font-size: 12px; }
-        .tm-name-analyzer-progress { display: grid; gap: 7px; margin-top: 14px; padding: 11px; border: 1px solid #bfdbfe; border-radius: 9px; background: #eff6ff; }
+        .tm-name-analyzer-local-status { min-width: 180px; color: var(--nd-ui-muted); font-size: 11px; line-height: 1.4; }
+        .tm-name-analyzer-warning { padding: 9px 11px; border: 1px solid var(--nd-ui-warn); border-radius: 9px; background: var(--nd-ui-warn-soft); color: var(--nd-ui-warn); font-size: 12px; }
+        .tm-name-analyzer-progress { display: grid; gap: 7px; margin-top: 14px; padding: 11px; border: 1px solid var(--nd-ui-line); border-radius: 9px; background: var(--nd-ui-accent-soft); }
         .tm-name-analyzer-config[hidden], .tm-name-analyzer-progress[hidden], .tm-name-analyzer-results[hidden] { display: none !important; }
-        .tm-name-analyzer-progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: #dbeafe; }
-        .tm-name-analyzer-progress-bar { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2563eb, #8b5cf6); transition: width .18s ease; }
+        .tm-name-analyzer-progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: var(--nd-ui-bg-hover); }
+        .tm-name-analyzer-progress-bar { width: 0; height: 100%; border-radius: inherit; background: var(--nd-ui-accent); transition: width .18s ease; }
         .tm-name-analyzer-result-tools {
             position: sticky; top: -20px; z-index: 2; display: grid; grid-template-columns: minmax(180px, 1fr) auto auto;
             gap: 8px; margin: -4px -4px 10px; padding: 8px 4px; background: var(--tm-white);
@@ -1632,57 +1697,57 @@
         .tm-name-analyzer-result-list { display: grid; gap: 8px; }
         .tm-name-analyzer-result {
             display: grid; grid-template-columns: auto minmax(120px, .75fr) minmax(200px, 1.25fr);
-            gap: 10px; align-items: center; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff;
+            gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--nd-ui-line); border-radius: 10px; background: var(--nd-ui-bg);
         }
         .tm-name-analyzer-result.is-hidden { display: none; }
-        .tm-name-analyzer-select { width: 18px; height: 18px; margin: 0; accent-color: var(--tm-primary); }
+        .tm-name-analyzer-select { width: 18px; height: 18px; margin: 0; accent-color: var(--nd-ui-accent); }
         .tm-name-analyzer-word { min-width: 0; }
         .tm-name-analyzer-word strong { display: block; overflow-wrap: anywhere; font-size: 17px; }
-        .tm-name-analyzer-meta { color: #64748b; font-size: 11px; line-height: 1.4; }
+        .tm-name-analyzer-meta { color: var(--nd-ui-muted); font-size: 11px; line-height: 1.4; }
         .tm-name-analyzer-value { min-width: 0; }
         .tm-name-analyzer-value .tm-input { margin: 0; }
         .tm-name-analyzer-suggestions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-        .tm-name-analyzer-suggestion { max-width: 100%; padding: 3px 7px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; cursor: pointer; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tm-name-analyzer-empty { padding: 28px 14px; border: 1px dashed #cbd5e1; border-radius: 10px; text-align: center; color: #64748b; }
+        .tm-name-analyzer-suggestion { max-width: 100%; padding: 3px 7px; border: 1px solid var(--nd-ui-line); border-radius: 999px; background: var(--nd-ui-accent-soft); color: var(--nd-ui-accent); cursor: pointer; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tm-name-analyzer-empty { padding: 28px 14px; border: 1px dashed var(--nd-ui-line); border-radius: 10px; text-align: center; color: var(--nd-ui-muted); }
         .tm-split-preview {
             min-height: 120px; max-height: 280px; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
-            border: 1px solid var(--tm-border-color); border-radius: 8px; padding: 9px; background: #f8fafc;
+            border: 1px solid var(--tm-border-color); border-radius: 8px; padding: 9px; background: var(--nd-ui-bg-soft);
         }
-        .tm-split-preview[data-state="warn"] { border-color: #f59e0b; background: #fffbeb; }
-        .tm-split-preview[data-state="error"] { border-color: #dc3545; background: #fff1f2; color: #9f1239; }
+        .tm-split-preview[data-state="warn"] { border-color: var(--nd-ui-warn); background: var(--nd-ui-warn-soft); }
+        .tm-split-preview[data-state="error"] { border-color: var(--nd-ui-danger); background: var(--nd-ui-danger-soft); color: var(--nd-ui-danger); }
         .tm-chapter-editor {
             display: grid; grid-template-columns: minmax(230px, 0.75fr) minmax(0, 1.7fr);
-            min-height: 430px; border: 1px solid var(--tm-border-color); border-radius: 10px; overflow: hidden; background: #fff;
+            min-height: 430px; border: 1px solid var(--tm-border-color); border-radius: 10px; overflow: hidden; background: var(--nd-ui-bg);
         }
         .tm-chapter-editor-list {
             min-width: 0; max-height: 520px; overflow: auto; padding: 8px;
-            border-right: 1px solid var(--tm-border-color); background: #f8fafc;
+            border-right: 1px solid var(--tm-border-color); background: var(--nd-ui-bg-soft);
         }
         .tm-chapter-editor-row {
             display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px; align-items: center;
             width: 100%; padding: 8px; margin-bottom: 6px; border: 1px solid transparent; border-radius: 8px;
-            background: transparent; color: #334155; text-align: left;
+            background: transparent; color: var(--nd-ui-text); text-align: left;
         }
-        .tm-chapter-editor-row:hover { background: #eef2ff; }
-        .tm-chapter-editor-row.active { border-color: #0d6efd; background: #eaf2ff; color: #0f172a; }
-        .tm-chapter-editor-row-index { color: #64748b; font-size: 11px; font-weight: 800; }
+        .tm-chapter-editor-row:hover { background: var(--nd-ui-bg-hover); }
+        .tm-chapter-editor-row.active { border-color: var(--nd-ui-accent); background: var(--nd-ui-accent-soft); color: var(--nd-ui-text); }
+        .tm-chapter-editor-row-index { color: var(--nd-ui-muted); font-size: 11px; font-weight: 800; }
         .tm-chapter-editor-row-main { min-width: 0; }
         .tm-chapter-editor-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 13px; }
-        .tm-chapter-editor-row-meta { color: #64748b; font-size: 11px; }
-        .tm-chapter-editor-row-delete { min-width: 28px; min-height: 28px; padding: 2px 6px; color: #dc3545; }
+        .tm-chapter-editor-row-meta { color: var(--nd-ui-muted); font-size: 11px; }
+        .tm-chapter-editor-row-delete { min-width: 28px; min-height: 28px; padding: 2px 6px; color: var(--nd-ui-danger); }
         .tm-chapter-editor-main { min-width: 0; display: flex; flex-direction: column; padding: 12px; }
         .tm-chapter-editor-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 2px 0 10px; }
         .tm-chapter-editor-main #tm-lib-chapter-content { flex: 1 1 auto; min-height: 300px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-        .tm-chapter-editor-stats { min-height: 18px; color: #64748b; font-size: 12px; }
+        .tm-chapter-editor-stats { min-height: 18px; color: var(--nd-ui-muted); font-size: 12px; }
         .tm-import-customize {
             display: flex; align-items: flex-start; gap: 9px; padding: 10px 11px; margin-top: 12px;
-            border: 1px solid #bfdbfe; border-radius: 9px; background: #eff6ff; color: #1e3a8a;
+            border: 1px solid var(--nd-ui-line); border-radius: 9px; background: var(--nd-ui-accent-soft); color: var(--nd-ui-accent);
         }
-        .tm-import-customize input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; accent-color: #0d6efd; }
+        .tm-import-customize input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--nd-ui-accent); }
         .tm-import-skeleton { margin-top: 12px; padding: 12px; border: 1px solid var(--tm-border-color); border-radius: 10px; background: var(--tm-light); }
         .tm-import-skeleton[hidden] { display: none !important; }
-        .tm-import-skeleton-status { margin-bottom: 10px; color: #334155; font-size: 13px; font-weight: 700; }
-        .tm-import-skeleton-line { height: 11px; margin: 7px 0; border-radius: 999px; background: linear-gradient(90deg, #e2e8f0 20%, #f8fafc 45%, #e2e8f0 70%); background-size: 240% 100%; animation: tm-import-skeleton 1.15s linear infinite; }
+        .tm-import-skeleton-status { margin-bottom: 10px; color: var(--nd-ui-text); font-size: 13px; font-weight: 700; }
+        .tm-import-skeleton-line { height: 11px; margin: 7px 0; border-radius: 999px; background: linear-gradient(90deg, var(--nd-ui-bg-soft) 20%, var(--nd-ui-bg-soft) 45%, var(--nd-ui-bg-soft) 70%); background-size: 240% 100%; animation: tm-import-skeleton 1.15s linear infinite; }
         .tm-import-skeleton-line:nth-child(2) { width: 88%; }
         .tm-import-skeleton-line:nth-child(3) { width: 72%; }
         .tm-import-skeleton-line:nth-child(4) { width: 94%; }
@@ -1698,14 +1763,14 @@
             }
             #tm-settings-modal .tm-modal-header h2 { font-size: 20px; line-height: 1.2; }
             #tm-settings-modal .tm-tabs-nav { padding: 0 4px; }
-            #tm-settings-modal .tm-tab-btn { min-height: 48px; padding: 9px 14px; font-size: 14px; }
+            #tm-settings-modal .tm-tab-btn { min-height: 48px; }
             #tm-settings-modal .tm-tab-btn#tm-settings-guide-btn { margin-left: 0 !important; }
             #tm-settings-modal .tm-modal-content { padding: 12px; }
             #tm-settings-modal .tm-row { flex-direction: column; gap: 8px; }
             #tm-settings-modal .tm-col { flex: 1 1 auto !important; width: 100%; min-width: 0; }
             #tm-settings-modal .tm-row > .tm-btn { width: 100%; min-height: 42px; }
             #tm-settings-modal .tm-modal-footer {
-                flex: 0 0 auto; padding: 9px 12px max(9px, env(safe-area-inset-bottom)); background: #f8f9fa;
+                flex: 0 0 auto; padding: 9px 12px max(9px, env(safe-area-inset-bottom)); background: var(--nd-ui-bg-soft);
             }
             #tm-settings-modal .tm-modal-footer .tm-btn { flex: 1 1 0; min-height: 44px; padding: 8px; }
             #tm-settings-modal .tm-preview-box { max-height: 42vh; }
@@ -1718,7 +1783,7 @@
             .tm-book-info-title { font-size: 22px; }
             .tm-book-info-actions .tm-btn { flex: 1 1 120px; min-height: 40px; }
             .tm-book-info-toc { grid-template-columns: 1fr; }
-            .tm-name-manager-row { grid-template-columns: 1fr; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
+            .tm-name-manager-row { grid-template-columns: 1fr; border-bottom: 1px solid var(--nd-ui-line); padding-bottom: 8px; }
             #tm-lib-edit-modal, #tm-lib-name-manager, #tm-lib-name-analyzer, #tm-lib-import-modal { padding: 0; align-items: stretch; justify-content: stretch; }
             #tm-lib-edit-modal .tm-modal-box,
             #tm-lib-name-manager .tm-modal-box,
@@ -1770,38 +1835,44 @@
             .tm-chapter-editor-main { min-height: 390px; padding: 10px; }
             .tm-chapter-editor-main #tm-lib-chapter-content { min-height: 260px; }
         }
-        #tm-loading-indicator { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); background: var(--tm-dark); color: white; padding: 10px 20px; border-radius: 8px; z-index: 2147483647; font-size: 16px; box-shadow: var(--tm-shadow); }
-        #tm-notification-bubble { position: fixed; top: 20px; right: 20px; background-color: #2c3e50; color: white; padding: 10px 18px; border-radius: 25px; z-index: 2147483647; font-size: 14px; box-shadow: var(--tm-shadow); }
+        @media (max-width: 640px) {
+            #tm-settings-modal .tm-row.tm-tools { flex-direction: row; }
+            #tm-settings-modal .tm-row.tm-tools > .tm-btn { flex: 1 1 40%; width: auto; }
+            #tm-style-panel { left: 8px; right: 8px !important; }
+            #tm-style-panel .tm-modal-box { width: auto; max-height: calc(100vh - 100px); }
+            #tm-quick-translate-panel .tm-modal-content { flex-direction: column; }
+            #tm-lib-import-modal .tm-modal-content { flex: 1 1 auto; }
+        }
+        #tm-loading-indicator, #tm-notification-bubble {
+            position: fixed; z-index: 2147483647; display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 24px);
+            padding: 10px 16px; border: 1px solid var(--nd-ui-line); border-radius: var(--nd-ui-radius-lg);
+            background: var(--nd-ui-bg); color: var(--nd-ui-text); font-size: 14px; font-weight: 600; box-shadow: var(--tm-shadow);
+        }
+        #tm-loading-indicator { top: 12px; left: 50%; transform: translateX(-50%); }
+        #tm-loading-indicator .nd-icon { color: var(--nd-ui-accent); }
+        #tm-notification-bubble { top: 16px; right: 16px; }
         /* Help/Welcome Modal */
-        .tm-help-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2147483650; }
+        .tm-help-overlay { position: fixed; inset: 0; background: var(--nd-ui-backdrop); z-index: 2147483650; }
         .tm-help-modal {
             position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            width: 640px; max-width: 92vw; max-height: 82vh;
-            background: linear-gradient(135deg, #fff7fb 0%, #f2f8ff 100%);
-            border-radius: 14px; border: 1px solid rgba(0,0,0,0.06);
-            box-shadow: 0 18px 40px rgba(63, 81, 181, 0.25);
-            z-index: 2147483651; display: flex; flex-direction: column;
-            color: #222; font-family: var(--tm-font); font-size: 14px;
+            width: 680px; max-width: calc(100vw - 16px); max-height: 86vh; overflow: hidden;
+            display: flex; flex-direction: column; z-index: 2147483651;
+            border-radius: var(--nd-ui-radius-lg); background: var(--nd-ui-bg); color: var(--nd-ui-text);
+            box-shadow: var(--nd-ui-shadow); font-family: var(--tm-font); font-size: 14px;
         }
         .tm-help-header {
-            padding: 12px 16px; font-size: 16px; font-weight: 600;
-            border-bottom: 1px solid rgba(0,0,0,0.06);
-            background: linear-gradient(90deg, #fce4ec, #e3f2fd);
-            border-radius: 14px 14px 0 0;
-            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            flex: none; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 12px 10px 18px;
+            border-bottom: 1px solid var(--nd-ui-line); font-size: 16px; font-weight: 700;
         }
-        .tm-help-content { padding: 14px 16px; overflow-y: auto; line-height: 1.55; }
-        .tm-help-content h3 { margin: 12px 0 6px; font-size: 15px; color: #6a1b9a; }
-        .tm-help-content code { background: #fff0f6; padding: 1px 4px; border-radius: 4px; }
-        .tm-help-content a { color: #0b63ce; text-decoration: underline; font-weight: 600; }
-        .tm-help-content a:hover { color: #084aa0; }
+        .tm-help-header > span { flex: 1 1 auto; min-width: 0; }
+        .tm-help-header > .nd-icon { color: var(--nd-ui-accent); }
+        .tm-help-content { padding: 14px 18px; overflow-y: auto; line-height: 1.6; }
+        .tm-help-content h3 { margin: 16px 0 6px; font-size: 15px; color: var(--nd-ui-accent); }
         .tm-help-content ul { padding-left: 20px; margin: 6px 0 12px; }
-        .tm-help-close { padding: 4px 10px; font-size: 12px; min-height: unset; width: auto; }
-        .tm-welcome-title { text-align: center; font-size: 18px; font-weight: 700; color: #7b1fa2; }
-        .tm-welcome-sub { text-align: center; margin: 6px 0 10px 0; color: #6a5b9a; }
-        .tm-welcome-banner { background: linear-gradient(135deg, #fce4ec, #e3f2fd); padding: 10px; border-radius: 10px; border-left: 4px solid #ec407a; }
-        .tm-update-banner { margin: 8px 0 12px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, #ffe7f3 0%, #e8f3ff 100%); border: 1px solid rgba(255, 143, 194, 0.4); }
-        .tm-update-banner strong { color: #7a1d5a; }
+        .tm-welcome-title { font-size: 18px; font-weight: 700; }
+        .tm-welcome-sub { margin: 2px 0 10px; color: var(--nd-ui-muted); }
+        .tm-welcome-banner, .tm-update-banner { margin: 8px 0 12px; padding: 10px 14px; border-radius: var(--nd-ui-radius); background: var(--nd-ui-accent-soft); }
+        .tm-update-banner strong { color: var(--nd-ui-accent); }
         .tm-hide { display: none !important; }
         `;
             const shadowStyle = document.createElement('style');
@@ -1843,7 +1914,9 @@
         .tm-reader-book { overflow-wrap: anywhere; word-break: break-word; font-size: clamp(18px, 2.1vw, 26px); line-height: 1.16; font-weight: 800; }
         .tm-reader-chapter { font-size: 12px; color: var(--tm-reader-muted, #5c5c5c); }
         .tm-reader-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; min-width: 0; }
+        .tm-reader-overlay .nd-icon { flex: none; width: 16px; height: 16px; pointer-events: none; }
         .tm-reader-overlay .tm-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
             min-height: 30px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--tm-reader-border, #ccc);
             background: color-mix(in srgb, var(--tm-reader-surface, #fbf9f4) 72%, transparent);
             color: var(--tm-reader-text, #1f1f1f); cursor: pointer; font-size: 12px; line-height: 1.1;
@@ -2131,7 +2204,9 @@
         removeLoading();
         const div = document.createElement('div');
         div.id = 'tm-loading-indicator';
-        div.textContent = message;
+        div.className = 'is-loading';
+        div.innerHTML = ttHTML(tmIcon('refresh'));
+        div.append(message);
         tmUIRoot.appendChild(div);
     }
     function removeLoading() {
@@ -2151,121 +2226,55 @@
 
         let bottomOffset = 18;
 
+        const addButton = (id, icon, title, position, onClick, main = false) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.id = id;
+            button.className = `tm-float-btn${main ? ' is-main' : ''}`;
+            button.title = title;
+            button.setAttribute('aria-label', title);
+            button.innerHTML = ttHTML(tmIcon(icon));
+            Object.assign(button.style, position);
+            if (onClick) button.addEventListener('click', onClick);
+            tmUIRoot.appendChild(button);
+            return button;
+        };
+        const nextPosition = () => {
+            const position = { right: '18px', bottom: `${bottomOffset}px` };
+            bottomOffset += 58;
+            return position;
+        };
+
         if (config.showQuickTranslateButton) {
-            const quickBtn = document.createElement('div');
-            quickBtn.id = 'tm-quick-translate-btn';
-            quickBtn.className = 'tm-float-btn';
-            quickBtn.title = 'Bảng dịch nhanh';
-            quickBtn.style.right = '18px';
-            quickBtn.style.bottom = `${bottomOffset}px`;
-            quickBtn.style.backgroundColor = '#6c757d';
-            quickBtn.innerHTML = ttHTML(`<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM9 11H7V9h2v2zm4 0h-2V9h2v2zm4 0h-2V9h2v2z"/></svg>`);
-            quickBtn.addEventListener('click', showQuickTranslatePanel);
-            tmUIRoot.appendChild(quickBtn);
-            bottomOffset += 64;
+            addButton('tm-quick-translate-btn', 'chat', tmText('Bảng dịch nhanh'), nextPosition(), showQuickTranslatePanel);
         }
-
         if (config.showOcrButton) {
-            const ocrBtn = document.createElement('div');
-            ocrBtn.id = 'tm-ocr-float-btn';
-            ocrBtn.className = 'tm-float-btn';
-            ocrBtn.title = 'OCR Vùng chọn (Dịch hình ảnh)';
-            ocrBtn.style.right = '18px';
-            ocrBtn.style.bottom = `${bottomOffset}px`;
-            ocrBtn.style.backgroundColor = '#17a2b8';
-            ocrBtn.innerHTML = ttHTML(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><path d="M10 10l4 4m0-4l-4 4"/></svg>`);
-            ocrBtn.addEventListener('click', handleOcrButtonClick);
-            tmUIRoot.appendChild(ocrBtn);
-            bottomOffset += 64;
+            addButton('tm-ocr-float-btn', 'scan', tmText('Dịch chữ trong ảnh (OCR)'), nextPosition(), handleOcrButtonClick);
         }
-
         if (config.showLibraryButton) {
-            const libBtn = document.createElement('div');
-            libBtn.id = 'tm-library-btn';
-            libBtn.className = 'tm-float-btn';
-            libBtn.title = 'Thư viện';
-            libBtn.style.right = '18px';
-            libBtn.style.bottom = `${bottomOffset}px`;
-            libBtn.style.backgroundColor = '#20c997';
-            libBtn.innerHTML = ttHTML(`<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 5.5C3 4.12 4.12 3 5.5 3H20v16h-1.5a2.5 2.5 0 0 0 0 5H20v1H5.5C4.12 25 3 23.88 3 22.5v-17zM5.5 5a.5.5 0 0 0-.5.5v17a.5.5 0 0 0 .5.5H18a1.5 1.5 0 0 1 0-3H5.5a.5.5 0 0 1-.5-.5v-14A.5.5 0 0 1 5.5 5H18V4H5.5z"/></svg>`);
-            libBtn.addEventListener('click', openLibraryListModal);
-            tmUIRoot.appendChild(libBtn);
-            bottomOffset += 64;
+            addButton('tm-library-btn', 'book', tmText('Thư viện'), nextPosition(), openLibraryListModal);
         }
-
         if (!translatedBodyClone && config.showStartButton) {
-            const startBtn = document.createElement('div');
-            startBtn.id = 'tm-start-translate-btn';
-            startBtn.className = 'tm-float-btn';
-            startBtn.style.backgroundColor = '#28a745';
-            startBtn.style.right = '18px';
-            startBtn.style.bottom = `${bottomOffset}px`;
-            startBtn.title = 'Dịch đoạn đang chọn hoặc toàn trang';
-            startBtn.innerHTML = ttHTML(`<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><text x="12" y="17" text-anchor="middle" font-size="18" font-weight="bold" font-family="Arial,sans-serif">D</text></svg>`);
+            const startBtn = addButton('tm-start-translate-btn', 'translate', tmText('Dịch đoạn đang chọn hoặc toàn trang'), nextPosition(), null, true);
             bindTranslateButtonSelection(startBtn);
-            tmUIRoot.appendChild(startBtn);
-            bottomOffset += 64;
         } else if (translatedBodyClone && config.nameEditingEnabled) {
-
-            const pencil = document.createElement('div');
-            pencil.id = 'tm-edit-pencil';
-            pencil.className = 'tm-float-btn';
-            pencil.title = 'Sửa tên (chọn chữ rồi bấm)';
-            pencil.style.right = '18px';
-            pencil.style.bottom = `${bottomOffset}px`;
-            pencil.style.backgroundColor = '#007bff';
-            pencil.innerHTML = ttHTML(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`);
+            const pencil = addButton('tm-edit-pencil', 'edit', tmText('Sửa tên (chọn chữ rồi bấm)'), nextPosition(), (event) => {
+                event.preventDefault();
+                openEditModalForSelection();
+            }, true);
             pencil.addEventListener('mousedown', () => {
                 const sel = window.getSelection();
                 if (sel.rangeCount > 0) lastSelectionRange = sel.getRangeAt(0).cloneRange();
             });
-            pencil.addEventListener('click', (event) => {
-                event.preventDefault();
-                openEditModalForSelection();
-            });
-            tmUIRoot.appendChild(pencil);
-            bottomOffset += 64;
         }
-
         if (translatedBodyClone && !simplifiedActive && config.showRestoreButton !== false) {
-            const restoreBtn = document.createElement('div');
-            restoreBtn.id = 'tm-restore-original-btn';
-            restoreBtn.className = 'tm-float-btn';
-            restoreBtn.title = 'Quay về trang gốc';
-            restoreBtn.style.right = '18px';
-            restoreBtn.style.top = '18px';
-            restoreBtn.style.backgroundColor = '#ffc107';
-            restoreBtn.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M5 11h10l-3.29-3.29L13.12 6.3 19 12l-5.88 5.7-1.41-1.41L15 13H5z"/></svg>`;
-            restoreBtn.addEventListener('click', restoreOriginalPage);
-            tmUIRoot.appendChild(restoreBtn);
+            addButton('tm-restore-original-btn', 'undo', tmText('Quay về trang gốc'), { right: '18px', top: '18px' }, restoreOriginalPage);
         }
-
         if (simplifiedActive) {
-            const styleBtn = document.createElement('div');
-            styleBtn.id = 'tm-style-button';
-            styleBtn.className = 'tm-float-btn';
-            styleBtn.title = 'Tùy chỉnh Giao diện đọc';
-            styleBtn.style.right = '18px';
-            styleBtn.style.bottom = `${bottomOffset}px`;
-            styleBtn.style.backgroundColor = '#343a40';
-            styleBtn.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 7h14M5 17h14"/></svg>`;
-            styleBtn.addEventListener('click', toggleStylePanel);
-            tmUIRoot.appendChild(styleBtn);
+            addButton('tm-style-button', 'sliders', tmText('Tùy chỉnh giao diện đọc'), nextPosition(), toggleStylePanel);
         }
-
-        // Nút ? Hướng dẫn (góc trái trên)
         if (config.showHelpButton) {
-            const helpBtn = document.createElement('div');
-            helpBtn.id = 'tm-help-float-btn';
-            helpBtn.className = 'tm-float-btn';
-            helpBtn.title = 'Hướng dẫn sử dụng';
-            helpBtn.style.left = '18px';
-            helpBtn.style.top = '18px';
-            helpBtn.style.right = 'auto';
-            helpBtn.style.backgroundColor = '#6a1b9a';
-            helpBtn.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><text x="12" y="18" text-anchor="middle" font-size="18" font-weight="bold" font-family="Arial,sans-serif">?</text></svg>`;
-            helpBtn.addEventListener('click', openHelpModalFull);
-            tmUIRoot.appendChild(helpBtn);
+            addButton('tm-help-float-btn', 'help', tmText('Hướng dẫn sử dụng'), { left: '18px', top: '18px', right: 'auto' }, openHelpModalFull);
         }
     }
 
@@ -2296,7 +2305,7 @@
 
     function restoreOriginalPage() {
         if (!originalBodyClone && !originalBodyElement) {
-            alert('Không tìm thấy bản sao trang gốc để khôi phục. Vui lòng tải lại trang.');
+            alert(tmText('Không tìm thấy bản sao trang gốc để khôi phục. Vui lòng tải lại trang.'));
             return;
         }
 
@@ -2396,7 +2405,7 @@
         return Math.min(120000, Math.max(15000, (timeout * (retries + 1)) + 5000));
     }
 
-    function watchTtsCorePlaybackError(core, label = 'TTS lỗi', durationMs = 15000) {
+    function watchTtsCorePlaybackError(core, label = tmText('TTS lỗi'), durationMs = 15000) {
         if (!core || typeof core.getState !== 'function') return;
         if (ttsCoreErrorWatchTimer) {
             clearInterval(ttsCoreErrorWatchTimer);
@@ -2443,12 +2452,12 @@
                     artist: 'TM Translate'
                 });
                 if (result && result.ok) {
-                    showNotification('Đang phát đoạn chọn.');
-                    watchTtsCorePlaybackError(core, 'Không phát được TTS', getTtsErrorWatchDuration(settings));
+                    showNotification(tmText('Đang phát đoạn chọn.'));
+                    watchTtsCorePlaybackError(core, tmText('Không phát được TTS'), getTtsErrorWatchDuration(settings));
                     return;
                 }
                 if (result && result.reason === 'unsupported') {
-                    showNotification('Trình duyệt chưa hỗ trợ phát đoạn chọn.');
+                    showNotification(tmText('Trình duyệt chưa hỗ trợ phát đoạn chọn.'));
                     return;
                 }
             } catch (err) {
@@ -2456,7 +2465,7 @@
             }
         }
         if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-            showNotification('Trình duyệt chưa hỗ trợ phát đoạn chọn.');
+            showNotification(tmText('Trình duyệt chưa hỗ trợ phát đoạn chọn.'));
             return;
         }
         try {
@@ -2470,10 +2479,10 @@
             const voice = getTtsVoices().find(v => v.voiceURI === settings.voiceURI);
             if (voice) utterance.voice = voice;
             window.speechSynthesis.speak(utterance);
-            showNotification('Đang phát đoạn chọn.');
+            showNotification(tmText('Đang phát đoạn chọn.'));
         } catch (err) {
             console.warn('[tm-translate] Không phát được đoạn chọn:', err);
-            showNotification('Không phát được đoạn chọn.');
+            showNotification(tmText('Không phát được đoạn chọn.'));
         }
     }
     function getActiveSelectionRangeForAction() {
@@ -2617,15 +2626,15 @@
     }
     function buildSelectionRawEditNote(kind, context) {
         const staleText = context?.isTranslatableBook
-            ? 'Cache dịch của chương sẽ bị xóa để dịch lại từ raw mới.'
-            : 'Nội dung raw của chương hiện tại sẽ được cập nhật trực tiếp.';
+            ? tmText('Cache dịch của chương sẽ bị xóa để dịch lại từ raw mới.')
+            : tmText('Nội dung raw của chương hiện tại sẽ được cập nhật trực tiếp.');
         if (kind === 'junk') {
             if (context?.isTranslatableBook && context?.mode === 'trans') {
-                return `Đang chọn trên bản dịch. Hãy sửa ô dưới thành cụm Trung/raw cần xóa trước khi xác nhận. ${staleText}`;
+                return tmText('Đang chọn trên bản dịch. Hãy sửa ô dưới thành cụm Trung/raw cần xóa trước khi xác nhận. {0}', staleText);
             }
-            return `Cụm dưới sẽ bị xóa khỏi raw của chương hiện tại. ${staleText}`;
+            return tmText('Cụm dưới sẽ bị xóa khỏi raw của chương hiện tại. {0}', staleText);
         }
-        return `Thay thế cụm được chọn trong raw của chương hiện tại. ${staleText}`;
+        return tmText('Thay thế cụm được chọn trong raw của chương hiện tại. {0}', staleText);
     }
     function replaceLiteralInText(text, source, replacement, ignoreCase) {
         const content = String(text || '');
@@ -2689,10 +2698,10 @@
         };
     }
     async function saveReaderChapterRawText(context, nextRawText) {
-        if (!context?.chapter || !context?.book) throw new Error('Không tìm thấy chương hiện tại.');
+        if (!context?.chapter || !context?.book) throw new Error(tmText('Không tìm thấy chương hiện tại.'));
         const chapter = context.chapter;
         const { raw, rawText } = await libGetNormalizedRawChapterContent(chapter);
-        if (!raw) throw new Error('Không tìm thấy raw của chương.');
+        if (!raw) throw new Error(tmText('Không tìm thấy raw của chương.'));
         const normalizedText = libNormalizeChapterParagraphBreaks(nextRawText);
         if (normalizedText === rawText) return false;
 
@@ -2737,27 +2746,27 @@
             libReaderState.lastScrollRatio = ratio;
         }
         libUpdateBookLastRead(context.book.bookId, updatedChapter.chapterId, ratio, updatedChapter.order || ((libReaderState?.currentIndex || 0) + 1));
-        libSetBackupStatus({ state: 'dirty', message: 'Raw truyện có thay đổi chưa sao lưu.' });
+        libSetBackupStatus({ state: 'dirty', message: tmText('Raw truyện có thay đổi chưa sao lưu.') });
         await libReaderLoadCurrentChapter({ scrollTo: 'restore' });
         return true;
     }
     async function applySelectionRawEdit(kind, context, values) {
         if (!context?.chapter) {
-            showNotification('Không tìm thấy chương để sửa raw.');
+            showNotification(tmText('Không tìm thấy chương để sửa raw.'));
             return;
         }
         const source = String(values?.source || '').trim();
         const target = String(values?.target || '');
         const ignoreCase = !!values?.ignoreCase;
         if (!source) {
-            showNotification(kind === 'junk' ? 'Nhập cụm cần xóa.' : 'Nhập từ cần thay.');
+            showNotification(kind === 'junk' ? tmText('Nhập cụm cần xóa.') : tmText('Nhập từ cần thay.'));
             return;
         }
         if (kind === 'replace' && !target.trim()) {
-            showNotification('Nhập từ thay thế.');
+            showNotification(tmText('Nhập từ thay thế.'));
             return;
         }
-        showLoading(kind === 'junk' ? 'Đang xóa rác khỏi raw...' : 'Đang thay thế raw...');
+        showLoading(kind === 'junk' ? tmText('Đang xóa rác khỏi raw...') : tmText('Đang thay thế raw...'));
         try {
             const { rawText } = await libGetNormalizedRawChapterContent(context.chapter);
             const result = applyExactRawOnlySelectionEdit(rawText, context, kind, source, target, ignoreCase) || (kind === 'junk'
@@ -2765,21 +2774,21 @@
                 : applyReplaceLiteralToRawText(rawText, source, target, ignoreCase));
             if (result.count <= 0) {
                 showNotification(context.mode === 'trans'
-                    ? 'Không tìm thấy cụm này trong raw. Hãy sửa thành cụm Trung/raw rồi thử lại.'
-                    : 'Không tìm thấy cụm này trong raw.');
+                    ? tmText('Không tìm thấy cụm này trong raw. Hãy sửa thành cụm Trung/raw rồi thử lại.')
+                    : tmText('Không tìm thấy cụm này trong raw.'));
                 return;
             }
             const changed = await saveReaderChapterRawText(context, result.text);
             if (!changed) {
-                showNotification('Không có thay đổi trong raw.');
+                showNotification(tmText('Không có thay đổi trong raw.'));
                 return;
             }
             showNotification(kind === 'junk'
-                ? `Đã xóa ${result.count} lần trong raw.`
-                : `Đã thay thế ${result.count} lần trong raw.`);
+                ? tmText('Đã xóa {0} lần trong raw.', result.count)
+                : tmText('Đã thay thế {0} lần trong raw.', result.count));
         } catch (err) {
             console.error('[tm-translate] Không cập nhật được raw đoạn chọn:', err);
-            showNotification(kind === 'junk' ? 'Xóa rác thất bại.' : 'Thay thế từ thất bại.');
+            showNotification(kind === 'junk' ? tmText('Xóa rác thất bại.') : tmText('Thay thế từ thất bại.'));
         } finally {
             removeLoading();
         }
@@ -2794,39 +2803,19 @@
         const themeBorder = (readerStyles.getPropertyValue('--tm-reader-border') || '#ddd').trim();
         const themeFont = (readerStyles.getPropertyValue('--tm-reader-font') || '"Noto Serif", "Times New Roman", serif').trim();
 
+        // Đổi biến màu của riêng hộp thoại này theo màu trang đọc, mọi nút và ô nhập ăn theo.
+        const vars = {
+            '--nd-ui-bg': themeBg, '--nd-ui-bg-soft': themeSurface, '--nd-ui-bg-hover': themeSurface,
+            '--nd-ui-text': themeText, '--nd-ui-muted': `color-mix(in srgb, ${themeText} 72%, ${themeBg})`,
+            '--nd-ui-line': themeBorder, '--nd-ui-line-strong': `color-mix(in srgb, ${themeText} 40%, ${themeBg})`,
+            '--nd-ui-accent': themeText, '--nd-ui-accent-hover': `color-mix(in srgb, ${themeText} 85%, ${themeBg})`,
+            '--nd-ui-accent-soft': `color-mix(in srgb, ${themeText} 9%, ${themeBg})`, '--nd-ui-on-accent': themeBg,
+            '--tm-primary': themeText, '--tm-dark': themeText, '--tm-light': themeSurface, '--tm-white': themeBg,
+            '--tm-border-color': themeBorder, '--tm-secondary': `color-mix(in srgb, ${themeText} 72%, ${themeBg})`
+        };
+        Object.entries(vars).forEach(([name, value]) => wrapper.style.setProperty(name, value));
         wrapper.style.fontFamily = themeFont;
         wrapper.style.color = themeText;
-        const modalBox = wrapper.querySelector('.tm-modal-box');
-        const modalHeader = wrapper.querySelector('.tm-modal-header');
-        const modalContent = wrapper.querySelector('.tm-modal-content');
-        const modalFooter = wrapper.querySelector('.tm-modal-footer');
-        if (modalBox) {
-            modalBox.style.background = themeBg;
-            modalBox.style.color = themeText;
-            modalBox.style.border = `1px solid ${themeBorder}`;
-        }
-        if (modalHeader) {
-            modalHeader.style.background = themeSurface;
-            modalHeader.style.borderBottomColor = themeBorder;
-        }
-        if (modalContent) {
-            modalContent.style.background = themeBg;
-            modalContent.style.color = themeText;
-        }
-        if (modalFooter) {
-            modalFooter.style.background = themeSurface;
-            modalFooter.style.borderTopColor = themeBorder;
-        }
-        wrapper.querySelectorAll('.tm-input, .tm-textarea').forEach(input => {
-            input.style.background = themeSurface;
-            input.style.color = themeText;
-            input.style.borderColor = themeBorder;
-        });
-        wrapper.querySelectorAll('.tm-btn').forEach(btn => {
-            btn.style.background = btn.classList.contains('tm-btn-primary') ? 'var(--tm-primary)' : 'transparent';
-            btn.style.color = btn.classList.contains('tm-btn-primary') ? '#fff' : themeText;
-            btn.style.borderColor = btn.classList.contains('tm-btn-primary') ? 'var(--tm-primary)' : themeBorder;
-        });
     }
     function showSelectionRawEditModal(kind, context, initialSource) {
         removeElementById('tm-selection-action-modal');
@@ -2835,22 +2824,22 @@
         wrapper.id = 'tm-selection-action-modal';
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483664';
-        const title = isJunk ? 'Xóa rác' : 'Thay thế từ';
-        const sourceLabel = isJunk ? 'Cụm cần xóa trong raw' : 'Từ cần thay';
-        const confirmLabel = isJunk ? 'Xóa rác' : 'Thay thế';
+        const title = isJunk ? tmText('Xóa rác') : tmText('Thay thế từ');
+        const sourceLabel = isJunk ? tmText('Cụm cần xóa trong raw') : tmText('Từ cần thay');
+        const confirmLabel = isJunk ? tmText('Xóa rác') : tmText('Thay thế');
         const sourceControl = isJunk
             ? `<textarea id="tm-selection-source-input" class="tm-textarea" rows="4" spellcheck="false">${escapeHtml(initialSource)}</textarea>`
             : `<input id="tm-selection-source-input" class="tm-input" spellcheck="false" value="${escapeHtml(initialSource)}" />`;
-        const targetControl = isJunk ? '' : `
+        const targetControl = isJunk ? '' : tmHtml`
                 <label class="tm-label">Thay bằng</label>
                 <input id="tm-selection-target-input" class="tm-input" spellcheck="false" value="" />
         `;
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
             <div class="tm-modal-backdrop"></div>
             <form class="tm-modal-box">
                 <div class="tm-modal-header">
                     <h3>${title}</h3>
-                    <button class="tm-btn" id="tm-selection-action-close" type="button">&times;</button>
+                    <button id="tm-selection-action-close" type="button" class="tm-btn nd-close" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                 </div>
                 <div class="tm-modal-content">
                     <p class="tm-selection-action-note">${escapeHtml(buildSelectionRawEditNote(kind, context))}</p>
@@ -2882,7 +2871,7 @@
                 target: wrapper.querySelector('#tm-selection-target-input')?.value || '',
                 ignoreCase: !!wrapper.querySelector('#tm-selection-ignore-case')?.checked
             });
-            if (!force && currentSignature !== initialSignature && !confirm('Bạn đang sửa raw dở. Bỏ thay đổi và đóng popup?')) {
+            if (!force && currentSignature !== initialSignature && !confirm(tmText('Bạn đang sửa raw dở. Bỏ thay đổi và đóng popup?'))) {
                 return false;
             }
             wrapper.remove();
@@ -2898,12 +2887,12 @@
             const source = String(sourceInput?.value || '').trim();
             const target = String(targetInput?.value || '');
             if (!source) {
-                showNotification(isJunk ? 'Nhập cụm cần xóa.' : 'Nhập từ cần thay.');
+                showNotification(isJunk ? tmText('Nhập cụm cần xóa.') : tmText('Nhập từ cần thay.'));
                 sourceInput?.focus();
                 return;
             }
             if (!isJunk && !target.trim()) {
-                showNotification('Nhập từ thay thế.');
+                showNotification(tmText('Nhập từ thay thế.'));
                 targetInput?.focus();
                 return;
             }
@@ -2922,12 +2911,12 @@
     function openSelectionRawEditModalForSelection(kind, range = getActiveSelectionRangeForAction(), selectedText = getSelectionTextForAction()) {
         const context = getSelectionReaderContext(range);
         if (!context?.chapter) {
-            showNotification('Không tìm thấy chương để sửa raw.');
+            showNotification(tmText('Không tìm thấy chương để sửa raw.'));
             return;
         }
         const source = getSelectionSourceTextForRawEdit(range, selectedText, context);
         if (!source) {
-            showNotification('Không tìm thấy đoạn chọn.');
+            showNotification(tmText('Không tìm thấy đoạn chọn.'));
             return;
         }
         showSelectionRawEditModal(kind, context, source);
@@ -2956,10 +2945,10 @@
         if (action === 'copy') {
             try {
                 await copyTextToClipboard(selectedText);
-                showNotification('Đã sao chép đoạn chọn.');
+                showNotification(tmText('Đã sao chép đoạn chọn.'));
             } catch (err) {
                 console.warn('[tm-translate] Không sao chép được đoạn chọn:', err);
-                showNotification('Không sao chép được đoạn chọn.');
+                showNotification(tmText('Không sao chép được đoạn chọn.'));
             }
             hideSelectionEditButton();
             return;
@@ -3034,12 +3023,12 @@
             selectionActionBar = document.createElement('div');
             selectionActionBar.id = 'tm-selection-action-bar';
             selectionActionBar.setAttribute('role', 'toolbar');
-            selectionActionBar.setAttribute('aria-label', 'Tiện ích đoạn chọn');
-            selectionActionBar.innerHTML = `
-                <button class="tm-selection-action-btn" data-action="speak" type="button">Phát</button>
-                <button class="tm-selection-action-btn" data-action="edit" type="button">Sửa tên</button>
-                <button class="tm-selection-action-btn" data-action="junk" type="button">Xóa rác</button>
-                <button class="tm-selection-action-btn" data-action="copy" type="button">Sao chép</button>
+            selectionActionBar.setAttribute('aria-label', tmText('Tiện ích đoạn chọn'));
+            selectionActionBar.innerHTML = tmHtml`
+                <button class="tm-selection-action-btn" data-action="speak" type="button">${tmIcon('voice')}Phát</button>
+                <button class="tm-selection-action-btn" data-action="edit" type="button">${tmIcon('edit')}Sửa tên</button>
+                <button class="tm-selection-action-btn" data-action="junk" type="button">${tmIcon('trash')}Xóa rác</button>
+                <button class="tm-selection-action-btn" data-action="copy" type="button">${tmIcon('copy')}Sao chép</button>
             `;
             const handleAction = (event) => {
                 const btn = event.target.closest?.('.tm-selection-action-btn');
@@ -3059,8 +3048,8 @@
         const editBtn = selectionActionBar.querySelector('.tm-selection-action-btn[data-action="edit"]');
         if (editBtn) {
             const isReplaceAction = !!context?.isRawOnlyBook;
-            editBtn.textContent = isReplaceAction ? 'Thay thế từ' : 'Sửa tên';
-            editBtn.title = isReplaceAction ? 'Thay thế đoạn chọn trong raw' : 'Thêm hoặc sửa name';
+            editBtn.innerHTML = tmIcon('edit') + (isReplaceAction ? tmText('Thay thế từ') : tmText('Sửa tên'));
+            editBtn.title = isReplaceAction ? tmText('Thay thế đoạn chọn trong raw') : tmText('Thêm hoặc sửa name');
             editBtn.style.display = (isReplaceAction || config.nameEditingEnabled) ? '' : 'none';
         }
         selectionActionBar.style.visibility = 'hidden';
@@ -3667,11 +3656,11 @@
                     try {
                         const jsonResponse = JSON.parse(res.responseText || '{}');
                         if (jsonResponse.success !== true) {
-                            throw new Error(jsonResponse.message || 'API trả về lỗi.');
+                            throw new Error(jsonResponse.message || tmText('API trả về lỗi.'));
                         }
                         const rawContent = jsonResponse?.data?.content;
                         if (typeof rawContent !== 'string') {
-                            throw new Error('Không nhận được dữ liệu hợp lệ từ dichnhanh.com');
+                            throw new Error(tmText('Không nhận được dữ liệu hợp lệ từ dichnhanh.com'));
                         }
 
                         let sanitizedContent = rawContent
@@ -3685,7 +3674,7 @@
 
                         resolve(parsed);
                     } catch (e) {
-                        reject(new Error('Lỗi parse dữ liệu dichnhanh.com: ' + e.message));
+                        reject(new Error(tmText('Lỗi parse dữ liệu dichnhanh.com: ') + e.message));
                     }
                 },
                 onerror(err) { reject(err); }
@@ -3784,7 +3773,7 @@
                 }
                 attempt++;
             }
-            throw lastError || new Error('Dịch thất bại.');
+            throw lastError || new Error(tmText('Dịch thất bại.'));
         }
 
         async function translateBatchRecursive(arr, depth = 0) {
@@ -3949,7 +3938,7 @@
             chunks.push({ original: para, tokens: tokens, numTextTokens: textsForThisPara.length });
         }
 
-        if (textsToSend.length === 0) return returnType === 'paragraphs' ? [] : returnType === 'html' ? '<p style="color:#888;">Không có gì để dịch.</p>' : '';
+        if (textsToSend.length === 0) return returnType === 'paragraphs' ? [] : returnType === 'html' ? tmHtml`<p class="tm-hint">Không có gì để dịch.</p>` : '';
 
         const batches = splitIntoBatches(textsToSend, config.maxCharsPerRequest);
         let allTranslatedTexts = [];
@@ -4053,13 +4042,13 @@
 
     async function translatePageSelection(selection) {
         if (!selection.parts.length) {
-            showNotification('Hãy chọn chữ trong nội dung trang, ngoài ô nhập và giao diện script.');
+            showNotification(tmText('Hãy chọn chữ trong nội dung trang, ngoài ô nhập và giao diện script.'));
             return;
         }
         isTranslating = true;
         try {
             config = loadConfig();
-            showLoading('Đang dịch đoạn đã chọn...');
+            showLoading(tmText('Đang dịch đoạn đã chọn...'));
             const parts = selection.parts.map((part) => {
                 let text = part.text;
                 if (window.location.hostname.includes('fanqienovel.com')) {
@@ -4070,16 +4059,16 @@
             });
             const lines = await translatePanelText(parts.map((part) => part.input).join('\n'), 'paragraphs');
             const expected = parts.reduce((count, part) => count + part.input.split('\n').length, 0);
-            if (!Array.isArray(lines) || lines.length !== expected) throw new Error('Bản dịch thiếu đoạn. Chưa thay đổi nội dung gốc.');
+            if (!Array.isArray(lines) || lines.length !== expected) throw new Error(tmText('Bản dịch thiếu đoạn. Chưa thay đổi nội dung gốc.'));
             if (parts.some((part) => !document.body.contains(part.node) || part.node.nodeValue !== part.original)) {
-                throw new Error('Nội dung trang đã thay đổi trong lúc dịch. Hãy chọn lại đoạn cần dịch.');
+                throw new Error(tmText('Nội dung trang đã thay đổi trong lúc dịch. Hãy chọn lại đoạn cần dịch.'));
             }
             let offset = 0;
             const replacements = parts.map((part) => {
                 const count = part.input.split('\n').length;
                 const translated = lines.slice(offset, offset + count).join('\n');
                 offset += count;
-                if (!translated.trim()) throw new Error('Bản dịch rỗng. Chưa thay đổi nội dung gốc.');
+                if (!translated.trim()) throw new Error(tmText('Bản dịch rỗng. Chưa thay đổi nội dung gốc.'));
                 const leading = part.text.match(/^\s*/)[0];
                 const trailing = part.text.match(/\s*$/)[0];
                 return part.original.slice(0, part.start) + leading + translated.trim() + trailing + part.original.slice(part.end);
@@ -4094,10 +4083,10 @@
             lastSelectionRange = null;
             window._lastSelectionSnapshot = null;
             hideSelectionEditButton();
-            showNotification('Đã dịch đoạn được chọn.');
+            showNotification(tmText('Đã dịch đoạn được chọn.'));
         } catch (error) {
             console.error('[tm-translate] Không dịch được đoạn chọn:', error);
-            showNotification(error.message || 'Không dịch được đoạn đã chọn.');
+            showNotification(error.message || tmText('Không dịch được đoạn đã chọn.'));
         } finally {
             isTranslating = false;
             removeLoading();
@@ -4106,7 +4095,7 @@
 
     async function startTranslateAction(options = {}) {
         if (isTranslating) {
-            showNotification("Đang dịch, vui lòng đợi...", 2000);
+            showNotification(tmText("Đang dịch, vui lòng đợi..."), 2000);
             return;
         }
         const selection = options?.forcePage ? null
@@ -4119,10 +4108,10 @@
             originalBodyElement = document.body;
             originalScrollPosition = window.scrollY || document.documentElement.scrollTop || 0;
             originalBodyClone = document.body.cloneNode(true);
-            showLoading('Đang thu thập nội dung...');
+            showLoading(tmText('Đang thu thập nội dung...'));
             config = loadConfig();
             const items = collectTranslatableItems(config.includeScriptStyle, [originalBodyClone]);
-            if (items.length === 0) throw new Error('Không tìm thấy nội dung để dịch.');
+            if (items.length === 0) throw new Error(tmText('Không tìm thấy nội dung để dịch.'));
 
             // Phần Tokenize và dịch đã ổn định, giữ nguyên
             const nameSet = config.nameSets[config.activeNameSet] || {};
@@ -4165,13 +4154,13 @@
             });
 
             const batches = splitIntoBatches(textsToSend, config.maxCharsPerRequest);
-            showLoading(`Đang dịch... (0/${batches.length} gói)`);
+            showLoading(tmText('Đang dịch... (0/{0} gói)', batches.length));
             let allTranslatedTexts = [];
-            showLoading(`Đang dịch... (0/${batches.length} gói)`);
+            showLoading(tmText('Đang dịch... (0/{0} gói)', batches.length));
             if (config.translationMode === 'local') {
                 await initializeLocalTranslator(); // Đảm bảo thư viện đã sẵn sàng
                 for (let b = 0; b < batches.length; b++) {
-                    showLoading(`Đang dịch local... (${b + 1}/${batches.length} gói)`);
+                    showLoading(tmText('Đang dịch local... ({0}/{1} gói)', b + 1, batches.length));
                     const batchToTranslate = batches[b];
                     const translatedBatch = batchToTranslate.map(text => TranslateZhToVi.translateSentence(text));
                     allTranslatedTexts.push(...translatedBatch);
@@ -4180,7 +4169,7 @@
             } else {
                 // Chế độ server (code gốc)
                 for (let b = 0; b < batches.length; b++) {
-                    showLoading(`Đang dịch server... (${b + 1}/${batches.length} gói)`);
+                    showLoading(tmText('Đang dịch server... ({0}/{1} gói)', b + 1, batches.length));
                     const translatedBatch = await requestServerTranslation(batches[b]);
                     allTranslatedTexts.push(...(translatedBatch || []));
                     if (b < batches.length - 1) await sleep(getTranslationRequestDelayMs());
@@ -4204,7 +4193,7 @@
             console.log(`Dịch toàn trang hoàn tất. Đã cache ${Object.keys(translationCache).length} mục.`);
 
             lastTranslationState = { items };
-            showLoading('Đang áp dụng bản dịch...');
+            showLoading(tmText('Đang áp dụng bản dịch...'));
             translatedBodyClone = originalBodyClone.cloneNode(true);
             const itemsInClone = collectTranslatableItems(config.includeScriptStyle, [translatedBodyClone]);
 
@@ -4267,7 +4256,7 @@
         } catch (err) {
             removeLoading();
             console.error('[tm-translate] Lỗi nghiêm trọng:', err);
-            alert('Đã xảy ra lỗi nghiêm trọng: ' + err.message);
+            alert(tmText('Đã xảy ra lỗi nghiêm trọng: ') + err.message);
         } finally {
             isTranslating = false;
         }
@@ -4407,7 +4396,7 @@
             return;
         }
         if (!lastTranslationState || !lastTranslationState.items) {
-            alert("Chưa có nội dung dịch để hiển thị. Vui lòng dịch trang trước.");
+            alert(tmText("Chưa có nội dung dịch để hiển thị. Vui lòng dịch trang trước."));
             return;
         }
 
@@ -4435,7 +4424,7 @@
 
         document.body.innerHTML = '';
         document.body.className = '';
-        document.body.innerHTML = `
+        document.body.innerHTML = tmHtml`
         <div id="tm-simplified-container">
             <div id="tm-simplified-topbar">
                 <div style="font-weight:700; font-size: 1.1rem;">Chế độ đọc rút gọn</div>
@@ -4642,7 +4631,7 @@
 
         // Phần dịch nội dung mới
         if (itemsToTranslate.length > 0) {
-            showNotification(`Đang dịch ${itemsToTranslate.length} mục mới...`, 3000);
+            showNotification(tmText('Đang dịch {0} mục mới...', itemsToTranslate.length), 3000);
 
             const nameSet = config.nameSets[config.activeNameSet] || {};
             const nameReplacer = buildNameSetReplacer(nameSet);
@@ -5524,8 +5513,8 @@
             : [config.activeNameSet].filter(Boolean);
         const targetOptions = readerBook
             ? [
-                `<option value="private">Riêng — chỉ truyện này</option>`,
-                ...appliedCommonNames.map(name => `<option value="common:${escapeHtml(name)}">Chung — ${escapeHtml(name)}</option>`)
+                tmHtml`<option value="private">Riêng — chỉ truyện này</option>`,
+                ...appliedCommonNames.map(name => tmHtml`<option value="common:${escapeHtml(name)}">Chung — ${escapeHtml(name)}</option>`)
             ].join('')
             : '';
         const prediction = options.prediction || {
@@ -5540,35 +5529,35 @@
             ? String(prediction.vietnamese || vietnamese || '')
             : String(prediction.vietnameseFallback || vietnamese || '');
         const predictionMethodText = {
-            'name': 'Đã khớp Name có sẵn.',
-            'punctuation-name-hanviet': 'Đã chặn biên bằng Name và thu hẹp tiếp bằng mốc Hán Việt/Latin.',
-            'punctuation-name': 'Đã lấy cụm giữa các Name đang áp dụng.',
-            'punctuation-hanviet': 'Đã tối ưu cả cụm Trung/Việt bằng dấu câu + mốc Hán Việt/Latin.',
-            'punctuation': 'Đã khớp cụm Trung/Việt theo dấu câu.',
-            'safe-full-chunk': 'Thiếu mốc chắc chắn, đang dùng nguyên khối Trung/Việt.',
-            'disabled': 'Đang tắt dự đoán beta.'
-        }[prediction.method] || 'Sẽ ưu tiên dấu câu và mốc Hán Việt/Latin khi bôi đen.';
+            'name': tmText('Đã khớp Name có sẵn.'),
+            'punctuation-name-hanviet': tmText('Đã chặn biên bằng Name và thu hẹp tiếp bằng mốc Hán Việt/Latin.'),
+            'punctuation-name': tmText('Đã lấy cụm giữa các Name đang áp dụng.'),
+            'punctuation-hanviet': tmText('Đã tối ưu cả cụm Trung/Việt bằng dấu câu + mốc Hán Việt/Latin.'),
+            'punctuation': tmText('Đã khớp cụm Trung/Việt theo dấu câu.'),
+            'safe-full-chunk': tmText('Thiếu mốc chắc chắn, đang dùng nguyên khối Trung/Việt.'),
+            'disabled': tmText('Đang tắt dự đoán beta.')
+        }[prediction.method] || tmText('Sẽ ưu tiên dấu câu và mốc Hán Việt/Latin khi bôi đen.');
         const wrapper = document.createElement('div');
         wrapper.id = 'tm-edit-modal';
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483660'; // Ensure above OCR modal (usually ~650)
 
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
         <div class="tm-modal-backdrop"></div>
         <div class="tm-modal-box" style="width: 500px;">
             <div class="tm-modal-header">
                 <h3>Thêm / Sửa Name</h3>
-                <button class="tm-btn" id="tm-edit-close">&times;</button>
+                <button id="tm-edit-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
             </div>
             <div class="tm-modal-content">
                 <label class="tm-label">Tiếng Trung</label>
                 <input id="tm-edit-orig-input" class="tm-input" value="${escapeHtml(chinese)}" />
                 <label class="tm-label">Tiếng Việt</label>
                 <input id="tm-edit-viet-input" class="tm-input" value="${escapeHtml(initialVietnamese)}" />
-                ${readerBook ? `
+                ${readerBook ? tmHtml`
                     <label class="tm-label">Lưu vào Bộ Name</label>
                     <select id="tm-edit-name-target" class="tm-select">${targetOptions}</select>
-                    <p style="margin:-6px 0 12px;color:#64748b;font-size:12px;">Mặc định lưu vào Name Riêng. Nếu chọn Chung, Name sẽ được ghi vào đúng bộ chung đang áp dụng cho truyện.</p>
+                    <p class="tm-hint is-small">Mặc định lưu vào Name Riêng. Nếu chọn Chung, Name sẽ được ghi vào đúng bộ chung đang áp dụng cho truyện.</p>
                 ` : ''}
                 <label class="tm-import-customize" style="margin-top:4px;">
                     <input id="tm-edit-prediction-enabled" type="checkbox" ${predictionEnabled ? 'checked' : ''}>
@@ -5576,7 +5565,7 @@
                 </label>
             </div>
             <div id="tm-edit-footer" class="tm-modal-footer" style="justify-content: space-between;">
-                <button id="tm-edit-suggest-btn" class="tm-btn">Gợi ý</button>
+                <button id="tm-edit-suggest-btn" class="tm-btn">${tmIcon('spark')}Gợi ý</button>
                 <div id="tm-edit-actions">
                     <!-- Các nút Thêm/Sửa/Xóa sẽ được chèn vào đây -->
                 </div>
@@ -5585,51 +5574,7 @@
     `;
         tmUIRoot.appendChild(wrapper);
 
-        // NEW: Áp dụng theme của UI đọc truyện nếu đang mở reader
-        const readerRoot = document.getElementById('tm-reader-overlay');
-        if (options.readerTheme && readerRoot) {
-            const readerStyles = getComputedStyle(readerRoot);
-            const themeBg = (readerStyles.getPropertyValue('--tm-reader-bg') || '#f7f4ee').trim();
-            const themeText = (readerStyles.getPropertyValue('--tm-reader-text') || '#1f1f1f').trim();
-            const themeSurface = (readerStyles.getPropertyValue('--tm-reader-surface') || '#fbf9f4').trim();
-            const themeBorder = (readerStyles.getPropertyValue('--tm-reader-border') || '#ddd').trim();
-            const themeFont = (readerStyles.getPropertyValue('--tm-reader-font') || '"Noto Serif", "Times New Roman", serif').trim();
-
-            wrapper.style.fontFamily = themeFont;
-            wrapper.style.color = themeText;
-            const modalBox = wrapper.querySelector('.tm-modal-box');
-            const modalHeader = wrapper.querySelector('.tm-modal-header');
-            const modalContent = wrapper.querySelector('.tm-modal-content');
-            const modalFooter = wrapper.querySelector('.tm-modal-footer');
-
-            if (modalBox) {
-                modalBox.style.background = themeBg;
-                modalBox.style.color = themeText;
-                modalBox.style.border = `1px solid ${themeBorder}`;
-            }
-            if (modalHeader) {
-                modalHeader.style.background = themeSurface;
-                modalHeader.style.borderBottomColor = themeBorder;
-            }
-            if (modalContent) {
-                modalContent.style.background = themeBg;
-                modalContent.style.color = themeText;
-            }
-            if (modalFooter) {
-                modalFooter.style.background = themeSurface;
-                modalFooter.style.borderTopColor = themeBorder;
-            }
-            wrapper.querySelectorAll('.tm-input, .tm-textarea, .tm-select').forEach(input => {
-                input.style.background = themeSurface;
-                input.style.color = themeText;
-                input.style.borderColor = themeBorder;
-            });
-            wrapper.querySelectorAll('.tm-btn').forEach(btn => {
-                btn.style.background = 'transparent';
-                btn.style.color = themeText;
-                btn.style.borderColor = themeBorder;
-            });
-        }
+        if (options.readerTheme) applySelectionActionModalReaderTheme(wrapper);
 
         const origInput = wrapper.querySelector('#tm-edit-orig-input');
         const vietInput = wrapper.querySelector('#tm-edit-viet-input');
@@ -5640,7 +5585,7 @@
         const getTarget = () => {
             if (!readerBook || !targetSelect || targetSelect.value === 'private') {
                 return readerBook
-                    ? { type: 'private', name: 'Name Riêng' }
+                    ? { type: 'private', name: tmText('Name Riêng') }
                     : { type: 'common', name: config.activeNameSet };
             }
             return {
@@ -5664,12 +5609,12 @@
 
             let buttonsHtml = '';
             if (exists) {
-                buttonsHtml = `
+                buttonsHtml = tmHtml`
                 <button id="tm-edit-delete" class="tm-btn">Xóa</button>
                 <button id="tm-edit-save" class="tm-btn tm-btn-primary">Sửa</button>
             `;
             } else {
-                buttonsHtml = `<button id="tm-edit-add" class="tm-btn tm-btn-primary">Thêm</button>`;
+                buttonsHtml = tmHtml`<button id="tm-edit-add" class="tm-btn tm-btn-primary">Thêm</button>`;
             }
             actionsContainer.innerHTML = buttonsHtml;
             attachActionListeners();
@@ -5691,18 +5636,18 @@
 
                 if (action === 'add' || action === 'save') {
                     if (!key || !value) {
-                        alert('Không được để trống.');
+                        alert(tmText('Không được để trống.'));
                         return;
                     }
                 } else if (action === 'delete') {
-                    if (!confirm(`Bạn chắc chắn muốn xóa name: "${key}"?`)) return;
+                    if (!confirm(tmText('Bạn chắc chắn muốn xóa name: "{0}"?', key))) return;
                 }
 
                 if (target.type === 'private' && readerBook?.bookId) {
                     const index = libLoadIndex();
                     const stored = (index.books || []).find(book => book.bookId === readerBook.bookId);
                     if (!stored) {
-                        showNotification('Không tìm thấy truyện để lưu Name Riêng.');
+                        showNotification(tmText('Không tìm thấy truyện để lưu Name Riêng.'));
                         return;
                     }
                     stored.privateNameSet = { ...(stored.privateNameSet || {}) };
@@ -5711,18 +5656,18 @@
                     stored.privateNameSetVersion = (stored.privateNameSetVersion || 1) + 1;
                     stored.updatedAt = Date.now();
                     await libSaveIndex(index);
-                    libSetBackupStatus({ state: 'dirty', message: 'Name Riêng của truyện có thay đổi chưa sao lưu.' });
+                    libSetBackupStatus({ state: 'dirty', message: tmText('Name Riêng của truyện có thay đổi chưa sao lưu.') });
                     close(true);
                     const smartResult = await libFinalizeBookNameChange(
                         readerBook.bookId,
                         oldBookSnapshot,
                         oldConfigSnapshot,
-                        'Name Riêng của truyện có thay đổi chưa sao lưu.'
+                        tmText('Name Riêng của truyện có thay đổi chưa sao lưu.')
                     );
                     const detail = smartResult?.changedParagraphs
-                        ? ` Đã cập nhật ${smartResult.changedParagraphs} đoạn.`
+                        ? tmText(' Đã cập nhật {0} đoạn.', smartResult.changedParagraphs)
                         : '';
-                    showNotification(`${action === 'delete' ? 'Đã xóa' : 'Đã lưu'} Name Riêng.${detail}`);
+                    showNotification(tmText('{0} Name Riêng.{1}', action === 'delete' ? tmText('Đã xóa') : tmText('Đã lưu'), detail));
                     return;
                 }
 
@@ -5738,12 +5683,12 @@
                         readerBook.bookId,
                         oldBookSnapshot,
                         oldConfigSnapshot,
-                        `Bộ Name Chung "${setName}" có thay đổi chưa sao lưu.`
+                        tmText('Bộ Name Chung "{0}" có thay đổi chưa sao lưu.', setName)
                     );
                     const detail = smartResult?.changedParagraphs
-                        ? ` Đã cập nhật ${smartResult.changedParagraphs} đoạn.`
+                        ? tmText(' Đã cập nhật {0} đoạn.', smartResult.changedParagraphs)
                         : '';
-                    showNotification(`${action === 'delete' ? 'Đã xóa' : 'Đã lưu'} Name trong bộ Chung “${setName}”.${detail}`);
+                    showNotification(tmText('{0} Name trong bộ Chung “{1}”.{2}', action === 'delete' ? tmText('Đã xóa') : tmText('Đã lưu'), setName, detail));
                 } else {
                     const newNameSet = config.nameSets[setName] || {};
                     await applyNameChangeLive(newNameSet, oldNameSetSnapshot);
@@ -5772,12 +5717,12 @@
                 if (!origInput.value.trim() || origInput.value === fallbackText) origInput.value = predictedText;
                 if (!vietInput.value.trim() || vietInput.value === fallbackVietnamese) vietInput.value = predictedVietnamese;
                 predictionStatus.textContent = predictionMethodText;
-                showNotification('Đã bật dự đoán cụm Trung/Việt beta.');
+                showNotification(tmText('Đã bật dự đoán cụm Trung/Việt beta.'));
             } else {
                 if (origInput.value === predictedText) origInput.value = fallbackText;
                 if (vietInput.value === predictedVietnamese) vietInput.value = fallbackVietnamese;
-                predictionStatus.textContent = 'Đã tắt. Lần chọn sau sẽ dùng nguyên khối RAW.';
-                showNotification('Đã tắt dự đoán cụm Trung/Việt beta.');
+                predictionStatus.textContent = tmText('Đã tắt. Lần chọn sau sẽ dùng nguyên khối RAW.');
+                showNotification(tmText('Đã tắt dự đoán cụm Trung/Việt beta.'));
             }
             checkNameAndRefreshUI();
         });
@@ -5793,7 +5738,7 @@
                 vietnamese: vietInput.value,
                 target: targetSelect?.value || config.activeNameSet
             });
-            if (!force && currentSignature !== initialEditSignature && !confirm('Name đang được sửa dở. Bỏ thay đổi và đóng popup?')) {
+            if (!force && currentSignature !== initialEditSignature && !confirm(tmText('Name đang được sửa dở. Bỏ thay đổi và đóng popup?'))) {
                 return false;
             }
             wrapper.remove();
@@ -5849,7 +5794,7 @@
                 sel.removeAllRanges();
                 sel.addRange(lastSelectionRange);
             } else {
-                alert('Vui lòng bôi đen một đoạn văn bản đã dịch.');
+                alert(tmText('Vui lòng bôi đen một đoạn văn bản đã dịch.'));
                 return;
             }
         }
@@ -5876,7 +5821,7 @@
                 method: targetSpan.classList.contains('tm-name') ? 'name' : 'safe-full-chunk'
             };
             if (!targetSpan.classList.contains('tm-name')) {
-                if (config.editNamePredictionEnabled !== false) showLoading('Đang tối ưu cụm Trung/Việt...');
+                if (config.editNamePredictionEnabled !== false) showLoading(tmText('Đang tối ưu cụm Trung/Việt...'));
                 try {
                     prediction = await editNamePredictSourceFromRange(range) || prediction;
                 } finally {
@@ -5894,12 +5839,12 @@
         }
 
         if (!isReaderSelection) {
-            alert('Không tìm thấy khối dữ liệu dịch tương ứng. Hãy thử bôi đen chính xác hơn một chút.');
+            alert(tmText('Không tìm thấy khối dữ liệu dịch tương ứng. Hãy thử bôi đen chính xác hơn một chút.'));
             return;
         }
 
         if (!selectedText) {
-            alert('Không tìm thấy khối dữ liệu dịch tương ứng. Hãy thử bôi đen chính xác hơn một chút.');
+            alert(tmText('Không tìm thấy khối dữ liệu dịch tương ứng. Hãy thử bôi đen chính xác hơn một chút.'));
             return;
         }
 
@@ -5956,7 +5901,7 @@
             return mapped;
         }).join(' ');
         if (hanCount > 0 && mappedHanCount === 0) {
-            throw new Error('Từ điển Hán-Việt chưa tải được hoặc không chứa các chữ đã chọn.');
+            throw new Error(tmText('Từ điển Hán-Việt chưa tải được hoặc không chứa các chữ đã chọn.'));
         }
         return result;
     }
@@ -6021,12 +5966,12 @@
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483665';
 
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
         <div class="tm-modal-backdrop"></div>
         <div class="tm-modal-box" style="width: 800px;">
             <div class="tm-modal-header">
                 <h3>Gợi ý Name</h3>
-                <button class="tm-btn" id="tm-suggest-close">&times;</button>
+                <button id="tm-suggest-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
             </div>
             <div class="tm-modal-content" style="display:flex; gap: 20px;">
                 <div class="tm-col" id="tm-suggest-hv-col">
@@ -6039,8 +5984,8 @@
                 </div>
             </div>
             <div class="tm-modal-footer">
-                <button id="tm-suggest-google-search" class="tm-btn">Tìm Google</button>
-                <button id="tm-suggest-google-translate" class="tm-btn">Dịch Google</button>
+                <button id="tm-suggest-google-search" class="tm-btn">${tmIcon('search')}Tìm Google</button>
+                <button id="tm-suggest-google-translate" class="tm-btn">${tmIcon('translate')}Dịch Google</button>
             </div>
         </div>
     `;
@@ -6051,7 +5996,7 @@
         wrapper.querySelector('#tm-suggest-close').addEventListener('click', close);
 
         const currentCol = wrapper.querySelector('#tm-suggest-current-col');
-        currentCol.innerHTML = "<p>Đang tải gợi ý...</p>";
+        currentCol.innerHTML = tmHtml`<p>Đang tải gợi ý...</p>`;
         (async () => {
             try {
                 let suggestionLines = [];
@@ -6072,14 +6017,14 @@
                 } else {
                     const translatedArray = await requestServerTranslation([chinese]);
                     const translatedText = translatedArray[0] || '';
-                    if (!translatedText) throw new Error('Server đã trả về một bản dịch rỗng.');
+                    if (!translatedText) throw new Error(tmText('Server đã trả về một bản dịch rỗng.'));
                     suggestionLines = progressiveCapitalizations(translatedText.trim());
                 }
                 currentCol.innerHTML = suggestionLines.map(line => `<div class="tm-suggest-item">${escapeHtml(line)}</div>`).join('');
 
             } catch (error) {
                 console.error("Lỗi khi lấy gợi ý:", error);
-                currentCol.innerHTML = `<p style="color:red;">Lấy gợi ý thất bại.</p><p>Bản dịch hiện tại:</p>`;
+                currentCol.innerHTML = tmHtml`<p class="tm-hint is-danger">Lấy gợi ý thất bại.</p><p>Bản dịch hiện tại:</p>`;
                 const currentLines = progressiveCapitalizations(vietnamese);
                 currentCol.innerHTML += currentLines.map(line => `<div class="tm-suggest-item">${escapeHtml(line)}</div>`).join('');
             }
@@ -6095,7 +6040,7 @@
                 hvCol.innerHTML = hvLines.map(line => `<div class="tm-suggest-item">${escapeHtml(line)}</div>`).join('');
             } catch (error) {
                 console.error("Lỗi khi lấy Hán-Việt:", error);
-                hvCol.innerHTML = `<p>Chưa tải được dữ liệu Hán-Việt.</p><p style="font-size:12px;color:#64748b;">Đóng Gợi ý rồi mở lại để script tự thử tải lại.</p>`;
+                hvCol.innerHTML = tmHtml`<p>Chưa tải được dữ liệu Hán-Việt.</p><p class="tm-hint is-small">Đóng Gợi ý rồi mở lại để script tự thử tải lại.</p>`;
             }
         })();
 
@@ -6115,12 +6060,11 @@
             if (q) GM_openInTab(`https://translate.google.com/?sl=zh-CN&tl=vi&text=${q}&op=translate`);
         });
 
-        GM_addStyle('.tm-suggest-item { padding: 4px 8px; cursor: pointer; border-radius: 4px; } .tm-suggest-item:hover { background-color: #e9ecef; }');
     }
 
     async function applyChangesAndRetranslate() {
         console.log('Cài đặt name đã thay đổi. Bắt đầu dịch lại toàn bộ trang...');
-        showLoading('Đang làm mới trang với name set mới...');
+        showLoading(tmText('Đang làm mới trang với name set mới...'));
         await sleep(50);
 
         if (originalBodyClone || originalBodyElement) {
@@ -6139,12 +6083,12 @@
             await startTranslateAction({ forcePage: true });
         } else {
             removeLoading();
-            alert('Không tìm thấy bản sao trang gốc. Vui lòng tải lại trang (F5) để áp dụng thay đổi.');
+            alert(tmText('Không tìm thấy bản sao trang gốc. Vui lòng tải lại trang (F5) để áp dụng thay đổi.'));
         }
     }
     async function applyNameChangeLive(newNameSet, oldNameSet) {
         console.log('Cài đặt name đã thay đổi. Bắt đầu cập nhật thông minh (phiên bản tối ưu)...');
-        showLoading('Đang cập nhật tên thông minh...');
+        showLoading(tmText('Đang cập nhật tên thông minh...'));
 
         try {
             const allChunks = Array.from(document.querySelectorAll('.tm-chunk[data-orig]'));
@@ -6267,7 +6211,7 @@
                     }
                     const parsed = JSON.parse(String(res.responseText || '').replace(/^\uFEFF/, ''));
                     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
-                        throw new Error('File Hán-Việt rỗng hoặc sai định dạng.');
+                        throw new Error(tmText('File Hán-Việt rỗng hoặc sai định dạng.'));
                     }
                     if (String(config.hanvietJsonUrl || '').trim() === url) {
                         hanvietMap = parsed;
@@ -6278,7 +6222,7 @@
                     lastError = error;
                 }
             }
-            throw lastError || new Error('Không thể tải file Hán-Việt JSON.');
+            throw lastError || new Error(tmText('Không thể tải file Hán-Việt JSON.'));
         };
 
         const pending = requestMap();
@@ -6316,7 +6260,7 @@
         panel.style.bottom = '80px';
         panel.style.zIndex = '2147483641';
 
-        panel.innerHTML = `
+        panel.innerHTML = tmHtml`
     <div class="tm-modal-box">
         <div class="tm-modal-header"><h3>Tùy chỉnh đọc</h3></div>
         <div class="tm-modal-content">
@@ -6416,19 +6360,18 @@
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483644';
 
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
     <div class="tm-modal-backdrop"></div>
     <div class="tm-modal-box"
          style="width: 95vw; max-width: 1400px; height: 90vh;
                 display: flex; flex-direction: column;">
         <div class="tm-modal-header">
             <h3>Bảng dịch nhanh</h3>
-            <button class="tm-btn" id="tm-quick-close">&times;</button>
+            <button id="tm-quick-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
         </div>
 
         <div class="tm-modal-content"
-             style="display: flex; gap: 20px; padding: 20px;
-                    flex: 1; min-height: 0;">
+             style="display: flex; gap: 20px; padding: 20px; flex: 1; min-height: 0;">
 
             <!-- Cột Tiếng Trung -->
             <div class="tm-col"
@@ -6459,7 +6402,7 @@
                             width: 100%; box-sizing: border-box;
                             border: 1px solid var(--tm-border-color);
                             border-radius: 6px;">
-                    <p style="color: #888; margin: 0;">
+                    <p class="tm-hint">
                         Nhập văn bản bên trái và nhấn "Dịch"...
                     </p>
                 </div>
@@ -6469,15 +6412,9 @@
         <div class="tm-modal-footer"
              style="display: flex; justify-content: flex-end;
                     align-items: center; gap: 10px; flex-shrink: 0;">
-            <button id="tm-quick-edit-mode-btn" class="tm-btn"
-                    style="margin-right: auto; color: rgb(0, 123, 255);
-                           border-color: rgb(0, 123, 255); display: none;">
-                🖊 Sửa tên
-            </button>
+            <button id="tm-quick-edit-mode-btn" class="tm-btn" style="margin-right:auto; display:none;">${tmIcon('edit')}Sửa tên</button>
             <button id="tm-quick-translate-action"
-                    class="tm-btn tm-btn-primary">
-                Dịch ngay
-            </button>
+                    class="tm-btn tm-btn-primary">${tmIcon('translate')}Dịch ngay</button>
         </div>
     </div>
 `;
@@ -6506,8 +6443,8 @@
             if (!text) return;
 
             translateBtn.disabled = true;
-            translateBtn.textContent = 'Đang dịch...';
-            outputArea.innerHTML = '<p style="color: #666;">⏳ Đang xử lý...</p>';
+            translateBtn.textContent = tmText('Đang dịch...');
+            outputArea.innerHTML = tmHtml`<p class="tm-hint">Đang xử lý...</p>`;
 
             editBtn.style.display = 'none';
 
@@ -6521,10 +6458,10 @@
 
             } catch (err) {
                 console.error("Lỗi dịch nhanh:", err);
-                outputArea.innerHTML = `<p style="color:red;">Lỗi: ${err.message}</p>`;
+                outputArea.innerHTML = tmHtml`<p class="tm-hint is-danger">Lỗi: ${err.message}</p>`;
             } finally {
                 translateBtn.disabled = false;
-                translateBtn.textContent = 'Dịch ngay';
+                translateBtn.textContent = tmText('Dịch ngay');
             }
         });
     }
@@ -6569,7 +6506,7 @@
             console.log(`Từ điển ${dictKeyToUpdate} đã được lưu vào cache.`);
             return true;
         } catch (e) {
-            alert('Lưu từ điển vào cache thất bại. Lỗi: ' + e.message);
+            alert(tmText('Lưu từ điển vào cache thất bại. Lỗi: ') + e.message);
             return false;
         }
     }
@@ -6584,7 +6521,7 @@
 
         const dictData = window.TranslateZhToVi._raw[localDictState.dictKey];
         if (!dictData) {
-            localDictResults.innerHTML = `<p style="color: #888; padding: 10px;">Không có dữ liệu cho từ điển này.</p>`;
+            localDictResults.innerHTML = tmHtml`<p class="tm-hint">Không có dữ liệu cho từ điển này.</p>`;
             return;
         }
 
@@ -6606,26 +6543,22 @@
 
         let html = '';
         if (pageKeys.length === 0) {
-            html = `<p style="color: #888; padding: 10px;">Không tìm thấy kết quả nào.</p>`;
+            html = tmHtml`<p class="tm-hint">Không tìm thấy kết quả nào.</p>`;
         } else {
             pageKeys.forEach(key => {
                 const valueObj = dictData[key];
                 const valueStr = (typeof valueObj === 'object' && valueObj.val !== undefined) ? valueObj.val : String(valueObj);
-                html += `
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px; border-bottom: 1px solid #f0f0f0;">
-                    <div style="flex-grow: 1; user-select: text;">
-                        <strong>${escapeHtml(key)}</strong> → <em>${escapeHtml(valueStr)}</em>
-                    </div>
-                    <div style="flex-shrink: 0;">
-                        <button class="tm-btn" data-action="edit" data-key="${escapeHtml(key)}" style="padding: 2px 8px; margin-right: 5px;">Sửa</button>
-                        <button class="tm-btn" data-action="delete" data-key="${escapeHtml(key)}" style="padding: 2px 8px;">Xóa</button>
-                    </div>
+                html += tmHtml`
+                <div class="tm-list-row">
+                    <div class="tm-list-text"><strong>${escapeHtml(key)}</strong> → ${escapeHtml(valueStr)}</div>
+                    <button class="tm-btn nd-icon-btn ghost" data-action="edit" data-key="${escapeHtml(key)}" type="button" title="Sửa" aria-label="Sửa">${tmIcon('edit')}</button>
+                    <button class="tm-btn nd-icon-btn ghost" data-action="delete" data-key="${escapeHtml(key)}" type="button" title="Xóa" aria-label="Xóa">${tmIcon('trash')}</button>
                 </div>`;
             });
         }
         localDictResults.innerHTML = html;
 
-        pageInfo.textContent = `Trang ${localDictState.currentPage} / ${totalPages} (${totalItems} mục)`;
+        pageInfo.textContent = tmText('Trang {0} / {1} ({2} mục)', localDictState.currentPage, totalPages, totalItems);
         if (prevBtn) prevBtn.disabled = localDictState.currentPage === 1;
         if (nextBtn) nextBtn.disabled = localDictState.currentPage === totalPages;
     }
@@ -6635,11 +6568,11 @@
         const modalId = 'tm-local-entry-modal';
         removeElementById(modalId);
 
-        const modalHtml = `
+        const modalHtml = tmHtml`
         <div id="${modalId}" class="tm-modal-wrapper" style="z-index: 2147483648;">
             <div class="tm-modal-backdrop"></div>
             <div class="tm-modal-box" style="width: 450px;">
-                <div class="tm-modal-header"><h3>${isAdding ? 'Thêm mục mới' : 'Sửa mục'}</h3></div>
+                <div class="tm-modal-header"><h3>${isAdding ? tmText('Thêm mục mới') : tmText('Sửa mục')}</h3></div>
                 <div class="tm-modal-content">
                     <label class="tm-label">Tiếng Trung</label>
                     <input id="tm-local-key" class="tm-input" value="${escapeHtml(key)}" ${isAdding ? '' : 'disabled'}>
@@ -6675,7 +6608,7 @@
             const newValueRaw = valueInput.value;
 
             if (!newKey) {
-                alert('Tiếng Trung không được để trống.');
+                alert(tmText('Tiếng Trung không được để trống.'));
                 return;
             }
 
@@ -6731,23 +6664,23 @@
         const defaultTab = isBlocked ? 'blacklist' : (preferredTab || 'namesets');
         const activeClass = (tab) => tab === defaultTab ? 'active' : '';
 
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
     <div class="tm-modal-backdrop"></div>
     <div class="tm-modal-box" style="width: 980px;">
         <div class="tm-modal-header">
-            <h2>${isBlocked ? '🚫 Quản lý Chặn (Blacklist)' : 'Cài đặt - TM Translate'}</h2>
-            <button id="tm-settings-close" class="tm-btn">&times;</button>
+            <h2>${isBlocked ? tmText('Quản lý Chặn (Blacklist)') : tmText('Cài đặt - TM Translate')}</h2>
+            <button id="tm-settings-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
         </div>
         <div class="tm-tabs-nav">
-            <button class="tm-tab-btn ${activeClass('namesets')}" data-tab="namesets" style="${hiddenStyle}">Bộ Tên</button>
-            <button class="tm-tab-btn ${activeClass('general')}" data-tab="general" style="${hiddenStyle}">Chung</button>
-            <button class="tm-tab-btn ${activeClass('library')}" data-tab="library" style="${hiddenStyle}">Thư viện</button>
-            <button class="tm-tab-btn ${activeClass('tts')}" data-tab="tts" style="${hiddenStyle}">TTS</button>
-            <button class="tm-tab-btn ${activeClass('ocr')}" data-tab="ocr" style="${hiddenStyle}">OCR</button>
-            <button class="tm-tab-btn ${activeClass('advanced')}" data-tab="advanced" style="${hiddenStyle}">Nâng cao</button>
-            <button class="tm-tab-btn ${activeClass('blacklist')}" data-tab="blacklist">Blacklist</button>
-            <button class="tm-tab-btn ${activeClass('localedit')}" data-tab="localedit" style="${hiddenStyle}">Từ điển Local</button>
-            <button class="tm-tab-btn" id="tm-settings-guide-btn" style="margin-left:auto; color:#6a1b9a; font-weight:600;">📖 Hướng dẫn</button>
+            <button class="tm-tab-btn ${activeClass('namesets')}" data-tab="namesets" style="${hiddenStyle}">${tmIcon('user')}Bộ Tên</button>
+            <button class="tm-tab-btn ${activeClass('general')}" data-tab="general" style="${hiddenStyle}">${tmIcon('sliders')}Chung</button>
+            <button class="tm-tab-btn ${activeClass('library')}" data-tab="library" style="${hiddenStyle}">${tmIcon('book')}Thư viện</button>
+            <button class="tm-tab-btn ${activeClass('tts')}" data-tab="tts" style="${hiddenStyle}">${tmIcon('voice')}TTS</button>
+            <button class="tm-tab-btn ${activeClass('ocr')}" data-tab="ocr" style="${hiddenStyle}">${tmIcon('scan')}OCR</button>
+            <button class="tm-tab-btn ${activeClass('advanced')}" data-tab="advanced" style="${hiddenStyle}">${tmIcon('code')}Nâng cao</button>
+            <button class="tm-tab-btn ${activeClass('blacklist')}" data-tab="blacklist">${tmIcon('ban')}Blacklist</button>
+            <button class="tm-tab-btn ${activeClass('localedit')}" data-tab="localedit" style="${hiddenStyle}">${tmIcon('list')}Từ điển Local</button>
+            <button class="tm-tab-btn" id="tm-settings-guide-btn" type="button" style="margin-left:auto;">${tmIcon('help')}Hướng dẫn</button>
         </div>
         <div class="tm-modal-content">
             <!-- Name Sets Tab -->
@@ -6757,15 +6690,14 @@
                         <label class="tm-label">Bộ tên đang hoạt động</label>
                         <div class="tm-row" style="align-items: center;">
                             <div class="tm-col"><select id="tm-sets" class="tm-select" style="margin-bottom: 0;"></select></div>
-                            <button id="tm-newset" class="tm-btn">Tạo bộ mới</button>
-                            <button id="tm-delset" class="tm-btn">Xóa bộ này</button>
+                            <button id="tm-newset" class="tm-btn">${tmIcon('plus')}Tạo bộ mới</button>
+                            <button id="tm-delset" class="tm-btn">${tmIcon('trash')}Xóa bộ này</button>
                         </div>
-                        <div class="tm-row" style="align-items: center;">
-                            <label class="tm-label" style="margin: 0;">Công cụ:</label>
-                            <button id="tm-import-btn" class="tm-btn">Nhập từ File</button>
-                            <button id="tm-export-json-btn" class="tm-btn">Xuất ra JSON</button>
-                            <button id="tm-export-txt-btn" class="tm-btn">Xuất ra TXT</button>
-                            <button id="tm-clearset" class="tm-btn">Xóa tất cả name</button>
+                        <div class="tm-row tm-tools">
+                            <button id="tm-import-btn" class="tm-btn">${tmIcon('upload')}Nhập từ File</button>
+                            <button id="tm-export-json-btn" class="tm-btn">${tmIcon('download')}JSON</button>
+                            <button id="tm-export-txt-btn" class="tm-btn">${tmIcon('download')}TXT</button>
+                            <button id="tm-clearset" class="tm-btn">${tmIcon('trash')}Xóa hết</button>
                              <input type="file" id="tm-import-file" style="display: none;" accept=".json,.txt">
                         </div>
                         <label class="tm-label" style="margin-top: 16px;">Thêm/Sửa nhanh (mỗi dòng: Trung=Việt)</label>
@@ -6780,13 +6712,30 @@
             </div>
             <!-- General Tab -->
             <div id="tab-general" class="tm-tab-content ${activeClass('general')}">
+                <div class="tm-label">Chủ đề</div>
+                <div class="tm-choice" id="tm-ui-theme" role="radiogroup" aria-label="Chủ đề">
+                    <label title="Sáng hoặc tối theo trình duyệt"><input type="radio" name="tm-ui-theme" value="auto">${tmIcon('auto')}Tự động</label>
+                    <label><input type="radio" name="tm-ui-theme" value="light">${tmIcon('sun')}Sáng</label>
+                    <label><input type="radio" name="tm-ui-theme" value="dark">${tmIcon('moon')}Tối</label>
+                </div>
+                <hr>
+                <div class="tm-label">Nút nổi trên trang</div>
+                <div class="tm-choice">
+                    <label title="Dịch đoạn đang chọn hoặc toàn trang"><input type="checkbox" id="tm-show-start-btn">${tmIcon('translate')}Dịch</label>
+                    <label><input type="checkbox" id="tm-show-library-btn">${tmIcon('book')}Thư viện</label>
+                    <label title="Dịch chữ trong ảnh hoặc vùng chọn"><input type="checkbox" id="tm-show-ocr-btn">${tmIcon('scan')}OCR</label>
+                    <label title="Dán văn bản bất kỳ để dịch"><input type="checkbox" id="tm-show-quick-btn">${tmIcon('chat')}Dịch nhanh</label>
+                    <label title="Trở về trang gốc mà không cần tải lại. Không dùng được trong Chế độ đọc rút gọn."><input type="checkbox" id="tm-show-restore-btn">${tmIcon('undo')}Quay về</label>
+                    <label><input type="checkbox" id="tm-show-help-btn">${tmIcon('help')}Hướng dẫn</label>
+                </div>
+                <hr>
                 <label class="tm-label">Chế độ dịch</label>
                 <select id="tm-translation-mode" class="tm-select">
                      <option value="server">Server</option>
                      <option value="local">Local (nhanh, offline, cần tải từ điển)</option>
                 </select>
-                <p style="font-size:13px; color:#555">Chế độ Local dùng thư viện tích hợp sẵn, dịch nhanh và không cần server. Yêu cầu tải bộ từ điển lần đầu.</p>
-                <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+                <p class="tm-hint">Chế độ Local dùng thư viện tích hợp sẵn, dịch nhanh và không cần server. Yêu cầu tải bộ từ điển lần đầu.</p>
+                <hr>
                 <label class="tm-label">
                      <input type="checkbox" id="tm-name-editing-enabled" style="margin-right: 5px;" />
                      Bật chế độ Sửa Tên (Edit Name)
@@ -6796,61 +6745,41 @@
 	                         <input type="checkbox" id="tm-allow-copy-checkbox" style="margin-right: 5px;" />
 	                         Cho phép copy văn bản khi đang ở chế độ Sửa Tên
 	                     </label>
-                         <p style="font-size:12px; color:#a05a00; background:#fff3cd; padding:6px 8px; border-radius:4px; margin:6px 0 0;">
+                         <p class="nd-note" data-tone="warning" style="margin:6px 0 0; font-size:12px;">
                              <b>Lưu ý:</b> Allow Copy can thiệp khá gắt để phá chặn copy trên web cứng đầu. Trên mobile, nhất là khi đọc trong Thư viện, nó có thể làm thao tác tô đen không ổn định. Nếu chỉ cần Edit Name thì nên tắt mục này.
                          </p>
 	                </div>
-                <p style="font-size:13px; color:#c0392b; background: #f9e3e3; padding: 5px; border-radius: 4px;">
+                <p class="nd-note" data-tone="error" style="margin:6px 0 0; font-size:12px;">
                     <b>Cảnh báo:</b> Tính năng này cần bọc văn bản đã dịch trong thẻ <code>&lt;span&gt;</code>.
                     Điều này có thể làm một số trang web bị lỗi hiển thị hoặc hoạt động không đúng.
                     <b>Tắt tính năng này để có độ tương thích cao nhất. Nên bật khi rút gọn trang.</b>
                 </p>
-                <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
-                <label class="tm-label">
-                     <input type="checkbox" id="tm-show-start-btn" style="margin-right: 5px;" />
-                     Hiển thị nút "Dịch" nổi trên trang
-                </label>
-                <p style="font-size:13px; color:#555">Bật/tắt nút dịch màu xanh lá cây ở góc màn hình.</p>
-                <label class="tm-label" style="margin-top: 16px;">
-                     <input type="checkbox" id="tm-show-help-btn" style="margin-right: 5px;" />
-                     Hiển thị nút "Hướng dẫn" (?) trên trang
-                </label>
-                <p style="font-size:13px; color:#555">Bật/tắt nút ? ở góc trái trên màn hình để xem hướng dẫn.</p>
-                <label class="tm-label" style="margin-top: 16px;">
-                     <input type="checkbox" id="tm-show-quick-btn" style="margin-right: 5px;" />
-                     Hiển thị nút "Bảng dịch nhanh"
-                </label>
-                <p style="font-size:13px; color:#555">Hiển thị nút dịch nhanh (hình hộp thoại) để dịch văn bản bất kỳ.</p>
-                <label class="tm-label" style="margin-top: 16px;">
-                     <input type="checkbox" id="tm-show-restore-btn" style="margin-right: 5px;" />
-                     Hiển thị nút "Quay về" trên trang
-                </label>
-                <p style="font-size:13px; color:#555">Hiển thị nút quay về để trở về trang gốc mà không cần reload trang. (Không hoạt động với Chế độ đọc rút gọn)</p>
+                <hr>
                 <label class="tm-label" style="margin-top: 16px;">
                      <input type="checkbox" id="tm-auto-translate-scroll" style="margin-right: 5px;" />
                      Tự động dịch khi có nội dung mới
                 </label>
-                <p style="font-size:13px; color:#555">Khi cuộn trang hoặc có nội dung mới hiện ra, script sẽ tự dịch. Tắt đi nếu bạn muốn tự kiểm soát.</p>
-                <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+                <p class="tm-hint">Khi cuộn trang hoặc có nội dung mới hiện ra, script sẽ tự dịch. Tắt đi nếu bạn muốn tự kiểm soát.</p>
+                <hr>
                 <label class="tm-label">Chế độ đọc rút gọn (Simplified View)</label>
                 <select id="tm-simplified" class="tm-select">
                      <option value="0">Tắt</option>
                      <option value="1">Bật (sẽ kích hoạt sau khi dịch)</option>
                 </select>
-                <p style="font-size:13px; color:#555">Chế độ này sẽ hiển thị nội dung đã dịch trên một trang sạch, dễ đọc, loại bỏ các thành phần không cần thiết của trang web gốc.</p>
+                <p class="tm-hint">Chế độ này sẽ hiển thị nội dung đã dịch trên một trang sạch, dễ đọc, loại bỏ các thành phần không cần thiết của trang web gốc.</p>
 
                 <label class="tm-label" style="margin-top: 16px;">
                      <input type="checkbox" id="tm-simplified-js" style="margin-right: 5px;" />
                      Chặn JavaScript trong chế độ rút gọn
                 </label>
-                <p style="font-size:13px; color:#555">Ngăn các script của trang gốc chạy, giúp trang nhẹ hơn và tránh các popup/quảng cáo khó chịu. Khuyên dùng.</p>
-                <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+                <p class="tm-hint">Ngăn các script của trang gốc chạy, giúp trang nhẹ hơn và tránh các popup/quảng cáo khó chịu. Khuyên dùng.</p>
+                <hr>
 
                 <label class="tm-label" style="margin-top: 16px;">
                      <input type="checkbox" id="tm-override-font-enabled" style="margin-right: 5px;" />
                      Ghi đè font chữ sau khi dịch (chế độ thường)
                 </label>
-                <p style="font-size:13px; color:#555">Tự động đổi font của trang sang một font dễ đọc hơn cho tiếng Việt.</p>
+                <p class="tm-hint">Tự động đổi font của trang sang một font dễ đọc hơn cho tiếng Việt.</p>
                 <label class="tm-label">Font chữ thay thế</label>
                 <select id="tm-override-font-family" class="tm-select">
                     <option value="Noto Serif, 'Times New Roman', serif">Noto Serif (Mặc định)</option>
@@ -6867,14 +6796,9 @@
                     <input id="tm-lib-prefetch" type="range" min="10" max="90" step="5" value="${config.readerPrefetchPercent || 50}" style="flex:1;">
                     <div id="tm-lib-prefetch-value" style="min-width:48px; font-weight:600;">${config.readerPrefetchPercent || 50}%</div>
                 </div>
-                <p style="font-size:13px; color:#555">Khi đọc vượt mức này, script sẽ dịch ngầm chương kế tiếp (nếu chưa có cache).</p>
-                <label class="tm-label" style="margin-top: 12px;">
-                    <input type="checkbox" id="tm-show-library-btn" style="margin-right: 6px;" />
-                    Hiển thị nút "Thư viện" trên trang
-	                </label>
-	                <p style="font-size:13px; color:#555">Hiển thị nút nổi để mở thư viện nhanh.</p>
-	                <p style="font-size:13px; color:#555">Sao lưu Thư viện hiện dùng file backup tải xuống, phù hợp cả mobile. Bấm <b>Sao lưu</b> trong Thư viện để tải file, bấm <b>Khôi phục</b> để nhập lại file đó.</p>
-	                <hr style="margin: 16px 0; border: none; border-top: 1px solid #eee;">
+                <p class="tm-hint">Khi đọc vượt mức này, script sẽ dịch ngầm chương kế tiếp (nếu chưa có cache).</p>
+	                <p class="tm-hint">Sao lưu Thư viện hiện dùng file backup tải xuống, phù hợp cả mobile. Bấm <b>Sao lưu</b> trong Thư viện để tải file, bấm <b>Khôi phục</b> để nhập lại file đó.</p>
+	                <hr>
 	                <label class="tm-label">Kiểu đọc chương</label>
                 <select id="tm-reader-mode" class="tm-select">
                     <option value="single">Theo chương (một chương một trang)</option>
@@ -6947,28 +6871,28 @@
                     <option value="bing">Bing</option>
                     <option value="zalo">Zalo AI</option>
                 </select>
-                <p id="tm-tts-provider-note" style="font-size:13px; color:#555">Dùng cho nút Phát trong reader: phát từ vị trí bôi đen tới hết chương/truyện.</p>
+                <p id="tm-tts-provider-note" class="tm-hint">Dùng cho nút Phát trong reader: phát từ vị trí bôi đen tới hết chương/truyện.</p>
                 <div class="tm-row">
                     <div class="tm-col">
                         <label class="tm-label">Giọng đọc</label>
                         <select id="tm-tts-voice" class="tm-select"></select>
                     </div>
                     <div style="align-self:flex-end; display:flex; gap:8px; margin-bottom:12px;">
-                        <button id="tm-tts-refresh-voices" class="tm-btn" type="button">Làm mới giọng</button>
+                        <button id="tm-tts-refresh-voices" class="tm-btn" type="button">${tmIcon('refresh')}Làm mới giọng</button>
                     </div>
                 </div>
-                <div id="tm-tts-tiktok-auth" style="display:none; padding:10px 12px; border:1px solid #eee; border-radius:6px; background:#fafafa; margin-bottom:12px;">
+                <div id="tm-tts-tiktok-auth" style="display:none; padding:10px 12px; border:1px solid var(--nd-ui-line); border-radius:6px; background:var(--nd-ui-bg-soft); margin-bottom:12px;">
                     <label class="tm-label" style="margin-top:0;">Cookie TikTok</label>
-                    <p id="tm-tts-tiktok-cookie-info" style="font-size:13px; color:#555; margin:4px 0 10px;">Chưa có cookie.</p>
+                    <p id="tm-tts-tiktok-cookie-info" class="tm-hint is-small">Chưa có cookie.</p>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         <button id="tm-tts-tiktok-cookie-btn" class="tm-btn" type="button">Nhập/sửa cookie</button>
                         <button id="tm-tts-tiktok-cookie-clear" class="tm-btn" type="button">Xóa cookie</button>
                         <button id="tm-tts-open-tiktok" class="tm-btn" type="button">Mở TikTok</button>
                     </div>
                 </div>
-                <div id="tm-tts-zalo-auth" style="display:none; padding:10px 12px; border:1px solid #eee; border-radius:6px; background:#fafafa; margin-bottom:12px;">
+                <div id="tm-tts-zalo-auth" style="display:none; padding:10px 12px; border:1px solid var(--nd-ui-line); border-radius:6px; background:var(--nd-ui-bg-soft); margin-bottom:12px;">
                     <label class="tm-label" style="margin-top:0;">API key Zalo</label>
-                    <p id="tm-tts-zalo-api-info" style="font-size:13px; color:#555; margin:4px 0 10px;">Chưa có API key.</p>
+                    <p id="tm-tts-zalo-api-info" class="tm-hint is-small">Chưa có API key.</p>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         <button id="tm-tts-zalo-api-btn" class="tm-btn" type="button">Nhập/sửa API key</button>
                         <button id="tm-tts-zalo-api-clear" class="tm-btn" type="button">Xóa API key</button>
@@ -7006,7 +6930,7 @@
                     </div>
                 </div>
                 <details open style="margin-top: 8px;">
-                    <summary style="cursor:pointer; font-weight:600; color:#333;">Remote TTS</summary>
+                    <summary>Remote TTS</summary>
                     <div class="tm-row" style="margin-top:10px;">
                         <div class="tm-col">
                             <label class="tm-label" style="font-weight:normal;">
@@ -7035,16 +6959,16 @@
                     </div>
                 </details>
                 <details style="margin-top: 8px;">
-                    <summary style="cursor:pointer; font-weight:600; color:#333;">Thay thế từ khi đọc</summary>
+                    <summary>Thay thế từ khi đọc</summary>
                     <label class="tm-label" style="font-weight:normal; margin-top:10px;">
                         <input type="checkbox" id="tm-tts-replace-enabled" style="margin-right:6px;">
                         Bật thay thế trước khi phát TTS
                     </label>
                     <textarea id="tm-tts-replace-rules" class="tm-textarea" rows="6" spellcheck="false" placeholder="幽山 => U sơn&#10;từ gốc = từ đọc"></textarea>
-                    <p style="font-size:12px; color:#555; margin-top:-8px;">Mỗi dòng một luật, dùng <code>=</code>, <code>=&gt;</code> hoặc tab để tách từ gốc và từ đọc.</p>
+                    <p class="tm-hint is-small">Mỗi dòng một luật, dùng <code>=</code>, <code>=&gt;</code> hoặc tab để tách từ gốc và từ đọc.</p>
                 </details>
                 <details style="margin-top: 8px;">
-                    <summary style="cursor:pointer; font-weight:600; color:#333;">Tùy chọn reader</summary>
+                    <summary>Tùy chọn reader</summary>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px 16px; margin-top:10px;">
                         <label class="tm-label" style="font-weight:normal;"><input type="checkbox" id="tm-tts-include-title" style="margin-right:6px;">Đọc tiêu đề khi reader hỗ trợ</label>
                         <label class="tm-label" style="font-weight:normal;"><input type="checkbox" id="tm-tts-auto-next" style="margin-right:6px;">Tự qua đoạn/chương khi reader hỗ trợ</label>
@@ -7053,9 +6977,9 @@
                     </div>
                 </details>
                 <div style="margin-top: 12px; display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap;">
-                    <button id="tm-tts-test" class="tm-btn" type="button">Thử giọng</button>
-                    <button id="tm-tts-stop" class="tm-btn" type="button">Dừng phát</button>
-                    <button id="tm-tts-clear-cache" class="tm-btn" type="button">Xóa cache audio</button>
+                    <button id="tm-tts-test" class="tm-btn" type="button">${tmIcon('play')}Thử giọng</button>
+                    <button id="tm-tts-stop" class="tm-btn" type="button">${tmIcon('stop')}Dừng phát</button>
+                    <button id="tm-tts-clear-cache" class="tm-btn" type="button">${tmIcon('trash')}Xóa cache audio</button>
                     <button id="tm-tts-reset" class="tm-btn" type="button">Mặc định</button>
                 </div>
                 <div id="tm-tts-secret-modal" class="tm-modal-wrapper" style="display:none; z-index:2147483650;">
@@ -7063,10 +6987,10 @@
                     <div class="tm-modal-box" style="width:min(560px, calc(100vw - 24px));">
                         <div class="tm-modal-header">
                             <h3 id="tm-tts-secret-title">Nhập dữ liệu TTS</h3>
-                            <button id="tm-tts-secret-close" class="tm-btn" type="button">&times;</button>
+                            <button id="tm-tts-secret-close" type="button" class="tm-btn nd-close" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                         </div>
                         <div class="tm-modal-content">
-                            <p id="tm-tts-secret-message" style="font-size:13px; color:#555; margin-top:0;"></p>
+                            <p id="tm-tts-secret-message" class="tm-hint is-small"></p>
                             <textarea id="tm-tts-secret-text" class="tm-textarea" rows="8" spellcheck="false"></textarea>
                         </div>
                         <div class="tm-modal-footer">
@@ -7080,38 +7004,31 @@
             <div id="tab-ocr" class="tm-tab-content ${activeClass('ocr')}">
                 <label class="tm-label">Extension Hỗ Trợ (Khuyên dùng)</label>
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-                    <div id="tm-ext-status-indicator" style="padding: 6px 12px; border-radius: 4px; background: #eee; font-size: 14px; display: flex; align-items: center; gap: 8px;">
-                        <span id="tm-ext-status-icon">❓</span>
+                    <div id="tm-ext-status-indicator" class="nd-note" style="display:flex; align-items:center; gap:8px;">
+                        <span id="tm-ext-status-icon" style="display:flex;"></span>
                         <span id="tm-ext-status-text">Đang kiểm tra Extension...</span>
                     </div>
-                    <button id="tm-ext-check-btn" class="tm-btn" title="Kiểm tra lại" style="width: 34px; height: 34px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
-                        🔄
-                    </button>
+                    <button id="tm-ext-check-btn" class="tm-btn nd-icon-btn" type="button" title="Kiểm tra lại" aria-label="Kiểm tra lại">${tmIcon('refresh')}</button>
                 </div>
 
-                <details style="background: #f8f9fa; border: 1px solid #eee; border-radius: 6px; padding: 10px; margin-bottom: 20px;">
-                    <summary style="cursor: pointer; font-weight: 500; color: #007bff;">Hướng dẫn cài đặt Extension Helper</summary>
-                    <div style="margin-top: 10px; font-size: 13px; line-height: 1.6; color: #333;">
+                <details style="background: var(--nd-ui-bg-soft); border: 1px solid var(--nd-ui-line); border-radius: 6px; padding: 10px; margin-bottom: 20px;">
+                    <summary>Hướng dẫn cài đặt Extension Helper</summary>
+                    <div style="margin-top: 10px; font-size: 13px; line-height: 1.6; color: var(--nd-ui-text);">
                         <p>Extension giúp tăng tốc độ OCR, tránh lỗi CORS và giảm tải cho trình duyệt.</p>
                         <ol style="padding-left: 20px; margin: 0;">
-                            <li>1. Tải file zip tại đây: <a href="https://drive.usercontent.google.com/u/0/uc?id=1c2ZdFYdBTUawSfwr1fOsGluwmSq1Ctgg&export=download" target="_blank" style="color: #007bff; text-decoration: underline;">Download</a></li>
+                            <li>1. Tải file zip tại đây: <a href="https://drive.usercontent.google.com/u/0/uc?id=1c2ZdFYdBTUawSfwr1fOsGluwmSq1Ctgg&export=download" target="_blank">Download</a></li>
                             <li>2. Giải nén file vừa tải (Extract Here).</li>
-                            <li>3. Mở trình duyệt, truy cập vào <a href="chrome://extensions" target="_blank" style="color: #007bff; text-decoration: underline;">chrome://extensions</a> (hoặc <a href="edge://extensions" target="_blank" style="color: #007bff; text-decoration: underline;">edge://extensions</a>).</li>
+                            <li>3. Mở trình duyệt, truy cập vào <a href="chrome://extensions" target="_blank">chrome://extensions</a> (hoặc <a href="edge://extensions" target="_blank">edge://extensions</a>).</li>
                             <li>4. Bật chế độ <b>Developer Mode</b> (Chế độ nhà phát triển) ở góc trên bên phải.</li>
                             <li>5. Nhấn nút <b>Load Unpacked</b> (Tải tiện ích đã giải nén).</li>
                             <li>6. Chọn thư mục <b>TM-Extension-Helper</b> vừa giải nén.</li>
-                            <li>7. Quay lại đây, tải lại trang và vào Cài đặt tab <b>OCR</b> nhấn nút 🔄 để kiểm tra.</li>
+                            <li>7. Quay lại đây, tải lại trang và vào Cài đặt tab <b>OCR</b> nhấn nút Kiểm tra lại.</li>
                         </ol>
                     </div>
                 </details>
 
-                <label class="tm-label">
-                     <input type="checkbox" id="tm-show-ocr-btn" style="margin-right: 5px;" />
-                     Hiển thị nút "OCR" trên trang
-                </label>
-                <p style="font-size:13px; color:#555">Hiển thị nút OCR nổi (hình máy ảnh/vùng chọn) để dịch vùng chọn nhanh chóng.</p>
 
-                <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+                <hr>
 
                 <label class="tm-label">Font chữ OCR (Overlay)</label>
                 <select id="tm-ocr-font" class="tm-select">
@@ -7121,7 +7038,7 @@
                     <option value="Verdana" style="font-family: Verdana, sans-serif;">Verdana</option>
                     <option value="Segoe UI" style="font-family: 'Segoe UI', sans-serif;">Segoe UI</option>
                 </select>
-                <p style="font-size:13px; color:#555">Chọn font chữ khi hiển thị kết quả dịch ở chế độ Overlay.</p>
+                <p class="tm-hint">Chọn font chữ khi hiển thị kết quả dịch ở chế độ Overlay.</p>
 
                 <label class="tm-label" style="margin-top: 15px;">Chế độ d/động (Action Mode)</label>
                 <select id="tm-ocr-action-mode" class="tm-select">
@@ -7129,7 +7046,7 @@
                     <option value="image">Dịch ảnh (Image Trans)</option>
                 </select>
 
-                <div id="tm-ocr-source-group" style="display:none; margin-top: 10px; padding-left: 10px; border-left: 2px solid #ddd;">
+                <div id="tm-ocr-source-group" style="display:none; margin-top: 10px; padding-left: 10px; border-left: 2px solid var(--nd-ui-line);">
                     <label class="tm-label">Nguồn dữ liệu (Source)</label>
                     <select id="tm-ocr-image-source" class="tm-select">
                         <option value="screen">Toàn màn hình (Screen)</option>
@@ -7145,22 +7062,22 @@
 
                 <label class="tm-label">Hệ số thu nhỏ chữ (Scale Factor)</label>
                 <input id="tm-ocr-scale" type="number" step="0.1" min="0.5" max="5.0" class="tm-input" value="${config.ocrTextScaleFactor || 1.8}">
-                <p style="font-size:13px; color:#555">Giá trị càng lớn, chữ càng nhỏ. Nên chỉnh <strong>1.5 - 2.0</strong> cho tiếng Việt.</p>
+                <p class="tm-hint">Giá trị càng lớn, chữ càng nhỏ. Nên chỉnh <strong>1.5 - 2.0</strong> cho tiếng Việt.</p>
 
-                <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+                <hr>
 
                 <label class="tm-label">Trạng thái Model OCR</label>
-                <div id="tm-ocr-status" style="background: #f9f9f9; padding: 10px; border-radius: 4px; border: 1px solid #eee; font-size: 13px; font-family: monospace;">
+                <div id="tm-ocr-status" style="background: var(--nd-ui-bg-soft); padding: 10px; border-radius: 4px; border: 1px solid var(--nd-ui-line); font-size: 13px; font-family: monospace;">
                     Local Model: Đang kiểm tra...
                 </div>
-                <button id="tm-ocr-clear-cache" class="tm-btn" style="margin-top: 10px; background-color: #fbecec; border-color: #e57373;">Xóa Cache Model & WASM</button>
+                <button id="tm-ocr-clear-cache" class="tm-btn danger" style="margin-top: 10px;">${tmIcon('trash')}Xóa Cache Model &amp; WASM</button>
 
-                <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+                <hr>
 
                 <label class="tm-label">Cài đặt thủ công (Offline)</label>
-                <p style="font-size:12px; color:#555; margin-bottom:8px;">Nếu tải tự động lỗi, hãy tải file <a href="https://github.com/xushengfeng/eSearch-OCR/releases/download/4.0.0/ch.zip" target="_blank" style="color:#007bff">ch.zip tại đây</a> (hoặc release Github bất kỳ chứa ppocr_*.onnx), sau đó chọn file để cài.</p>
+                <p class="tm-hint is-small">Nếu tải tự động lỗi, hãy tải file <a href="https://github.com/xushengfeng/eSearch-OCR/releases/download/4.0.0/ch.zip" target="_blank">ch.zip tại đây</a> (hoặc release Github bất kỳ chứa ppocr_*.onnx), sau đó chọn file để cài.</p>
                 <input type="file" id="tm-ocr-import-input" accept=".zip" style="display:none">
-                <button id="tm-ocr-import-btn" class="tm-btn" style="background-color: #e2e6ea; width:100%">📂 Chọn file Zip Model để cài...</button>
+                <button id="tm-ocr-import-btn" class="tm-btn" style="width:100%">${tmIcon('folder')}Chọn file Zip Model để cài...</button>
             </div>
             <!-- Advanced Tab -->
             <div id="tab-advanced" class="tm-tab-content ${activeClass('advanced')}">
@@ -7169,10 +7086,10 @@
                     <option value="dichngay">dichngay.com (mặc định)</option>
                     <option value="dichnhanh">dichnhanh.com (beta)</option>
                 </select>
-                <p style="font-size:13px; color:#555">Chọn nguồn dịch phù hợp. Nếu chọn dichnhanh.com, các tham số sẽ được gửi theo chuẩn cố định của API này.</p>
+                <p class="tm-hint">Chọn nguồn dịch phù hợp. Nếu chọn dichnhanh.com, các tham số sẽ được gửi theo chuẩn cố định của API này.</p>
                 <label class="tm-label">URL Server Dịch</label>
                 <input id="tm-server" class="tm-input" value="${currentServerUrl}" />
-                <div id="tm-dichnhanh-options" class="tm-advanced-subsection" style="margin-top: 16px; padding: 12px; border: 1px solid #eee; border-radius: 8px; background: #fcfcfc;">
+                <div id="tm-dichnhanh-options" class="tm-advanced-subsection" style="margin-top: 16px; padding: 12px; border: 1px solid var(--nd-ui-line); border-radius: 8px; background: var(--nd-ui-bg-soft);">
                     <h4 style="margin-top:0;">Tùy chọn riêng cho dichnhanh.com</h4>
                     <div class="tm-row">
                         <div class="tm-col">
@@ -7191,14 +7108,14 @@
                             </select>
                         </div>
                     </div>
-                    <p style="font-size:12px; color:#c0392b; margin-top:-8px; margin-bottom:12px;">
+                    <p class="tm-hint is-small is-danger">
                         * Chế độ QT hiện chưa được tích hợp. Vui lòng không chọn!
                     </p>
                     <label class="tm-label" style="display:flex; align-items:center; gap:8px;">
                         <input type="checkbox" id="tm-dichnhanh-analyze" />
                         Phân tích tên (enable_analyze)
                     </label>
-                    <p style="font-size:12px; color:#c0392b; margin-top:-8px; margin-bottom:12px;">
+                    <p class="tm-hint is-small is-danger">
                         * Bật phân tích giúp bắt tên chính xác hơn nhưng sẽ tăng thời gian phản hồi đáng kể.
                     </p>
                     <label class="tm-label" style="display:flex; align-items:center; gap:8px;">
@@ -7217,7 +7134,7 @@
                 </div>
             </div>
             <div id="tab-blacklist" class="tm-tab-content ${activeClass('blacklist')}">
-                <p style="font-size:13px; color:#555">
+                <p class="tm-hint">
                     Các trang web trong danh sách này sẽ <b>không hiển thị nút dịch</b> và <b>không tự động dịch</b>.
                     <br>Bạn vẫn có thể vào Cài đặt từ menu Tampermonkey.
                 </p>
@@ -7225,19 +7142,19 @@
                     <div class="tm-col">
                          <input id="tm-blacklist-input" class="tm-input" placeholder="Nhập tên miền (vd: google.com)" style="margin-bottom:0;" />
                     </div>
-                    <button id="tm-blacklist-add" class="tm-btn tm-btn-primary">Thêm</button>
-                    <button id="tm-blacklist-block-current" class="tm-btn" style="background:#e74c3c; color:white; border-color:#c0392b;">Chặn trang này</button>
+                    <button id="tm-blacklist-add" class="tm-btn tm-btn-primary">${tmIcon('plus')}Thêm</button>
+                    <button id="tm-blacklist-block-current" class="tm-btn danger">${tmIcon('ban')}Chặn trang này</button>
                 </div>
                 <div id="tm-blacklist-container" class="tm-preview-box" style="height: 250px;">
                     </div>
             </div>
             <div id="tab-localedit" class="tm-tab-content ${activeClass('localedit')}">
-                <p style="font-size:13px; color:#555">
+                <p class="tm-hint">
                     Tìm kiếm, chỉnh sửa hoặc xóa các mục trong từ điển Local.
                     <br><b>Lưu ý:</b> Thay đổi sẽ được lưu vào cache và có hiệu lực ngay.
                 </p>
                 <!-- Hàng điều khiển -->
-                <div class="tm-row" style="align-items: center; margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 10px;">
+                <div class="tm-row" style="align-items: center; margin-bottom: 10px; border-bottom: 1px solid var(--nd-ui-line); padding-bottom: 10px;">
                     <div class="tm-col" style="flex-grow: 1;">
                         <label class="tm-label" style="margin-bottom: 0;">Chọn từ điển:</label>
                         <select id="tm-local-dict-select" class="tm-select" style="margin-top: 4px; margin-bottom: 0;">
@@ -7251,7 +7168,7 @@
                         <input id="tm-local-dict-search" type="text" class="tm-input" placeholder="Nhập từ cần tìm..." style="margin-top: 4px; margin-bottom: 0;">
                     </div>
                     <div class="tm-col" style="flex-shrink: 0; align-self: flex-end;">
-                         <button id="tm-local-dict-add" class="tm-btn tm-btn-primary">Thêm mục mới</button>
+                         <button id="tm-local-dict-add" class="tm-btn tm-btn-primary">${tmIcon('plus')}Thêm mục mới</button>
                     </div>
                 </div>
                 <!-- Khu vực hiển thị kết quả -->
@@ -7264,8 +7181,8 @@
                     <span id="tm-local-page-info">Trang 1 / 1</span>
                     <button id="tm-local-next-btn" class="tm-btn">Trang sau &gt;</button>
                 </div>
-                <hr style="margin: 15px 0;">
-                <button id="tm-local-dict-restore" class="tm-btn" style="background-color: #fbecec; border-color: #e57373;">Khôi phục từ điển gốc (Xóa Cache)</button>
+                <hr>
+                <button id="tm-local-dict-restore" class="tm-btn danger">${tmIcon('undo')}Khôi phục từ điển gốc (Xóa Cache)</button>
             </div>
         </div>
         <div class="tm-modal-footer">
@@ -7426,7 +7343,7 @@
             ttsVoiceSelect.innerHTML = '';
             const autoOption = document.createElement('option');
             autoOption.value = '';
-            autoOption.textContent = 'Tự động';
+            autoOption.textContent = tmText('Tự động');
             ttsVoiceSelect.appendChild(autoOption);
             voices.forEach((voice) => {
                 const option = document.createElement('option');
@@ -7437,7 +7354,7 @@
             if (selectedVoiceId && !voices.some(v => (v.id || v.voiceURI) === selectedVoiceId)) {
                 const missing = document.createElement('option');
                 missing.value = selectedVoiceId;
-                missing.textContent = `Đã lưu: ${selectedVoiceId}`;
+                missing.textContent = tmText('Đã lưu: {0}', selectedVoiceId);
                 ttsVoiceSelect.appendChild(missing);
             }
             ttsVoiceSelect.value = selectedVoiceId || '';
@@ -7450,14 +7367,14 @@
                 : { header: cookieRaw, hasSession: /(?:^|;\s*)(sessionid|sid_tt|sid_guard)=/i.test(cookieRaw), format: 'header' };
             if (ttsTikTokCookieInfo) {
                 ttsTikTokCookieInfo.textContent = cookieRaw
-                    ? (cookieParsed.hasSession ? `Đã lưu cookie (ẩn). Định dạng: ${cookieParsed.format || 'header'}.` : 'Đã lưu cookie nhưng thiếu sessionid/sid_tt/sid_guard.')
-                    : 'Chưa có cookie.';
+                    ? (cookieParsed.hasSession ? tmText('Đã lưu cookie (ẩn). Định dạng: {0}.', cookieParsed.format || 'header') : tmText('Đã lưu cookie nhưng thiếu sessionid/sid_tt/sid_guard.'))
+                    : tmText('Chưa có cookie.');
             }
             const keys = core && typeof core.parseZaloApiKeys === 'function'
                 ? core.parseZaloApiKeys(settings.zaloApiKeysText)
                 : String(settings.zaloApiKeysText || '').split(/[\r\n,;]+/).filter(Boolean);
             if (ttsZaloApiInfo) {
-                ttsZaloApiInfo.textContent = keys.length ? `Đã lưu ${keys.length} API key.` : 'Chưa có API key.';
+                ttsZaloApiInfo.textContent = keys.length ? tmText('Đã lưu {0} API key.', keys.length) : tmText('Chưa có API key.');
             }
         };
         const updateTtsProviderUi = (settings = ttsWorkingSettings) => {
@@ -7503,14 +7420,14 @@
             ttsSecretMode = mode;
             if (!ttsSecretModal || !ttsSecretText) return;
             if (mode === 'zalo') {
-                if (ttsSecretTitle) ttsSecretTitle.textContent = 'Nhập API key Zalo';
-                if (ttsSecretMessage) ttsSecretMessage.textContent = 'Dán một hoặc nhiều API key Zalo AI, mỗi dòng một key.';
+                if (ttsSecretTitle) ttsSecretTitle.textContent = tmText('Nhập API key Zalo');
+                if (ttsSecretMessage) ttsSecretMessage.textContent = tmText('Dán một hoặc nhiều API key Zalo AI, mỗi dòng một key.');
                 ttsSecretText.placeholder = 'API key 1\nAPI key 2';
                 ttsSecretText.value = String(ttsWorkingSettings.zaloApiKeysText || '');
             } else {
-                if (ttsSecretTitle) ttsSecretTitle.textContent = 'Nhập Cookie TikTok';
-                if (ttsSecretMessage) ttsSecretMessage.textContent = 'Dán Cookie header, JSON cookies hoặc Netscape cookie file. Cookie sẽ được lưu ẩn trong settings.';
-                ttsSecretText.placeholder = 'Cookie: sessionid=...; sid_tt=...\nHoặc JSON/Netscape export từ Cookie-Editor';
+                if (ttsSecretTitle) ttsSecretTitle.textContent = tmText('Nhập Cookie TikTok');
+                if (ttsSecretMessage) ttsSecretMessage.textContent = tmText('Dán Cookie header, JSON cookies hoặc Netscape cookie file. Cookie sẽ được lưu ẩn trong settings.');
+                ttsSecretText.placeholder = tmText('Cookie: sessionid=...; sid_tt=...\nHoặc JSON/Netscape export từ Cookie-Editor');
                 ttsSecretText.value = '';
             }
             ttsSecretModal.style.display = 'flex';
@@ -7524,7 +7441,7 @@
                     ? core.parseZaloApiKeys(raw)
                     : raw.split(/[\r\n,;]+/).filter(Boolean);
                 if (!keys.length) {
-                    showNotification('Nhập ít nhất một API key Zalo.');
+                    showNotification(tmText('Nhập ít nhất một API key Zalo.'));
                     return;
                 }
                 ttsWorkingSettings = normalizeTtsSettings({ ...ttsWorkingSettings, zaloApiKeysText: raw });
@@ -7535,17 +7452,17 @@
                 }
                 updateTtsProviderUi(ttsWorkingSettings);
                 closeTtsSecretModal();
-                showNotification('Đã cập nhật API key Zalo.');
+                showNotification(tmText('Đã cập nhật API key Zalo.'));
                 return;
             }
             const parsed = core && typeof core.parseTikTokCookieInput === 'function'
                 ? core.parseTikTokCookieInput(raw)
                 : { header: raw, hasSession: /(?:^|;\s*)(sessionid|sid_tt|sid_guard)=/i.test(raw) };
             if (!parsed.header) {
-                showNotification('Cookie TikTok rỗng hoặc sai định dạng.');
+                showNotification(tmText('Cookie TikTok rỗng hoặc sai định dạng.'));
                 return;
             }
-            if (!parsed.hasSession && !confirm('Cookie có vẻ thiếu sessionid/sid_tt/sid_guard. Vẫn lưu?')) {
+            if (!parsed.hasSession && !confirm(tmText('Cookie có vẻ thiếu sessionid/sid_tt/sid_guard. Vẫn lưu?'))) {
                 return;
             }
             ttsWorkingSettings = normalizeTtsSettings({ ...ttsWorkingSettings, tiktokCookieText: raw });
@@ -7556,7 +7473,7 @@
             }
             updateTtsProviderUi(ttsWorkingSettings);
             closeTtsSecretModal();
-            showNotification('Đã cập nhật cookie TikTok.');
+            showNotification(tmText('Đã cập nhật cookie TikTok.'));
         };
         const stopTtsPlayback = () => {
             const core = getTtsCore();
@@ -7571,7 +7488,7 @@
             const core = getTtsCore();
             try {
                 if (core && typeof core.speakText === 'function') {
-                    const result = core.speakText('Xin chào. Đây là thử giọng TTS.', {
+                    const result = core.speakText(tmText('Xin chào. Đây là thử giọng TTS.'), {
                         provider: settings.provider || 'browser',
                         settings,
                         maxChars: settings.maxChars || TTS_DEFAULT_SETTINGS.maxChars,
@@ -7581,11 +7498,11 @@
                     if (!result || result.ok === false) throw new Error(result && result.reason ? result.reason : 'tts test failed');
                 } else {
                     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-                        showNotification('Trình duyệt chưa hỗ trợ phát thử TTS.');
+                        showNotification(tmText('Trình duyệt chưa hỗ trợ phát thử TTS.'));
                         return;
                     }
                     window.speechSynthesis.cancel();
-                    const utterance = new SpeechSynthesisUtterance('Xin chào. Đây là thử giọng TTS.');
+                    const utterance = new SpeechSynthesisUtterance(tmText('Xin chào. Đây là thử giọng TTS.'));
                     utterance.lang = 'vi-VN';
                     utterance.rate = settings.rate;
                     utterance.pitch = settings.pitch;
@@ -7594,13 +7511,13 @@
                     if (voice) utterance.voice = voice;
                     window.speechSynthesis.speak(utterance);
                 }
-                showNotification('Đang phát thử giọng.');
+                showNotification(tmText('Đang phát thử giọng.'));
                 if (core && typeof core.getState === 'function') {
-                    watchTtsCorePlaybackError(core, 'Không phát thử TTS được', getTtsErrorWatchDuration(settings));
+                    watchTtsCorePlaybackError(core, tmText('Không phát thử TTS được'), getTtsErrorWatchDuration(settings));
                 }
             } catch (err) {
                 console.warn('[tm-translate] Không phát thử TTS được:', err);
-                showNotification('Không phát thử TTS được.');
+                showNotification(tmText('Không phát thử TTS được.'));
             }
         };
 
@@ -7679,13 +7596,13 @@
             ttsWorkingSettings = normalizeTtsSettings({ ...ttsWorkingSettings, tiktokCookieText: '' });
             saveTtsSettings({ ...loadTtsSettings(), tiktokCookieText: '' });
             updateTtsProviderUi(ttsWorkingSettings);
-            showNotification('Đã xóa cookie TikTok.');
+            showNotification(tmText('Đã xóa cookie TikTok.'));
         });
         ttsZaloApiClearBtn?.addEventListener('click', () => {
             ttsWorkingSettings = normalizeTtsSettings({ ...ttsWorkingSettings, zaloApiKeysText: '' });
             saveTtsSettings({ ...loadTtsSettings(), zaloApiKeysText: '' });
             updateTtsProviderUi(ttsWorkingSettings);
-            showNotification('Đã xóa API key Zalo.');
+            showNotification(tmText('Đã xóa API key Zalo.'));
         });
         ttsOpenTikTokBtn?.addEventListener('click', () => window.open('https://www.tiktok.com/', '_blank', 'noopener,noreferrer'));
         ttsSecretSaveBtn?.addEventListener('click', saveTtsSecretModal);
@@ -7700,14 +7617,14 @@
         });
         ttsStopBtn?.addEventListener('click', () => {
             stopTtsPlayback();
-            showNotification('Đã dừng phát TTS.');
+            showNotification(tmText('Đã dừng phát TTS.'));
         });
         ttsClearCacheBtn?.addEventListener('click', () => {
             const core = getTtsCore();
             if (core && typeof core.clearRemoteAudioCache === 'function') {
                 try { core.clearRemoteAudioCache(); } catch (err) { /* ignore */ }
             }
-            showNotification('Đã xóa cache audio TTS.');
+            showNotification(tmText('Đã xóa cache audio TTS.'));
         });
         ttsTestBtn?.addEventListener('click', playTtsPreview);
 
@@ -7762,11 +7679,13 @@
         const extCheckBtn = wrapper.querySelector('#tm-ext-check-btn');
         const extIndicator = wrapper.querySelector('#tm-ext-status-indicator');
 
+        const setExtensionStatus = (icon, tone) => {
+            extStatusIcon.innerHTML = tmIcon(icon);
+            extIndicator.dataset.tone = tone;
+        };
         const checkExtensionStatus = async () => {
-            extStatusText.textContent = "Đang kiểm tra...";
-            extStatusIcon.textContent = "⏳";
-            extIndicator.style.background = "#fff3cd";
-            extIndicator.style.color = "#856404";
+            extStatusText.textContent = tmText("Đang kiểm tra...");
+            setExtensionStatus('refresh', 'warning');
 
             await sleep(500);
 
@@ -7806,18 +7725,14 @@
                 }
 
                 if (isOutdated) {
-                    warningHtml = `<div style="color: #c0392b; font-size: 12px; margin-top: 4px; font-weight: bold;">⚠️ Extension đã cũ (Yêu cầu v${minVer}+). Hãy cập nhật ngay!</div>`;
+                    warningHtml = tmHtml`<div style="color: var(--nd-ui-danger); font-size: 12px; margin-top: 4px; font-weight: bold;">Extension đã cũ (Yêu cầu v${minVer}+). Hãy cập nhật ngay!</div>`;
                 }
 
-                extStatusText.innerHTML = `<b>Extension: Đã kết nối${versionText}</b> (Chạy nhanh)${warningHtml}`;
-                extStatusIcon.textContent = "✅";
-                extIndicator.style.background = "#d4edda";
-                extIndicator.style.color = "#155724";
+                extStatusText.innerHTML = tmHtml`<b>Extension: Đã kết nối${versionText}</b> (Chạy nhanh)${warningHtml}`;
+                setExtensionStatus('check', 'success');
             } else {
-                extStatusText.innerHTML = "<b>Extension: Chưa cài</b> (Chạy chậm / Script Only)";
-                extStatusIcon.textContent = "⚠️";
-                extIndicator.style.background = "#fff3cd";
-                extIndicator.style.color = "#856404";
+                extStatusText.innerHTML = tmHtml`<b>Extension: Chưa cài</b> (Chạy chậm / Script Only)`;
+                setExtensionStatus('alert', 'warning');
             }
         };
 
@@ -7839,13 +7754,13 @@
         ocrImportInput.onchange = async (e) => {
             const file = e.target.files[0];
             if (!file) return;
-            if (confirm(`Bạn có chắc muốn cài model từ file "${file.name}"?`)) {
+            if (confirm(tmText('Bạn có chắc muốn cài model từ file "{0}"?', file.name))) {
                 try {
                     wrapper.remove(); // Close modal to show loading
                     await paddleService.importZip(file);
                 } catch (err) {
                     console.error(err);
-                    alert("Cài đặt thất bại: " + err.message);
+                    alert(tmText("Cài đặt thất bại: ") + err.message);
                 }
             }
         };
@@ -7862,7 +7777,7 @@
 
         async function initLocalDictTab() {
             if (!window.TranslateZhToVi || !window.TranslateZhToVi.isReady) {
-                localDictResults.innerHTML = `<p style="padding: 10px; color: #c0392b;">Chế độ dịch Local chưa được khởi tạo. Hãy chuyển sang chế độ "Local" ở tab Chung, sau đó dịch thử một lần để tải từ điển.</p>`;
+                localDictResults.innerHTML = tmHtml`<p style="padding: 10px; color: var(--nd-ui-danger);">Chế độ dịch Local chưa được khởi tạo. Hãy chuyển sang chế độ "Local" ở tab Chung, sau đó dịch thử một lần để tải từ điển.</p>`;
                 localDictSearch.disabled = true;
                 addBtn.disabled = true;
                 localDictPagination.style.display = 'none';
@@ -7910,9 +7825,9 @@
         });
 
         restoreBtn.addEventListener('click', async () => {
-            if (confirm('Hành động này sẽ xóa toàn bộ cache từ điển local, bao gồm mọi thay đổi bạn đã lưu. Lần dịch tiếp theo sẽ tải lại từ điển gốc từ mạng. Bạn chắc chắn muốn tiếp tục?')) {
+            if (confirm(tmText('Hành động này sẽ xóa toàn bộ cache từ điển local, bao gồm mọi thay đổi bạn đã lưu. Lần dịch tiếp theo sẽ tải lại từ điển gốc từ mạng. Bạn chắc chắn muốn tiếp tục?'))) {
                 await window.TranslateZhToVi.clearCache();
-                alert('Đã xóa cache. Vui lòng đóng và mở lại cài đặt, sau đó dịch lại trang để tải từ điển mới.');
+                alert(tmText('Đã xóa cache. Vui lòng đóng và mở lại cài đặt, sau đó dịch lại trang để tải từ điển mới.'));
                 initLocalDictTab();
             }
         });
@@ -7928,7 +7843,7 @@
             const dictData = window.TranslateZhToVi._raw[dictKey];
 
             if (action === 'delete') {
-                if (confirm(`Bạn chắc chắn muốn xóa mục "${key}"?`)) {
+                if (confirm(tmText('Bạn chắc chắn muốn xóa mục "{0}"?', key))) {
                     delete dictData[key];
                     if (await saveLocalDictChanges(dictKey)) {
                         renderLocalDictPage();
@@ -7953,6 +7868,12 @@
             copyContainer.style.display = nameEditingCheckbox.checked ? 'block' : 'none';
         }
         nameEditingCheckbox.addEventListener('change', toggleCopyOptionVisibility);
+
+        const readUiTheme = () => wrapper.querySelector('[name="tm-ui-theme"]:checked')?.value || 'auto';
+        wrapper.querySelectorAll('[name="tm-ui-theme"]').forEach(input => {
+            input.checked = input.value === config.uiTheme;
+            input.addEventListener('change', () => tmApplyTheme(input.value));
+        });
 
         const tabs = wrapper.querySelectorAll('.tm-tab-btn');
         const contents = wrapper.querySelectorAll('.tm-tab-content');
@@ -7992,18 +7913,18 @@
                             }
                         });
                     } else {
-                        alert('Chỉ hỗ trợ file .json hoặc .txt');
+                        alert(tmText('Chỉ hỗ trợ file .json hoặc .txt'));
                         return;
                     }
 
-                    if (confirm(`Bạn có chắc muốn nhập ${Object.keys(newNames).length} tên vào bộ "${setName}"? Các tên trùng lặp sẽ bị ghi đè.`)) {
+                    if (confirm(tmText('Bạn có chắc muốn nhập {0} tên vào bộ "{1}"? Các tên trùng lặp sẽ bị ghi đè.', Object.keys(newNames).length, setName))) {
                         Object.assign(config.nameSets[setName], newNames);
                         count = Object.keys(newNames).length;
-                        alert(`Đã nhập thành công ${count} tên.`);
+                        alert(tmText('Đã nhập thành công {0} tên.', count));
                         refreshNameSetPreview();
                     }
                 } catch (err) {
-                    alert('Lỗi khi đọc file. File có thể bị hỏng hoặc sai định dạng.\n' + err);
+                    alert(tmText('Lỗi khi đọc file. File có thể bị hỏng hoặc sai định dạng.\n') + err);
                 } finally {
                     fileInput.value = ''; // Reset input
                 }
@@ -8037,10 +7958,10 @@
 
         wrapper.querySelector('#tm-clearset').addEventListener('click', () => {
             const setName = setSelect.value;
-            if (confirm(`Bạn có chắc muốn XÓA TẤT CẢ name trong bộ "${setName}"? Hành động này không thể hoàn tác.`)) {
+            if (confirm(tmText('Bạn có chắc muốn XÓA TẤT CẢ name trong bộ "{0}"? Hành động này không thể hoàn tác.', setName))) {
                 config.nameSets[setName] = {};
                 refreshNameSetPreview();
-                alert(`Đã xóa tất cả name trong bộ "${setName}".`);
+                alert(tmText('Đã xóa tất cả name trong bộ "{0}".', setName));
             }
         });
 
@@ -8056,16 +7977,15 @@
             const ns = config.nameSets[setName] || {};
             const keys = Object.keys(ns).sort((a, b) => a.localeCompare(b));
             if (keys.length === 0) {
-                previewBox.innerHTML = '<div style="padding:10px; color:#888;">Bộ này trống.</div>';
+                previewBox.innerHTML = tmHtml`<p class="tm-hint">Bộ này trống.</p>`;
                 return;
             }
             keys.forEach(k => {
                 const div = document.createElement('div');
-                div.style.padding = '6px';
-                div.style.borderBottom = '1px solid #eee';
-                div.innerHTML = `<strong>${escapeHtml(k)}</strong> → ${escapeHtml(ns[k])}
-                <button data-action="delete" data-key="${escapeHtml(k)}" class="tm-btn" style="float:right; padding: 2px 8px;">Xóa</button>
-                <button data-action="edit" data-key="${escapeHtml(k)}" class="tm-btn" style="float:right; padding: 2px 8px; margin-right: 5px;">Sửa</button>`;
+                div.className = 'tm-list-row';
+                div.innerHTML = tmHtml`<div class="tm-list-text"><strong>${escapeHtml(k)}</strong> → ${escapeHtml(ns[k])}</div>
+                <button data-action="edit" data-key="${escapeHtml(k)}" class="tm-btn nd-icon-btn ghost" type="button" title="Sửa" aria-label="Sửa">${tmIcon('edit')}</button>
+                <button data-action="delete" data-key="${escapeHtml(k)}" class="tm-btn nd-icon-btn ghost" type="button" title="Xóa" aria-label="Xóa">${tmIcon('trash')}</button>`;
                 previewBox.appendChild(div);
             });
         }
@@ -8094,13 +8014,13 @@
             const setName = setSelect.value;
 
             if (action === 'delete') {
-                if (confirm(`Bạn có chắc muốn xóa cặp "${key}" khỏi bộ "${setName}"?`)) {
+                if (confirm(tmText('Bạn có chắc muốn xóa cặp "{0}" khỏi bộ "{1}"?', key, setName))) {
                     delete config.nameSets[setName][key];
                     refreshNameSetPreview();
                 }
             } else if (action === 'edit') {
                 const currentViet = config.nameSets[setName][key];
-                const newViet = prompt(`Nhập tên tiếng Việt mới cho "${key}":`, currentViet);
+                const newViet = prompt(tmText('Nhập tên tiếng Việt mới cho "{0}":', key), currentViet);
                 if (newViet !== null && newViet.trim() !== currentViet) {
                     config.nameSets[setName][key] = newViet.trim();
                     refreshNameSetPreview();
@@ -8109,23 +8029,23 @@
         });
 
         wrapper.querySelector('#tm-newset').addEventListener('click', () => {
-            const name = prompt('Nhập tên cho bộ mới:');
+            const name = prompt(tmText('Nhập tên cho bộ mới:'));
             if (name && !config.nameSets[name]) {
                 config.nameSets[name] = {};
                 config.activeNameSet = name;
                 refreshSetSelector();
             } else if (name) {
-                alert('Tên bộ đã tồn tại.');
+                alert(tmText('Tên bộ đã tồn tại.'));
             }
         });
 
         wrapper.querySelector('#tm-delset').addEventListener('click', () => {
             const setName = setSelect.value;
             if (Object.keys(config.nameSets).length <= 1) {
-                alert('Không thể xóa bộ tên cuối cùng.');
+                alert(tmText('Không thể xóa bộ tên cuối cùng.'));
                 return;
             }
-            if (confirm(`Bạn có chắc muốn XÓA TOÀN BỘ bộ tên "${setName}"? Hành động này không thể hoàn tác.`)) {
+            if (confirm(tmText('Bạn có chắc muốn XÓA TOÀN BỘ bộ tên "{0}"? Hành động này không thể hoàn tác.', setName))) {
                 delete config.nameSets[setName];
                 config.activeNameSet = Object.keys(config.nameSets)[0];
                 refreshSetSelector();
@@ -8150,11 +8070,11 @@
                 }
             });
             if (count > 0) {
-                alert(`Đã thêm/cập nhật ${count} cặp tên.`);
+                alert(tmText('Đã thêm/cập nhật {0} cặp tên.', count));
                 pairsArea.value = '';
                 refreshNameSetPreview();
             } else {
-                alert('Không có cặp tên hợp lệ nào được tìm thấy. Vui lòng kiểm tra định dạng (Trung=Việt).');
+                alert(tmText('Không có cặp tên hợp lệ nào được tìm thấy. Vui lòng kiểm tra định dạng (Trung=Việt).'));
             }
         });
 
@@ -8169,15 +8089,15 @@
         function renderBlacklist() {
             blContainer.innerHTML = '';
             if (tempBlacklist.length === 0) {
-                blContainer.innerHTML = '<p style="padding:10px; color:#999;">Danh sách trống.</p>';
+                blContainer.innerHTML = tmHtml`<p class="tm-hint">Danh sách trống.</p>`;
                 return;
             }
             tempBlacklist.forEach((domain, index) => {
                 const div = document.createElement('div');
-                div.style.cssText = 'padding: 6px; border-bottom: 1px solid #eee; display:flex; justify-content:space-between; align-items:center;';
-                div.innerHTML = `
-                    <span>${escapeHtml(domain)}</span>
-                    <button class="tm-btn tm-blacklist-del" data-idx="${index}" style="padding: 2px 8px; font-size:12px;">Xóa</button>
+                div.className = 'tm-list-row';
+                div.innerHTML = tmHtml`
+                    <div class="tm-list-text">${escapeHtml(domain)}</div>
+                    <button class="tm-btn nd-icon-btn ghost tm-blacklist-del" data-idx="${index}" type="button" title="Xóa" aria-label="Xóa">${tmIcon('trash')}</button>
                 `;
                 blContainer.appendChild(div);
             });
@@ -8198,7 +8118,7 @@
                 blInput.value = '';
                 renderBlacklist();
             } else if (tempBlacklist.includes(val)) {
-                alert('Tên miền này đã có trong danh sách.');
+                alert(tmText('Tên miền này đã có trong danh sách.'));
             }
         });
 
@@ -8207,9 +8127,9 @@
             if (!tempBlacklist.includes(currentHost)) {
                 tempBlacklist.push(currentHost);
                 renderBlacklist();
-                alert(`Đã thêm "${currentHost}" vào danh sách chặn. Nhớ nhấn "Lưu & Đóng".`);
+                alert(tmText('Đã thêm "{0}" vào danh sách chặn. Nhớ nhấn "Lưu & Đóng".', currentHost));
             } else {
-                alert('Trang này đã bị chặn rồi.');
+                alert(tmText('Trang này đã bị chặn rồi.'));
             }
         });
 
@@ -8241,7 +8161,7 @@
             const resolvedUrl = serverEndpointsState[provider] || SERVER_PROVIDER_DEFAULTS[provider] || '';
             serverUrlInput.value = resolvedUrl;
             serverUrlInput.title = provider === 'dichnhanh'
-                ? 'API dichnhanh mặc định. Sửa giá trị này nếu bạn có endpoint riêng.'
+                ? tmText('API dichnhanh mặc định. Sửa giá trị này nếu bạn có endpoint riêng.')
                 : '';
             if (dnOptionsWrapper) {
                 dnOptionsWrapper.style.display = provider === 'dichnhanh' ? 'block' : 'none';
@@ -8291,38 +8211,38 @@
 
                 let text = '';
                 if (!allFilesExist) {
-                    text = '<span style="color:#d9534f">⚠️ Models chưa tải (Sẽ tự tải khi dùng lần đầu).</span>';
+                    text = tmHtml`<span style="color:var(--nd-ui-danger)">Models chưa tải (Sẽ tự tải khi dùng lần đầu).</span>`;
                 } else {
                     const sizeMB = (totalSize * 0.75 / 1024 / 1024).toFixed(2); // Base64 ~1.33x -> 0.75
-                    text = `<span style="color:#28a745">✅ Đã tải Models (v${paddleService.cacheVersion}).</span><br>• Files: ${keys.join(', ')}<br>• Dung lượng thực: ~${sizeMB} MB`;
+                    text = tmHtml`<span style="color:var(--nd-ui-ok)">Đã tải Models (v${paddleService.cacheVersion}).</span><br>• Files: ${keys.join(', ')}<br>• Dung lượng thực: ~${sizeMB} MB`;
                 }
 
                 const wasmCacheKey = "paddleocr_ort_wasm_v1_18_0";
                 const wasmB64 = await tmStorageGet(wasmCacheKey, null);
                 if (wasmB64) {
                     const wSize = (wasmB64.length * 0.75 / 1024 / 1024).toFixed(2);
-                    text += `<br><span style="color:#28a745">✅ Đã Cache WASM Runtime.</span> (~${wSize} MB)`;
+                    text += tmHtml`<br><span style="color:var(--nd-ui-ok)">Đã Cache WASM Runtime.</span> (~${wSize} MB)`;
                 } else {
-                    text += `<br><span style="color:#f0ad4e">⚠️ Chưa cache WASM (Sẽ tải khi dùng lần đầu).</span>`;
+                    text += tmHtml`<br><span style="color:var(--nd-ui-warn)">Chưa cache WASM (Sẽ tải khi dùng lần đầu).</span>`;
                 }
 
                 ocrStatusDiv.innerHTML = text;
             } catch (e) {
-                ocrStatusDiv.textContent = 'Không thể kiểm tra trạng thái: ' + e.message;
+                ocrStatusDiv.textContent = tmText('Không thể kiểm tra trạng thái: ') + e.message;
             }
         };
         updateOcrStatus();
 
         ocrClearBtn.addEventListener('click', async () => {
-            if (confirm("Bạn có chắc muốn xóa toàn bộ Cache OCR (Models & WASM)?\nLần sau sử dụng sẽ phải tải lại từ đầu.")) {
+            if (confirm(tmText("Bạn có chắc muốn xóa toàn bộ Cache OCR (Models & WASM)?\nLần sau sử dụng sẽ phải tải lại từ đầu."))) {
                 try {
                     await tmStorageDelete(paddleService.cacheKey);
                     await tmStorageDelete(paddleService.cacheKey + '_ver');
                     await tmStorageDelete("paddleocr_ort_wasm_v1_18_0");
                     await tmStorageDelete("paddleocr_ort_wasm_v1_18_0_meta");
-                    alert("Đã xóa cache thành công!");
+                    alert(tmText("Đã xóa cache thành công!"));
                     updateOcrStatus();
-                } catch (e) { alert("Lỗi xóa cache: " + e); }
+                } catch (e) { alert(tmText("Lỗi xóa cache: ") + e); }
             }
         });
 
@@ -8330,6 +8250,7 @@
             if (isSaving) return;
 
             const tempConfigCheck = JSON.parse(configSnapshot);
+            tempConfigCheck.uiTheme = readUiTheme();
             tempConfigCheck.translationMode = wrapper.querySelector('#tm-translation-mode').value;
             tempConfigCheck.nameEditingEnabled = wrapper.querySelector('#tm-name-editing-enabled').checked;
             tempConfigCheck.allowCopyWhenEditing = wrapper.querySelector('#tm-allow-copy-checkbox').checked;
@@ -8378,9 +8299,10 @@
             const newTtsSettingsSnapshot = JSON.stringify(readTtsSettingsFromUI());
 
             if (newConfigSnapshot !== configSnapshot || newTtsSettingsSnapshot !== ttsSettingsSnapshot) {
-                if (confirm("Bạn đã thay đổi cài đặt! Bạn có muốn lưu lại không?")) {
+                if (confirm(tmText("Bạn đã thay đổi cài đặt! Bạn có muốn lưu lại không?"))) {
                     saveChanges();
                 } else {
+                    tmApplyTheme();
                     wrapper.remove();
                 }
             } else {
@@ -8404,6 +8326,7 @@
 
             const trimmedServerUrl = serverUrlInput.value.trim();
             serverEndpointsState[serverProviderSelect.value] = trimmedServerUrl || (SERVER_PROVIDER_DEFAULTS[serverProviderSelect.value] || '');
+            config.uiTheme = readUiTheme();
             config.translationMode = wrapper.querySelector('#tm-translation-mode').value;
             config.serverProvider = serverProviderSelect.value;
             const oldNameEditing = config.nameEditingEnabled;
@@ -8473,7 +8396,7 @@
                 });
                 return;
             }
-            showNotification('Đã lưu cài đặt.', 2000);
+            showNotification(tmText('Đã lưu cài đặt.'), 2000);
 
             updateFloatingButtons(); // Cập nhật nút nổi
 
@@ -8528,9 +8451,9 @@
                     if (e.lengthComputable && e.total > 0) {
                         let pct = (e.loaded / e.total * 100);
                         if (pct > 99) pct = 99; // Cap at 99% until fully loaded
-                        showLoading(`Đang tải... ${pct.toFixed(0)}%`);
+                        showLoading(tmText('Đang tải... {0}%', pct.toFixed(0)));
                     } else {
-                        showLoading(`Đang tải... ${(e.loaded / 1024 / 1024).toFixed(1)}MB`);
+                        showLoading(tmText('Đang tải... {0}MB', (e.loaded / 1024 / 1024).toFixed(1)));
                     }
                 }
             });
@@ -8567,13 +8490,13 @@
     async function ensureOrtSandbox() {
         if (__ortPromise) return __ortPromise;
         __ortPromise = (async () => {
-            if (typeof WebAssembly === 'undefined') throw new Error('Trình duyệt chưa hỗ trợ WebAssembly để chạy OCR local.');
+            if (typeof WebAssembly === 'undefined') throw new Error(tmText('Trình duyệt chưa hỗ trợ WebAssembly để chạy OCR local.'));
             let runtime = typeof ort !== 'undefined' ? ort : null;
             if (!runtime) {
                 const source = await gmFetchText('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.wasm.min.js');
                 runtime = new Function(source + '\nreturn ort;')();
             }
-            if (!runtime?.env?.wasm) throw new Error('Không tải được ONNX Runtime cho OCR.');
+            if (!runtime?.env?.wasm) throw new Error(tmText('Không tải được ONNX Runtime cho OCR.'));
             const simd = supportsOcrSimd();
             const filename = simd ? 'ort-wasm-simd.wasm' : 'ort-wasm.wasm';
             const expected = simd
@@ -8582,10 +8505,10 @@
             const buffer = await libDownloadLacModel({
                 url: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/' + filename,
             });
-            if (!globalThis.crypto?.subtle) throw new Error('Hãy mở trang HTTPS để kiểm tra thư viện OCR.');
+            if (!globalThis.crypto?.subtle) throw new Error(tmText('Hãy mở trang HTTPS để kiểm tra thư viện OCR.'));
             const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer)),
                 (byte) => byte.toString(16).padStart(2, '0')).join('');
-            if (hash !== expected) throw new Error('Thư viện OCR không khớp SHA-256. Hãy thử tải lại.');
+            if (hash !== expected) throw new Error(tmText('Thư viện OCR không khớp SHA-256. Hãy thử tải lại.'));
             runtime.env.wasm.numThreads = 1;
             runtime.env.wasm.proxy = false;
             runtime.env.wasm.simd = simd;
@@ -8627,19 +8550,19 @@
                 if (error) reject(error);
                 else resolve();
             };
-            const timer = setTimeout(() => finish(new Error('Hết thời gian tải ảnh OCR.')), 15000);
+            const timer = setTimeout(() => finish(new Error(tmText('Hết thời gian tải ảnh OCR.'))), 15000);
             image.onload = () => finish();
-            image.onerror = () => finish(new Error('Không đọc được ảnh OCR.'));
+            image.onerror = () => finish(new Error(tmText('Không đọc được ảnh OCR.')));
             image.src = source;
         });
         const width = image.naturalWidth;
         const height = image.naturalHeight;
-        if (!width || !height || width * height > 8000000) throw new Error('Ảnh rỗng hoặc quá lớn. Hãy cắt ảnh nhỏ hơn rồi thử lại.');
+        if (!width || !height || width * height > 8000000) throw new Error(tmText('Ảnh rỗng hoặc quá lớn. Hãy cắt ảnh nhỏ hơn rồi thử lại.'));
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
         const context = canvas.getContext('2d', { willReadFrequently: true });
-        if (!context) throw new Error('Trình duyệt không tạo được canvas OCR.');
+        if (!context) throw new Error(tmText('Trình duyệt không tạo được canvas OCR.'));
         context.drawImage(image, 0, 0);
         return context.getImageData(0, 0, width, height);
     }
@@ -8660,7 +8583,7 @@
         async init(quietMode = false) {
             if (this.modelLoaded && this.ocrEngine) return;
 
-            if (!quietMode) showLoading('Đang khởi tạo PaddleOCR (Lần đầu sẽ tải model ~15MB)...');
+            if (!quietMode) showLoading(tmText('Đang khởi tạo PaddleOCR (Lần đầu sẽ tải model ~15MB)...'));
 
             const G = (typeof globalThis !== "undefined" ? globalThis : window);
             const P = (typeof unsafeWindow !== "undefined" ? unsafeWindow : null);
@@ -8702,7 +8625,7 @@
                 models = await this.downloadModels();
             }
 
-            if (!quietMode) showLoading('Đang nạp Model vào bộ nhớ...');
+            if (!quietMode) showLoading(tmText('Đang nạp Model vào bộ nhớ...'));
             const detBuffer = this.base64ToArrayBuffer(models['ppocr_det.onnx']);
             const recBuffer = this.base64ToArrayBuffer(models['ppocr_rec.onnx']);
             const keysText = this.base64ToUtf8(models['ppocr_keys_v1.txt']);
@@ -8738,11 +8661,11 @@
                     console.warn(`Failed to download from ${url}:`, e);
                 }
             }
-            throw lastError || new Error('Không tải được model OCR. Hãy kiểm tra mạng rồi thử lại.');
+            throw lastError || new Error(tmText('Không tải được model OCR. Hãy kiểm tra mạng rồi thử lại.'));
         },
 
         async downloadModelFromUrl(url) {
-            showLoading(`Đang tải model OCR từ ${new URL(url).hostname}...`);
+            showLoading(tmText('Đang tải model OCR từ {0}...', new URL(url).hostname));
 
             let arrayBuffer;
             let attempt = 0;
@@ -8756,23 +8679,23 @@
                     attempt++;
                     console.warn(`[TM-Translate] Download failed (Attempt ${attempt}/${maxRetries}):`, e);
                     if (attempt >= maxRetries) {
-                        alert(`Không thể tải Model sau ${maxRetries} lần thử.\nLỗi: ${e.message}\nVui lòng kiểm tra mạng và thử lại.`);
+                        alert(tmText('Không thể tải Model sau {0} lần thử.\nLỗi: {1}\nVui lòng kiểm tra mạng và thử lại.', maxRetries, e.message));
                         throw e;
                     }
-                    showLoading(`Lỗi mạng. Đang thử lại (${attempt}/${maxRetries})...`);
+                    showLoading(tmText('Lỗi mạng. Đang thử lại ({0}/{1})...', attempt, maxRetries));
                     await new Promise(r => setTimeout(r, 2000)); // Wait 2s before retry
                 }
             }
 
-            if (!arrayBuffer) throw new Error("Thất bại toàn tập khi tải Models.");
-            if (!globalThis.crypto?.subtle) throw new Error('Hãy mở trang HTTPS để kiểm tra model OCR.');
+            if (!arrayBuffer) throw new Error(tmText("Thất bại toàn tập khi tải Models."));
+            if (!globalThis.crypto?.subtle) throw new Error(tmText('Hãy mở trang HTTPS để kiểm tra model OCR.'));
             const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', arrayBuffer)),
                 (byte) => byte.toString(16).padStart(2, '0')).join('');
             if (hash !== '57c3345ab7f30fce0363505bd6b6be9c25f45a72e0e95d533122fe21241351f4') {
-                throw new Error('Model OCR tải về không khớp SHA-256.');
+                throw new Error(tmText('Model OCR tải về không khớp SHA-256.'));
             }
 
-            showLoading("Tải xong, đang giải nén (fflate)...");
+            showLoading(tmText("Tải xong, đang giải nén (fflate)..."));
             return await this.processZipAndSave(arrayBuffer);
         },
 
@@ -8806,14 +8729,14 @@
                 });
             } catch (e) {
                 console.error("Unzip error:", e);
-                alert("Lỗi giải nén ZIP: " + e.message);
+                alert(tmText("Lỗi giải nén ZIP: ") + e.message);
                 throw e;
             }
             console.timeEnd("fflate.unzip");
             await yieldUI();
 
             const models = {};
-            showLoading("Đang xử lý file...");
+            showLoading(tmText("Đang xử lý file..."));
 
             for (const file of this.files) {
                 let fileData = unzipped[file];
@@ -8830,7 +8753,7 @@
                 }
 
                 console.log(`[TM-DEBUG] Processing ${file} (Size: ${fileData.length})`);
-                showLoading("Đang encode " + file + "...");
+                showLoading(tmText("Đang encode ") + file + "...");
                 await yieldUI();
 
                 if (file.endsWith('.onnx') || file.endsWith('.txt')) {
@@ -8847,10 +8770,10 @@
 
             // Validation
             if (!models['ppocr_rec.onnx'] || !models['ppocr_det.onnx']) {
-                throw new Error("File Zip không chứa đủ các model (ppocr_rec, ppocr_det).");
+                throw new Error(tmText("File Zip không chứa đủ các model (ppocr_rec, ppocr_det)."));
             }
 
-            showLoading("Đang lưu cache...");
+            showLoading(tmText("Đang lưu cache..."));
             console.time("GM_setValue cache");
             for (const [k, v] of Object.entries(models)) {
                 await tmStorageSet(this.cacheKey + ":" + k, v);
@@ -8863,7 +8786,7 @@
             removeLoading();
 
             if (typeof updateOcrStatus === 'function') updateOcrStatus();
-            alert("Cài đặt Model thành công!");
+            alert(tmText("Cài đặt Model thành công!"));
             return models;
         },
 
@@ -8930,7 +8853,7 @@
             if (!this.modelLoaded) {
                 await this.init();
             }
-            showLoading('Đang nhận diện văn bản (Local WASM)...');
+            showLoading(tmText('Đang nhận diện văn bản (Local WASM)...'));
             let result;
             if (typeof this.ocrEngine === 'function') {
                 result = await this.ocrEngine(imageData);
@@ -8962,7 +8885,7 @@
                 console.log("[TM UserScript] Extension Detected via DOM:", extId);
                 if (overlayContainer) {
                     const statusEl = overlayContainer.querySelector('.tm-ocr-loading');
-                    if (statusEl) statusEl.textContent = 'Đang gửi sang Ext...';
+                    if (statusEl) statusEl.textContent = tmText('Đang gửi sang Ext...');
                 }
 
                 const ocrPromise = new Promise((resolve, reject) => {
@@ -9016,9 +8939,9 @@
                 if (!ocrText || (typeof ocrText === 'string' && !ocrText.trim())) {
                     if (overlayContainer) {
                         overlayContainer.remove();
-                        alert('Không tìm thấy chữ nào (Ext).');
+                        alert(tmText('Không tìm thấy chữ nào (Ext).'));
                     } else {
-                        alert('Không tìm thấy chữ nào (Ext).');
+                        alert(tmText('Không tìm thấy chữ nào (Ext).'));
                         removeLoading();
                     }
                     return;
@@ -9026,9 +8949,9 @@
 
                 if (overlayContainer) {
                     const statusEl = overlayContainer.querySelector('.tm-ocr-loading');
-                    if (statusEl) statusEl.textContent = 'Đang dịch...';
+                    if (statusEl) statusEl.textContent = tmText('Đang dịch...');
                 } else {
-                    showLoading('Đang dịch văn bản...');
+                    showLoading(tmText('Đang dịch văn bản...'));
                 }
 
                 const cleanedText = ocrText.replace(/([^\x00-\xff])[^\S\r\n]+([^\x00-\xff])/g, '$1$2').trim();
@@ -9053,15 +8976,15 @@
 
             if (isOverlay) {
                 const statusEl = overlayContainer.querySelector('.tm-ocr-loading');
-                if (statusEl && !paddleService.modelLoaded) statusEl.textContent = 'Đang tải Model (Lần đầu)...';
+                if (statusEl && !paddleService.modelLoaded) statusEl.textContent = tmText('Đang tải Model (Lần đầu)...');
             }
 
             await paddleService.init(isOverlay);
 
-            if (!overlayContainer) showLoading('Đang nhận diện chữ (Offline)...');
+            if (!overlayContainer) showLoading(tmText('Đang nhận diện chữ (Offline)...'));
             else {
                 const statusEl = overlayContainer.querySelector('.tm-ocr-loading');
-                if (statusEl) statusEl.textContent = 'Đang nhận diện...';
+                if (statusEl) statusEl.textContent = tmText('Đang nhận diện...');
             }
 
             const img = new Image();
@@ -9088,9 +9011,9 @@
             if (!ocrText || !ocrText.trim()) {
                 if (overlayContainer) {
                     overlayContainer.remove();
-                    alert('Không tìm thấy chữ nào.');
+                    alert(tmText('Không tìm thấy chữ nào.'));
                 } else {
-                    alert('Không tìm thấy chữ nào.');
+                    alert(tmText('Không tìm thấy chữ nào.'));
                     removeLoading();
                 }
                 return;
@@ -9098,9 +9021,9 @@
 
             if (overlayContainer) {
                 const statusEl = overlayContainer.querySelector('.tm-ocr-loading');
-                if (statusEl) statusEl.textContent = 'Đang dịch...';
+                if (statusEl) statusEl.textContent = tmText('Đang dịch...');
             } else {
-                showLoading('Đang dịch văn bản (Quy trình chuẩn)...');
+                showLoading(tmText('Đang dịch văn bản (Quy trình chuẩn)...'));
             }
 
             const cleanedText = ocrText.replace(/([^\x00-\xff])[^\S\r\n]+([^\x00-\xff])/g, '$1$2').trim();
@@ -9123,9 +9046,9 @@
             if (!overlayContainer) removeLoading();
             if (overlayContainer) {
                 overlayContainer.style.borderColor = 'red';
-                overlayContainer.innerHTML = `<div style="padding:10px; color:red; font-size:12px;">Lỗi: ${e.message} <br><button onclick="this.parentElement.parentElement.remove()" style="margin-top:5px;">Đóng</button></div>`;
+                overlayContainer.innerHTML = tmHtml`<div style="padding:10px; color:var(--nd-ui-danger); font-size:12px;">Lỗi: ${e.message} <br><button onclick="this.parentElement.parentElement.remove()" style="margin-top:5px;">Đóng</button></div>`;
             } else {
-                alert('Lỗi OCR: ' + e.message);
+                alert(tmText('Lỗi OCR: ') + e.message);
             }
         }
     }
@@ -9159,7 +9082,7 @@
             fontFamily: config.overrideFontFamily || 'Segoe UI, sans-serif'
         });
 
-        container.innerHTML = `<div class="tm-ocr-loading" style="font-size:12px; color:#28a745; font-weight:bold; text-shadow: 1px 1px 2px white;">Đang chờ...</div>`;
+        container.innerHTML = tmHtml`<div class="tm-ocr-loading" style="font-size:12px; color:#28a745; font-weight:bold; text-shadow: 1px 1px 2px white;">Đang chờ...</div>`;
 
         tmUIRoot.appendChild(container);
         return container;
@@ -9206,7 +9129,7 @@
             justifyContent: 'center',
             textShadow: '0 0 3px #fff'
         });
-        closeBtn.title = 'Đóng';
+        closeBtn.title = tmText('Đóng');
         closeBtn.onclick = () => container.remove();
         container.appendChild(closeBtn);
 
@@ -9271,7 +9194,7 @@
             function createFloatingEditBtn(x, y) {
                 if (floatBtn) floatBtn.remove();
                 floatBtn = document.createElement('div');
-                floatBtn.innerHTML = '🖊 Sửa';
+                floatBtn.innerHTML = tmHtml`${tmIcon('edit')}Sửa`;
                 Object.assign(floatBtn.style, {
                     position: 'fixed', left: x + 10 + 'px', top: y - 30 + 'px',
                     background: '#333', color: '#fff', padding: '4px 8px', borderRadius: '4px',
@@ -9301,17 +9224,17 @@
         modal.className = 'tm-modal-wrapper';
         modal.style.zIndex = '2147483650';
 
-        modal.innerHTML = `
+        modal.innerHTML = tmHtml`
         <div class="tm-modal-backdrop"></div>
         <div class="tm-modal-box" style="width: 700px; max-width: 95vw; height: 80vh; display: flex; flex-direction: column;">
             <div class="tm-modal-header">
                 <h3>Kết quả Dịch Ảnh (OCR)</h3>
-                <button id="tm-ocr-close" class="tm-btn">&times;</button>
+                <button id="tm-ocr-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
             </div>
             <div class="tm-modal-content" style="display:flex; flex-direction:column; gap:15px; flex: 1; overflow-y: auto;">
                 <div style="flex-shrink: 0;">
                     <span class="tm-label">Vùng đã chụp:</span>
-                    <div style="max-height: 120px; overflow:hidden; border:1px solid #ddd; border-radius:4px; text-align:center; background:#eee;">
+                    <div style="max-height: 120px; overflow:hidden; border:1px solid var(--nd-ui-line); border-radius:4px; text-align:center; background:var(--nd-ui-bg-hover);">
                         <img src="${imageUrl}" style="max-width:100%; max-height:120px; object-fit:contain;">
                     </div>
                 </div>
@@ -9324,15 +9247,15 @@
                     <div class="tm-col" style="height: 100%; display: flex; flex-direction: column;">
                         <span class="tm-label">Kết quả dịch (Việt):</span>
                         ${(translatedHtml.includes('<') && translatedHtml.includes('>'))
-                ? `<div id="tm-ocr-output" class="tm-preview-box" style="flex: 1; height: 100%; overflow-y: auto; background: var(--tm-white); padding: 10px; border: 1px solid #ccc; white-space: pre-wrap;">${translatedHtml}</div>`
+                ? `<div id="tm-ocr-output" class="tm-preview-box" style="flex: 1; height: 100%; overflow-y: auto; background: var(--tm-white); padding: 10px; border: 1px solid var(--nd-ui-line); white-space: pre-wrap;">${translatedHtml}</div>`
                 : `<textarea id="tm-ocr-output" class="tm-textarea" style="flex: 1; resize: none;">${translatedHtml}</textarea>`
             }
                     </div>
                 </div>
             </div>
             <div class="tm-modal-footer">
-                <button class="tm-btn" id="tm-ocr-copy-orig">Copy Trung</button>
-                <button class="tm-btn tm-btn-primary" id="tm-ocr-copy">Copy Dịch</button>
+                <button class="tm-btn" id="tm-ocr-copy-orig">${tmIcon('copy')}Copy Trung</button>
+                <button class="tm-btn tm-btn-primary" id="tm-ocr-copy">${tmIcon('copy')}Copy Dịch</button>
                 <button class="tm-btn" id="tm-ocr-ok">Đóng</button>
             </div>
         </div>
@@ -9363,7 +9286,7 @@
 
                         floatBtn = document.createElement('div');
                         floatBtn.id = 'tm-ocr-float-edit';
-                        floatBtn.innerHTML = '🖊 Sửa';
+                        floatBtn.innerHTML = tmHtml`${tmIcon('edit')}Sửa`;
                         Object.assign(floatBtn.style, {
                             position: 'fixed', left: e.clientX + 10 + 'px', top: e.clientY - 30 + 'px',
                             background: '#007bff', color: '#fff', padding: '4px 8px', borderRadius: '4px',
@@ -9392,14 +9315,14 @@
 
         modal.querySelector('#tm-ocr-copy-orig').addEventListener('click', () => {
             navigator.clipboard.writeText(originalText);
-            showNotification('Đã copy văn bản gốc!');
+            showNotification(tmText('Đã copy văn bản gốc!'));
         });
 
         modal.querySelector('#tm-ocr-copy').addEventListener('click', () => {
             const outputEl = modal.querySelector('#tm-ocr-output');
             const val = outputEl.value || outputEl.innerText;
             navigator.clipboard.writeText(val);
-            showNotification('Đã copy văn bản dịch!');
+            showNotification(tmText('Đã copy văn bản dịch!'));
         });
     }
 
@@ -9450,10 +9373,10 @@
 
     async function handleOcrScreenMode() {
         if (!supportsScreenOcr()) {
-            showNotification('Trình duyệt chưa hỗ trợ chụp màn hình. Hãy chọn ảnh hoặc ảnh chụp màn hình từ máy.');
+            showNotification(tmText('Trình duyệt chưa hỗ trợ chụp màn hình. Hãy chọn ảnh hoặc ảnh chụp màn hình từ máy.'));
             return handleOcrImportMode();
         }
-        showLoading('Đang lấy quyền chia sẻ màn hình...');
+        showLoading(tmText('Đang lấy quyền chia sẻ màn hình...'));
         try {
             // Need user interaction to get stream
             const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -9490,7 +9413,7 @@
 
             const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
 
-            showLoading('Đang nhận diện văn bản (Toàn màn hình)...');
+            showLoading(tmText('Đang nhận diện văn bản (Toàn màn hình)...'));
             const captureViewport = {
                 scrollX: window.scrollX,
                 scrollY: window.scrollY,
@@ -9506,7 +9429,7 @@
         } catch (e) {
             console.error(e);
             removeLoading();
-            alert("Lỗi chụp màn hình: " + e.message);
+            alert(tmText("Lỗi chụp màn hình: ") + e.message);
         }
     }
 
@@ -9519,19 +9442,21 @@
         modal.id = modalId;
         Object.assign(modal.style, {
             position: 'fixed', top: '0', left: '0', width: '100%', height: '100%',
-            backgroundColor: 'rgba(0,0,0,0.5)', zIndex: '100000',
+            backgroundColor: 'var(--nd-ui-backdrop)', zIndex: '100000', padding: '14px',
             display: 'flex', justifyContent: 'center', alignItems: 'center'
         });
 
-        modal.innerHTML = `
-            <div style="background:white; padding:20px; border-radius:8px; width:min(400px,calc(100vw - 32px)); box-sizing:border-box; text-align:center; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin-top:0; color:#333;">Nhập ảnh để dịch</h3>
-                <div style="margin: 20px 0;">
-                    <button id="tm-ocr-btn-file" class="tm-btn" style="width:100%; margin-bottom:10px;">📂 Chọn File Ảnh</button>
-                    <button id="tm-ocr-btn-url" class="tm-btn" style="width:100%; margin-bottom:10px; background:#17a2b8;">🔗 Dán URL Ảnh</button>
-                    <button id="tm-ocr-btn-paste" class="tm-btn" style="width:100%; background:#ffc107; color:#000;">📋 Dán từ Clipboard (Ctrl+V)</button>
+        modal.innerHTML = tmHtml`
+            <div class="nd-window is-small" style="max-width:380px;">
+                <div class="nd-window-head">
+                    <h3 class="nd-window-title">Nhập ảnh để dịch</h3>
+                    <button id="tm-ocr-btn-cancel" class="nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                 </div>
-                <button id="tm-ocr-btn-cancel" class="tm-btn" style="background:#6c757d;">Hủy</button>
+                <div class="nd-window-body is-stack">
+                    <button id="tm-ocr-btn-file" class="tm-btn" type="button">${tmIcon('folder')}Chọn file ảnh</button>
+                    <button id="tm-ocr-btn-url" class="tm-btn" type="button">${tmIcon('link')}Dán URL ảnh</button>
+                    <button id="tm-ocr-btn-paste" class="tm-btn" type="button">${tmIcon('copy')}Dán từ Clipboard (Ctrl+V)</button>
+                </div>
                 <input type="file" id="tm-ocr-file-input" accept="image/*" style="display:none">
             </div>
          `;
@@ -9553,18 +9478,18 @@
 
         // URL
         modal.querySelector('#tm-ocr-btn-url').onclick = async () => {
-            const url = prompt("Nhập URL ảnh:");
+            const url = prompt(tmText("Nhập URL ảnh:"));
             if (url) {
                 close();
                 // Load URL to base64/blob
                 try {
-                    showLoading("Đang tải ảnh...");
+                    showLoading(tmText("Đang tải ảnh..."));
                     const resp = await fetch(url);
                     const blob = await resp.blob();
                     processImageForOcr(blob);
                 } catch (e) {
                     removeLoading();
-                    alert("Không tải được ảnh từ URL này.");
+                    alert(tmText("Không tải được ảnh từ URL này."));
                 }
             }
         };
@@ -9587,7 +9512,7 @@
         };
         document.addEventListener('paste', pasteHandler);
         modal.querySelector('#tm-ocr-btn-paste').onclick = () => {
-            alert("Hãy nhấn Ctrl+V ngay bây giờ để dán ảnh!");
+            alert(tmText("Hãy nhấn Ctrl+V ngay bây giờ để dán ảnh!"));
         };
 
         // Cleanup listener on close
@@ -9606,14 +9531,14 @@
             // Create an Image object to get dimensions for Popup
             const img = new Image();
             img.onload = async () => {
-                showLoading("Đang nhận diện văn bản...");
+                showLoading(tmText("Đang nhận diện văn bản..."));
                 try {
                     const result = await paddleService.recognize(dataUrl);
                     removeLoading();
                     renderSplitViewPopup(img, result);
                 } catch (e) {
                     removeLoading();
-                    alert("Lỗi OCR: " + e.message);
+                    alert(tmText("Lỗi OCR: ") + e.message);
                 }
             };
             img.src = reader.result;
@@ -9709,7 +9634,7 @@
         }
 
         if (blocks.length === 0) {
-            alert("Không tìm thấy văn bản nào!");
+            alert(tmText("Không tìm thấy văn bản nào!"));
             return;
         }
 
@@ -9740,7 +9665,7 @@
 
         // Close Button (Fixed on Screen)
         const closeBtn = document.createElement('div');
-        closeBtn.innerHTML = "❌ Đóng Overlay";
+        closeBtn.innerHTML = tmHtml`${tmIcon('x')}Đóng Overlay`;
         Object.assign(closeBtn.style, {
             position: 'absolute', top: '20px', right: '20px',
             backgroundColor: '#dc3545', color: 'white', padding: '10px 20px',
@@ -9861,7 +9786,7 @@
                 textAlign: 'center',
                 boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
             });
-            boxDiv.title = "Gốc: " + block.text;
+            boxDiv.title = tmText("Gốc: ") + block.text;
             boxDiv.textContent = '...';
 
             container.appendChild(boxDiv);
@@ -9880,7 +9805,7 @@
         else if (raw && raw.src && Array.isArray(raw.src)) blocks = raw.src;
 
         if (blocks.length === 0) {
-            alert("Không tìm thấy văn bản nào trong ảnh!");
+            alert(tmText("Không tìm thấy văn bản nào trong ảnh!"));
             return;
         }
 
@@ -9904,10 +9829,10 @@
             height: '40px', backgroundColor: '#333', color: '#fff',
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 20px'
         });
-        header.innerHTML = `<span><b>TM OCR Split View</b> - ${mergedBlocks.length} vùng văn bản</span>`;
+        header.innerHTML = tmHtml`<span><b>TM OCR Split View</b> - ${mergedBlocks.length} vùng văn bản</span>`;
 
         const closeBtn = document.createElement('button');
-        closeBtn.textContent = "Đóng";
+        closeBtn.textContent = tmText("Đóng");
         Object.assign(closeBtn.style, { padding: '5px 15px', background: '#dc3545', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' });
         closeBtn.onclick = () => modal.remove();
         header.appendChild(closeBtn);
@@ -9941,8 +9866,8 @@
             return { wrapper, scrollArea };
         };
 
-        const leftPane = createPane("Ảnh Gốc + Vùng Nhận Diện");
-        const rightPane = createPane("Kết Quả Dịch (Đè Ảnh)");
+        const leftPane = createPane(tmText("Ảnh Gốc + Vùng Nhận Diện"));
+        const rightPane = createPane(tmText("Kết Quả Dịch (Đè Ảnh)"));
         content.appendChild(leftPane.wrapper);
         content.appendChild(rightPane.wrapper);
 
@@ -10217,10 +10142,10 @@
 
     async function activateAreaSelectionMode() {
         if (!supportsScreenOcr()) {
-            showNotification('Trình duyệt chưa hỗ trợ chụp màn hình. Hãy chọn ảnh hoặc ảnh chụp màn hình từ máy.');
+            showNotification(tmText('Trình duyệt chưa hỗ trợ chụp màn hình. Hãy chọn ảnh hoặc ảnh chụp màn hình từ máy.'));
             return handleOcrImportMode();
         }
-        showNotification('Kéo để chọn vùng cần dịch. Nhấn Esc để hủy.', 4000);
+        showNotification(tmText('Kéo để chọn vùng cần dịch. Nhấn Esc để hủy.'), 4000);
 
         let overlay = document.createElement('div');
         Object.assign(overlay.style, {
@@ -10358,9 +10283,9 @@
                 }
                 console.error(err);
                 if (err.name === 'NotAllowedError') { // User bấm Cancel
-                    throw new Error("Bạn đã hủy lệnh chụp. Hãy thử lại.");
+                    throw new Error(tmText("Bạn đã hủy lệnh chụp. Hãy thử lại."));
                 }
-                throw new Error("Lỗi chụp màn hình: " + err.message);
+                throw new Error(tmText("Lỗi chụp màn hình: ") + err.message);
             }
         }
 
@@ -10372,14 +10297,14 @@
             cleanup(); // Xóa UI ngay lập tức
 
             if (rect.width < 10 || rect.height < 10) {
-                showNotification('Vùng chọn quá nhỏ, đã hủy.');
+                showNotification(tmText('Vùng chọn quá nhỏ, đã hủy.'));
                 return;
             }
 
             removeLoading();
 
             if (!window.__tmCachedStream) {
-                showNotification('⚠ Vui lòng chọn "Tab này" và nhấn Cho phép!', 4000);
+                showNotification(tmText('Vui lòng chọn "Tab này" và nhấn Cho phép!'), 4000);
             }
 
             try {
@@ -10390,7 +10315,7 @@
                     if (config.ocrMode === 'overlay') {
                         placeholderBox = createOcrOverlayPlaceholder(rect);
                     } else {
-                        showLoading('Đang nhận diện văn bản...');
+                        showLoading(tmText('Đang nhận diện văn bản...'));
                     }
 
                     handleOcrRequest(base64Image, 'data:image/jpeg;base64,', placeholderBox, rect);
@@ -10403,7 +10328,7 @@
         function onKeyDown(e) {
             if (e.key === 'Escape') {
                 cleanup();
-                showNotification('Đã hủy OCR.');
+                showNotification(tmText('Đã hủy OCR.'));
             }
         }
 
@@ -10521,15 +10446,15 @@
     function libBookStorageLabel(book) {
         if (!libIsLocalBook(book)) return 'TM';
         try {
-            return `Máy · ${new URL(book.storageOrigin).host || book.storageOrigin}`;
+            return tmText('Máy · {0}', new URL(book.storageOrigin).host || book.storageOrigin);
         } catch (_) {
-            return `Máy · ${book?.storageOrigin || 'domain cũ'}`;
+            return tmText('Máy · {0}', book?.storageOrigin || tmText('domain cũ'));
         }
     }
 
     function libAssertBookStorageAccess(book) {
         if (libCanAccessBookStorage(book)) return;
-        const error = new Error(`Truyện này được lưu cục bộ tại ${book?.storageOrigin || 'domain khác'}.`);
+        const error = new Error(tmText('Truyện này được lưu cục bộ tại {0}.', book?.storageOrigin || tmText('domain khác')));
         error.code = 'TM_LOCAL_WRONG_ORIGIN';
         throw error;
     }
@@ -10546,14 +10471,14 @@
     function libLocalDbRequest(request) {
         return new Promise((resolve, reject) => {
             request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error || new Error('IndexedDB request thất bại.'));
+            request.onerror = () => reject(request.error || new Error(tmText('IndexedDB request thất bại.')));
         });
     }
 
     function libOpenLocalDb() {
         if (libLocalDbPromise) return libLocalDbPromise;
         if (!globalThis.indexedDB) {
-            return Promise.reject(new Error('Trình duyệt không hỗ trợ IndexedDB trên domain này.'));
+            return Promise.reject(new Error(tmText('Trình duyệt không hỗ trợ IndexedDB trên domain này.')));
         }
         libLocalDbPromise = new Promise((resolve, reject) => {
             const request = indexedDB.open(LIB_LOCAL_DB_NAME, LIB_LOCAL_DB_VERSION);
@@ -10567,7 +10492,7 @@
                 request.result.onversionchange = () => request.result.close();
                 resolve(request.result);
             };
-            request.onerror = () => reject(request.error || new Error('Không mở được IndexedDB local.'));
+            request.onerror = () => reject(request.error || new Error(tmText('Không mở được IndexedDB local.')));
         });
         return libLocalDbPromise;
     }
@@ -10584,8 +10509,8 @@
         tx.objectStore(storeName).put(value, key);
         await new Promise((resolve, reject) => {
             tx.oncomplete = resolve;
-            tx.onerror = () => reject(tx.error || new Error('Không ghi được IndexedDB local.'));
-            tx.onabort = () => reject(tx.error || new Error('IndexedDB local đã hủy giao dịch.'));
+            tx.onerror = () => reject(tx.error || new Error(tmText('Không ghi được IndexedDB local.')));
+            tx.onabort = () => reject(tx.error || new Error(tmText('IndexedDB local đã hủy giao dịch.')));
         });
         return value;
     }
@@ -10596,8 +10521,8 @@
         tx.objectStore(storeName).delete(key);
         await new Promise((resolve, reject) => {
             tx.oncomplete = resolve;
-            tx.onerror = () => reject(tx.error || new Error('Không xóa được IndexedDB local.'));
-            tx.onabort = () => reject(tx.error || new Error('IndexedDB local đã hủy giao dịch.'));
+            tx.onerror = () => reject(tx.error || new Error(tmText('Không xóa được IndexedDB local.')));
+            tx.onabort = () => reject(tx.error || new Error(tmText('IndexedDB local đã hủy giao dịch.')));
         });
     }
 
@@ -10731,7 +10656,7 @@
         if (!libIsLocalBook(book) || libCanAccessBookStorage(book)) return true;
         const storageOrigin = String(book?.storageOrigin || '');
         if (!/^https?:\/\//i.test(storageOrigin)) {
-            showNotification('Domain lưu truyện không còn hợp lệ. Hãy import lại hoặc xóa mục truyện này.');
+            showNotification(tmText('Domain lưu truyện không còn hợp lệ. Hãy import lại hoặc xóa mục truyện này.'));
             return false;
         }
         let targetUrl = `${storageOrigin}/`;
@@ -10745,7 +10670,7 @@
             action,
             requestedAt: Date.now()
         });
-        showNotification(`Đang mở ${new URL(storageOrigin).host} để lấy dữ liệu truyện...`, 3500);
+        showNotification(tmText('Đang mở {0} để lấy dữ liệu truyện...', new URL(storageOrigin).host), 3500);
         if (typeof GM_openInTab === 'function') {
             GM_openInTab(targetUrl, { active: true, insert: true, setParent: true });
         } else {
@@ -10757,7 +10682,7 @@
     async function libEnsureBookActionOnCurrentOrigin(bookId, action = 'reader') {
         const book = libFindBookInIndex(bookId);
         if (!book) {
-            showNotification('Không tìm thấy truyện.');
+            showNotification(tmText('Không tìm thấy truyện.'));
             return false;
         }
         if (libCanAccessBookStorage(book)) return true;
@@ -10774,7 +10699,7 @@
         const book = libFindBookInIndex(request.bookId);
         await tmStorageDelete(TM_LIBRARY_QUICK_OPEN_KEY);
         if (!book || !libCanAccessBookStorage(book)) {
-            showNotification('Không tìm thấy dữ liệu truyện trên domain này.');
+            showNotification(tmText('Không tìm thấy dữ liệu truyện trên domain này.'));
             return;
         }
         const action = request.action || 'reader';
@@ -10788,7 +10713,7 @@
             else task = openLibraryReader(book.bookId);
             Promise.resolve(task).catch(err => {
                 console.error('[tm-translate] Không thể hoàn tất thao tác mở nhanh:', err);
-                showNotification('Không thể mở dữ liệu truyện trên domain này.');
+                showNotification(tmText('Không thể mở dữ liệu truyện trên domain này.'));
             });
         }, 250);
     }
@@ -10946,7 +10871,7 @@
             }
         }
         if (translatedTexts.length !== jobs.length) {
-            throw new Error(`Số đoạn dịch Name không khớp: ${translatedTexts.length}/${jobs.length}.`);
+            throw new Error(tmText('Số đoạn dịch Name không khớp: {0}/{1}.', translatedTexts.length, jobs.length));
         }
         return translatedTexts.map((text, index) =>
             capitalizeFirstLetter(restoreNames(String(text || ''), placeholderMaps[index]).trim(), nameSet)
@@ -11054,7 +10979,7 @@
         return result;
     }
 
-    async function libInvalidateBookTranslations(bookId, message = 'Name/raw truyện có thay đổi chưa sao lưu.') {
+    async function libInvalidateBookTranslations(bookId, message = tmText('Name/raw truyện có thay đổi chưa sao lưu.')) {
         const chapters = await libLoadChaptersForBookAsync(bookId);
         let changed = false;
         for (const chapter of chapters) {
@@ -11170,7 +11095,7 @@
     }
 
     async function libFinalizeBookNameChange(bookId, oldBookSnapshot, oldConfigSnapshot, message) {
-        showLoading('Đang cập nhật các đoạn chứa Name...');
+        showLoading(tmText('Đang cập nhật các đoạn chứa Name...'));
         let smartResult = null;
         try {
             smartResult = await libApplyBookNameChangeSmart(
@@ -11201,7 +11126,7 @@
             libAssertBookStorageAccess(book);
             return libQueueStorageWrite(
                 () => libLocalStoreSet('chapters', bookId, value),
-                `danh sách chương local ${bookId}`
+                tmText('danh sách chương local {0}', bookId)
             );
         }
         const storageKey = LIB_CHAPTERS_PREFIX + bookId;
@@ -11209,7 +11134,7 @@
         return libQueueStorageWrite(
             () => tmStorageSet(storageKey, value,
                 preparedValues?.has(storageKey) ? { preparedValue } : {}),
-            `danh sách chương ${bookId}`
+            tmText('danh sách chương {0}', bookId)
         );
     }
 
@@ -11373,14 +11298,14 @@
             await tmStorageDelete(key);
             deletedKeys.add(key);
         }
-        libSetBackupStatus({ state: 'dirty', message: 'Cache dịch đã thay đổi, chưa sao lưu.' });
+        libSetBackupStatus({ state: 'dirty', message: tmText('Cache dịch đã thay đổi, chưa sao lưu.') });
         const afterBytes = tmGetStorageUsageBytes() ?? beforeBytes;
         const result = {
             deleted: deletedKeys.size,
             freedBytes: Math.max(0, beforeBytes - afterBytes)
         };
         if (automatic && result.deleted > 0) {
-            showNotification(`Kho gần đầy: đã tự dọn ${libFormatBytes(result.freedBytes)} cache dịch.`, 4500);
+            showNotification(tmText('Kho gần đầy: đã tự dọn {0} cache dịch.', libFormatBytes(result.freedBytes)), 4500);
         }
         return result;
     }
@@ -11579,18 +11504,18 @@
             || sizeInfo.bytes > LIB_EXPORT_HTML_WARN_BYTES;
         const sizeText = sizeInfo.bytes > 0
             ? `${sizeInfo.estimated ? '~' : ''}${libFormatBytes(sizeInfo.bytes)}`
-            : 'chưa rõ dung lượng';
-        const detail = `${chapterCount || 0} chương, ${sizeText}`;
+            : tmText('chưa rõ dung lượng');
+        const detail = tmText('{0} chương, {1}', chapterCount || 0, sizeText);
         return {
             recommended: tooLargeForHtml ? 'epub' : 'html',
             stronglyWarnHtml,
             detail,
             htmlTitle: tooLargeForHtml
-                ? `HTML nhúng toàn bộ data (${detail}) nên có thể lag khi mở/xem. Nên xuất EPUB.`
-                : `HTML phù hợp để đọc offline với truyện nhỏ/vừa (${detail}).`,
+                ? tmText('HTML nhúng toàn bộ data ({0}) nên có thể lag khi mở/xem. Nên xuất EPUB.', detail)
+                : tmText('HTML phù hợp để đọc offline với truyện nhỏ/vừa ({0}).', detail),
             epubTitle: tooLargeForHtml
-                ? `Đề xuất cho truyện lớn (${detail}), nhẹ hơn khi đọc so với HTML nhúng toàn bộ data.`
-                : `EPUB vẫn phù hợp nếu muốn đọc bằng app/thiết bị đọc sách (${detail}).`
+                ? tmText('Đề xuất cho truyện lớn ({0}), nhẹ hơn khi đọc so với HTML nhúng toàn bộ data.', detail)
+                : tmText('EPUB vẫn phù hợp nếu muốn đọc bằng app/thiết bị đọc sách ({0}).', detail)
         };
     }
 
@@ -11599,7 +11524,7 @@
         const isRecommended = rec.recommended === type;
         const className = `tm-btn tm-lib-export-${type}${isRecommended ? ' tm-lib-export-recommended' : ''}`;
         const title = type === 'html' ? rec.htmlTitle : rec.epubTitle;
-        return `<button class="${className}" data-book-id="${escapeHtml(book.bookId)}" title="${escapeHtml(title)}">${label}${isRecommended ? '<span class="tm-lib-export-badge">đề xuất</span>' : ''}</button>`;
+        return `<button class="${className}" data-book-id="${escapeHtml(book.bookId)}" title="${escapeHtml(title)}">${label}${isRecommended ? tmHtml`<span class="tm-lib-export-badge">đề xuất</span>` : ''}</button>`;
     }
 
     async function libUpdateLibraryProgress(wrapper, books) {
@@ -11612,7 +11537,7 @@
             if (!el) continue;
             const total = book.chapterCount || 0;
             if (!total || !book.lastReadChapterId) {
-                el.textContent = 'Tiến độ: Chưa đọc';
+                el.textContent = tmText('Tiến độ: Chưa đọc');
                 continue;
             }
             let order = book.lastReadOrder;
@@ -11628,12 +11553,12 @@
                 }
             }
             if (!order) {
-                el.textContent = 'Tiến độ: Đang đọc...';
+                el.textContent = tmText('Tiến độ: Đang đọc...');
                 continue;
             }
             const ratio = typeof book.lastReadScrollRatio === 'number' ? book.lastReadScrollRatio : 0;
             const percent = Math.max(0, Math.min(100, (((order - 1) + ratio) / Math.max(1, total)) * 100));
-            el.textContent = `Tiến độ: Chương ${order}/${total} (${percent.toFixed(1)}%)`;
+            el.textContent = tmText('Tiến độ: Chương {0}/{1} ({2}%)', order, total, percent.toFixed(1));
         }
 
         if (updated) {
@@ -11686,7 +11611,7 @@
             const preparedIndex = preparedValues?.get(LIB_INDEX_KEY);
             await tmStorageSet(LIB_INDEX_KEY, storedIndex,
                 preparedValues?.has(LIB_INDEX_KEY) ? { preparedValue: preparedIndex } : {});
-        }, 'index thư viện');
+        }, tmText('index thư viện'));
         return write.catch(err => {
             if (tmBootstrapStorage.get(LIB_INDEX_KEY) === storedIndex) {
                 if (previousIndex === undefined) tmBootstrapStorage.delete(LIB_INDEX_KEY);
@@ -11736,15 +11661,15 @@
 
     function libFormatRelativeTime(timestamp) {
         const t = Number(timestamp) || 0;
-        if (!t) return 'Chưa sao lưu';
+        if (!t) return tmText('Chưa sao lưu');
         const diff = Math.max(0, Date.now() - t);
         const minute = 60 * 1000;
         const hour = 60 * minute;
         const day = 24 * hour;
-        if (diff < minute) return 'Vừa sao lưu';
-        if (diff < hour) return `Đã sao lưu ${Math.floor(diff / minute)} phút trước`;
-        if (diff < day) return `Đã sao lưu ${Math.floor(diff / hour)} tiếng trước`;
-        return `Đã sao lưu ${Math.floor(diff / day)} ngày trước`;
+        if (diff < minute) return tmText('Vừa sao lưu');
+        if (diff < hour) return tmText('Đã sao lưu {0} phút trước', Math.floor(diff / minute));
+        if (diff < day) return tmText('Đã sao lưu {0} tiếng trước', Math.floor(diff / hour));
+        return tmText('Đã sao lưu {0} ngày trước', Math.floor(diff / day));
     }
 
     function libClampBackupIntervalHours(value) {
@@ -11764,13 +11689,13 @@
 
     function libFormatDuration(ms) {
         const totalMinutes = Math.max(1, Math.ceil((Number(ms) || 0) / 60000));
-        if (totalMinutes < 60) return `${totalMinutes} phút`;
+        if (totalMinutes < 60) return tmText('{0} phút', totalMinutes);
         const hours = Math.floor(totalMinutes / 60);
         const minutes = totalMinutes % 60;
-        if (hours < 24) return minutes ? `${hours} giờ ${minutes} phút` : `${hours} giờ`;
+        if (hours < 24) return minutes ? tmText('{0} giờ {1} phút', hours, minutes) : tmText('{0} giờ', hours);
         const days = Math.floor(hours / 24);
         const restHours = hours % 24;
-        return restHours ? `${days} ngày ${restHours} giờ` : `${days} ngày`;
+        return restHours ? tmText('{0} ngày {1} giờ', days, restHours) : tmText('{0} ngày', days);
     }
 
     function libGetNextAutoBackupAt(status = libGetBackupStatus()) {
@@ -11783,45 +11708,45 @@
 
     function libDescribeBackupStatus(status = libGetBackupStatus()) {
         const fileText = status.fileName || '';
-        if (status.state === 'running') return status.message || 'Đang sao lưu...';
-        if (status.state === 'error') return status.message || 'Sao lưu lỗi.';
+        if (status.state === 'running') return status.message || tmText('Đang sao lưu...');
+        if (status.state === 'error') return status.message || tmText('Sao lưu lỗi.');
         if (status.state === 'dirty') {
-            const base = status.message || 'Thư viện có thay đổi chưa sao lưu.';
-            return `${base} Bấm Sao lưu để tải file backup.`;
+            const base = status.message || tmText('Thư viện có thay đổi chưa sao lưu.');
+            return tmText('{0} Bấm Sao lưu để tải file backup.', base);
         }
         if (status.lastCompletedAt) {
             return `${libFormatRelativeTime(status.lastCompletedAt)}${fileText ? ` · ${fileText}` : ''}`;
         }
-        return 'Chưa sao lưu';
+        return tmText('Chưa sao lưu');
     }
 
     function libDescribeBackupNoFile(status = libGetBackupStatus()) {
         if (status.state === 'dirty') {
-            return `${status.message || 'Thư viện có thay đổi chưa sao lưu.'} Bấm Sao lưu để tải file backup.`;
+            return tmText('{0} Bấm Sao lưu để tải file backup.', status.message || tmText('Thư viện có thay đổi chưa sao lưu.'));
         }
         if (status.lastCompletedAt) {
-            return `${libFormatRelativeTime(status.lastCompletedAt)}. Bấm Sao lưu để tải file mới nếu cần.`;
+            return tmText('{0}. Bấm Sao lưu để tải file mới nếu cần.', libFormatRelativeTime(status.lastCompletedAt));
         }
-        return 'Chưa sao lưu';
+        return tmText('Chưa sao lưu');
     }
 
     function libDescribeBackupStatusShort(status = libGetBackupStatus()) {
         if (!status || !status.state) {
-            return status?.lastCompletedAt ? libFormatRelativeTime(status.lastCompletedAt) : 'Chưa sao lưu';
+            return status?.lastCompletedAt ? libFormatRelativeTime(status.lastCompletedAt) : tmText('Chưa sao lưu');
         }
         if (status.state === 'running') {
             const progress = Number(status.progress);
-            return Number.isFinite(progress) ? `Sao lưu ${Math.max(0, Math.min(100, progress))}%` : 'Đang sao lưu';
+            return Number.isFinite(progress) ? tmText('Sao lưu {0}%', Math.max(0, Math.min(100, progress))) : tmText('Đang sao lưu');
         }
-        if (status.state === 'error') return 'Sao lưu lỗi';
-        if (status.state === 'dirty') return 'Chưa sao lưu';
+        if (status.state === 'error') return tmText('Sao lưu lỗi');
+        if (status.state === 'dirty') return tmText('Chưa sao lưu');
         if (status.lastCompletedAt) return libFormatRelativeTime(status.lastCompletedAt);
-        return 'Chưa sao lưu';
+        return tmText('Chưa sao lưu');
     }
 
     function libSetBackupStatusDisplay(el, shortText, fullText) {
         if (!el) return;
-        const shortValue = String(shortText || 'Chưa sao lưu');
+        const shortValue = String(shortText || tmText('Chưa sao lưu'));
         const fullValue = String(fullText || shortValue);
         el.textContent = shortValue;
         el.title = fullValue;
@@ -11914,7 +11839,7 @@
         const titleSvg = titleLines.map((line, index) =>
             `<text x="128" y="${titleStartY + index * 36}" text-anchor="middle" font-family="Georgia, 'Noto Serif SC', 'Noto Serif', serif" font-size="23" font-weight="700" letter-spacing=".3" fill="${palette[0]}">${escapeHtml(line)}</text>`
         ).join('');
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360" viewBox="0 0 240 360">
+        const svg = tmHtml`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360" viewBox="0 0 240 360">
 <defs>
   <linearGradient id="edge" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${palette[0]}"/><stop offset="1" stop-color="${palette[1]}"/></linearGradient>
   <pattern id="grain" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r=".8" fill="${palette[0]}" opacity=".08"/><circle cx="14" cy="12" r=".65" fill="${palette[1]}" opacity=".12"/></pattern>
@@ -11957,7 +11882,7 @@ ${titleSvg}
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(String(reader.result || ''));
-            reader.onerror = () => reject(reader.error || new Error('Không đọc được file ảnh.'));
+            reader.onerror = () => reject(reader.error || new Error(tmText('Không đọc được file ảnh.')));
             reader.readAsDataURL(file);
         });
     }
@@ -11970,7 +11895,7 @@ ${titleSvg}
         const image = await new Promise((resolve, reject) => {
             const img = new Image();
             img.onload = () => resolve(img);
-            img.onerror = () => reject(new Error('Không giải mã được ảnh bìa.'));
+            img.onerror = () => reject(new Error(tmText('Không giải mã được ảnh bìa.')));
             img.src = source;
         });
         const sourceWidth = Math.max(1, image.naturalWidth || image.width || 1);
@@ -12026,26 +11951,26 @@ ${titleSvg}
 
     async function libSetBookCover(bookId, file) {
         if (!file || !/^image\//i.test(file.type || '')) {
-            showNotification('Vui lòng chọn file ảnh.');
+            showNotification(tmText('Vui lòng chọn file ảnh.'));
             return false;
         }
         if (file.size > 3 * 1024 * 1024) {
-            showNotification('Ảnh bìa nên nhỏ hơn 3 MB.');
+            showNotification(tmText('Ảnh bìa nên nhỏ hơn 3 MB.'));
             return false;
         }
         const dataUrl = await libOptimizeCoverDataUrl(await libReadFileAsDataUrl(file));
         const index = libLoadIndex();
         const book = (index.books || []).find(b => b.bookId === bookId);
         if (!book) {
-            showNotification('Không tìm thấy truyện.');
+            showNotification(tmText('Không tìm thấy truyện.'));
             return false;
         }
         book.coverDataUrl = dataUrl;
         libCoverCache.set(bookId, dataUrl);
         book.updatedAt = Date.now();
         await libSaveIndex(index);
-        libSetBackupStatus({ state: 'dirty', message: 'Có thay đổi ảnh bìa chưa sao lưu.' });
-        showNotification('Đã cập nhật ảnh bìa.');
+        libSetBackupStatus({ state: 'dirty', message: tmText('Có thay đổi ảnh bìa chưa sao lưu.') });
+        showNotification(tmText('Đã cập nhật ảnh bìa.'));
         return true;
     }
 
@@ -12155,7 +12080,7 @@ ${titleSvg}
             }, { once: true });
             input.addEventListener('error', () => {
                 input.remove();
-                reject(input.error || new Error('Không chọn được file.'));
+                reject(input.error || new Error(tmText('Không chọn được file.')));
             }, { once: true });
             tmUIRoot.appendChild(input);
             input.click();
@@ -12164,10 +12089,10 @@ ${titleSvg}
 
     function libValidateBackupManifest(record) {
         if (!record || record.type !== 'manifest' || record.format !== LIB_BACKUP_FILE_FORMAT) {
-            throw new Error('File backup không hợp lệ.');
+            throw new Error(tmText('File backup không hợp lệ.'));
         }
         if (Number(record.version || 0) > LIB_BACKUP_FILE_VERSION) {
-            throw new Error('File backup được tạo từ phiên bản mới hơn.');
+            throw new Error(tmText('File backup được tạo từ phiên bản mới hơn.'));
         }
         return record;
     }
@@ -12175,7 +12100,7 @@ ${titleSvg}
     async function libReadBackupManifestFromFile(file) {
         const head = await file.slice(0, Math.min(file.size, 1024 * 1024)).text();
         const line = head.split(/\r?\n/).find(item => item.trim());
-        if (!line) throw new Error('File backup trống.');
+        if (!line) throw new Error(tmText('File backup trống.'));
         return libValidateBackupManifest(JSON.parse(line));
     }
 
@@ -12229,23 +12154,23 @@ ${titleSvg}
         libBackupTask = (async () => {
             libClearAutoBackupTimer();
             if (silent) return null;
-            showNotification('Đang tạo file sao lưu. Đừng tắt tab giữa chừng.', 6000);
+            showNotification(tmText('Đang tạo file sao lưu. Đừng tắt tab giữa chừng.'), 6000);
             const data = await libCollectBackupData();
             if (data.skippedBooks.length && !confirm(
-                `Có ${data.skippedBooks.length} truyện lưu cục bộ ở domain khác nên không thể đọc từ tab này và sẽ không nằm trong file backup. `
-                + 'Bạn nên mở đúng domain để backup/export các truyện đó. Vẫn tiếp tục?'
+                tmText('Có {0} truyện lưu cục bộ ở domain khác nên không thể đọc từ tab này và sẽ không nằm trong file backup. ', data.skippedBooks.length)
+                + tmText('Bạn nên mở đúng domain để backup/export các truyện đó. Vẫn tiếp tục?')
             )) return null;
             const total = Math.max(1, data.bookRecords.length + data.contentKeys.length + 2);
             const chunks = [];
             let done = 0;
             let contentCount = 0;
-            const startedStatus = libSetBackupStatus({ state: 'running', progress: 0, message: 'Đang tạo file sao lưu 0%...' });
+            const startedStatus = libSetBackupStatus({ state: 'running', progress: 0, message: tmText('Đang tạo file sao lưu 0%...') });
             libSetBackupStatusDisplay(statusEl, libDescribeBackupStatusShort(startedStatus), startedStatus.message);
             const appendRecord = async (record) => {
                 chunks.push(JSON.stringify(record), '\n');
                 done += 1;
                 const progress = Math.min(99, Math.floor((done / total) * 100));
-                const status = libSetBackupStatus({ state: 'running', progress, message: `Đang tạo file sao lưu ${progress}%...` });
+                const status = libSetBackupStatus({ state: 'running', progress, message: tmText('Đang tạo file sao lưu {0}%...', progress) });
                 libSetBackupStatusDisplay(statusEl, libDescribeBackupStatusShort(status), status.message);
                 if (done % 8 === 0) await libYieldToBrowser();
             };
@@ -12288,14 +12213,14 @@ ${titleSvg}
                 fileName: filename,
                 lastCompletedAt: Date.now(),
                 dirtyAt: null,
-                message: `Đã tạo file sao lưu: ${data.bookRecords.length} truyện, ${contentCount} nội dung, ${libFormatBytes(blob.size)}.`
+                message: tmText('Đã tạo file sao lưu: {0} truyện, {1} nội dung, {2}.', data.bookRecords.length, contentCount, libFormatBytes(blob.size))
             });
             libSetBackupStatusDisplay(
                 statusEl,
                 libDescribeBackupStatusShort(completed),
                 `${completed.message} ${libFormatRelativeTime(completed.lastCompletedAt)}.`
             );
-            showNotification('Đã tải file sao lưu thư viện.', 4500);
+            showNotification(tmText('Đã tải file sao lưu thư viện.'), 4500);
             return completed;
         })().finally(() => {
             libBackupTask = null;
@@ -12344,7 +12269,7 @@ ${titleSvg}
         const existing = libLoadIndex();
         let mode = 'replace';
         if ((existing.books || []).length > 0) {
-            const answer = prompt('Thư viện hiện có dữ liệu. Nhập G để gộp, T để thay thế, bỏ trống để hủy.', 'G');
+            const answer = prompt(tmText('Thư viện hiện có dữ liệu. Nhập G để gộp, T để thay thế, bỏ trống để hủy.'), 'G');
             if (!answer) return;
             mode = /^g/i.test(answer.trim()) ? 'merge' : (/^t/i.test(answer.trim()) ? 'replace' : '');
             if (!mode) return;
@@ -12352,18 +12277,18 @@ ${titleSvg}
         if (mode === 'replace') {
             const inaccessibleLocal = (existing.books || []).filter(book => libIsLocalBook(book) && !libCanAccessBookStorage(book));
             if (inaccessibleLocal.length) {
-                alert(`Không thể thay thế an toàn: có ${inaccessibleLocal.length} truyện nằm ở domain khác. `
-                    + 'Hãy chọn Gộp, hoặc mở đúng các domain đó để xóa truyện trước.');
+                alert(tmText('Không thể thay thế an toàn: có {0} truyện nằm ở domain khác. ', inaccessibleLocal.length)
+                    + tmText('Hãy chọn Gộp, hoặc mở đúng các domain đó để xóa truyện trước.'));
                 return;
             }
-            const ok = confirm('Thay thế sẽ xóa toàn bộ thư viện hiện tại trước khi khôi phục. Tiếp tục?');
+            const ok = confirm(tmText('Thay thế sẽ xóa toàn bộ thư viện hiện tại trước khi khôi phục. Tiếp tục?'));
             if (!ok) return;
             await libClearLibraryAll();
         }
 
         const restoredBooks = [];
         let restoredContent = 0;
-        libSetBackupStatusDisplay(statusEl, 'Khôi phục 0%', `Đang đọc ${file.name || 'file backup'}...`);
+        libSetBackupStatusDisplay(statusEl, tmText('Khôi phục 0%'), tmText('Đang đọc {0}...', file.name || 'file backup'));
         await libForEachBackupRecord(file, async (record) => {
             if (!record || !record.type) return;
             if (record.type === 'manifest') {
@@ -12391,7 +12316,7 @@ ${titleSvg}
             }
         }, (loaded) => {
             const progress = file.size ? Math.min(100, Math.floor((loaded / file.size) * 100)) : 0;
-            libSetBackupStatusDisplay(statusEl, `Khôi phục ${progress}%`, `Đang khôi phục ${progress}%...`);
+            libSetBackupStatusDisplay(statusEl, tmText('Khôi phục {0}%', progress), tmText('Đang khôi phục {0}%...', progress));
         });
 
         const nextIndex = mode === 'merge' ? libLoadIndex() : { books: [], nameSetVersion: config.nameSetVersion || 1, configVersion: 1 };
@@ -12403,10 +12328,10 @@ ${titleSvg}
         await libSaveIndex(nextIndex);
         await libFlushStorageWrites();
 
-        const restoredMessage = `Đã khôi phục ${restoredBooks.length} truyện, ${restoredContent} nội dung từ ${file.name || 'file backup'}. Thư viện mới chưa sao lưu lại.`;
+        const restoredMessage = tmText('Đã khôi phục {0} truyện, {1} nội dung từ {2}. Thư viện mới chưa sao lưu lại.', restoredBooks.length, restoredContent, file.name || 'file backup');
         const status = libSetBackupStatus({ state: 'dirty', message: restoredMessage, restoredAt: Date.now() });
         libSetBackupStatusDisplay(statusEl, libDescribeBackupStatusShort(status), restoredMessage);
-        showNotification(`Đã khôi phục ${restoredBooks.length} truyện.`);
+        showNotification(tmText('Đã khôi phục {0} truyện.', restoredBooks.length));
     }
 
     async function libTranslateLibraryTitles(wrapper, books) {
@@ -12441,7 +12366,7 @@ ${titleSvg}
             const authorEl = card.querySelector('.tm-library-author');
             if (authorEl) {
                 const authorTranslated = await libResolveAuthorTranslated(b);
-                authorEl.textContent = authorTranslated ? `Tác giả: ${authorTranslated}` : 'Chưa có tác giả';
+                authorEl.textContent = authorTranslated ? tmText('Tác giả: {0}', authorTranslated) : tmText('Chưa có tác giả');
                 if (b.author && authorTranslated !== b.author) authorEl.title = `Raw: ${b.author}`;
             }
         }
@@ -12570,12 +12495,12 @@ ${titleSvg}
             exportedAt: new Date().toISOString(),
             style: exportStyle,
             chapters: exportChapters.map((ch, idx) => ({
-                title: ch.title || `Chương ${idx + 1}`,
+                title: ch.title || tmText('Chương {0}', idx + 1),
                 text: libNormalizeChapterParagraphBreaks(ch.text || '')
             }))
         });
 
-        return `<!doctype html>
+        return tmHtml`<!doctype html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
@@ -13172,7 +13097,7 @@ body.tmx-fullscreen .tmx-scroll {
     async function libResolveExportTitles(book, chapters, options = {}) {
         config = loadConfig();
         const rawBookTitle = book?.title || 'Untitled';
-        const rawChapterTitles = chapters.map((ch, idx) => ch.title || `Chương ${idx + 1}`);
+        const rawChapterTitles = chapters.map((ch, idx) => ch.title || tmText('Chương {0}', idx + 1));
         if (!book || book.langSource === 'vi' || options.translateRaw === false) {
             return {
                 bookTitle: rawBookTitle,
@@ -13243,7 +13168,7 @@ body.tmx-fullscreen .tmx-scroll {
             chapter.updatedAt = now;
             await libPutMany('tm_chapters', [chapter]);
         }
-        libSetBackupStatus({ state: 'dirty', message: 'Raw/cache truyện có thay đổi chưa sao lưu.' });
+        libSetBackupStatus({ state: 'dirty', message: tmText('Raw/cache truyện có thay đổi chưa sao lưu.') });
 
         return { raw, rawText: normalizedText, wasNormalized: true };
     }
@@ -13301,12 +13226,12 @@ body.tmx-fullscreen .tmx-scroll {
 
     function libBuildBookTxtContent({ title, author, description, chapters }) {
         const header = [
-            `Tên sách: ${String(title || '').trim()}`,
-            `Tác giả: ${String(author || '').trim()}`,
-            `Mô tả: ${String(description || '').trim()}`
+            tmText('Tên sách: {0}', String(title || '').trim()),
+            tmText('Tác giả: {0}', String(author || '').trim()),
+            tmText('Mô tả: {0}', String(description || '').trim())
         ].join('\n');
         const chapterBlocks = (chapters || []).map((chapter, index) => {
-            const chapterTitle = String(chapter?.title || `Chương ${index + 1}`).trim() || `Chương ${index + 1}`;
+            const chapterTitle = String(chapter?.title || tmText('Chương {0}', index + 1)).trim() || tmText('Chương {0}', index + 1);
             const chapterText = String(chapter?.text || '').trim();
             return `${chapterTitle}\n${chapterText}`;
         });
@@ -13331,21 +13256,21 @@ body.tmx-fullscreen .tmx-scroll {
     async function libExportBookTxt(bookId, options = {}) {
         const book = libFindBookInIndex(bookId);
         if (!book) {
-            showNotification('Không tìm thấy truyện.');
+            showNotification(tmText('Không tìm thấy truyện.'));
             return;
         }
         const allChapters = await libGetChaptersByBook(bookId);
         const selection = libSelectExportChapters(allChapters, options);
         const chapters = selection.chapters;
         if (!chapters.length) {
-            showNotification('Truyện chưa có chương.');
+            showNotification(tmText('Truyện chưa có chương.'));
             return;
         }
 
         const translateRaw = book.langSource === 'zh' && options.translateRaw !== false;
         const ensureTranslated = translateRaw && await libCheckMissingTranslations(book, chapters);
 
-        showLoading('Đang xuất TXT...');
+        showLoading(tmText('Đang xuất TXT...'));
         try {
             const { bookTitle: exportBookTitle, chapterTitles } = await libResolveExportTitles(book, chapters, { translateRaw });
             const authorText = translateRaw ? (await libResolveAuthorTranslated(book) || book.author || '') : (book.author || '');
@@ -13358,9 +13283,9 @@ body.tmx-fullscreen .tmx-scroll {
             const chapterExports = [];
             for (let i = 0; i < chapters.length; i++) {
                 const ch = chapters[i];
-                const title = chapterTitles[i] || ch.title || `Chương ${i + 1}`;
+                const title = chapterTitles[i] || ch.title || tmText('Chương {0}', i + 1);
                 if (ensureTranslated && book.langSource === 'zh') {
-                    showLoading(`Đang dịch chương ${i + 1}/${chapters.length}...`);
+                    showLoading(tmText('Đang dịch chương {0}/{1}...', i + 1, chapters.length));
                 }
                 const { text, translated } = await libGetExportTextForChapter(book, ch, ensureTranslated, { translateRaw });
                 chapterExports.push({ title, text: text || '' });
@@ -13368,7 +13293,7 @@ body.tmx-fullscreen .tmx-scroll {
                     await sleep(getTranslationRequestDelayMs());
                 }
             }
-            showLoading('Đang đóng gói TXT...');
+            showLoading(tmText('Đang đóng gói TXT...'));
             const rangeSuffix = libExportRangeSuffix(selection, allChapters.length);
             const filename = `${libSafeFileName(exportBookTitle || book.title)}${rangeSuffix}.txt`;
             const txtContent = libBuildBookTxtContent({
@@ -13378,10 +13303,10 @@ body.tmx-fullscreen .tmx-scroll {
                 chapters: chapterExports
             });
             libDownloadBlob(new Blob([txtContent], { type: 'text/plain;charset=utf-8' }), filename);
-            showNotification('Đã xuất TXT.');
+            showNotification(tmText('Đã xuất TXT.'));
         } catch (err) {
             console.error(err);
-            showNotification('Xuất TXT thất bại.');
+            showNotification(tmText('Xuất TXT thất bại.'));
         } finally {
             removeLoading();
         }
@@ -13390,7 +13315,7 @@ body.tmx-fullscreen .tmx-scroll {
     async function libExportBookEpub(bookId, options = {}) {
         const book = libFindBookInIndex(bookId);
         if (!book) {
-            showNotification('Không tìm thấy truyện.');
+            showNotification(tmText('Không tìm thấy truyện.'));
             return;
         }
         await libEnsureBookCover(book);
@@ -13398,7 +13323,7 @@ body.tmx-fullscreen .tmx-scroll {
         const selection = libSelectExportChapters(allChapters, options);
         const chapters = selection.chapters;
         if (!chapters.length) {
-            showNotification('Truyện chưa có chương.');
+            showNotification(tmText('Truyện chưa có chương.'));
             return;
         }
 
@@ -13406,12 +13331,12 @@ body.tmx-fullscreen .tmx-scroll {
         const ensureTranslated = translateRaw && await libCheckMissingTranslations(book, chapters);
         const epubVersion = Number(options.epubVersion) === 3 ? 3 : 2;
 
-        showNotification('Đang xuất EPUB... Vui lòng chờ', 4000);
-        showLoading('Đang xuất EPUB...');
+        showNotification(tmText('Đang xuất EPUB... Vui lòng chờ'), 4000);
+        showLoading(tmText('Đang xuất EPUB...'));
         try {
             const { bookTitle: exportBookTitle, chapterTitles } = await libResolveExportTitles(book, chapters, { translateRaw });
             if (!window.fflate || !fflate.zipSync || !fflate.strToU8) {
-                throw new Error('fflate chưa sẵn sàng.');
+                throw new Error(tmText('fflate chưa sẵn sàng.'));
             }
             const { zipSync, strToU8 } = fflate;
             const files = {};
@@ -13437,11 +13362,11 @@ body.tmx-fullscreen .tmx-scroll {
                 const coverExt = extensionByType[coverData.mediaType.toLowerCase()] || 'bin';
                 coverImagePath = `Images/cover.${coverExt}`;
                 files[`OEBPS/${coverImagePath}`] = coverData.bytes;
-                files['OEBPS/Text/cover.xhtml'] = strToU8(`<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml">\n<head><title>Bìa</title><style>html,body{margin:0;padding:0;height:100%;text-align:center}img{max-width:100%;max-height:100%;object-fit:contain}</style></head>\n<body><img src="../${coverImagePath}" alt="Bìa ${escapeHtml(exportBookTitle || book.title || 'truyện')}"/></body>\n</html>`);
+                files['OEBPS/Text/cover.xhtml'] = strToU8(tmHtml`<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml">\n<head><title>Bìa</title><style>html,body{margin:0;padding:0;height:100%;text-align:center}img{max-width:100%;max-height:100%;object-fit:contain}</style></head>\n<body><img src="../${coverImagePath}" alt="Bìa ${escapeHtml(exportBookTitle || book.title || tmText('truyện'))}"/></body>\n</html>`);
                 manifestItems.push(`<item id="cover-image" href="${coverImagePath}" media-type="${escapeHtml(coverData.mediaType)}"${epubVersion === 3 ? ' properties="cover-image"' : ''}/>`);
                 manifestItems.push('<item id="cover-page" href="Text/cover.xhtml" media-type="application/xhtml+xml"/>');
                 spineItems.push('<itemref idref="cover-page" linear="yes"/>');
-                guideReferences.push('    <reference type="cover" title="Bìa" href="Text/cover.xhtml"/>');
+                guideReferences.push(tmHtml`    <reference type="cover" title="Bìa" href="Text/cover.xhtml"/>`);
             }
 
             const authorText = translateRaw ? (await libResolveAuthorTranslated(book) || book.author || '') : (book.author || '');
@@ -13454,28 +13379,28 @@ body.tmx-fullscreen .tmx-scroll {
             }
             const description = escapeHtml(descriptionText);
             const infoCoverHtml = coverImagePath
-                ? `<img class="cover" src="../${coverImagePath}" alt="Bìa ${escapeHtml(exportBookTitle || book.title || 'truyện')}"/>`
+                ? tmHtml`<img class="cover" src="../${coverImagePath}" alt="Bìa ${escapeHtml(exportBookTitle || book.title || tmText('truyện'))}"/>`
                 : '';
             const infoDescriptionHtml = descriptionText
-                ? `<section><h2>Mô tả</h2><p>${escapeHtml(descriptionText).replace(/\n/g, '<br/>')}</p></section>`
+                ? tmHtml`<section><h2>Mô tả</h2><p>${escapeHtml(descriptionText).replace(/\n/g, '<br/>')}</p></section>`
                 : '';
             const infoLinks = libNormalizeSupplementalLinks(book.supplementalLinks);
             const infoLinksHtml = infoLinks.length
-                ? `<section><h2>Link bổ sung</h2><ul>${infoLinks.map(link => `<li><a href="${escapeHtml(link.url)}">${escapeHtml(link.label || link.url)}</a></li>`).join('')}</ul></section>`
+                ? tmHtml`<section><h2>Link bổ sung</h2><ul>${infoLinks.map(link => `<li><a href="${escapeHtml(link.url)}">${escapeHtml(link.label || link.url)}</a></li>`).join('')}</ul></section>`
                 : '';
             const infoTocHtml = chapterTitles.map((chapterTitle, idx) =>
-                `<li><a href="chapter_${idx + 1}.xhtml">${escapeHtml(chapterTitle || chapters[idx]?.title || `Chương ${idx + 1}`)}</a></li>`
+                `<li><a href="chapter_${idx + 1}.xhtml">${escapeHtml(chapterTitle || chapters[idx]?.title || tmText('Chương {0}', idx + 1))}</a></li>`
             ).join('');
-            files['OEBPS/Text/info.xhtml'] = strToU8(`<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml">\n<head>\n<title>Thông tin - ${escapeHtml(exportBookTitle || book.title || 'Untitled')}</title>\n<style>body{font-family:serif;line-height:1.65;margin:5%;color:#202124}.cover{display:block;max-width:55%;max-height:45vh;margin:0 auto 1.5em}h1{text-align:center;margin-bottom:.25em}.author{text-align:center;color:#555;margin-top:0}section{margin-top:1.6em}li{margin:.35em 0}a{color:#1558a6;text-decoration:none}</style>\n</head>\n<body>\n${infoCoverHtml}\n<h1>${escapeHtml(exportBookTitle || book.title || 'Untitled')}</h1>\n${author ? `<p class="author">Tác giả: ${author}</p>` : ''}\n${infoDescriptionHtml}\n${infoLinksHtml}\n<section><h2>Mục lục</h2><ol>${infoTocHtml}</ol></section>\n</body>\n</html>`);
+            files['OEBPS/Text/info.xhtml'] = strToU8(tmHtml`<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml">\n<head>\n<title>Thông tin - ${escapeHtml(exportBookTitle || book.title || 'Untitled')}</title>\n<style>body{font-family:serif;line-height:1.65;margin:5%;color:#202124}.cover{display:block;max-width:55%;max-height:45vh;margin:0 auto 1.5em}h1{text-align:center;margin-bottom:.25em}.author{text-align:center;color:#555;margin-top:0}section{margin-top:1.6em}li{margin:.35em 0}a{color:#1558a6;text-decoration:none}</style>\n</head>\n<body>\n${infoCoverHtml}\n<h1>${escapeHtml(exportBookTitle || book.title || 'Untitled')}</h1>\n${author ? tmHtml`<p class="author">Tác giả: ${author}</p>` : ''}\n${infoDescriptionHtml}\n${infoLinksHtml}\n<section><h2>Mục lục</h2><ol>${infoTocHtml}</ol></section>\n</body>\n</html>`);
             manifestItems.push('<item id="info-page" href="Text/info.xhtml" media-type="application/xhtml+xml"/>');
             spineItems.push('<itemref idref="info-page" linear="yes"/>');
-            guideReferences.push('    <reference type="text" title="Thông tin" href="Text/info.xhtml"/>');
+            guideReferences.push(tmHtml`    <reference type="text" title="Thông tin" href="Text/info.xhtml"/>`);
 
             for (let i = 0; i < chapters.length; i++) {
                 const ch = chapters[i];
-                const title = chapterTitles[i] || ch.title || `Chương ${i + 1}`;
+                const title = chapterTitles[i] || ch.title || tmText('Chương {0}', i + 1);
                 if (ensureTranslated && book.langSource === 'zh') {
-                    showLoading(`Đang dịch chương ${i + 1}/${chapters.length}...`);
+                    showLoading(tmText('Đang dịch chương {0}/{1}...', i + 1, chapters.length));
                 }
                 const { text, translated } = await libGetExportTextForChapter(book, ch, ensureTranslated, { translateRaw });
                 const filename = `Text/chapter_${i + 1}.xhtml`;
@@ -13499,9 +13424,9 @@ body.tmx-fullscreen .tmx-scroll {
 
             if (epubVersion === 3) {
                 const navItems = chapterTitles.map((title, index) =>
-                    `<li><a href="Text/chapter_${index + 1}.xhtml">${escapeHtml(title || chapters[index]?.title || `Chương ${index + 1}`)}</a></li>`
+                    `<li><a href="Text/chapter_${index + 1}.xhtml">${escapeHtml(title || chapters[index]?.title || tmText('Chương {0}', index + 1))}</a></li>`
                 ).join('');
-                files['OEBPS/nav.xhtml'] = strToU8(`<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">\n<head><title>Mục lục</title></head>\n<body><nav epub:type="toc" id="toc"><h1>Mục lục</h1><ol>${navItems}</ol></nav></body>\n</html>`);
+                files['OEBPS/nav.xhtml'] = strToU8(tmHtml`<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">\n<head><title>Mục lục</title></head>\n<body><nav epub:type="toc" id="toc"><h1>Mục lục</h1><ol>${navItems}</ol></nav></body>\n</html>`);
                 manifestItems.unshift('<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>');
             }
 
@@ -13510,16 +13435,16 @@ body.tmx-fullscreen .tmx-scroll {
                 : '';
             files['OEBPS/content.opf'] = strToU8(`<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" unique-identifier=\"BookId\" version=\"${epubVersion}.0\">\n  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n    <dc:title>${escapeHtml(exportBookTitle || book.title || 'Untitled')}</dc:title>\n    <dc:language>${language}</dc:language>\n    <dc:identifier id=\"BookId\">${uid}</dc:identifier>\n    ${author ? `<dc:creator>${author}</dc:creator>` : ''}\n    ${description ? `<dc:description>${description}</dc:description>` : ''}${epubVersion === 2 ? coverMeta : ''}${modifiedMeta}\n  </metadata>\n  <manifest>\n    <item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\n    ${manifestItems.join('\n    ')}\n  </manifest>\n  <spine toc=\"ncx\">\n    ${spineItems.join('\n    ')}\n  </spine>${epubVersion === 2 ? guide : ''}\n</package>`);
 
-            showLoading('Đang đóng gói EPUB...');
+            showLoading(tmText('Đang đóng gói EPUB...'));
             const zipped = zipSync(files, { level: 6 });
             const blob = new Blob([zipped], { type: 'application/epub+zip' });
             const rangeSuffix = libExportRangeSuffix(selection, allChapters.length);
             const filename = `${libSafeFileName(exportBookTitle || book.title)}${rangeSuffix}.epub`;
             libDownloadBlob(blob, filename);
-            showNotification('Đã xuất EPUB.');
+            showNotification(tmText('Đã xuất EPUB.'));
         } catch (err) {
             console.error(err);
-            showNotification('Xuất EPUB thất bại.');
+            showNotification(tmText('Xuất EPUB thất bại.'));
         } finally {
             removeLoading();
         }
@@ -13528,7 +13453,7 @@ body.tmx-fullscreen .tmx-scroll {
     async function libExportBookHtml(bookId, options = {}) {
         const book = libFindBookInIndex(bookId);
         if (!book) {
-            showNotification('Không tìm thấy truyện.');
+            showNotification(tmText('Không tìm thấy truyện.'));
             return;
         }
         await libEnsureBookCover(book);
@@ -13536,7 +13461,7 @@ body.tmx-fullscreen .tmx-scroll {
         const selection = libSelectExportChapters(allChapters, options);
         const chapters = selection.chapters;
         if (!chapters.length) {
-            showNotification('Truyện chưa có chương.');
+            showNotification(tmText('Truyện chưa có chương.'));
             return;
         }
 
@@ -13545,10 +13470,10 @@ body.tmx-fullscreen .tmx-scroll {
             chapterCount: chapters.length
         });
         if (exportRecommendation.recommended === 'epub') {
-            const levelText = exportRecommendation.stronglyWarnHtml ? 'rất lớn' : 'khá lớn';
-            const ok = confirm(`Truyện ${levelText} (${exportRecommendation.detail}). File HTML nhúng toàn bộ data nên mở/xem có thể lag mạnh. Nên dùng EPUB cho bộ này.\n\nVẫn xuất HTML?`);
+            const levelText = exportRecommendation.stronglyWarnHtml ? tmText('rất lớn') : tmText('khá lớn');
+            const ok = confirm(tmText('Truyện {0} ({1}). File HTML nhúng toàn bộ data nên mở/xem có thể lag mạnh. Nên dùng EPUB cho bộ này.\n\nVẫn xuất HTML?', levelText, exportRecommendation.detail));
             if (!ok) {
-                showNotification('Đã hủy xuất HTML. Nên chọn Xuất EPUB cho truyện lớn.');
+                showNotification(tmText('Đã hủy xuất HTML. Nên chọn Xuất EPUB cho truyện lớn.'));
                 return;
             }
         }
@@ -13556,17 +13481,17 @@ body.tmx-fullscreen .tmx-scroll {
         const translateRaw = book.langSource === 'zh' && options.translateRaw !== false;
         const ensureTranslated = translateRaw && await libCheckMissingTranslations(book, chapters);
 
-        showNotification('Đang xuất HTML... Vui lòng chờ', 4000);
-        showLoading('Đang xuất HTML...');
+        showNotification(tmText('Đang xuất HTML... Vui lòng chờ'), 4000);
+        showLoading(tmText('Đang xuất HTML...'));
         try {
             const cfg = loadConfig();
             const { bookTitle: exportBookTitle, chapterTitles } = await libResolveExportTitles(book, chapters, { translateRaw });
             const exportChapters = [];
             for (let i = 0; i < chapters.length; i++) {
                 const ch = chapters[i];
-                const title = chapterTitles[i] || ch.title || `Chương ${i + 1}`;
+                const title = chapterTitles[i] || ch.title || tmText('Chương {0}', i + 1);
                 if (ensureTranslated && book.langSource === 'zh') {
-                    showLoading(`Đang dịch chương ${i + 1}/${chapters.length}...`);
+                    showLoading(tmText('Đang dịch chương {0}/{1}...', i + 1, chapters.length));
                 }
                 const { text, translated } = await libGetExportTextForChapter(book, ch, ensureTranslated, { translateRaw });
                 exportChapters.push({
@@ -13577,7 +13502,7 @@ body.tmx-fullscreen .tmx-scroll {
                     await sleep(getTranslationRequestDelayMs());
                 }
             }
-            showLoading('Đang đóng gói HTML...');
+            showLoading(tmText('Đang đóng gói HTML...'));
             const authorTranslated = translateRaw ? await libResolveAuthorTranslated(book) : (book.author || '');
             let descriptionTranslated = book.description || '';
             if (translateRaw && descriptionTranslated) {
@@ -13593,10 +13518,10 @@ body.tmx-fullscreen .tmx-scroll {
             const rangeSuffix = libExportRangeSuffix(selection, allChapters.length);
             const filename = `${libSafeFileName(exportBookTitle || book.title)}${rangeSuffix}.html`;
             libDownloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), filename);
-            showNotification('Đã xuất HTML.');
+            showNotification(tmText('Đã xuất HTML.'));
         } catch (err) {
             console.error(err);
-            showNotification('Xuất HTML thất bại.');
+            showNotification(tmText('Xuất HTML thất bại.'));
         } finally {
             removeLoading();
         }
@@ -13605,15 +13530,15 @@ body.tmx-fullscreen .tmx-scroll {
     async function libDeleteBook(bookId) {
         const book = libFindBookInIndex(bookId);
         if (!book) {
-            showNotification('Không tìm thấy truyện.');
+            showNotification(tmText('Không tìm thấy truyện.'));
             return;
         }
         if (!await libEnsureBookActionOnCurrentOrigin(bookId, 'delete')) return;
-        if (!confirm(`Xóa truyện "${book.title || 'Untitled'}"? Dữ liệu sẽ bị xóa vĩnh viễn.`)) {
+        if (!confirm(tmText('Xóa truyện "{0}"? Dữ liệu sẽ bị xóa vĩnh viễn.', book.title || 'Untitled'))) {
             return;
         }
 
-        showLoading('Đang xóa truyện...');
+        showLoading(tmText('Đang xóa truyện...'));
         try {
             const chapters = await libLoadChaptersForBookAsync(bookId);
             if (libIsLocalBook(book)) {
@@ -13634,12 +13559,12 @@ body.tmx-fullscreen .tmx-scroll {
             index.books = (index.books || []).filter(b => b.bookId !== bookId);
             await libSaveIndex(index);
             await libFlushStorageWrites();
-            libSetBackupStatus({ state: 'dirty', message: 'Thư viện có thay đổi chưa sao lưu.' });
+            libSetBackupStatus({ state: 'dirty', message: tmText('Thư viện có thay đổi chưa sao lưu.') });
 
-            showNotification('Đã xóa truyện.');
+            showNotification(tmText('Đã xóa truyện.'));
         } catch (err) {
             console.error(err);
-            showNotification('Xóa truyện thất bại.');
+            showNotification(tmText('Xóa truyện thất bại.'));
         } finally {
             removeLoading();
         }
@@ -13651,7 +13576,7 @@ body.tmx-fullscreen .tmx-scroll {
         const doc = parser.parseFromString(xmlText, 'application/xml');
         const parserErrors = doc.getElementsByTagName('parsererror');
         if (parserErrors && parserErrors.length) {
-            throw new Error('XML không hợp lệ.');
+            throw new Error(tmText('XML không hợp lệ.'));
         }
         return doc;
     }
@@ -13774,7 +13699,7 @@ body.tmx-fullscreen .tmx-scroll {
         let contentBytes = 0;
 
         chapters.forEach((ch, idx) => {
-            const chapterTitle = normalizeTextForTranslation((ch.title || `Chương ${idx + 1}`).trim()) || `Chương ${idx + 1}`;
+            const chapterTitle = normalizeTextForTranslation((ch.title || tmText('Chương {0}', idx + 1)).trim()) || tmText('Chương {0}', idx + 1);
             const chapterText = libNormalizeChapterParagraphBreaks(ch.text || '');
             contentBytes += encoder.encode(chapterText).length;
             const chapterId = libMakeChapterId(bookId, idx + 1, chapterTitle);
@@ -13816,13 +13741,13 @@ body.tmx-fullscreen .tmx-scroll {
                     .map(([key, value]) => ({ key, value })),
                 { key: LIB_INDEX_KEY, value: storedIndex }
             ];
-            ({ preparedValues } = await tmStorageAssertBatchFits(storageEntries, `truyện “${safeTitle}”`));
+            ({ preparedValues } = await tmStorageAssertBatchFits(storageEntries, tmText('truyện “{0}”', safeTitle)));
         } else {
             // Content local không làm phình GM, nhưng index dùng chung vẫn cần chặn
             // trước ngưỡng 64 MiB để import nhiều file không làm Tampermonkey tê liệt.
             ({ preparedValues } = await tmStorageAssertBatchFits([
                 { key: LIB_INDEX_KEY, value: storedIndex }
-            ], `index của truyện “${safeTitle}”`));
+            ], tmText('index của truyện “{0}”', safeTitle)));
         }
 
         try {
@@ -13839,14 +13764,14 @@ body.tmx-fullscreen .tmx-scroll {
             }
             throw err;
         }
-        libSetBackupStatus({ state: 'dirty', message: 'Có truyện mới chưa sao lưu.' });
+        libSetBackupStatus({ state: 'dirty', message: tmText('Có truyện mới chưa sao lưu.') });
 
         return { bookId, title: safeTitle, chapterCount: chapters.length };
     }
 
     async function libUnzipBytesAsync(bytes) {
         if (!window.fflate || typeof fflate.unzip !== 'function') {
-            throw new Error('fflate chưa sẵn sàng.');
+            throw new Error(tmText('fflate chưa sẵn sàng.'));
         }
         return await new Promise((resolve, reject) => {
             fflate.unzip(bytes, (error, files) => {
@@ -13858,15 +13783,15 @@ body.tmx-fullscreen .tmx-scroll {
 
     async function libImportEpubToLibrary(file, langSource, customTitle, options = {}) {
         if (!window.fflate || typeof fflate.unzip !== 'function') {
-            throw new Error('fflate chưa sẵn sàng.');
+            throw new Error(tmText('fflate chưa sẵn sàng.'));
         }
 
-        if (options.onProgress) options.onProgress('Đang mở EPUB...');
-        if (!options.onProgress) showLoading('Đang mở EPUB...');
+        if (options.onProgress) options.onProgress(tmText('Đang mở EPUB...'));
+        if (!options.onProgress) showLoading(tmText('Đang mở EPUB...'));
         await sleep(0);
         const buffer = await file.arrayBuffer();
-        if (options.onProgress) options.onProgress('Đang giải nén EPUB trong nền...');
-        if (!options.onProgress) showLoading('Đang giải nén EPUB...');
+        if (options.onProgress) options.onProgress(tmText('Đang giải nén EPUB trong nền...'));
+        if (!options.onProgress) showLoading(tmText('Đang giải nén EPUB...'));
         const u8 = new Uint8Array(buffer);
         const zip = await libUnzipBytesAsync(u8);
         const decoder = new TextDecoder('utf-8');
@@ -13877,19 +13802,19 @@ body.tmx-fullscreen .tmx-scroll {
             return decoder.decode(data);
         };
 
-        if (options.onProgress) options.onProgress('Đang đọc thông tin EPUB...');
-        else showLoading('Đang đọc container.xml...');
+        if (options.onProgress) options.onProgress(tmText('Đang đọc thông tin EPUB...'));
+        else showLoading(tmText('Đang đọc container.xml...'));
         const containerXml = getText('META-INF/container.xml');
-        if (!containerXml) throw new Error('Không tìm thấy container.xml');
+        if (!containerXml) throw new Error(tmText('Không tìm thấy container.xml'));
         const containerDoc = libParseXml(containerXml);
         const rootfile = libFindFirstByLocalName(containerDoc, 'rootfile');
-        if (!rootfile) throw new Error('Không tìm thấy rootfile trong container.xml');
+        if (!rootfile) throw new Error(tmText('Không tìm thấy rootfile trong container.xml'));
         const opfPath = rootfile.getAttribute('full-path');
-        if (!opfPath) throw new Error('Thiếu đường dẫn OPF.');
+        if (!opfPath) throw new Error(tmText('Thiếu đường dẫn OPF.'));
 
-        if (!options.onProgress) showLoading('Đang đọc content.opf...');
+        if (!options.onProgress) showLoading(tmText('Đang đọc content.opf...'));
         const opfXml = getText(opfPath);
-        if (!opfXml) throw new Error('Không tìm thấy file OPF.');
+        if (!opfXml) throw new Error(tmText('Không tìm thấy file OPF.'));
         const opfDoc = libParseXml(opfXml);
 
         const metadataEl = libFindFirstByLocalName(opfDoc, 'metadata') || opfDoc;
@@ -14043,7 +13968,7 @@ body.tmx-fullscreen .tmx-scroll {
 
         const chapters = [];
         for (let i = 0; i < spine.length; i++) {
-            const progressText = `Đang đọc EPUB... (${i + 1}/${spine.length})`;
+            const progressText = tmText('Đang đọc EPUB... ({0}/{1})', i + 1, spine.length);
             if (options.onProgress) options.onProgress(progressText);
             else showLoading(progressText);
             if (i > 0 && i % 12 === 0) await libYieldToBrowser();
@@ -14061,11 +13986,11 @@ body.tmx-fullscreen .tmx-scroll {
                 const doc = new DOMParser().parseFromString(htmlText, 'text/html');
                 chapterTitle = doc.querySelector('h1, h2, title')?.textContent?.trim() || '';
             }
-            if (!chapterTitle) chapterTitle = `Chương ${chapters.length + 1}`;
+            if (!chapterTitle) chapterTitle = tmText('Chương {0}', chapters.length + 1);
             chapters.push({ title: chapterTitle, text });
         }
 
-        if (!chapters.length) throw new Error('Không tìm thấy chương trong EPUB.');
+        if (!chapters.length) throw new Error(tmText('Không tìm thấy chương trong EPUB.'));
         const draft = {
             title,
             author,
@@ -14198,7 +14123,7 @@ body.tmx-fullscreen .tmx-scroll {
         if (cur.length) chapters.push(cur.join(joiner));
         const minLen = Math.max(800, Math.floor(targetSize * 0.25));
         return libMergeShortChapters(
-            chapters.map((content, idx) => ({ title: `Chương ${idx + 1}`, text: content.trim() })),
+            chapters.map((content, idx) => ({ title: tmText('Chương {0}', idx + 1), text: content.trim() })),
             minLen
         );
     }
@@ -14258,7 +14183,7 @@ body.tmx-fullscreen .tmx-scroll {
         const chapters = [];
         if (matches[0].index > 0) {
             const preface = libNormalizeTextForSplit(normalized.slice(0, matches[0].index));
-            if (preface) chapters.push({ title: 'Mở đầu', text: preface });
+            if (preface) chapters.push({ title: tmText('Mở đầu'), text: preface });
         }
         for (let i = 0; i < matches.length; i++) {
             const title = matches[i].title;
@@ -14266,7 +14191,7 @@ body.tmx-fullscreen .tmx-scroll {
             const end = i + 1 < matches.length ? matches[i + 1].index : normalized.length;
             const content = libNormalizeTextForSplit(normalized.slice(start, end));
             if (!content) continue;
-            chapters.push({ title: title || `Chương ${i + 1}`, text: content });
+            chapters.push({ title: title || tmText('Chương {0}', i + 1), text: content });
         }
         const targetSize = Math.max(4000, (cfg?.maxCharsPerRequest || 4500));
         const minLen = Math.max(800, Math.floor(targetSize * 0.25));
@@ -14288,15 +14213,17 @@ body.tmx-fullscreen .tmx-scroll {
     async function libSplitChaptersFromTextAsync(text, onProgress = null) {
         const sourceText = String(text || '');
         if (sourceText.length < 512 * 1024 || typeof Worker !== 'function') {
-            if (onProgress) onProgress('Đang chia chương...');
+            if (onProgress) onProgress(tmText('Đang chia chương...'));
             await libYieldToBrowser();
             return libSplitChaptersFromText(sourceText);
         }
 
-        if (onProgress) onProgress('Đang chia chương trong nền...');
+        if (onProgress) onProgress(tmText('Đang chia chương trong nền...'));
         const workerSource = `
 'use strict';
 let config = {};
+const lookup = new Map(${JSON.stringify(window.TMTexts.changed())});
+const tmText = ${tmText.toString()};
 const INVISIBLE_TEXT_FORMATTING_GLOBAL_REGEX = /[\\u00AD\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF]/g;
 ${normalizeTextForTranslation.toString()}
 ${libNormalizeTextForSplit.toString()}
@@ -14324,9 +14251,9 @@ self.onmessage = event => {
             return await new Promise((resolve, reject) => {
                 worker.onmessage = event => {
                     if (event.data?.ok) resolve(event.data.chapters || []);
-                    else reject(new Error(event.data?.error || 'Worker chia chương thất bại.'));
+                    else reject(new Error(event.data?.error || tmText('Worker chia chương thất bại.')));
                 };
-                worker.onerror = event => reject(new Error(event.message || 'Worker chia chương bị dừng.'));
+                worker.onerror = event => reject(new Error(event.message || tmText('Worker chia chương bị dừng.')));
                 worker.postMessage({
                     text: sourceText,
                     config: { maxCharsPerRequest: config?.maxCharsPerRequest || 4500 }
@@ -14359,7 +14286,7 @@ self.onmessage = event => {
                 const safeFlags = Array.from(new Set(String(flags).replace(/[^dgimsuv]/g, '').split('').concat(['g', 'm']))).join('');
                 regexes.push(new RegExp(source, safeFlags));
             } catch (err) {
-                errors.push(`Dòng ${idx + 1}: ${err.message}`);
+                errors.push(tmText('Dòng {0}: {1}', idx + 1, err.message));
             }
         });
         return { regexes, errors };
@@ -14389,12 +14316,12 @@ self.onmessage = event => {
         const chapters = [];
         if (matches[0]?.index > 0) {
             const preface = libNormalizeTextForSplit(normalized.slice(0, matches[0].index));
-            if (preface) chapters.push({ title: 'Mở đầu', text: preface });
+            if (preface) chapters.push({ title: tmText('Mở đầu'), text: preface });
         }
         matches.forEach((match, idx) => {
             const end = idx + 1 < matches.length ? matches[idx + 1].index : normalized.length;
             const text = libNormalizeTextForSplit(normalized.slice(match.contentStart, end));
-            if (text) chapters.push({ title: match.title || `Chương ${idx + 1}`, text });
+            if (text) chapters.push({ title: match.title || tmText('Chương {0}', idx + 1), text });
         });
         return chapters;
     }
@@ -14411,7 +14338,7 @@ self.onmessage = event => {
             const chunks = libSplitLongBlock(text, limit);
             chunks.forEach((chunk, idx) => {
                 result.push({
-                    title: chunks.length > 1 ? `${chapter.title || `Chương ${chapterIndex + 1}`} (phần ${idx + 1})` : chapter.title,
+                    title: chunks.length > 1 ? tmText('{0} (phần {1})', chapter.title || tmText('Chương {0}', chapterIndex + 1), idx + 1) : chapter.title,
                     text: chunk
                 });
             });
@@ -14474,7 +14401,7 @@ self.onmessage = event => {
 
     function libBuildEditableChaptersSource(chapters) {
         return (chapters || []).map((chapter, idx) =>
-            `${String(chapter?.title || `Chương ${idx + 1}`).trim() || `Chương ${idx + 1}`}\n${String(chapter?.text || '')}`.trim()
+            `${String(chapter?.title || tmText('Chương {0}', idx + 1)).trim() || tmText('Chương {0}', idx + 1)}\n${String(chapter?.text || '')}`.trim()
         ).join('\n\n');
     }
 
@@ -14492,7 +14419,7 @@ self.onmessage = event => {
             h2 = Math.imul(h2 ^ 0xffff, 2246822507);
         };
         (chapters || []).forEach((chapter, idx) => {
-            feed(String(chapter?.title || `Chương ${idx + 1}`).trim() || `Chương ${idx + 1}`);
+            feed(String(chapter?.title || tmText('Chương {0}', idx + 1)).trim() || tmText('Chương {0}', idx + 1));
             feed(String(chapter?.text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
         });
         return `${(h1 >>> 0).toString(36)}:${(h2 >>> 0).toString(36)}:${(chapters || []).length}`;
@@ -14505,7 +14432,7 @@ self.onmessage = event => {
             const chapter = chapters[i];
             const raw = chapter.rawKey ? await libGet('tm_content', chapter.rawKey) : null;
             editable.push({
-                title: chapter.title || `Chương ${i + 1}`,
+                title: chapter.title || tmText('Chương {0}', i + 1),
                 text: raw?.text || '',
                 ...(chapter.ndKey ? { ndKey: chapter.ndKey } : {})
             });
@@ -14526,7 +14453,7 @@ self.onmessage = event => {
         const chapterItems = [];
         const contentItems = [];
         nextChapters.forEach((chapter, idx) => {
-            const title = normalizeTextForTranslation(chapter.title || `Chương ${idx + 1}`).trim() || `Chương ${idx + 1}`;
+            const title = normalizeTextForTranslation(chapter.title || tmText('Chương {0}', idx + 1)).trim() || tmText('Chương {0}', idx + 1);
             const text = libNormalizeChapterParagraphBreaks(chapter.text || '');
             contentBytes += encoder.encode(text).length;
             const chapterId = libMakeChapterId(bookId, idx + 1, title);
@@ -14546,7 +14473,7 @@ self.onmessage = event => {
             ({ preparedValues } = await tmStorageAssertBatchFits([
                 ...contentItems.map(item => ({ key: LIB_CONTENT_PREFIX + item.key, value: item })),
                 { key: LIB_CHAPTERS_PREFIX + bookId, value: chapterItems }
-            ], `nội dung chỉnh sửa của “${storageBook?.title || 'truyện'}”`, { removeKeys }));
+            ], tmText('nội dung chỉnh sửa của “{0}”', storageBook?.title || tmText('truyện')), { removeKeys }));
         }
         const nextKeys = new Set(contentItems.map(item => item.key));
         if (libIsLocalBook(storageBook)) {
@@ -14567,12 +14494,12 @@ self.onmessage = event => {
             await libSaveChaptersForBook(bookId, chapterItems, preparedValues);
         }
         libTitleCache.clear();
-        libSetBackupStatus({ state: 'dirty', message: 'Danh sách chương đã được chia lại, chưa sao lưu.' });
+        libSetBackupStatus({ state: 'dirty', message: tmText('Danh sách chương đã được chia lại, chưa sao lưu.') });
         return { chapterCount: chapterItems.length, contentBytes, updatedAt: now };
     }
 
     async function libImportTextToLibrary(file, langSource, customTitle, options = {}) {
-        if (options.onProgress) options.onProgress('Đang đọc file văn bản...');
+        if (options.onProgress) options.onProgress(tmText('Đang đọc file văn bản...'));
         const text = await file.text();
         const title = (customTitle && customTitle.trim()) || file.name.replace(/\.[^.]+$/, '') || 'Untitled';
         const chapters = await libSplitChaptersFromTextAsync(text, options.onProgress);
@@ -14620,10 +14547,10 @@ self.onmessage = event => {
     }
 
     async function libExtractOdtText(file) {
-        if (!window.fflate || typeof fflate.unzip !== 'function') throw new Error('fflate chưa sẵn sàng để đọc ODT.');
+        if (!window.fflate || typeof fflate.unzip !== 'function') throw new Error(tmText('fflate chưa sẵn sàng để đọc ODT.'));
         const zip = await libUnzipBytesAsync(new Uint8Array(await file.arrayBuffer()));
         const content = zip['content.xml'];
-        if (!content) throw new Error('Không tìm thấy content.xml trong ODT.');
+        if (!content) throw new Error(tmText('Không tìm thấy content.xml trong ODT.'));
         const xml = new TextDecoder('utf-8').decode(content)
             .replace(/<text:line-break\b[^>]*\/>/gi, '\n')
             .replace(/<\/text:(?:p|h)>/gi, '\n');
@@ -14638,7 +14565,7 @@ self.onmessage = event => {
 
         if (ext === 'docx') {
             if (!window.mammoth || typeof mammoth.extractRawText !== 'function') {
-                throw new Error('Mammoth chưa sẵn sàng để đọc DOCX.');
+                throw new Error(tmText('Mammoth chưa sẵn sàng để đọc DOCX.'));
             }
             const arrayBuffer = await file.arrayBuffer();
             const result = await mammoth.extractRawText({ arrayBuffer });
@@ -14655,15 +14582,15 @@ self.onmessage = event => {
         } else if (ext === 'doc') {
             text = libExtractLegacyDocText(await file.arrayBuffer());
             if (!text || text.length < 20) {
-                throw new Error('Không đọc được DOC nhị phân cũ. Hãy lưu lại thành DOCX/RTF rồi import.');
+                throw new Error(tmText('Không đọc được DOC nhị phân cũ. Hãy lưu lại thành DOCX/RTF rồi import.'));
             }
         } else {
-            throw new Error(`Định dạng .${ext || '?'} chưa được hỗ trợ.`);
+            throw new Error(tmText('Định dạng .{0} chưa được hỗ trợ.', ext || '?'));
         }
 
         const title = (customTitle && customTitle.trim()) || file.name.replace(/\.[^.]+$/, '') || 'Untitled';
         const chapters = await libSplitChaptersFromTextAsync(text, options.onProgress);
-        if (!chapters.length) throw new Error('Không tìm thấy nội dung/chương trong tài liệu.');
+        if (!chapters.length) throw new Error(tmText('Không tìm thấy nội dung/chương trong tài liệu.'));
         const draft = { title, author, chapters, metadata: { description } };
         if (options.previewOnly) return draft;
         return await libImportChaptersToLibrary(chapters, langSource, title, author, {
@@ -14673,14 +14600,14 @@ self.onmessage = event => {
     }
 
     async function libImportZipToLibrary(file, langSource, customTitle, options = {}) {
-        if (options.onProgress) options.onProgress('Đang đọc ZIP...');
+        if (options.onProgress) options.onProgress(tmText('Đang đọc ZIP...'));
         const archive = await libUnzipBytesAsync(new Uint8Array(await file.arrayBuffer()));
         const supportedPattern = /\.(?:txt|epub|docx|doc|rtf|odt|html?|zip)$/i;
         const entries = Object.entries(archive)
             .filter(([path, bytes]) => bytes?.length && supportedPattern.test(path) && !/(?:^|\/)__MACOSX\//i.test(path))
             .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' }));
         if (!entries.length) {
-            throw new Error('ZIP không có TXT/EPUB/Word/HTML được hỗ trợ.');
+            throw new Error(tmText('ZIP không có TXT/EPUB/Word/HTML được hỗ trợ.'));
         }
 
         const mimeByExt = {
@@ -14693,7 +14620,7 @@ self.onmessage = event => {
             const [path, bytes] = entries[index];
             const name = path.split('/').filter(Boolean).pop() || `file-${index + 1}.txt`;
             const ext = (name.split('.').pop() || '').toLowerCase();
-            if (options.onProgress) options.onProgress(`Đang xử lý ${index + 1}/${entries.length}: ${name}`);
+            if (options.onProgress) options.onProgress(tmText('Đang xử lý {0}/{1}: {2}', index + 1, entries.length, name));
             const innerFile = new File([bytes], name, { type: mimeByExt[ext] || 'application/octet-stream' });
             const draft = await libParseLibraryImportFile(innerFile, langSource, '', {
                 ...options,
@@ -14707,7 +14634,7 @@ self.onmessage = event => {
             drafts.push(draft);
             await libYieldToBrowser();
         }
-        if (!drafts.length) throw new Error('Không đọc được nội dung nào trong ZIP.');
+        if (!drafts.length) throw new Error(tmText('Không đọc được nội dung nào trong ZIP.'));
 
         const title = (customTitle && customTitle.trim()) || file.name.replace(/\.[^.]+$/, '') || drafts[0].title || 'Untitled';
         const chapters = drafts.flatMap(draft => draft.chapters || []);
@@ -14726,7 +14653,7 @@ self.onmessage = event => {
         if (ext === 'txt') return await libImportTextToLibrary(file, langSource, customTitle, options);
         if (ext === 'epub') return await libImportEpubToLibrary(file, langSource, customTitle, options);
         if (ext === 'zip') {
-            if ((options.archiveDepth || 0) >= 2) throw new Error('ZIP lồng quá 2 cấp không được hỗ trợ.');
+            if ((options.archiveDepth || 0) >= 2) throw new Error(tmText('ZIP lồng quá 2 cấp không được hỗ trợ.'));
             return await libImportZipToLibrary(file, langSource, customTitle, options);
         }
         return await libImportDocumentToLibrary(file, langSource, customTitle, options);
@@ -14734,10 +14661,10 @@ self.onmessage = event => {
 
     async function libTranslateAndCacheChapter(chapterId) {
         const chapter = await libGet('tm_chapters', chapterId);
-        if (!chapter || !chapter.rawKey) throw new Error('Không tìm thấy chương.');
+        if (!chapter || !chapter.rawKey) throw new Error(tmText('Không tìm thấy chương.'));
         const book = libFindBookInIndex(chapter.bookId);
         const { raw, rawText } = await libGetNormalizedRawChapterContent(chapter);
-        if (!raw) throw new Error('Không tìm thấy nội dung gốc.');
+        if (!raw) throw new Error(tmText('Không tìm thấy nội dung gốc.'));
 
         const translated = await translatePanelText(rawText, 'text', {
             nameSet: libGetEffectiveNameSet(book, config)
@@ -14756,7 +14683,7 @@ self.onmessage = event => {
         chapter.transKey = transKey;
         chapter.updatedAt = now;
         await libPutMany('tm_chapters', [chapter]);
-        libSetBackupStatus({ state: 'dirty', message: 'Cache dịch có thay đổi chưa sao lưu.' });
+        libSetBackupStatus({ state: 'dirty', message: tmText('Cache dịch có thay đổi chưa sao lưu.') });
 
         return translated;
     }
@@ -14860,16 +14787,17 @@ self.onmessage = event => {
             host.style.cssText = tmShadowHost.style.cssText;
             const shadow = host.attachShadow({ mode: 'closed' });
             tmShadow.querySelectorAll('style').forEach(style => shadow.appendChild(style.cloneNode(true)));
+            ndTheme.ensure(shadow);
             const root = document.createElement('div');
             root.id = 'tm-ui-root';
             root.style.cssText = 'pointer-events:auto;';
-            root.innerHTML = `
+            root.innerHTML = tmHtml`
             <div class="tm-modal-wrapper" style="z-index:2147483679;">
                 <div class="tm-modal-backdrop"></div>
                 <div class="tm-modal-box" role="dialog" aria-modal="true" aria-label="Gửi vào Thư viện" style="width:440px;">
                     <div class="tm-modal-header">
                         <h3>Gửi vào Thư viện</h3>
-                        <button class="tm-btn" data-choice="cancel" aria-label="Đóng">&times;</button>
+                        <button data-choice="cancel" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                     </div>
                     <div class="tm-modal-content">${contentHtml}</div>
                     <div class="tm-modal-footer" style="flex-wrap:wrap;gap:8px;">
@@ -14894,7 +14822,7 @@ self.onmessage = event => {
         const title = String(message.title || '').trim().slice(0, 500);
         const keys = value => (Array.isArray(value) ? value : []).slice(0, LIB_ND_MAX_CHAPTERS).map(key => libHashString(String(key)));
         const wanted = keys(message.wanted);
-        if (!title || !wanted.length) throw new Error('Novel Downloader gửi thiếu tên truyện hoặc danh sách chương.');
+        if (!title || !wanted.length) throw new Error(tmText('Novel Downloader gửi thiếu tên truyện hoặc danh sách chương.'));
         const source = {
             origin: libCurrentStorageOrigin(),
             url: libCurrentStorageEntryUrl(),
@@ -14910,14 +14838,14 @@ self.onmessage = event => {
             const received = libNdReceivedKeys(await libNdLoadChapters(book.bookId));
             const fresh = missing.filter(index => !received.has(wanted[index]));
             const { choice } = await libNdAsk(
-                `${heading}<p style="margin:0;">Thư viện đã có truyện này với ${Number(book.chapterCount) || 0} chương. ${fresh.length
-                    ? `Có <strong>${fresh.length} chương mới</strong>.`
-                    : 'Các chương đang chọn đều đã có.'}</p>`,
+                tmHtml`${heading}<p style="margin:0;">Thư viện đã có truyện này với ${Number(book.chapterCount) || 0} chương. ${fresh.length
+                    ? tmHtml`Có <strong>${fresh.length} chương mới</strong>.`
+                    : tmText('Các chương đang chọn đều đã có.')}</p>`,
                 [
-                    { choice: 'new', label: 'Tạo bản riêng' },
+                    { choice: 'new', label: tmText('Tạo bản riêng') },
                     fresh.length
-                        ? { choice: 'append', label: `Thêm ${fresh.length} chương mới`, primary: true }
-                        : { choice: 'open', label: 'Mở truyện', primary: true }
+                        ? { choice: 'append', label: tmText('Thêm {0} chương mới', fresh.length), primary: true }
+                        : { choice: 'open', label: tmText('Mở truyện'), primary: true }
                 ]
             );
             if (choice === 'open') void openLibraryBookInfo(book.bookId, { returnToLibrary: true });
@@ -14929,13 +14857,13 @@ self.onmessage = event => {
         }
         if (!session.bookId) {
             const answer = await libNdAsk(
-                `${heading}<p style="margin:0 0 12px;">Tải ${wanted.length} chương rồi lưu vào Thư viện.</p>
+                tmHtml`${heading}<p style="margin:0 0 12px;">Tải ${wanted.length} chương rồi lưu vào Thư viện.</p>
                 <label class="tm-label" for="tm-lib-nd-storage">Nơi lưu</label>
                 <select id="tm-lib-nd-storage" class="tm-input" style="margin-bottom:0;">
                     <option value="gm">Tampermonkey, đọc được ở mọi web</option>
                     <option value="local">Thiết bị này, hợp truyện lớn, chỉ đọc ở web này</option>
                 </select>`,
-                [{ choice: 'cancel', label: 'Hủy' }, { choice: 'accept', label: 'Tải và lưu', primary: true }]
+                [{ choice: 'cancel', label: tmText('Hủy') }, { choice: 'accept', label: tmText('Tải và lưu'), primary: true }]
             );
             if (answer.choice !== 'accept') return { action: 'cancel' };
             session.storageBackend = libNormalizeStorageBackend(answer.storageBackend);
@@ -14947,7 +14875,7 @@ self.onmessage = event => {
     async function libNdAppendChapters(bookId, incoming, catalog) {
         const index = await libNdRefreshIndex();
         const stored = (index.books || []).find(book => book.bookId === bookId);
-        if (!stored) throw new Error('Truyện đã bị xóa khỏi Thư viện.');
+        if (!stored) throw new Error(tmText('Truyện đã bị xóa khỏi Thư viện.'));
         libAssertBookStorageAccess(stored);
         const current = await libNdLoadChapters(bookId);
         const received = libNdReceivedKeys(current);
@@ -14959,7 +14887,7 @@ self.onmessage = event => {
         for (const chapter of incoming) {
             if (received.has(chapter.ndKey)) continue;
             received.add(chapter.ndKey);
-            const title = normalizeTextForTranslation(chapter.title).trim() || `Chương ${current.length + added.length + 1}`;
+            const title = normalizeTextForTranslation(chapter.title).trim() || tmText('Chương {0}', current.length + added.length + 1);
             const text = libNormalizeChapterParagraphBreaks(chapter.text);
             const chapterId = libMakeChapterId(bookId, `nd:${chapter.ndKey}`, title);
             const rawKey = libMakeRawKey(chapterId, text, stored);
@@ -14982,13 +14910,13 @@ self.onmessage = event => {
             ({ preparedValues } = await tmStorageAssertBatchFits([
                 ...contentItems.map(item => ({ key: LIB_CONTENT_PREFIX + item.key, value: item })),
                 { key: LIB_CHAPTERS_PREFIX + bookId, value: merged }
-            ], `chương mới của “${stored.title}”`));
+            ], tmText('chương mới của “{0}”', stored.title)));
         }
         await libPutMany('tm_content', contentItems, preparedValues);
         await libSaveChaptersForBook(bookId, merged, preparedValues);
         await libSaveIndex(index);
         await libFlushStorageWrites();
-        libSetBackupStatus({ state: 'dirty', message: 'Có chương mới chưa sao lưu.' });
+        libSetBackupStatus({ state: 'dirty', message: tmText('Có chương mới chưa sao lưu.') });
         if (libReaderState?.book?.bookId === bookId) {
             const openId = libReaderState.chapters?.[libReaderState.currentIndex]?.chapterId;
             libReaderState.book = libFindBookInIndex(bookId);
@@ -15014,8 +14942,8 @@ self.onmessage = event => {
         } catch (error) {
             if (error?.code !== 'TM_STORAGE_LIMIT' || session.storageBackend === LIB_STORAGE_BACKEND_LOCAL) throw error;
             const { choice } = await libNdAsk(
-                '<p style="margin:0;">Kho Tampermonkey không đủ chỗ cho truyện này. Lưu trên thiết bị thì chỉ đọc được ở web này.</p>',
-                [{ choice: 'cancel', label: 'Hủy' }, { choice: 'local', label: 'Lưu trên thiết bị', primary: true }]
+                tmHtml`<p style="margin:0;">Kho Tampermonkey không đủ chỗ cho truyện này. Lưu trên thiết bị thì chỉ đọc được ở web này.</p>`,
+                [{ choice: 'cancel', label: tmText('Hủy') }, { choice: 'local', label: tmText('Lưu trên thiết bị'), primary: true }]
             );
             if (choice !== 'local') throw error;
             session.storageBackend = LIB_STORAGE_BACKEND_LOCAL;
@@ -15026,7 +14954,7 @@ self.onmessage = event => {
 
     async function libNdHandleDelivery(message) {
         const session = libNdSessions.get(String(message.id));
-        if (!session) throw new Error('Phiên gửi truyện đã hết hạn. Hãy bấm gửi lại.');
+        if (!session) throw new Error(tmText('Phiên gửi truyện đã hết hạn. Hãy bấm gửi lại.'));
         const seen = new Set();
         const chapters = (Array.isArray(message.chapters) ? message.chapters : []).slice(0, LIB_ND_MAX_CHAPTERS)
             .map(chapter => ({
@@ -15035,8 +14963,8 @@ self.onmessage = event => {
                 ndKey: libHashString(String(chapter?.key || ''))
             }))
             .filter(chapter => chapter.text.trim() && !seen.has(chapter.ndKey) && seen.add(chapter.ndKey));
-        if (!chapters.length) throw new Error('Không có chương nào có nội dung.');
-        libCriticalTaskMessage = 'TM Translate đang lưu truyện vào Thư viện.';
+        if (!chapters.length) throw new Error(tmText('Không có chương nào có nội dung.'));
+        libCriticalTaskMessage = tmText('TM Translate đang lưu truyện vào Thư viện.');
         try {
             const result = session.bookId
                 ? await libNdAppendChapters(session.bookId, chapters, session.catalog)
@@ -15076,8 +15004,8 @@ self.onmessage = event => {
                 libNdQueue = libNdQueue.then(() => libNdHandleDelivery(message)).then(result => {
                     libNdReply(message.id, 'done', { added: result.added });
                     void libNdAsk(
-                        `<p style="margin:0 0 6px;font-weight:700;">${escapeHtml(result.title)}</p><p style="margin:0;">Đã lưu ${result.added} chương vào Thư viện.</p>`,
-                        [{ choice: 'cancel', label: 'Đóng' }, { choice: 'open', label: 'Mở truyện', primary: true }]
+                        tmHtml`<p style="margin:0 0 6px;font-weight:700;">${escapeHtml(result.title)}</p><p style="margin:0;">Đã lưu ${result.added} chương vào Thư viện.</p>`,
+                        [{ choice: 'cancel', label: tmText('Đóng') }, { choice: 'open', label: tmText('Mở truyện'), primary: true }]
                     ).then(({ choice }) => choice === 'open' && openLibraryBookInfo(result.bookId, { returnToLibrary: true }));
                 }).catch(fail);
             }
@@ -15091,17 +15019,17 @@ self.onmessage = event => {
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483661';
 
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
         <div class="tm-modal-backdrop"></div>
         <div class="tm-modal-box" style="width: 520px;">
             <div class="tm-modal-header">
                 <h3>Nhập truyện vào thư viện</h3>
-                <button class="tm-btn" id="tm-lib-import-close">&times;</button>
+                <button id="tm-lib-import-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
             </div>
             <div class="tm-modal-content">
                 <label class="tm-label">File TXT/EPUB/ZIP/Word</label>
                 <input id="tm-lib-file" class="tm-input" type="file" accept=".txt,.epub,.zip,.docx,.doc,.rtf,.odt,.html,.htm" />
-                <p style="margin:-6px 0 12px;color:#64748b;font-size:12px;">Hỗ trợ TXT, EPUB, ZIP, DOCX, ODT, RTF, HTML. ZIP có thể chứa một hoặc nhiều định dạng trên. DOC nhị phân cũ được đọc best-effort.</p>
+                <p class="tm-hint is-small">Hỗ trợ TXT, EPUB, ZIP, DOCX, ODT, RTF, HTML. ZIP có thể chứa một hoặc nhiều định dạng trên. DOC nhị phân cũ được đọc best-effort.</p>
                 <label class="tm-label">Nguồn văn bản</label>
                 <select id="tm-lib-lang" class="tm-input">
                     <option value="zh">Tiếng Trung (RAW)</option>
@@ -15112,7 +15040,7 @@ self.onmessage = event => {
                     <option value="gm">Tampermonkey — dùng chung mọi domain</option>
                     <option value="local">Thiết bị này — IndexedDB/OPFS theo domain</option>
                 </select>
-                <div id="tm-lib-storage-hint" style="margin:-6px 0 12px;padding:9px 10px;border:1px solid #d8dde6;border-radius:8px;color:#475569;font-size:12px;line-height:1.45;"></div>
+                <div id="tm-lib-storage-hint" style="margin:-6px 0 12px;padding:9px 10px;border:1px solid var(--nd-ui-line);border-radius:8px;color:var(--nd-ui-muted);font-size:12px;line-height:1.45;"></div>
                 <label class="tm-label">Tiêu đề truyện (tùy chọn)</label>
                 <input id="tm-lib-title" class="tm-input" placeholder="Để trống để lấy theo tên file" />
                 <label class="tm-import-customize">
@@ -15127,7 +15055,7 @@ self.onmessage = event => {
                 </div>
             </div>
             <div class="tm-modal-footer">
-                <button class="tm-btn" id="tm-lib-import-start">Import</button>
+                <button class="tm-btn tm-btn-primary" id="tm-lib-import-start">${tmIcon('upload')}Import</button>
             </div>
         </div>
         `;
@@ -15155,10 +15083,10 @@ self.onmessage = event => {
         );
         const refreshStorageHint = () => {
             if (storageSelect.value === LIB_STORAGE_BACKEND_LOCAL) {
-                storageHint.innerHTML = `<strong>Dung lượng lớn hơn</strong>, dùng OPFS khi trình duyệt hỗ trợ và tự fallback IndexedDB. `
-                    + `Dữ liệu phụ thuộc quota/ổ đĩa và có thể mất nếu xóa dữ liệu website/profile. Chỉ domain <strong>${escapeHtml(libCurrentStorageOrigin())}</strong> đọc/sửa trực tiếp được. TM Translate sẽ tự mở tab domain này khi cần.`;
+                storageHint.innerHTML = tmHtml`<strong>Dung lượng lớn hơn</strong>, dùng OPFS khi trình duyệt hỗ trợ và tự fallback IndexedDB. `
+                    + tmHtml`Dữ liệu phụ thuộc quota/ổ đĩa và có thể mất nếu xóa dữ liệu website/profile. Chỉ domain <strong>${escapeHtml(libCurrentStorageOrigin())}</strong> đọc/sửa trực tiếp được. TM Translate sẽ tự mở tab domain này khi cần.`;
             } else {
-                storageHint.innerHTML = '<strong>Tiện dùng ở mọi website</strong>, backup/khôi phục tập trung. Bị giới hạn bởi message 64 MiB của Tampermonkey. Script cảnh báo, dọn cache và chặn trước vùng an toàn 50 MiB.';
+                storageHint.innerHTML = tmHtml`<strong>Tiện dùng ở mọi website</strong>, backup/khôi phục tập trung. Bị giới hạn bởi message 64 MiB của Tampermonkey. Script cảnh báo, dọn cache và chặn trước vùng an toàn 50 MiB.`;
             }
         };
         storageSelect.addEventListener('change', refreshStorageHint);
@@ -15166,16 +15094,16 @@ self.onmessage = event => {
         const close = (force = false) => {
             if (!force && processing) {
                 if (committing) {
-                    alert('Đang ghi truyện vào storage. Hãy chờ hoàn tất để tránh dữ liệu dở dang.');
+                    alert(tmText('Đang ghi truyện vào storage. Hãy chờ hoàn tất để tránh dữ liệu dở dang.'));
                     return false;
                 }
-                if (!confirm('File vẫn đang được xử lý trong nền. Bỏ tác vụ import và đóng popup?')) return false;
+                if (!confirm(tmText('File vẫn đang được xử lý trong nền. Bỏ tác vụ import và đóng popup?'))) return false;
                 cancelled = true;
                 libCriticalTaskMessage = '';
                 wrapper.remove();
                 return true;
             }
-            if (!force && importFormChanged() && !confirm('Bạn đang chuẩn bị import dở. Bỏ các lựa chọn hiện tại và đóng popup?')) {
+            if (!force && importFormChanged() && !confirm(tmText('Bạn đang chuẩn bị import dở. Bỏ các lựa chọn hiện tại và đóng popup?'))) {
                 return false;
             }
             wrapper.remove();
@@ -15194,7 +15122,7 @@ self.onmessage = event => {
             if (processing) return;
             const file = fileInput.files && fileInput.files[0];
             if (!file) {
-                showNotification('Chưa chọn file.');
+                showNotification(tmText('Chưa chọn file.'));
                 return;
             }
             const langSource = langSelect.value === 'vi' ? 'vi' : 'zh';
@@ -15207,14 +15135,14 @@ self.onmessage = event => {
                 processing = true;
                 cancelled = false;
                 skeleton.hidden = false;
-                statusEl.textContent = `Đã nhận ${file.name} · ${libFormatBytes(file.size)}. Đang chuẩn bị...`;
+                statusEl.textContent = tmText('Đã nhận {0} · {1}. Đang chuẩn bị...', file.name, libFormatBytes(file.size));
                 startButton.disabled = true;
                 fileInput.disabled = true;
                 langSelect.disabled = true;
                 storageSelect.disabled = true;
                 titleInput.disabled = true;
                 customizeInput.disabled = true;
-                libCriticalTaskMessage = 'TM Translate đang import file. Rời trang lúc này có thể làm mất bản nháp.';
+                libCriticalTaskMessage = tmText('TM Translate đang import file. Rời trang lúc này có thể làm mất bản nháp.');
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
                 const result = await libParseLibraryImportFile(file, langSource, title, {
@@ -15224,7 +15152,7 @@ self.onmessage = event => {
                     }
                 });
                 if (cancelled) return;
-                statusEl.textContent = `Đã đọc ${result.chapters?.length || 0} chương. ${customizeInput.checked ? 'Đang mở bản tùy chỉnh...' : 'Đang ghi vào thư viện...'}`;
+                statusEl.textContent = tmText('Đã đọc {0} chương. {1}', result.chapters?.length || 0, customizeInput.checked ? tmText('Đang mở bản tùy chỉnh...') : tmText('Đang ghi vào thư viện...'));
 
                 if (customizeInput.checked) {
                     customizeDraft = {
@@ -15235,7 +15163,7 @@ self.onmessage = event => {
                     };
                 } else {
                     committing = true;
-                    showLoading(`Đang lưu ${result.chapters?.length || 0} chương vào storage...`);
+                    showLoading(tmText('Đang lưu {0} chương vào storage...', result.chapters?.length || 0));
                     const imported = await libImportChaptersToLibrary(
                         result.chapters || [],
                         langSource,
@@ -15243,13 +15171,13 @@ self.onmessage = event => {
                         result.author || '',
                         { ...(result.metadata || {}), storageBackend }
                     );
-                    showNotification(`Đã import: ${imported.title} (${imported.chapterCount} chương)`);
+                    showNotification(tmText('Đã import: {0} ({1} chương)', imported.title, imported.chapterCount));
                     isSuccess = true;
                 }
             } catch (err) {
                 console.error(err);
-                showNotification('Import thất bại: ' + (err.message || 'Lỗi không rõ'));
-                if (statusEl?.isConnected) statusEl.textContent = `Import lỗi: ${err.message || 'Không rõ lỗi'}`;
+                showNotification(tmText('Import thất bại: ') + (err.message || tmText('Lỗi không rõ')));
+                if (statusEl?.isConnected) statusEl.textContent = tmText('Import lỗi: {0}', err.message || tmText('Không rõ lỗi'));
             } finally {
                 processing = false;
                 committing = false;
@@ -15292,7 +15220,7 @@ self.onmessage = event => {
     function libGetNameAnalyzerApi() {
         const api = globalThis.TMNameAnalyzer;
         if (!api || typeof api.analyze !== 'function') {
-            throw new Error('Thư viện TM Name Analyzer chưa tải được. Hãy cập nhật lại userscript hoặc kiểm tra @require.');
+            throw new Error(tmText('Thư viện TM Name Analyzer chưa tải được. Hãy cập nhật lại userscript hoặc kiểm tra @require.'));
         }
         return api;
     }
@@ -15300,14 +15228,14 @@ self.onmessage = event => {
     function libGetLacAnalyzerApi() {
         const api = globalThis.TMLacAnalyzer;
         if (!api || typeof api.analyze !== 'function' || typeof api.ensureModel !== 'function') {
-            throw new Error('Thư viện LAC Local chưa tải được. Hãy cập nhật lại userscript hoặc kiểm tra @require.');
+            throw new Error(tmText('Thư viện LAC Local chưa tải được. Hãy cập nhật lại userscript hoặc kiểm tra @require.'));
         }
         return api;
     }
 
     function libGetBertAnalyzerApi() {
         const api = globalThis.TMBertAnalyzer;
-        if (!api?.ensureModel || !api?.analyze) throw new Error('Thư viện BERT Mini chưa tải được. Hãy cập nhật userscript và @require.');
+        if (!api?.ensureModel || !api?.analyze) throw new Error(tmText('Thư viện BERT Mini chưa tải được. Hãy cập nhật userscript và @require.'));
         return api;
     }
 
@@ -15324,8 +15252,8 @@ self.onmessage = event => {
         const nativeController = new AbortController();
         const abortNative = () => nativeController.abort();
         const nativeTimeout = setTimeout(abortNative, 120000);
-        const makeAbortError = () => Object.assign(new Error('Đã dừng tải model NER local.'), { name: 'AbortError' });
-        const makeSizeError = () => Object.assign(new Error('File model vượt giới hạn an toàn 48 MiB.'), { noTransportFallback: true });
+        const makeAbortError = () => Object.assign(new Error(tmText('Đã dừng tải model NER local.')), { name: 'AbortError' });
+        const makeSizeError = () => Object.assign(new Error(tmText('File model vượt giới hạn an toàn 48 MiB.')), { noTransportFallback: true });
         try {
             if (signal?.aborted) throw makeAbortError();
             signal?.addEventListener('abort', abortNative, { once: true });
@@ -15379,12 +15307,12 @@ self.onmessage = event => {
             const abort = () => {
                 if (settled) return;
                 try { request?.abort?.(); } catch (_) { }
-                const error = new Error('Đã dừng tải model NER local.');
+                const error = new Error(tmText('Đã dừng tải model NER local.'));
                 error.name = 'AbortError';
                 finish(reject, error);
             };
             const rejectAbort = () => {
-                const error = new Error('Đã dừng tải model NER local.');
+                const error = new Error(tmText('Đã dừng tải model NER local.'));
                 error.name = 'AbortError';
                 finish(reject, error);
             };
@@ -15406,12 +15334,12 @@ self.onmessage = event => {
                 },
                 onload: response => {
                     if (response.status < 200 || response.status >= 300) {
-                        finish(reject, new Error(`Không tải được model NER local (HTTP ${response.status}).`));
+                        finish(reject, new Error(tmText('Không tải được model NER local (HTTP {0}).', response.status)));
                         return;
                     }
                     const data = response.response;
                     if (!data || typeof data.byteLength !== 'number') {
-                        finish(reject, new Error('Server model NER không trả dữ liệu nhị phân.'));
+                        finish(reject, new Error(tmText('Server model NER không trả dữ liệu nhị phân.')));
                         return;
                     }
                     if (data.byteLength > 48 * 1024 * 1024) {
@@ -15420,8 +15348,8 @@ self.onmessage = event => {
                     }
                     finish(resolve, data);
                 },
-                onerror: () => finish(reject, new Error('Lỗi mạng khi tải model NER local.')),
-                ontimeout: () => finish(reject, new Error('Tải model NER local quá thời gian.')),
+                onerror: () => finish(reject, new Error(tmText('Lỗi mạng khi tải model NER local.'))),
+                ontimeout: () => finish(reject, new Error(tmText('Tải model NER local quá thời gian.'))),
                 onabort: rejectAbort
             });
         });
@@ -15439,7 +15367,7 @@ self.onmessage = event => {
             };
             const abort = () => {
                 try { request?.abort?.(); } catch (_) { }
-                const error = new Error('Đã dừng phân tích.');
+                const error = new Error(tmText('Đã dừng phân tích.'));
                 error.name = 'AbortError';
                 finish(reject, error);
             };
@@ -15457,7 +15385,7 @@ self.onmessage = event => {
                 timeout: Math.max(5000, Number(spec.timeout) || 30000),
                 onload: response => {
                     if (response.status < 200 || response.status >= 300) {
-                        const error = new Error(`HTTP ${response.status}${response.status === 429 ? ' - engine đã hết quota hoặc gọi quá nhanh' : ''}`);
+                        const error = new Error(`HTTP ${response.status}${response.status === 429 ? tmText(' - engine đã hết quota hoặc gọi quá nhanh') : ''}`);
                         error.status = response.status;
                         const retryAfter = String(response.responseHeaders || '').match(/^retry-after:\s*(.+)$/im)?.[1]?.trim();
                         error.retryAfterMs = retryAfter ? (/^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Math.max(0, Date.parse(retryAfter) - Date.now())) : 60000;
@@ -15466,10 +15394,10 @@ self.onmessage = event => {
                     }
                     finish(resolve, response.responseText || response.response || '');
                 },
-                onerror: () => finish(reject, new Error('Không kết nối được engine online. Hãy kiểm tra mạng hoặc chọn engine Local.')),
-                ontimeout: () => finish(reject, new Error('Engine NER phản hồi quá lâu.')),
+                onerror: () => finish(reject, new Error(tmText('Không kết nối được engine online. Hãy kiểm tra mạng hoặc chọn engine Local.'))),
+                ontimeout: () => finish(reject, new Error(tmText('Engine NER phản hồi quá lâu.'))),
                 onabort: () => {
-                    const error = new Error('Đã dừng phân tích.');
+                    const error = new Error(tmText('Đã dừng phân tích.'));
                     error.name = 'AbortError';
                     finish(reject, error);
                 }
@@ -15483,19 +15411,19 @@ self.onmessage = event => {
         const signal = options.signal;
         const throwIfAborted = () => {
             if (!signal?.aborted) return;
-            const error = new Error('Đã dừng phân tích.');
+            const error = new Error(tmText('Đã dừng phân tích.'));
             error.name = 'AbortError';
             throw error;
         };
         const warnings = [];
         if (options.useHanViet !== false && words.length) {
-            options.onProgress?.('Đang tạo gợi ý Hán-Việt...');
+            options.onProgress?.(tmText('Đang tạo gợi ý Hán-Việt...'));
             let map;
             try {
                 map = await loadHanVietJson();
             } catch (error) {
                 if (error?.name === 'AbortError') throw error;
-                warnings.push(`Không lấy được gợi ý Hán-Việt: ${error?.message || error}`);
+                warnings.push(tmText('Không lấy được gợi ý Hán-Việt: {0}', error?.message || error));
             }
             throwIfAborted();
             if (map) {
@@ -15509,7 +15437,7 @@ self.onmessage = event => {
             }
         }
         if (options.useMachine !== false && words.length) {
-            options.onProgress?.(`Đang dịch gợi ý bằng ${config.serverProvider === 'dichnhanh' ? 'DichNhanh' : 'DichNgay'}...`);
+            options.onProgress?.(tmText('Đang dịch gợi ý bằng {0}...', config.serverProvider === 'dichnhanh' ? 'DichNhanh' : 'DichNgay'));
             try {
                 const batches = splitIntoBatches(words, Math.max(500, Number(config.maxCharsPerRequest) || 4500));
                 let offset = 0;
@@ -15522,12 +15450,12 @@ self.onmessage = event => {
                         suggestions[offset + itemIndex].machine = value ? titleCaseVietnameseWords(value) : '';
                     });
                     offset += batches[batchIndex].length;
-                    options.onProgress?.(`Đang dịch gợi ý ${offset}/${words.length}...`);
+                    options.onProgress?.(tmText('Đang dịch gợi ý {0}/{1}...', offset, words.length));
                     if (batchIndex < batches.length - 1) await sleep(Math.max(0, Number(config.delayMs) || 0));
                 }
             } catch (error) {
                 if (error?.name === 'AbortError') throw error;
-                warnings.push(`Không lấy được gợi ý dịch máy: ${error?.message || error}`);
+                warnings.push(tmText('Không lấy được gợi ý dịch máy: {0}', error?.message || error));
             }
         }
         throwIfAborted();
@@ -15536,9 +15464,9 @@ self.onmessage = event => {
 
     async function openLibraryNameAnalyzer(book, options = {}) {
         removeElementById('tm-lib-name-analyzer');
-        if (!book?.bookId) return showNotification('Không tìm thấy truyện để phân tích.');
+        if (!book?.bookId) return showNotification(tmText('Không tìm thấy truyện để phân tích.'));
         if (book.langSource !== 'zh') {
-            showNotification('Phân tích Name chỉ dùng cho truyện RAW Trung.');
+            showNotification(tmText('Phân tích Name chỉ dùng cho truyện RAW Trung.'));
             return;
         }
         let analyzer;
@@ -15549,7 +15477,7 @@ self.onmessage = event => {
             return;
         }
         const chapters = await libGetChaptersByBook(book.bookId);
-        if (!chapters.length) return showNotification('Truyện chưa có chương để phân tích.');
+        if (!chapters.length) return showNotification(tmText('Truyện chưa có chương để phân tích.'));
         const saved = {
             ...DEFAULT_CONFIG.libraryNameAnalyzer,
             ...(config.libraryNameAnalyzer || {})
@@ -15560,12 +15488,12 @@ self.onmessage = event => {
         wrapper.id = 'tm-lib-name-analyzer';
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483678';
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
             <div class="tm-modal-backdrop"></div>
             <div class="tm-modal-box">
                 <div class="tm-modal-header">
-                    <h3>✨ Phân tích Name — ${escapeHtml(book.title || 'Untitled')}</h3>
-                    <button class="tm-btn" id="tm-na-close" type="button">×</button>
+                    <h3>Phân tích Name — ${escapeHtml(book.title || 'Untitled')}</h3>
+                    <button id="tm-na-close" type="button" class="tm-btn nd-close" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                 </div>
                 <div class="tm-modal-content">
                     <section id="tm-na-config" class="tm-name-analyzer-config">
@@ -15661,7 +15589,7 @@ self.onmessage = event => {
                 <div class="tm-modal-footer">
                     <button id="tm-na-cancel" class="tm-btn" type="button">Hủy</button>
                     <button id="tm-na-reset" class="tm-btn" type="button" hidden>Phân tích lại</button>
-                    <button id="tm-na-stop" class="tm-btn" type="button" style="color:#dc3545" hidden>Dừng</button>
+                    <button id="tm-na-stop" class="tm-btn danger" type="button" hidden>Dừng</button>
                     <button id="tm-na-start" class="tm-btn tm-btn-primary" type="button">Bắt đầu phân tích</button>
                     <button id="tm-na-apply" class="tm-btn tm-btn-primary" type="button" hidden>Thêm vào Name Riêng</button>
                 </div>
@@ -15703,10 +15631,10 @@ self.onmessage = event => {
                 const status = await libGetLacAnalyzerApi().getCacheStatus();
                 if (!wrapper.isConnected) return;
                 lacStatus.textContent = status.ready
-                    ? 'Model đã nạp và sẵn sàng trên tab này.'
+                    ? tmText('Model đã nạp và sẵn sàng trên tab này.')
                     : status.cached
-                        ? `Đã cache ${libFormatBytes(status.bytes || 0)} trên domain này.`
-                        : 'Chưa tải · lần đầu cần tải khoảng 29 MB.';
+                        ? tmText('Đã cache {0} trên domain này.', libFormatBytes(status.bytes || 0))
+                        : tmText('Chưa tải · lần đầu cần tải khoảng 29 MB.');
                 lacClearButton.disabled = !status.cached && !status.ready;
             } catch (error) {
                 lacStatus.textContent = error?.message || String(error);
@@ -15719,8 +15647,8 @@ self.onmessage = event => {
             try {
                 const status = await libGetBertAnalyzerApi().getCacheStatus();
                 if (!wrapper.isConnected) return;
-                bertStatus.textContent = status.ready ? 'BERT Mini đã sẵn sàng trên tab này.'
-                    : status.cached ? `Đã cache ${libFormatBytes(status.bytes)} trên domain này.` : 'Chưa tải model BERT Mini.';
+                bertStatus.textContent = status.ready ? tmText('BERT Mini đã sẵn sàng trên tab này.')
+                    : status.cached ? tmText('Đã cache {0} trên domain này.', libFormatBytes(status.bytes)) : tmText('Chưa tải model BERT Mini.');
                 bertClearButton.disabled = running || (!status.cached && !status.ready);
             } catch (error) {
                 bertStatus.textContent = error.message;
@@ -15747,10 +15675,10 @@ self.onmessage = event => {
             };
         };
         const close = (force = false) => {
-            if (!force && running && !confirm('Đang phân tích Name. Dừng và đóng popup?')) return false;
-            if (!force && !running && resultItems.length && !applied && !confirm('Kết quả chưa được đưa vào Name Riêng. Đóng và bỏ kết quả?')) return false;
+            if (!force && running && !confirm(tmText('Đang phân tích Name. Dừng và đóng popup?'))) return false;
+            if (!force && !running && resultItems.length && !applied && !confirm(tmText('Kết quả chưa được đưa vào Name Riêng. Đóng và bỏ kết quả?'))) return false;
             controller?.abort();
-            if (libCriticalTaskMessage.includes('phân tích Name')) libCriticalTaskMessage = '';
+            if (libCriticalTaskMessage.includes(tmText('phân tích Name'))) libCriticalTaskMessage = '';
             wrapper.remove();
             return true;
         };
@@ -15769,8 +15697,8 @@ self.onmessage = event => {
             const visible = new Set(visibleResultIndexes());
             const selected = resultItems.filter(item => item.selected && String(item.value || '').trim()).length;
             const selectedVisible = resultItems.filter((item, index) => visible.has(index) && item.selected).length;
-            resultCount.textContent = `Hiện ${visible.size}/${resultItems.length} · đã chọn ${selected}${visible.size !== resultItems.length ? ` (${selectedVisible} đang hiện)` : ''}`;
-            applyButton.textContent = `Thêm ${selected} Name`;
+            resultCount.textContent = tmText('Hiện {0}/{1} · đã chọn {2}{3}', visible.size, resultItems.length, selected, visible.size !== resultItems.length ? tmText(' ({0} đang hiện)', selectedVisible) : '');
+            applyButton.textContent = tmText('Thêm {0} Name', selected);
             applyButton.disabled = selected === 0;
         };
         const filterResults = () => {
@@ -15780,7 +15708,7 @@ self.onmessage = event => {
             });
             const visibleItems = resultItems.filter((_item, index) => visible.has(index));
             const allSelected = visibleItems.length > 0 && visibleItems.every(item => item.selected);
-            wrapper.querySelector('#tm-na-toggle-visible').textContent = allSelected ? 'Bỏ chọn đang hiện' : 'Chọn hết đang hiện';
+            wrapper.querySelector('#tm-na-toggle-visible').textContent = allSelected ? tmText('Bỏ chọn đang hiện') : tmText('Chọn hết đang hiện');
             updateResultCount();
         };
         const renderResults = (warnings = []) => {
@@ -15788,7 +15716,7 @@ self.onmessage = event => {
             resultNotice.innerHTML = warningText
                 ? `<div class="tm-name-analyzer-warning" style="margin-bottom:10px;">${escapeHtml(warningText)}</div>`
                 : '';
-            resultList.innerHTML = resultItems.length ? resultItems.map((item, index) => `
+            resultList.innerHTML = resultItems.length ? resultItems.map((item, index) => tmHtml`
                 <div class="tm-name-analyzer-result" data-na-result-index="${index}">
                     <input class="tm-name-analyzer-select" type="checkbox" data-na-select="${index}" ${item.selected ? 'checked' : ''} aria-label="Chọn ${escapeHtml(item.word)}">
                     <div class="tm-name-analyzer-word">
@@ -15797,10 +15725,10 @@ self.onmessage = event => {
                     </div>
                     <div class="tm-name-analyzer-value">
                         <input class="tm-input" data-na-value="${index}" value="${escapeHtml(item.value)}" placeholder="Nhập tên tiếng Việt">
-                        <div class="tm-name-analyzer-suggestions">${item.suggestions.map(value => `<button class="tm-name-analyzer-suggestion" type="button" data-na-suggestion="${index}" data-value="${escapeHtml(value)}" title="Dùng gợi ý này">${escapeHtml(value)}</button>`).join('')}</div>
+                        <div class="tm-name-analyzer-suggestions">${item.suggestions.map(value => tmHtml`<button class="tm-name-analyzer-suggestion" type="button" data-na-suggestion="${index}" data-value="${escapeHtml(value)}" title="Dùng gợi ý này">${escapeHtml(value)}</button>`).join('')}</div>
                     </div>
                 </div>
-            `).join('') : '<div class="tm-name-analyzer-empty">Không tìm thấy Name phù hợp. Thử giảm tần suất, đổi phạm vi hoặc bật thêm loại NER.</div>';
+            `).join('') : tmHtml`<div class="tm-name-analyzer-empty">Không tìm thấy Name phù hợp. Thử giảm tần suất, đổi phạm vi hoặc bật thêm loại NER.</div>`;
             filterResults();
         };
         const setMode = mode => {
@@ -15818,8 +15746,8 @@ self.onmessage = event => {
 
         startButton.onclick = async () => {
             const settings = readSettings();
-            if (!settings.types.length) return showNotification('Hãy chọn ít nhất một loại Name.');
-            if (!settings.engines.length) return showNotification('Hãy chọn ít nhất một engine NER.');
+            if (!settings.types.length) return showNotification(tmText('Hãy chọn ít nhất một loại Name.'));
+            if (!settings.engines.length) return showNotification(tmText('Hãy chọn ít nhất một engine NER.'));
             config.libraryHanlpApiKey = wrapper.querySelector('#tm-na-hanlp-key').value.trim();
             config.libraryNameAnalyzer = {
                 minLength: settings.minLength,
@@ -15836,22 +15764,22 @@ self.onmessage = event => {
             running = true;
             resultItems = [];
             applied = false;
-            libCriticalTaskMessage = 'TM Translate đang phân tích Name. Đóng tab lúc này sẽ làm mất tiến trình.';
+            libCriticalTaskMessage = tmText('TM Translate đang phân tích Name. Đóng tab lúc này sẽ làm mất tiến trình.');
             setMode('running');
-            setProgress('Đang đọc nội dung chương...', 0);
+            setProgress(tmText('Đang đọc nội dung chương...'), 0);
             try {
                 const setupWarnings = [];
                 const selectedChapters = [];
                 const range = chapters.slice(settings.start - 1, settings.end);
                 for (let index = 0; index < range.length; index++) {
                     if (controller.signal.aborted) {
-                        const error = new Error('Đã dừng phân tích.');
+                        const error = new Error(tmText('Đã dừng phân tích.'));
                         error.name = 'AbortError';
                         throw error;
                     }
                     const { rawText } = await libGetNormalizedRawChapterContent(range[index]);
                     if (rawText) selectedChapters.push({ title: range[index].title, text: rawText });
-                    setProgress(`Đang đọc chương ${index + 1}/${range.length}...`, ((index + 1) / Math.max(1, range.length)) * 8);
+                    setProgress(tmText('Đang đọc chương {0}/{1}...', index + 1, range.length), ((index + 1) / Math.max(1, range.length)) * 8);
                     if ((index + 1) % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
                 }
                 let lacApi = null;
@@ -15869,13 +15797,13 @@ self.onmessage = event => {
                                     const loaded = libFormatBytes(progress.loaded || 0);
                                     const total = progress.total ? `/${libFormatBytes(progress.total)}` : '';
                                     const ratio = progress.total ? progress.loaded / progress.total : 0;
-                                    setProgress(`Đang tải model LAC ${loaded}${total}...`, 8 + Math.max(0, Math.min(1, ratio)) * 8);
-                                } else if (phase === 'mirror') setProgress('Đang thử mirror Drive của LAC...', 10);
-                                else if (phase === 'verify') setProgress('Đang kiểm tra model LAC...', 16.5);
-                                else if (phase === 'unzip') setProgress('Đang giải nén model LAC...', 17.5);
-                                else if (phase === 'cache-write') setProgress('Đang lưu model LAC cho lần sau...', 18.5);
-                                else if (phase === 'init') setProgress('Đang nạp model LAC vào Worker...', 19.5);
-                                else setProgress('Đang tìm model LAC trong cache...', 9);
+                                    setProgress(tmText('Đang tải model LAC {0}{1}...', loaded, total), 8 + Math.max(0, Math.min(1, ratio)) * 8);
+                                } else if (phase === 'mirror') setProgress(tmText('Đang thử mirror Drive của LAC...'), 10);
+                                else if (phase === 'verify') setProgress(tmText('Đang kiểm tra model LAC...'), 16.5);
+                                else if (phase === 'unzip') setProgress(tmText('Đang giải nén model LAC...'), 17.5);
+                                else if (phase === 'cache-write') setProgress(tmText('Đang lưu model LAC cho lần sau...'), 18.5);
+                                else if (phase === 'init') setProgress(tmText('Đang nạp model LAC vào Worker...'), 19.5);
+                                else setProgress(tmText('Đang tìm model LAC trong cache...'), 9);
                             }
                         });
                         if (lacState.warning) setupWarnings.push(lacState.warning);
@@ -15894,8 +15822,8 @@ self.onmessage = event => {
                             signal: controller.signal,
                             download: libDownloadLacModel,
                             onProgress: progress => {
-                                if (progress.phase === 'download') setProgress(`Đang tải BERT Mini ${libFormatBytes(progress.loaded || 0)}/${libFormatBytes(progress.total || 0)}...`, 12);
-                                else setProgress(`BERT Mini: ${progress.phase === 'init' ? 'đang nạp runtime và model' : progress.phase === 'verify' ? 'đang kiểm tra SHA-256' : progress.phase === 'mirror' ? 'đang thử mirror Drive' : 'đang đọc cache'}...`, 18);
+                                if (progress.phase === 'download') setProgress(tmText('Đang tải BERT Mini {0}/{1}...', libFormatBytes(progress.loaded || 0), libFormatBytes(progress.total || 0)), 12);
+                                else setProgress(`BERT Mini: ${progress.phase === 'init' ? tmText('đang nạp runtime và model') : progress.phase === 'verify' ? tmText('đang kiểm tra SHA-256') : progress.phase === 'mirror' ? tmText('đang thử mirror Drive') : tmText('đang đọc cache')}...`, 18);
                             }
                         });
                         if (state.warning) setupWarnings.push(state.warning);
@@ -15931,12 +15859,12 @@ self.onmessage = event => {
                     onProgress: progress => {
                         const percent = 20 + (progress.completed / Math.max(1, progress.total)) * 60;
                         const engineLabel = analyzer.ENGINES[progress.engine]?.label || progress.engine;
-                        setProgress(`Đang quét ${progress.completed}/${progress.total} · ${engineLabel} · ${progress.chapterTitle || `chương ${progress.chapterIndex + 1}`}`, percent);
+                        setProgress(tmText('Đang quét {0}/{1} · {2} · {3}', progress.completed, progress.total, engineLabel, progress.chapterTitle || tmText('chương {0}', progress.chapterIndex + 1)), percent);
                     },
                     onEngineProgress: progress => {
                         const engineLabel = analyzer.ENGINES[progress.engine]?.label || progress.engine;
-                        setProgress(progress.waitMs ? `${engineLabel}: chờ ${Math.ceil(progress.waitMs / 1000)} giây để giữ nhịp gọi an toàn...`
-                            : `${engineLabel} đang xử lý đoạn ${progress.completed}/${progress.total} · ${progress.chapterTitle || `chương ${progress.chapterIndex + 1}`}`);
+                        setProgress(progress.waitMs ? tmText('{0}: chờ {1} giây để giữ nhịp gọi an toàn...', engineLabel, Math.ceil(progress.waitMs / 1000))
+                            : tmText('{0} đang xử lý đoạn {1}/{2} · {3}', engineLabel, progress.completed, progress.total, progress.chapterTitle || tmText('chương {0}', progress.chapterIndex + 1)));
                     }
                 });
                 const suggestionResult = await libBuildNameAnalyzerSuggestions(analysis.results, {
@@ -15953,51 +15881,51 @@ self.onmessage = event => {
                     const unique = Array.from(new Set(values));
                     return { ...item, suggestions: unique, value: unique[0] || '', selected: unique.length > 0 };
                 });
-                const warnings = setupWarnings.concat(analysis.warnings.map(item => `${analyzer.ENGINES[item.engine]?.label || item.engine} lỗi ${item.count} request: ${item.message}.`));
+                const warnings = setupWarnings.concat(analysis.warnings.map(item => tmText('{0} lỗi {1} request: {2}.', analyzer.ENGINES[item.engine]?.label || item.engine, item.count, item.message)));
                 if (suggestionResult.warning) warnings.push(suggestionResult.warning);
                 renderResults(warnings);
                 setMode('results');
             } catch (error) {
                 if (error?.name === 'AbortError') {
-                    showNotification('Đã dừng phân tích Name.');
+                    showNotification(tmText('Đã dừng phân tích Name.'));
                     if (wrapper.isConnected) setMode('config');
                 } else {
                     console.error('[tm-translate] Phân tích Name thất bại:', error);
-                    showNotification(`Phân tích Name thất bại: ${error?.message || error}`);
+                    showNotification(tmText('Phân tích Name thất bại: {0}', error?.message || error));
                     if (wrapper.isConnected) setMode('config');
                 }
             } finally {
                 running = false;
                 void refreshBertStatus();
-                if (libCriticalTaskMessage.includes('phân tích Name')) libCriticalTaskMessage = '';
+                if (libCriticalTaskMessage.includes(tmText('phân tích Name'))) libCriticalTaskMessage = '';
             }
         };
         lacClearButton.onclick = async () => {
-            if (!confirm('Xóa model LAC đã cache trên domain này? Lần dùng sau sẽ phải tải lại khoảng 29 MB.')) return;
+            if (!confirm(tmText('Xóa model LAC đã cache trên domain này? Lần dùng sau sẽ phải tải lại khoảng 29 MB.'))) return;
             lacClearButton.disabled = true;
-            lacStatus.textContent = 'Đang xóa model LAC...';
+            lacStatus.textContent = tmText('Đang xóa model LAC...');
             try {
                 await libGetLacAnalyzerApi().clearCache();
-                showNotification('Đã xóa model LAC trên domain này.');
+                showNotification(tmText('Đã xóa model LAC trên domain này.'));
             } catch (error) {
-                showNotification(`Không xóa được model LAC: ${error?.message || error}`);
+                showNotification(tmText('Không xóa được model LAC: {0}', error?.message || error));
             }
             void refreshLacStatus();
         };
         void refreshLacStatus();
         bertClearButton.onclick = async () => {
             if (running) return;
-            if (!confirm('Xóa model BERT Mini đã cache trên domain này? Lần sau cần tải lại model.')) return;
+            if (!confirm(tmText('Xóa model BERT Mini đã cache trên domain này? Lần sau cần tải lại model.'))) return;
             try {
                 await libGetBertAnalyzerApi().clearCache();
-                showNotification('Đã xóa model BERT Mini.');
+                showNotification(tmText('Đã xóa model BERT Mini.'));
             } catch (error) { showNotification(error.message); }
             void refreshBertStatus();
         };
         void refreshBertStatus();
         stopButton.onclick = () => controller?.abort();
         resetButton.onclick = () => {
-            if (resultItems.length && !confirm('Bỏ kết quả hiện tại để chỉnh cấu hình và phân tích lại?')) return;
+            if (resultItems.length && !confirm(tmText('Bỏ kết quả hiện tại để chỉnh cấu hình và phân tích lại?'))) return;
             resultItems = [];
             setMode('config');
         };
@@ -16047,11 +15975,11 @@ self.onmessage = event => {
                 if (item.selected && item.word && value) additions[item.word] = value;
             });
             const count = Object.keys(additions).length;
-            if (!count) return showNotification('Chưa chọn Name có bản dịch để thêm.');
+            if (!count) return showNotification(tmText('Chưa chọn Name có bản dịch để thêm.'));
             options.onApply?.(additions);
             applied = true;
             close(true);
-            showNotification(`Đã đưa ${count} Name vào bản nháp Name Riêng. Nhớ bấm Lưu & áp dụng.`);
+            showNotification(tmText('Đã đưa {0} Name vào bản nháp Name Riêng. Nhớ bấm Lưu & áp dụng.', count));
         };
         wrapper.querySelector('#tm-na-close').onclick = () => close();
         wrapper.querySelector('#tm-na-cancel').onclick = () => close();
@@ -16063,7 +15991,7 @@ self.onmessage = event => {
         config = loadConfig();
         const book = libFindBookInIndex(bookId);
         if (!book) {
-            showNotification('Không tìm thấy truyện.');
+            showNotification(tmText('Không tìm thấy truyện.'));
             return;
         }
         if (!await libEnsureBookActionOnCurrentOrigin(bookId, 'name')) return;
@@ -16075,22 +16003,22 @@ self.onmessage = event => {
         const privateNames = { ...(book.privateNameSet || {}) };
         const commonHtml = Object.keys(config.nameSets || {}).map(name => `
             <label><input type="checkbox" data-common-name="${escapeHtml(name)}" ${selectedNames.has(name) ? 'checked' : ''}> ${escapeHtml(name)} <small>(${Object.keys(config.nameSets[name] || {}).length})</small></label>
-        `).join('') || '<span>Chưa có Bộ Name Chung.</span>';
-        wrapper.innerHTML = `
+        `).join('') || tmHtml`<span>Chưa có Bộ Name Chung.</span>`;
+        wrapper.innerHTML = tmHtml`
             <div class="tm-modal-backdrop"></div>
             <div class="tm-modal-box" style="width:760px;">
                 <div class="tm-modal-header">
                     <h3>BN — ${escapeHtml(book.title || 'Untitled')}</h3>
-                    <button class="tm-btn" id="tm-bn-close">×</button>
+                    <button id="tm-bn-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                 </div>
                 <div class="tm-modal-content">
                     <div class="tm-name-analyzer-launch">
-                        <div class="tm-name-analyzer-launch-copy"><b>✨ Phân tích Name trong truyện</b>Quét chương bằng flow NER của vBook, xem/sửa kết quả rồi thêm vào Name Riêng.</div>
-                        <button id="tm-bn-analyze" class="tm-btn tm-btn-primary" type="button" ${book.langSource === 'zh' ? '' : 'disabled title="Chỉ dùng cho truyện RAW Trung"'}>Phân tích Name</button>
+                        <div class="tm-name-analyzer-launch-copy"><b>Phân tích Name trong truyện</b>Quét chương bằng flow NER của vBook, xem/sửa kết quả rồi thêm vào Name Riêng.</div>
+                        <button id="tm-bn-analyze" class="tm-btn tm-btn-primary" type="button" title="${book.langSource === 'zh' ? '' : tmText('Chỉ dùng cho truyện RAW Trung')}" ${book.langSource === 'zh' ? '' : 'disabled'}>Phân tích Name</button>
                     </div>
                     <label class="tm-label">Bộ Name Chung áp dụng cho truyện</label>
                     <div class="tm-name-manager-common">${commonHtml}</div>
-                    <p style="margin:0 0 12px;color:#64748b;font-size:12px;">Có thể chọn nhiều bộ. Nếu trùng cụm từ, Bộ Name Riêng bên dưới luôn được ưu tiên.</p>
+                    <p class="tm-hint is-small">Có thể chọn nhiều bộ. Nếu trùng cụm từ, Bộ Name Riêng bên dưới luôn được ưu tiên.</p>
                     <label class="tm-label">Thêm/Sửa Name Riêng</label>
                     <div class="tm-name-manager-row">
                         <input id="tm-bn-key" class="tm-input" style="margin:0" placeholder="Tiếng Trung">
@@ -16103,7 +16031,7 @@ self.onmessage = event => {
                         <button id="tm-bn-import-text" class="tm-btn">Nhập text</button>
                         <button id="tm-bn-export-json" class="tm-btn">Xuất JSON</button>
                         <button id="tm-bn-export-txt" class="tm-btn">Xuất TXT</button>
-                        <button id="tm-bn-clear-all" class="tm-btn" style="color:#dc3545">Xóa tất cả Riêng</button>
+                        <button id="tm-bn-clear-all" class="tm-btn danger">Xóa tất cả Riêng</button>
                         <input id="tm-bn-file" type="file" accept=".json,.txt" hidden>
                     </div>
                     <textarea id="tm-bn-text" class="tm-textarea" style="height:110px;font-family:monospace" placeholder="Mỗi dòng: Trung=Việt"></textarea>
@@ -16123,7 +16051,7 @@ self.onmessage = event => {
         const preview = wrapper.querySelector('#tm-bn-preview');
         let dirty = false;
         const close = (force = false) => {
-            if (!force && dirty && !confirm('Bộ Name đang có thay đổi chưa lưu. Bỏ thay đổi và đóng popup?')) {
+            if (!force && dirty && !confirm(tmText('Bộ Name đang có thay đổi chưa lưu. Bỏ thay đổi và đóng popup?'))) {
                 return false;
             }
             wrapper.remove();
@@ -16133,13 +16061,13 @@ self.onmessage = event => {
         wrapper.addEventListener('change', () => { dirty = true; });
         const render = () => {
             const entries = Object.entries(privateNames).sort((a, b) => a[0].localeCompare(b[0], 'zh'));
-            preview.innerHTML = entries.length ? entries.map(([key, value]) => `
+            preview.innerHTML = entries.length ? entries.map(([key, value]) => tmHtml`
                 <div class="tm-name-manager-row" style="margin-bottom:7px;">
                     <span>${escapeHtml(key)}</span><span>${escapeHtml(value)}</span>
                     <button class="tm-btn tm-bn-edit" data-key="${escapeHtml(key)}">Sửa</button>
-                    <button class="tm-btn tm-bn-delete" data-key="${escapeHtml(key)}" style="color:#dc3545">Xóa</button>
+                    <button class="tm-btn danger tm-bn-delete" data-key="${escapeHtml(key)}">Xóa</button>
                 </div>
-            `).join('') : '<div style="color:#64748b;padding:8px;">Bộ Name Riêng đang trống.</div>';
+            `).join('') : tmHtml`<div style="color:var(--nd-ui-muted);padding:8px;">Bộ Name Riêng đang trống.</div>`;
             textInput.value = libFormatNameSetText(privateNames);
         };
         const mergeText = (text) => {
@@ -16147,7 +16075,7 @@ self.onmessage = event => {
             Object.assign(privateNames, parsed);
             dirty = true;
             render();
-            showNotification(`Đã nhập ${Object.keys(parsed).length} cặp Name Riêng.`);
+            showNotification(tmText('Đã nhập {0} cặp Name Riêng.', Object.keys(parsed).length));
         };
 
         wrapper.querySelector('#tm-bn-analyze').onclick = () => {
@@ -16166,7 +16094,7 @@ self.onmessage = event => {
         wrapper.querySelector('#tm-bn-add').onclick = () => {
             const key = keyInput.value.trim();
             const value = valueInput.value.trim();
-            if (!key || !value) return showNotification('Tên Trung và Việt không được trống.');
+            if (!key || !value) return showNotification(tmText('Tên Trung và Việt không được trống.'));
             privateNames[key] = value;
             dirty = true;
             keyInput.value = '';
@@ -16193,7 +16121,7 @@ self.onmessage = event => {
         });
         wrapper.querySelector('#tm-bn-import-text').onclick = () => mergeText(textInput.value);
         wrapper.querySelector('#tm-bn-clear-all').onclick = () => {
-            if (!confirm('Xóa toàn bộ Bộ Name Riêng của truyện này?')) return;
+            if (!confirm(tmText('Xóa toàn bộ Bộ Name Riêng của truyện này?'))) return;
             Object.keys(privateNames).forEach(key => delete privateNames[key]);
             dirty = true;
             render();
@@ -16210,7 +16138,7 @@ self.onmessage = event => {
                 dirty = true;
                 render();
             } catch (err) {
-                alert(`Không nhập được file: ${err.message}`);
+                alert(tmText('Không nhập được file: {0}', err.message));
             }
         };
         wrapper.querySelector('#tm-bn-export-json').onclick = () => {
@@ -16232,18 +16160,18 @@ self.onmessage = event => {
             stored.updatedAt = Date.now();
             await libSaveIndex(index);
             config = loadConfig();
-            libSetBackupStatus({ state: 'dirty', message: 'Bộ Name của truyện có thay đổi chưa sao lưu.' });
+            libSetBackupStatus({ state: 'dirty', message: tmText('Bộ Name của truyện có thay đổi chưa sao lưu.') });
             close(true);
             const smartResult = await libFinalizeBookNameChange(
                 bookId,
                 oldBookSnapshot,
                 oldConfigSnapshot,
-                'Bộ Name của truyện có thay đổi chưa sao lưu.'
+                tmText('Bộ Name của truyện có thay đổi chưa sao lưu.')
             );
             const detail = smartResult?.changedParagraphs
-                ? ` Đã cập nhật ${smartResult.changedParagraphs} đoạn.`
+                ? tmText(' Đã cập nhật {0} đoạn.', smartResult.changedParagraphs)
                 : '';
-            showNotification(`Đã lưu Bộ Name của truyện.${detail}`);
+            showNotification(tmText('Đã lưu Bộ Name của truyện.{0}', detail));
         };
         wrapper.querySelector('#tm-bn-close').onclick = () => close();
         wrapper.querySelector('#tm-bn-cancel').onclick = () => close();
@@ -16253,7 +16181,7 @@ self.onmessage = event => {
     async function openLibraryBookInfo(bookId, options = {}) {
         removeElementById('tm-lib-book-info');
         const book = libFindBookInIndex(bookId);
-        if (!book) return showNotification('Không tìm thấy truyện.');
+        if (!book) return showNotification(tmText('Không tìm thấy truyện.'));
         if (!await libEnsureBookActionOnCurrentOrigin(bookId, 'info')) return;
         await libEnsureBookCover(book);
         const chapters = await libGetChaptersByBook(bookId);
@@ -16262,31 +16190,31 @@ self.onmessage = event => {
         wrapper.id = 'tm-lib-book-info';
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483672';
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
             <div class="tm-modal-backdrop"></div>
             <section class="tm-book-info-shell">
                 <div class="tm-book-info-head">
                     <h2>Thông tin truyện</h2>
-                    <button id="tm-info-close" class="tm-btn">×</button>
+                    <button id="tm-info-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                 </div>
                 <div class="tm-book-info-body">
                     <div class="tm-book-info-hero">
                         <img class="tm-book-info-cover" src="${escapeHtml(libGetBookCoverSrc(book))}" alt="Bìa truyện">
                         <div class="tm-book-info-main">
                             <h1 id="tm-info-title" class="tm-book-info-title">${escapeHtml(book.title || 'Untitled')}</h1>
-                            <div id="tm-info-author" class="tm-book-info-author">${book.author ? `Tác giả: ${escapeHtml(book.author)}` : 'Chưa có tác giả'}</div>
-                            <div id="tm-info-description" class="tm-book-info-description">${escapeHtml(book.description || 'Chưa có mô tả.')}</div>
+                            <div id="tm-info-author" class="tm-book-info-author">${book.author ? tmText('Tác giả: {0}', escapeHtml(book.author)) : tmText('Chưa có tác giả')}</div>
+                            <div id="tm-info-description" class="tm-book-info-description">${escapeHtml(book.description || tmText('Chưa có mô tả.'))}</div>
                             <div id="tm-info-links" class="tm-book-info-links"></div>
                             <div class="tm-book-info-actions">
-                                <button id="tm-info-read" class="tm-btn tm-btn-primary">${book.lastReadChapterId ? 'Đọc tiếp' : 'Đọc ngay'}</button>
-                                <button id="tm-info-bn" class="tm-btn">BN</button>
-                                <button id="tm-info-edit" class="tm-btn">Chỉnh sửa</button>
+                                <button id="tm-info-read" class="tm-btn tm-btn-primary">${tmIcon('book')}${book.lastReadChapterId ? tmText('Đọc tiếp') : tmText('Đọc ngay')}</button>
+                                <button id="tm-info-bn" class="tm-btn">${tmIcon('user')}BN</button>
+                                <button id="tm-info-edit" class="tm-btn">${tmIcon('edit')}Chỉnh sửa</button>
                             </div>
                         </div>
                     </div>
                     <h3>Mục lục (${chapters.length} chương)</h3>
                     <div id="tm-info-toc" class="tm-book-info-toc">
-                        ${chapters.map((chapter, idx) => `<button class="tm-book-info-chapter" data-index="${idx}">${escapeHtml(chapter.title || `Chương ${idx + 1}`)}</button>`).join('')}
+                        ${chapters.map((chapter, idx) => `<button class="tm-book-info-chapter" data-index="${idx}">${escapeHtml(chapter.title || tmText('Chương {0}', idx + 1))}</button>`).join('')}
                     </div>
                 </div>
             </section>
@@ -16325,11 +16253,11 @@ self.onmessage = event => {
             if (!wrapper.isConnected) return;
             wrapper.querySelector('#tm-info-title').textContent = resolved.bookTitle || book.title || 'Untitled';
             const authorEl = wrapper.querySelector('#tm-info-author');
-            authorEl.textContent = authorTranslated ? `Tác giả: ${authorTranslated}` : 'Chưa có tác giả';
+            authorEl.textContent = authorTranslated ? tmText('Tác giả: {0}', authorTranslated) : tmText('Chưa có tác giả');
             if (book.author && authorTranslated !== book.author) authorEl.title = `Raw: ${book.author}`;
-            wrapper.querySelector('#tm-info-description').textContent = description || 'Chưa có mô tả.';
+            wrapper.querySelector('#tm-info-description').textContent = description || tmText('Chưa có mô tả.');
             wrapper.querySelectorAll('.tm-book-info-chapter').forEach((button, idx) => {
-                button.textContent = resolved.chapterTitles[idx] || chapters[idx]?.title || `Chương ${idx + 1}`;
+                button.textContent = resolved.chapterTitles[idx] || chapters[idx]?.title || tmText('Chương {0}', idx + 1);
             });
         } catch (err) {
             console.error('[tm-translate] Không dịch được metadata trang thông tin:', err);
@@ -16352,18 +16280,18 @@ self.onmessage = event => {
             langSource: importDraft.langSource === 'vi' ? 'vi' : 'zh',
             storageBackend: libNormalizeStorageBackend(importDraft.storageBackend)
         } : libFindBookInIndex(bookId);
-        if (!book) return showNotification('Không tìm thấy truyện.');
+        if (!book) return showNotification(tmText('Không tìm thấy truyện.'));
         if (!isImportDraft) await libEnsureBookCover(book);
 
         const readerWasOpen = !isImportDraft && !!document.getElementById('tm-reader-overlay');
         let editableChapters = [];
         if (isImportDraft) {
             editableChapters = (importDraft.chapters || []).map((chapter, idx) => ({
-                title: String(chapter?.title || `Chương ${idx + 1}`),
+                title: String(chapter?.title || tmText('Chương {0}', idx + 1)),
                 text: String(chapter?.text || '')
             }));
         } else {
-            showLoading('Đang chuẩn bị raw các chương để chỉnh sửa...');
+            showLoading(tmText('Đang chuẩn bị raw các chương để chỉnh sửa...'));
             try {
                 editableChapters = await libLoadEditableBookChapters(bookId);
             } finally {
@@ -16371,7 +16299,7 @@ self.onmessage = event => {
             }
         }
         if (!editableChapters.length) {
-            editableChapters = [{ title: 'Chương 1', text: '' }];
+            editableChapters = [{ title: tmText('Chương 1'), text: '' }];
         }
         const originalChaptersHash = libEditableChaptersHash(editableChapters);
 
@@ -16379,15 +16307,15 @@ self.onmessage = event => {
         wrapper.id = 'tm-lib-edit-modal';
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483673';
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
             <div class="tm-modal-backdrop"></div>
             <div class="tm-modal-box" style="width:1040px;">
                 <div class="tm-modal-header">
-                    <h3>${isImportDraft ? 'Tùy chỉnh trước khi Import' : 'Chỉnh sửa truyện'}</h3>
-                    <button id="tm-lib-edit-close" class="tm-btn">×</button>
+                    <h3>${isImportDraft ? tmText('Tùy chỉnh trước khi Import') : tmText('Chỉnh sửa truyện')}</h3>
+                    <button id="tm-lib-edit-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                 </div>
                 <div class="tm-modal-content">
-                    ${isImportDraft ? `<p style="margin:0 0 12px;color:#475569;font-size:13px;">File <strong>${escapeHtml(importDraft.sourceName || '')}</strong> chưa được ghi vào Thư viện. Nơi lưu: <strong>${libIsLocalBook(book) ? `Thiết bị này (${escapeHtml(libCurrentStorageOrigin())})` : 'Tampermonkey (mọi domain)'}</strong>. Hãy duyệt lại rồi bấm “Nhập vào thư viện”.</p>` : ''}
+                    ${isImportDraft ? tmHtml`<p class="tm-hint is-small">File <strong>${escapeHtml(importDraft.sourceName || '')}</strong> chưa được ghi vào Thư viện. Nơi lưu: <strong>${libIsLocalBook(book) ? tmText('Thiết bị này ({0})', escapeHtml(libCurrentStorageOrigin())) : tmText('Tampermonkey (mọi domain)')}</strong>. Hãy duyệt lại rồi bấm “Nhập vào thư viện”.</p>` : ''}
                     <div class="tm-row">
                         <div class="tm-col">
                             <label class="tm-label">Tên truyện (text gốc)</label>
@@ -16413,17 +16341,17 @@ self.onmessage = event => {
                         <div class="tm-col">
                             <label class="tm-label">Bìa truyện</label>
                             <div style="display:grid;grid-template-columns:68px minmax(0,1fr);gap:10px;align-items:center;">
-                                <img id="tm-lib-edit-cover-preview" src="${escapeHtml(libGetBookCoverSrc(book))}" alt="Xem trước bìa" style="width:68px;height:96px;object-fit:cover;border-radius:7px;border:1px solid #d8dde6;background:#f8fafc;">
+                                <img id="tm-lib-edit-cover-preview" src="${escapeHtml(libGetBookCoverSrc(book))}" alt="Xem trước bìa" style="width:68px;height:96px;object-fit:cover;border-radius:7px;border:1px solid var(--nd-ui-line);background:var(--nd-ui-bg-soft);">
                                 <div style="min-width:0;">
                                     <input id="tm-lib-edit-cover" class="tm-input" style="margin:0 0 5px;" type="file" accept="image/*">
-                                    <small id="tm-lib-edit-cover-status" style="display:block;color:#64748b;">${book.coverDataUrl ? (isImportDraft ? 'Đã nhận bìa có sẵn trong EPUB.' : 'Đang dùng bìa hiện tại.') : 'Đang dùng bìa mặc định. Chọn ảnh nếu muốn thay.'}</small>
+                                    <small id="tm-lib-edit-cover-status" style="display:block;color:var(--nd-ui-muted);">${book.coverDataUrl ? (isImportDraft ? tmText('Đã nhận bìa có sẵn trong EPUB.') : tmText('Đang dùng bìa hiện tại.')) : tmText('Đang dùng bìa mặc định. Chọn ảnh nếu muốn thay.')}</small>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <details open style="margin-top:8px;border:1px solid #d8dde6;border-radius:10px;padding:10px;">
-                        <summary style="cursor:pointer;font-weight:700">Nội dung RAW & danh sách chương <span id="tm-lib-chapter-count"></span></summary>
-                        <p style="font-size:12px;color:#64748b">Chọn chương để sửa tên/raw. Có thể chèn, di chuyển hoặc xóa. Mọi thay đổi chỉ được ghi khi bấm nút lưu ở cuối modal.</p>
+                    <details open style="margin-top:8px;border:1px solid var(--nd-ui-line);border-radius:10px;padding:10px;">
+                        <summary>Nội dung RAW & danh sách chương <span id="tm-lib-chapter-count"></span></summary>
+                        <p class="tm-hint is-small">Chọn chương để sửa tên/raw. Có thể chèn, di chuyển hoặc xóa. Mọi thay đổi chỉ được ghi khi bấm nút lưu ở cuối modal.</p>
                         <div class="tm-chapter-editor">
                             <div id="tm-lib-chapter-list" class="tm-chapter-editor-list"></div>
                             <div class="tm-chapter-editor-main">
@@ -16432,9 +16360,9 @@ self.onmessage = event => {
                                 <div class="tm-chapter-editor-actions">
                                     <button id="tm-lib-chapter-before" class="tm-btn" type="button">＋ Chèn trước</button>
                                     <button id="tm-lib-chapter-after" class="tm-btn" type="button">＋ Chèn sau</button>
-                                    <button id="tm-lib-chapter-up" class="tm-btn" type="button">↑ Lên</button>
-                                    <button id="tm-lib-chapter-down" class="tm-btn" type="button">↓ Xuống</button>
-                                    <button id="tm-lib-chapter-delete" class="tm-btn" type="button" style="color:#dc3545">Xóa chương</button>
+                                    <button id="tm-lib-chapter-up" class="tm-btn" type="button">${tmIcon('arrowUp')}Lên</button>
+                                    <button id="tm-lib-chapter-down" class="tm-btn" type="button">${tmIcon('arrowDown')}Xuống</button>
+                                    <button id="tm-lib-chapter-delete" class="tm-btn danger" type="button">${tmIcon('trash')}Xóa chương</button>
                                 </div>
                                 <label class="tm-label">Nội dung RAW của chương</label>
                                 <textarea id="tm-lib-chapter-content" class="tm-textarea" spellcheck="false"></textarea>
@@ -16442,9 +16370,9 @@ self.onmessage = event => {
                             </div>
                         </div>
                     </details>
-                    <details style="margin-top:8px;border:1px solid #d8dde6;border-radius:10px;padding:10px;">
-                        <summary style="cursor:pointer;font-weight:700">Chia lại danh sách chương bằng regex</summary>
-                        <p style="font-size:12px;color:#64748b">Regex mỗi dòng, có thể dùng dạng <code>/^第\\s*\\d+\\s*章.*$/gmi</code>. Preview lấy từ bản raw đang chỉnh; “Dùng preview này” sẽ thay danh sách nháp, chưa ghi storage cho đến khi Lưu.</p>
+                    <details style="margin-top:8px;border:1px solid var(--nd-ui-line);border-radius:10px;padding:10px;">
+                        <summary>Chia lại danh sách chương bằng regex</summary>
+                        <p class="tm-hint is-small">Regex mỗi dòng, có thể dùng dạng <code>/^第\\s*\\d+\\s*章.*$/gmi</code>. Preview lấy từ bản raw đang chỉnh; “Dùng preview này” sẽ thay danh sách nháp, chưa ghi storage cho đến khi Lưu.</p>
                         <label class="tm-label">Regex tiêu đề chương</label>
                         <textarea id="tm-lib-edit-regex" class="tm-textarea" style="height:90px;font-family:monospace" placeholder="/^第\\s*[\\d一二三四五六七八九十百千万零〇两]+\\s*章[^\\n]*$/gmi"></textarea>
                         <label class="tm-label">Số ký tự tối đa mỗi chương</label>
@@ -16457,8 +16385,8 @@ self.onmessage = event => {
                     </details>
                 </div>
                 <div class="tm-modal-footer">
-                    <button id="tm-lib-edit-save" class="tm-btn tm-btn-primary">${isImportDraft ? 'Nhập vào thư viện' : 'Lưu thay đổi'}</button>
-                    <button id="tm-lib-edit-cancel" class="tm-btn">${isImportDraft ? 'Bỏ import' : 'Hủy'}</button>
+                    <button id="tm-lib-edit-save" class="tm-btn tm-btn-primary">${isImportDraft ? tmText('Nhập vào thư viện') : tmText('Lưu thay đổi')}</button>
+                    <button id="tm-lib-edit-cancel" class="tm-btn">${isImportDraft ? tmText('Bỏ import') : tmText('Hủy')}</button>
                 </div>
             </div>
         `;
@@ -16488,13 +16416,13 @@ self.onmessage = event => {
         };
         const close = (force = false) => {
             const changed = !!originalDraftSignature && buildDraftSignature() !== originalDraftSignature;
-            if (!force && changed && !confirm('Bạn có thay đổi chưa lưu. Bỏ thay đổi và thoát khỏi màn hình chỉnh sửa?')) {
+            if (!force && changed && !confirm(tmText('Bạn có thay đổi chưa lưu. Bỏ thay đổi và thoát khỏi màn hình chỉnh sửa?'))) {
                 return false;
             }
             libCriticalTaskMessage = '';
             wrapper.remove();
             if (isImportDraft) {
-                showNotification('Đã bỏ bản import tùy chỉnh.');
+                showNotification(tmText('Đã bỏ bản import tùy chỉnh.'));
                 openLibraryListModal();
             } else if (readerWasOpen) {
                 openLibraryBookInfo(bookId, { returnToLibrary: false });
@@ -16517,33 +16445,33 @@ self.onmessage = event => {
             }
             const text = String(item.text || '');
             const lines = text ? text.split(/\n/).length : 0;
-            chapterStats.textContent = `Chương ${state.selectedIndex + 1}/${state.chapters.length} · ${text.length} ký tự · ${lines} dòng`;
+            chapterStats.textContent = tmText('Chương {0}/{1} · {2} ký tự · {3} dòng', state.selectedIndex + 1, state.chapters.length, text.length, lines);
         };
         const updateSelectedChapterRow = () => {
             const row = chapterList.querySelector(`[data-chapter-index="${state.selectedIndex}"]`);
             const item = state.chapters[state.selectedIndex];
             if (!row || !item) return;
-            row.querySelector('.tm-chapter-editor-row-title').textContent = item.title || `Chương ${state.selectedIndex + 1}`;
-            row.querySelector('.tm-chapter-editor-row-meta').textContent = `${String(item.text || '').length} ký tự`;
+            row.querySelector('.tm-chapter-editor-row-title').textContent = item.title || tmText('Chương {0}', state.selectedIndex + 1);
+            row.querySelector('.tm-chapter-editor-row-meta').textContent = tmText('{0} ký tự', String(item.text || '').length);
         };
         const syncSelectedChapter = () => {
             const item = state.chapters[state.selectedIndex];
             if (!item) return;
-            item.title = chapterTitleInput.value.trim() || `Chương ${state.selectedIndex + 1}`;
+            item.title = chapterTitleInput.value.trim() || tmText('Chương {0}', state.selectedIndex + 1);
             item.text = chapterContentInput.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
             updateSelectedChapterRow();
             updateChapterStats();
         };
         const renderChapterList = () => {
             chapterCount.textContent = `(${state.chapters.length})`;
-            chapterList.innerHTML = state.chapters.map((chapter, idx) => `
+            chapterList.innerHTML = state.chapters.map((chapter, idx) => tmHtml`
                 <div class="tm-chapter-editor-row ${idx === state.selectedIndex ? 'active' : ''}" data-chapter-index="${idx}">
                     <span class="tm-chapter-editor-row-index">${String(idx + 1).padStart(3, '0')}</span>
                     <span class="tm-chapter-editor-row-main">
-                        <span class="tm-chapter-editor-row-title">${escapeHtml(chapter.title || `Chương ${idx + 1}`)}</span>
+                        <span class="tm-chapter-editor-row-title">${escapeHtml(chapter.title || tmText('Chương {0}', idx + 1))}</span>
                         <span class="tm-chapter-editor-row-meta">${String(chapter.text || '').length} ký tự</span>
                     </span>
-                    <button class="tm-btn tm-chapter-editor-row-delete" data-delete-chapter="${idx}" type="button" title="Xóa chương">×</button>
+                    <button class="tm-btn tm-chapter-editor-row-delete" data-delete-chapter="${idx}" type="button" title="Xóa chương">${tmIcon('x')}</button>
                 </div>
             `).join('');
         };
@@ -16552,7 +16480,7 @@ self.onmessage = event => {
             const safeIndex = Math.max(0, Math.min(state.chapters.length - 1, Number(index) || 0));
             state.selectedIndex = safeIndex;
             const item = state.chapters[safeIndex];
-            chapterTitleInput.value = item?.title || `Chương ${safeIndex + 1}`;
+            chapterTitleInput.value = item?.title || tmText('Chương {0}', safeIndex + 1);
             chapterContentInput.value = item?.text || '';
             renderChapterList();
             updateChapterStats();
@@ -16561,22 +16489,22 @@ self.onmessage = event => {
         const insertChapter = (offset) => {
             syncSelectedChapter();
             const insertAt = Math.max(0, Math.min(state.chapters.length, state.selectedIndex + offset));
-            state.chapters.splice(insertAt, 0, { title: `Chương ${insertAt + 1}`, text: '' });
+            state.chapters.splice(insertAt, 0, { title: tmText('Chương {0}', insertAt + 1), text: '' });
             state.selectedIndex = insertAt;
-            invalidateSplitPreview('Danh sách chương đã thay đổi.');
+            invalidateSplitPreview(tmText('Danh sách chương đã thay đổi.'));
             selectChapter(insertAt, false);
             chapterTitleInput.select();
         };
         const deleteChapter = (index = state.selectedIndex) => {
             syncSelectedChapter();
             if (state.chapters.length <= 1) {
-                showNotification('Danh sách phải còn ít nhất 1 chương.');
+                showNotification(tmText('Danh sách phải còn ít nhất 1 chương.'));
                 return;
             }
             const deleteAt = Math.max(0, Math.min(state.chapters.length - 1, Number(index) || 0));
             state.chapters.splice(deleteAt, 1);
             state.selectedIndex = Math.min(deleteAt, state.chapters.length - 1);
-            invalidateSplitPreview('Danh sách chương đã thay đổi.');
+            invalidateSplitPreview(tmText('Danh sách chương đã thay đổi.'));
             selectChapter(state.selectedIndex, false);
         };
         const moveChapter = (offset) => {
@@ -16585,7 +16513,7 @@ self.onmessage = event => {
             if (next < 0 || next >= state.chapters.length) return;
             [state.chapters[state.selectedIndex], state.chapters[next]] = [state.chapters[next], state.chapters[state.selectedIndex]];
             state.selectedIndex = next;
-            invalidateSplitPreview('Thứ tự chương đã thay đổi.');
+            invalidateSplitPreview(tmText('Thứ tự chương đã thay đổi.'));
             selectChapter(next, false);
         };
         chapterList.addEventListener('click', event => {
@@ -16599,11 +16527,11 @@ self.onmessage = event => {
         });
         chapterTitleInput.addEventListener('input', () => {
             syncSelectedChapter();
-            invalidateSplitPreview('Raw hoặc tên chương đã thay đổi.');
+            invalidateSplitPreview(tmText('Raw hoặc tên chương đã thay đổi.'));
         });
         chapterContentInput.addEventListener('input', () => {
             syncSelectedChapter();
-            invalidateSplitPreview('Raw hoặc tên chương đã thay đổi.');
+            invalidateSplitPreview(tmText('Raw hoặc tên chương đã thay đổi.'));
         });
         wrapper.querySelector('#tm-lib-chapter-before').onclick = () => insertChapter(0);
         wrapper.querySelector('#tm-lib-chapter-after').onclick = () => insertChapter(1);
@@ -16615,14 +16543,14 @@ self.onmessage = event => {
         const useSplitBtn = wrapper.querySelector('#tm-lib-edit-use-split');
         const regexInput = wrapper.querySelector('#tm-lib-edit-regex');
         const maxCharsInput = wrapper.querySelector('#tm-lib-edit-max');
-        invalidateSplitPreview = (reason = 'Regex hoặc giới hạn đã thay đổi.') => {
-            libCriticalTaskMessage = 'TM Translate đang có bản chỉnh sửa truyện chưa lưu.';
+        invalidateSplitPreview = (reason = tmText('Regex hoặc giới hạn đã thay đổi.')) => {
+            libCriticalTaskMessage = tmText('TM Translate đang có bản chỉnh sửa truyện chưa lưu.');
             if (!state.preview) return;
             state.preview = null;
             useSplitBtn.disabled = true;
-            useSplitBtn.textContent = 'Dùng preview này';
+            useSplitBtn.textContent = tmText('Dùng preview này');
             previewEl.dataset.state = 'warn';
-            previewEl.textContent = `${reason} Hãy tạo preview mới trước khi áp dụng.`;
+            previewEl.textContent = tmText('{0} Hãy tạo preview mới trước khi áp dụng.', reason);
         };
         regexInput.addEventListener('input', () => invalidateSplitPreview());
         maxCharsInput.addEventListener('input', () => invalidateSplitPreview());
@@ -16631,13 +16559,13 @@ self.onmessage = event => {
             if (!file) return;
             if (!/^image\//i.test(file.type || '') || file.size > 3 * 1024 * 1024) {
                 event.target.value = '';
-                return showNotification('Bìa phải là ảnh nhỏ hơn 3 MB.');
+                return showNotification(tmText('Bìa phải là ảnh nhỏ hơn 3 MB.'));
             }
             state.coverDataUrl = await libOptimizeCoverDataUrl(await libReadFileAsDataUrl(file));
             const coverPreview = wrapper.querySelector('#tm-lib-edit-cover-preview');
             const coverStatus = wrapper.querySelector('#tm-lib-edit-cover-status');
             if (coverPreview) coverPreview.src = state.coverDataUrl;
-            if (coverStatus) coverStatus.textContent = `Bìa mới: ${file.name}`;
+            if (coverStatus) coverStatus.textContent = tmText('Bìa mới: {0}', file.name);
         };
         wrapper.querySelector('#tm-lib-edit-preview-btn').onclick = () => {
             syncSelectedChapter();
@@ -16646,7 +16574,7 @@ self.onmessage = event => {
             const sourceText = libBuildEditableChaptersSource(state.chapters);
             const result = libSplitChaptersWithOptions(sourceText, regex, maxChars, {
                 injectedChapterTitles: state.chapters.map((chapter, idx) =>
-                    chapter.title?.trim() || `Chương ${idx + 1}`
+                    chapter.title?.trim() || tmText('Chương {0}', idx + 1)
                 )
             });
             state.preview = result;
@@ -16658,41 +16586,41 @@ self.onmessage = event => {
                     result.errors.length > 0
                 )
             );
-            useSplitBtn.textContent = 'Dùng preview này';
+            useSplitBtn.textContent = tmText('Dùng preview này');
             const lengths = result.chapters.map(chapter => chapter.text.length);
             const avg = lengths.length ? Math.round(lengths.reduce((sum, len) => sum + len, 0) / lengths.length) : 0;
             const rows = result.chapters.slice(0, 60).map((chapter, idx) =>
-                `${String(idx + 1).padStart(3, '0')}. ${chapter.title} — ${chapter.text.length} ký tự`
+                tmText('{0}. {1} — {2} ký tự', String(idx + 1).padStart(3, '0'), chapter.title, chapter.text.length)
             );
             const warnings = [];
-            if (result.errors.length) warnings.push(`Regex lỗi: ${result.errors.join(' | ')}`);
-            if (regex.trim() && !result.matchCount) warnings.push('Regex user không match. Preview đang fallback bằng bộ chia mặc định.');
-            if (result.splitByLimitCount) warnings.push(`Đã tách thêm ${result.splitByLimitCount} phần do vượt giới hạn ${result.maxChars} ký tự.`);
+            if (result.errors.length) warnings.push(tmText('Regex lỗi: {0}', result.errors.join(' | ')));
+            if (regex.trim() && !result.matchCount) warnings.push(tmText('Regex user không match. Preview đang fallback bằng bộ chia mặc định.'));
+            if (result.splitByLimitCount) warnings.push(tmText('Đã tách thêm {0} phần do vượt giới hạn {1} ký tự.', result.splitByLimitCount, result.maxChars));
             const cleanupNote = result.removedInjectedHeadingCount
-                ? `Đã bỏ ${result.removedInjectedHeadingCount} tiêu đề chương cũ được chèn tạm khi ghép RAW.`
+                ? tmText('Đã bỏ {0} tiêu đề chương cũ được chèn tạm khi ghép RAW.', result.removedInjectedHeadingCount)
                 : '';
             previewEl.dataset.state = warnings.length ? 'warn' : '';
             previewEl.textContent = [
-                `Preview: ${result.chapters.length} chương · ${result.usedCustomRegex ? 'regex user' : 'fallback mặc định'} · ${result.matchCount} match`,
-                `Trung bình ${avg} ký tự · giới hạn ${result.maxChars}`,
+                tmText('Preview: {0} chương · {1} · {2} match', result.chapters.length, result.usedCustomRegex ? 'regex user' : tmText('fallback mặc định'), result.matchCount),
+                tmText('Trung bình {0} ký tự · giới hạn {1}', avg, result.maxChars),
                 cleanupNote,
-                warnings.length ? `Lưu ý: ${warnings.join(' ')}` : '',
+                warnings.length ? tmText('Lưu ý: {0}', warnings.join(' ')) : '',
                 '---',
                 ...rows,
-                result.chapters.length > rows.length ? `... còn ${result.chapters.length - rows.length} chương` : ''
+                result.chapters.length > rows.length ? tmText('... còn {0} chương', result.chapters.length - rows.length) : ''
             ].filter(Boolean).join('\n');
         };
         useSplitBtn.onclick = () => {
             if (!state.preview?.chapters?.length || useSplitBtn.disabled) return;
             state.chapters = state.preview.chapters.map(chapter => ({ title: chapter.title, text: chapter.text }));
-            libCriticalTaskMessage = 'TM Translate đang có bản chỉnh sửa truyện chưa lưu.';
+            libCriticalTaskMessage = tmText('TM Translate đang có bản chỉnh sửa truyện chưa lưu.');
             state.selectedIndex = 0;
             state.preview = null;
             selectChapter(0, false);
             useSplitBtn.disabled = true;
-            useSplitBtn.textContent = '✓ Đã dùng preview';
+            useSplitBtn.textContent = tmText('Đã dùng preview');
             previewEl.dataset.state = '';
-            previewEl.textContent = `Đã thay danh sách nháp bằng ${state.chapters.length} chương. Bạn vẫn có thể sửa raw/thêm/xóa trước khi lưu.`;
+            previewEl.textContent = tmText('Đã thay danh sách nháp bằng {0} chương. Bạn vẫn có thể sửa raw/thêm/xóa trước khi lưu.', state.chapters.length);
         };
 
         wrapper.querySelector('#tm-lib-edit-save').onclick = async () => {
@@ -16703,17 +16631,17 @@ self.onmessage = event => {
             const supplementalLinks = libNormalizeSupplementalLinks(wrapper.querySelector('#tm-lib-edit-links').value);
             const langSource = wrapper.querySelector('#tm-lib-edit-lang').value === 'vi' ? 'vi' : 'zh';
             const nextChapters = state.chapters.map((chapter, idx) => ({
-                title: chapter.title.trim() || `Chương ${idx + 1}`,
+                title: chapter.title.trim() || tmText('Chương {0}', idx + 1),
                 text: chapter.text,
                 ...(chapter.ndKey ? { ndKey: chapter.ndKey } : {})
             }));
             if (!nextChapters.length) {
-                showNotification('Danh sách phải còn ít nhất 1 chương.');
+                showNotification(tmText('Danh sách phải còn ít nhất 1 chương.'));
                 return;
             }
             const chaptersChanged = libEditableChaptersHash(nextChapters) !== originalChaptersHash;
             const changedTranslationSource = title !== book.title || author !== book.author || description !== (book.description || '') || langSource !== book.langSource;
-            showLoading(isImportDraft ? 'Đang nhập truyện...' : 'Đang lưu chỉnh sửa...');
+            showLoading(isImportDraft ? tmText('Đang nhập truyện...') : tmText('Đang lưu chỉnh sửa...'));
             try {
                 if (isImportDraft) {
                     const result = await libImportChaptersToLibrary(nextChapters, langSource, title, author, {
@@ -16724,7 +16652,7 @@ self.onmessage = event => {
                     });
                     libCriticalTaskMessage = '';
                     wrapper.remove();
-                    showNotification(`Đã import: ${result.title} (${result.chapterCount} chương)`);
+                    showNotification(tmText('Đã import: {0} ({1} chương)', result.title, result.chapterCount));
                     openLibraryListModal();
                     return;
                 }
@@ -16732,7 +16660,7 @@ self.onmessage = event => {
                 const index = libLoadIndex();
                 index.books = (index.books || []).map(item => item.bookId === bookId ? { ...item } : item);
                 const stored = (index.books || []).find(item => item.bookId === bookId);
-                if (!stored) throw new Error('Không tìm thấy truyện.');
+                if (!stored) throw new Error(tmText('Không tìm thấy truyện.'));
                 Object.assign(stored, {
                     title,
                     author,
@@ -16757,10 +16685,10 @@ self.onmessage = event => {
                 }
                 await libSaveIndex(index);
                 if (!chaptersChanged && changedTranslationSource) {
-                    await libInvalidateBookTranslations(bookId, 'Metadata RAW/ngôn ngữ truyện có thay đổi chưa sao lưu.');
+                    await libInvalidateBookTranslations(bookId, tmText('Metadata RAW/ngôn ngữ truyện có thay đổi chưa sao lưu.'));
                 }
                 libTitleCache.clear();
-                libSetBackupStatus({ state: 'dirty', message: 'Thông tin/raw truyện có thay đổi chưa sao lưu.' });
+                libSetBackupStatus({ state: 'dirty', message: tmText('Thông tin/raw truyện có thay đổi chưa sao lưu.') });
                 if (libReaderState?.book?.bookId === bookId) {
                     libReaderState.book = libFindBookInIndex(bookId);
                     libReaderState.chapters = await libGetChaptersByBook(bookId);
@@ -16771,12 +16699,12 @@ self.onmessage = event => {
                 }
                 libCriticalTaskMessage = '';
                 wrapper.remove();
-                showNotification('Đã lưu chỉnh sửa truyện.');
+                showNotification(tmText('Đã lưu chỉnh sửa truyện.'));
                 if (readerWasOpen) openLibraryBookInfo(bookId, { returnToLibrary: false });
                 else openLibraryListModal();
             } catch (err) {
                 console.error(err);
-                showNotification(`${isImportDraft ? 'Không import được' : 'Không lưu được'}: ${err.message}`);
+                showNotification(`${isImportDraft ? tmText('Không import được') : tmText('Không lưu được')}: ${err.message}`);
             } finally {
                 removeLoading();
             }
@@ -16786,10 +16714,10 @@ self.onmessage = event => {
         selectChapter(0, false);
         originalDraftSignature = buildDraftSignature();
         if (isImportDraft) {
-            libCriticalTaskMessage = 'TM Translate đang giữ bản import chưa lưu. Rời trang sẽ làm mất bản nháp.';
+            libCriticalTaskMessage = tmText('TM Translate đang giữ bản import chưa lưu. Rời trang sẽ làm mất bản nháp.');
         }
         const markEditorDirty = () => {
-            libCriticalTaskMessage = 'TM Translate đang có bản chỉnh sửa truyện chưa lưu.';
+            libCriticalTaskMessage = tmText('TM Translate đang có bản chỉnh sửa truyện chưa lưu.');
         };
         wrapper.addEventListener('input', markEditorDirty);
         wrapper.addEventListener('change', markEditorDirty);
@@ -16801,9 +16729,9 @@ self.onmessage = event => {
         removeElementById('tm-lib-export-modal');
         if (!await libEnsureBookActionOnCurrentOrigin(bookId, 'export')) return;
         const book = libFindBookInIndex(bookId);
-        if (!book) return showNotification('Không tìm thấy truyện.');
+        if (!book) return showNotification(tmText('Không tìm thấy truyện.'));
         const chapters = await libGetChaptersByBook(bookId);
-        if (!chapters.length) return showNotification('Truyện chưa có chương.');
+        if (!chapters.length) return showNotification(tmText('Truyện chưa có chương.'));
 
         const lastReadIndex = Math.max(0, chapters.findIndex(chapter => chapter.chapterId === book.lastReadChapterId));
         const recommendation = libGetExportRecommendation({ ...book, chapterCount: chapters.length });
@@ -16811,12 +16739,12 @@ self.onmessage = event => {
         wrapper.id = 'tm-lib-export-modal';
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483677';
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
             <div class="tm-modal-backdrop"></div>
             <div class="tm-modal-box" style="width:560px;">
                 <div class="tm-modal-header">
                     <h3>Xuất file — ${escapeHtml(book.title || 'Untitled')}</h3>
-                    <button id="tm-lib-export-close" class="tm-btn" type="button">×</button>
+                    <button id="tm-lib-export-close" type="button" class="tm-btn nd-close" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                 </div>
                 <div class="tm-modal-content">
                     <label class="tm-label">Loại file</label>
@@ -16825,7 +16753,7 @@ self.onmessage = event => {
                         <option value="epub" ${recommendation.recommended === 'epub' ? 'selected' : ''}>EPUB</option>
                         <option value="html" ${recommendation.recommended === 'html' ? 'selected' : ''}>HTML</option>
                     </select>
-                    <div id="tm-lib-export-hint" style="margin:-5px 0 12px;color:#64748b;font-size:12px;"></div>
+                    <div id="tm-lib-export-hint" style="margin:-5px 0 12px;color:var(--nd-ui-muted);font-size:12px;"></div>
                     <label class="tm-label">Phạm vi xuất</label>
                     <select id="tm-lib-export-scope" class="tm-input">
                         <option value="all">Toàn bộ (${chapters.length} chương)</option>
@@ -16837,7 +16765,7 @@ self.onmessage = event => {
                         <div class="tm-col"><label class="tm-label">Từ chương</label><input id="tm-lib-export-start" class="tm-input" type="number" min="1" max="${chapters.length}" value="1"></div>
                         <div class="tm-col"><label class="tm-label">Đến chương</label><input id="tm-lib-export-end" class="tm-input" type="number" min="1" max="${chapters.length}" value="${chapters.length}"></div>
                     </div>
-                    ${book.langSource === 'zh' ? `
+                    ${book.langSource === 'zh' ? tmHtml`
                         <label class="tm-import-customize" style="margin-bottom:12px;">
                             <input id="tm-lib-export-translate" type="checkbox" checked>
                             <span><strong>Dịch khi xuất</strong><br><small>Dùng cache hiện có và tự dịch phần còn thiếu bằng Bộ Name của truyện.</small></span>
@@ -16850,10 +16778,10 @@ self.onmessage = event => {
                             <option value="3">EPUB 3 — thiết bị/app mới</option>
                         </select>
                     </div>
-                    <p style="margin:0;color:#64748b;font-size:12px;">Khi cần dịch, delay giữa request tối thiểu là 800 ms. Retry lỗi sẽ tăng dần delay có giới hạn.</p>
+                    <p class="tm-hint is-small">Khi cần dịch, delay giữa request tối thiểu là 800 ms. Retry lỗi sẽ tăng dần delay có giới hạn.</p>
                 </div>
                 <div class="tm-modal-footer">
-                    <button id="tm-lib-export-start-btn" class="tm-btn tm-btn-primary" type="button">Xuất file</button>
+                    <button id="tm-lib-export-start-btn" class="tm-btn tm-btn-primary" type="button">${tmIcon('download')}Xuất file</button>
                     <button id="tm-lib-export-cancel" class="tm-btn" type="button">Bỏ</button>
                 </div>
             </div>
@@ -16875,7 +16803,7 @@ self.onmessage = event => {
             const type = typeInput.value;
             epubRow.hidden = type !== 'epub';
             hint.textContent = type === 'html' ? recommendation.htmlTitle
-                : (type === 'epub' ? recommendation.epubTitle : 'TXT gọn, dễ tìm kiếm và chỉnh sửa văn bản.');
+                : (type === 'epub' ? recommendation.epubTitle : tmText('TXT gọn, dễ tìm kiếm và chỉnh sửa văn bản.'));
         };
         const syncRangeFromScope = () => {
             if (scopeInput.value === 'range') return;
@@ -16947,7 +16875,7 @@ self.onmessage = event => {
         wrapper.id = 'tm-lib-list-modal';
         wrapper.className = 'tm-modal-wrapper';
         wrapper.style.zIndex = '2147483661';
-        wrapper.innerHTML = `
+        wrapper.innerHTML = tmHtml`
         <div class="tm-modal-backdrop"></div>
         <div class="tm-library-shell">
             <section class="tm-library-main">
@@ -16964,7 +16892,7 @@ self.onmessage = event => {
                     <div class="tm-library-searchbox">
                         <div class="tm-library-searchrow">
                             <input id="tm-lib-search" class="tm-input" placeholder="Tìm truyện..." autocomplete="off" />
-                            <button class="tm-btn" id="tm-lib-filter-btn" type="button">Lọc</button>
+                            <button class="tm-btn" id="tm-lib-filter-btn" type="button">${tmIcon('filter')}Lọc</button>
                         </div>
                         <div id="tm-lib-filter-pop" class="tm-library-filter-pop">
                             <label class="tm-library-check"><input type="checkbox" data-scope="title" checked> Tên truyện</label>
@@ -16978,17 +16906,17 @@ self.onmessage = event => {
                         <div id="tm-lib-load-hint" class="tm-library-result-meta tm-library-load-hint" hidden></div>
                         <div id="tm-lib-backup-status" class="tm-library-backup-status" title="Chưa sao lưu">Chưa sao lưu</div>
                         <div class="tm-library-menu-wrap">
-                            <button class="tm-btn tm-library-menu-btn" id="tm-lib-menu-btn" type="button" title="Tùy chọn thư viện">☰</button>
+                            <button id="tm-lib-menu-btn" class="tm-btn nd-icon-btn tm-library-menu-btn" type="button" title="Tùy chọn thư viện" aria-label="Tùy chọn thư viện">${tmIcon('menu')}</button>
                             <div class="tm-library-menu" id="tm-lib-menu">
-                                <button class="tm-btn tm-btn-primary" id="tm-lib-import-open" type="button">Import TXT/EPUB/ZIP/Word</button>
-                                <button class="tm-btn" id="tm-lib-clear-cache" type="button">Xóa cache dịch</button>
+                                <button class="tm-btn tm-btn-primary" id="tm-lib-import-open" type="button">${tmIcon('upload')}Import TXT/EPUB/ZIP/Word</button>
+                                <button class="tm-btn" id="tm-lib-clear-cache" type="button">${tmIcon('trash')}Xóa cache dịch</button>
                                 <div class="tm-library-menu-row">
-                                    <button class="tm-btn" id="tm-lib-backup" type="button">Sao lưu</button>
-                                    <button class="tm-btn" id="tm-lib-restore" type="button">Khôi phục</button>
+                                    <button class="tm-btn" id="tm-lib-backup" type="button">${tmIcon('save')}Sao lưu</button>
+                                    <button class="tm-btn" id="tm-lib-restore" type="button">${tmIcon('history')}Khôi phục</button>
                                 </div>
                             </div>
                         </div>
-                        <button class="tm-btn tm-library-close" id="tm-lib-list-close" title="Đóng">×</button>
+                        <button id="tm-lib-list-close" class="tm-btn nd-close" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
                     </div>
                 </div>
                 <div id="tm-lib-scroll" class="tm-library-scroll">
@@ -17031,29 +16959,29 @@ self.onmessage = event => {
 
         const formatProgressText = (book) => {
             const total = book?.chapterCount || 0;
-            if (!total || !book?.lastReadChapterId) return 'Chưa đọc';
+            if (!total || !book?.lastReadChapterId) return tmText('Chưa đọc');
             const order = book.lastReadOrder;
-            if (!order) return 'Đang đọc...';
+            if (!order) return tmText('Đang đọc...');
             const ratio = typeof book.lastReadScrollRatio === 'number' ? book.lastReadScrollRatio : 0;
             const percent = Math.max(0, Math.min(100, (((order - 1) + ratio) / Math.max(1, total)) * 100));
-            return `Chương ${order}/${total} · ${percent.toFixed(1)}%`;
+            return tmText('Chương {0}/{1} · {2}%', order, total, percent.toFixed(1));
         };
 
-        const renderBookCard = (book) => `
+        const renderBookCard = (book) => tmHtml`
             <div class="tm-library-card tm-card" data-book-id="${escapeHtml(book.bookId)}">
                 <div class="tm-library-cover-wrap">
-                    <img class="tm-library-cover" src="${escapeHtml(libGetBookCoverSrc(book))}" alt="Bìa ${escapeHtml(book.title || 'truyện')}" loading="lazy">
-                    <button class="tm-btn tm-library-cover-btn tm-lib-book-edit" data-book-id="${escapeHtml(book.bookId)}" type="button">Chỉnh sửa</button>
+                    <img class="tm-library-cover" src="${escapeHtml(libGetBookCoverSrc(book))}" alt="Bìa ${escapeHtml(book.title || tmText('truyện'))}" loading="lazy">
+                    <button class="tm-btn tm-library-cover-btn tm-lib-book-edit" data-book-id="${escapeHtml(book.bookId)}" type="button">${tmIcon('edit')}Sửa</button>
                 </div>
                 <div class="tm-library-card-main">
                     <div class="tm-library-title tm-lib-book-title" data-raw-title="${escapeHtml(book.title || 'Untitled')}" title="${escapeHtml(book.title || 'Untitled')}"><span class="tm-library-title-track"><span class="tm-library-title-text">${escapeHtml(book.title || 'Untitled')}</span><span class="tm-library-title-text tm-library-title-copy" aria-hidden="true">${escapeHtml(book.title || 'Untitled')}</span></span></div>
-                    <div class="tm-library-author">${book.author ? `Tác giả: ${escapeHtml(book.author)}` : 'Chưa có tác giả'}</div>
-                    <div class="tm-library-meta">${book.chapterCount || 0} chương · Nguồn: ${(book.langSource || 'zh').toUpperCase()} · Lưu: ${escapeHtml(libBookStorageLabel(book))} · ${libEstimateExportBytes(book).bytes ? libFormatBytes(libEstimateExportBytes(book).bytes) : 'chưa rõ dung lượng'}</div>
+                    <div class="tm-library-author">${book.author ? tmText('Tác giả: {0}', escapeHtml(book.author)) : tmText('Chưa có tác giả')}</div>
+                    <div class="tm-library-meta">${book.chapterCount || 0} chương · Nguồn: ${(book.langSource || 'zh').toUpperCase()} · Lưu: ${escapeHtml(libBookStorageLabel(book))} · ${libEstimateExportBytes(book).bytes ? libFormatBytes(libEstimateExportBytes(book).bytes) : tmText('chưa rõ dung lượng')}</div>
                     <div id="tm-lib-progress-${escapeHtml(book.bookId)}" class="tm-library-progress">Tiến độ: ${formatProgressText(book)}</div>
                     <div class="tm-library-card-actions">
-                        <button class="tm-btn tm-btn-primary tm-lib-open" data-book-id="${escapeHtml(book.bookId)}">${libCanAccessBookStorage(book) ? 'Mở' : 'Mở đúng domain'}</button>
-                        <button class="tm-btn tm-lib-export" data-book-id="${escapeHtml(book.bookId)}">Xuất file...</button>
-                        <button class="tm-btn tm-lib-delete" data-book-id="${escapeHtml(book.bookId)}" style="border-color:#dc3545;color:#dc3545;">Xóa</button>
+                        <button class="tm-btn tm-btn-primary tm-lib-open" data-book-id="${escapeHtml(book.bookId)}">${tmIcon('book')}${libCanAccessBookStorage(book) ? tmText('Đọc') : tmText('Mở đúng domain')}</button>
+                        <button class="tm-btn nd-icon-btn tm-lib-export" data-book-id="${escapeHtml(book.bookId)}" type="button" title="Xuất file" aria-label="Xuất file">${tmIcon('download')}</button>
+                        <button class="tm-btn danger nd-icon-btn tm-lib-delete" data-book-id="${escapeHtml(book.bookId)}" type="button" title="Xóa" aria-label="Xóa">${tmIcon('trash')}</button>
                     </div>
                 </div>
             </div>
@@ -17101,27 +17029,27 @@ self.onmessage = event => {
             const remainingCount = Math.max(0, state.filteredBooks.length - shownCount);
             const hasMore = remainingCount > 0;
             const storageBytes = tmGetStorageUsageBytes();
-            const storageText = storageBytes === null ? 'đang đo kho nén...'
-                : `kho nén ~${libFormatBytes(storageBytes)}/${libFormatBytes(TM_STORAGE_HARD_BYTES)}`;
+            const storageText = storageBytes === null ? tmText('đang đo kho nén...')
+                : tmText('kho nén ~{0}/{1}', libFormatBytes(storageBytes), libFormatBytes(TM_STORAGE_HARD_BYTES));
             const hasLocalHere = state.allBooks.some(book => libIsLocalBook(book) && libCanAccessBookStorage(book));
             const originText = hasLocalHere && state.originStorage?.quota
                 ? ` · quota domain ~${libFormatBytes(state.originStorage.usage)}/${libFormatBytes(state.originStorage.quota)}`
                 : '';
             const metaText = state.filteredBooks.length === state.allBooks.length
-                ? `Hiển thị ${shownCount}/${state.filteredBooks.length} truyện`
-                : `Tìm thấy ${state.filteredBooks.length}/${state.allBooks.length} truyện · đang hiển thị ${shownCount}`;
-            totalEl.textContent = `${metaText} · Tổng ${state.allBooks.length} truyện · TM ${storageText}${originText}`;
-            totalEl.style.color = storageBytes !== null && storageBytes >= TM_STORAGE_WARN_BYTES ? '#dc2626' : '';
+                ? tmText('Hiển thị {0}/{1} truyện', shownCount, state.filteredBooks.length)
+                : tmText('Tìm thấy {0}/{1} truyện · đang hiển thị {2}', state.filteredBooks.length, state.allBooks.length, shownCount);
+            totalEl.textContent = tmText('{0} · Tổng {1} truyện · TM {2}{3}', metaText, state.allBooks.length, storageText, originText);
+            totalEl.style.color = storageBytes !== null && storageBytes >= TM_STORAGE_WARN_BYTES ? 'var(--nd-ui-danger)' : '';
             totalEl.title = storageBytes !== null && storageBytes >= TM_STORAGE_WARN_BYTES
-                ? 'Kho đang gần ngưỡng an toàn. TM Translate sẽ tự dọn cache dịch trước khi ghi thêm.'
-                : 'Dung lượng GM storage sau nén. Giới hạn 50 MB là vùng an toàn trước mốc 64 MiB của Tampermonkey.';
+                ? tmText('Kho đang gần ngưỡng an toàn. TM Translate sẽ tự dọn cache dịch trước khi ghi thêm.')
+                : tmText('Dung lượng GM storage sau nén. Giới hạn 50 MB là vùng an toàn trước mốc 64 MiB của Tampermonkey.');
             grid.innerHTML = books.length
                 ? books.map(renderBookCard).join('')
-                : '<div class="tm-library-empty">Không có truyện phù hợp.</div>';
+                : tmHtml`<div class="tm-library-empty">Không có truyện phù hợp.</div>`;
             loadMoreBtn.hidden = !hasMore;
             if (loadHintEl) {
                 loadHintEl.hidden = !hasMore;
-                loadHintEl.textContent = hasMore ? `Còn ${remainingCount} truyện, cuộn xuống hoặc bấm Tải thêm` : '';
+                loadHintEl.textContent = hasMore ? tmText('Còn {0} truyện, cuộn xuống hoặc bấm Tải thêm', remainingCount) : '';
             }
             bindCardActions();
             libSetupLibraryStatusMarquee(wrapper);
@@ -17139,7 +17067,7 @@ self.onmessage = event => {
             const scopes = getScopes();
             if (resetOffset) state.visibleCount = LIB_LIST_PAGE_SIZE;
             if (query) {
-                totalEl.textContent = 'Đang tìm...';
+                totalEl.textContent = tmText('Đang tìm...');
                 libSetupLibraryStatusMarquee(wrapper);
             }
             const matched = [];
@@ -17200,7 +17128,7 @@ self.onmessage = event => {
             } catch (err) {
                 if (err?.name !== 'AbortError') {
                     console.error(err);
-                    showNotification('Sao lưu thất bại.');
+                    showNotification(tmText('Sao lưu thất bại.'));
                 }
             }
         });
@@ -17213,13 +17141,13 @@ self.onmessage = event => {
             } catch (err) {
                 if (err?.name !== 'AbortError') {
                     console.error(err);
-                    showNotification('Khôi phục thất bại.');
+                    showNotification(tmText('Khôi phục thất bại.'));
                 }
             }
         });
         wrapper.querySelector('#tm-lib-clear-cache').addEventListener('click', async () => {
             closeMenu();
-            showLoading('Đang tính dung lượng cache...');
+            showLoading(tmText('Đang tính dung lượng cache...'));
             let sizeText = '0 B';
             try {
                 const bytes = await libGetTranslatedCacheSizeBytes();
@@ -17229,16 +17157,16 @@ self.onmessage = event => {
             } finally {
                 removeLoading();
             }
-            if (!confirm(`Xóa toàn bộ cache dịch? (Dung lượng: ${sizeText})`)) return;
-            showLoading('Đang xóa cache...');
+            if (!confirm(tmText('Xóa toàn bộ cache dịch? (Dung lượng: {0})', sizeText))) return;
+            showLoading(tmText('Đang xóa cache...'));
             try {
                 await libClearTranslatedContent();
                 state.allBooks = libSortBooksForLibrary((libLoadIndex().books || []));
                 await applyFilter(false);
-                showNotification('Đã xóa cache dịch.');
+                showNotification(tmText('Đã xóa cache dịch.'));
             } catch (err) {
                 console.error(err);
-                showNotification('Xóa cache thất bại.');
+                showNotification(tmText('Xóa cache thất bại.'));
             } finally {
                 removeLoading();
             }
@@ -17248,8 +17176,8 @@ self.onmessage = event => {
             if (!hasLegacy) return;
             const slot = wrapper.querySelector('#tm-lib-migration-slot');
             if (!slot) return;
-            slot.innerHTML = `
-                <div style="padding:10px;margin-bottom:12px;background:#fff3cd;border:1px solid #ffc107;border-radius:8px;font-size:13px;color:#664d03;">
+            slot.innerHTML = tmHtml`
+                <div style="padding:10px;margin-bottom:12px;background:var(--nd-ui-warn-soft);border:1px solid var(--nd-ui-warn);border-radius:8px;font-size:13px;color:var(--nd-ui-warn);">
                     <div style="margin-bottom:8px;"><b>Phát hiện dữ liệu cũ</b> ở domain này. Chuyển sang lưu trữ toàn cục để đọc ở mọi domain.</div>
                     <button class="tm-btn tm-btn-primary" id="tm-lib-migrate-btn">Chuyển đổi</button>
                 </div>
@@ -17257,17 +17185,17 @@ self.onmessage = event => {
             slot.querySelector('#tm-lib-migrate-btn').addEventListener('click', async () => {
                 const btn = slot.querySelector('#tm-lib-migrate-btn');
                 btn.disabled = true;
-                btn.textContent = 'Đang chuyển đổi...';
+                btn.textContent = tmText('Đang chuyển đổi...');
                 try {
                     const result = await libMigrateLegacyData();
-                    slot.textContent = `Chuyển đổi thành công: ${result.chapters} chương, ${result.content} nội dung.`;
+                    slot.textContent = tmText('Chuyển đổi thành công: {0} chương, {1} nội dung.', result.chapters, result.content);
                     state.allBooks = libSortBooksForLibrary((libLoadIndex().books || []));
                     await applyFilter(true);
                 } catch (err) {
                     console.error(err);
                     btn.disabled = false;
-                    btn.textContent = 'Thử lại';
-                    showNotification('Chuyển đổi thất bại.');
+                    btn.textContent = tmText('Thử lại');
+                    showNotification(tmText('Chuyển đổi thất bại.'));
                 }
             });
         }).catch(() => { });
@@ -17343,7 +17271,7 @@ self.onmessage = event => {
             console.error('[tm-translate] Không lưu được tiến độ đọc:', err);
         });
         if (libGetBackupStatus().state !== 'dirty') {
-            libSetBackupStatus({ state: 'dirty', message: 'Tiến độ đọc có thay đổi chưa sao lưu.' });
+            libSetBackupStatus({ state: 'dirty', message: tmText('Tiến độ đọc có thay đổi chưa sao lưu.') });
         }
     }
 
@@ -17355,22 +17283,22 @@ self.onmessage = event => {
         const root = document.createElement('div');
         root.id = 'tm-reader-overlay';
         root.className = 'tm-reader-overlay';
-        root.innerHTML = `
+        root.innerHTML = tmHtml`
             <div class="tm-reader-header">
                 <div class="tm-reader-title">
                     <div id="tm-reader-book-title" class="tm-reader-book"></div>
                     <div id="tm-reader-chapter-sub" class="tm-reader-chapter"></div>
                 </div>
                 <div class="tm-reader-actions">
-                    <button id="tm-reader-info-btn" class="tm-btn">Thông tin</button>
-                    <button id="tm-reader-toc-btn" class="tm-btn">Mục lục</button>
-                    <button id="tm-reader-bn-btn" class="tm-btn">BN</button>
+                    <button id="tm-reader-info-btn" class="tm-btn">${tmIcon('info')}Thông tin</button>
+                    <button id="tm-reader-toc-btn" class="tm-btn">${tmIcon('list')}Mục lục</button>
+                    <button id="tm-reader-bn-btn" class="tm-btn">${tmIcon('user')}BN</button>
                     <button id="tm-reader-raw-btn" class="tm-btn">RAW</button>
                     <button id="tm-reader-trans-btn" class="tm-btn">DỊCH</button>
-                    <button id="tm-reader-settings" class="tm-btn">Cài đặt</button>
-                    <button id="tm-reader-tts-settings" class="tm-btn">TTS</button>
-                    <button id="tm-reader-fullscreen" class="tm-btn">Fullscreen</button>
-                    <button id="tm-reader-close" class="tm-btn tm-reader-close-btn">Thoát</button>
+                    <button id="tm-reader-settings" class="tm-btn">${tmIcon('sliders')}Cài đặt</button>
+                    <button id="tm-reader-tts-settings" class="tm-btn">${tmIcon('voice')}TTS</button>
+                    <button id="tm-reader-fullscreen" class="tm-btn">${tmIcon('expand')}Toàn màn hình</button>
+                    <button id="tm-reader-close" class="tm-btn tm-reader-close-btn">${tmIcon('x')}Thoát</button>
                 </div>
             </div>
             <div class="tm-reader-body">
@@ -17391,15 +17319,15 @@ self.onmessage = event => {
                 </div>
             </div>
             <div class="tm-reader-footer">
-                <button id="tm-reader-prev" class="tm-btn">← Chương trước</button>
+                <button id="tm-reader-prev" class="tm-btn">${tmIcon('prev')}Chương trước</button>
                 <div id="tm-reader-progress" class="tm-reader-progress"></div>
-                <button id="tm-reader-next" class="tm-btn">Chương sau →</button>
+                <button id="tm-reader-next" class="tm-btn">Chương sau${tmIcon('next')}</button>
             </div>
             <div id="tm-reader-backdrop" class="tm-reader-backdrop" hidden></div>
             <aside id="tm-reader-toc" class="tm-reader-toc-drawer" aria-hidden="true">
                 <div class="tm-reader-drawer-head">
                     <h3>Mục lục</h3>
-                    <button id="tm-reader-toc-close" class="tm-btn">Đóng</button>
+                    <button id="tm-reader-toc-close" class="tm-btn">${tmIcon('x')}Đóng</button>
                 </div>
                 <div id="tm-reader-toc-list" class="tm-reader-toc-list"></div>
             </aside>
@@ -17638,9 +17566,9 @@ self.onmessage = event => {
         const chapter = libReaderState.chapters?.[index];
         const ratio = Math.max(0, Math.min(1, Number(libReaderState.lastScrollRatio || 0)));
         const bookPercent = total > 0 ? Math.max(0, Math.min(100, ((index + ratio) / total) * 100)) : 0;
-        const chapterText = total > 0 ? `Chương ${index + 1} / ${total}` : 'Chưa có chương';
+        const chapterText = total > 0 ? tmText('Chương {0} / {1}', index + 1, total) : tmText('Chưa có chương');
         const percentText = `${bookPercent.toFixed(1)}%`;
-        const miniTitleText = libReaderUI.chapterTitle?.textContent || chapter?.title || `Chương ${index + 1}`;
+        const miniTitleText = libReaderUI.chapterTitle?.textContent || chapter?.title || tmText('Chương {0}', index + 1);
         const setTextIfChanged = (element, value) => {
             if (element && element.textContent !== value) element.textContent = value;
         };
@@ -17825,7 +17753,7 @@ self.onmessage = event => {
         player = document.createElement('div');
         player.id = 'tm-reader-tts-player';
         player.className = 'tm-reader-tts-player';
-        player.innerHTML = `
+        player.innerHTML = tmHtml`
             <div class="tm-reader-tts-disc" aria-hidden="true"></div>
             <div class="tm-reader-tts-main">
                 <div id="tm-reader-tts-title" class="tm-reader-tts-title">TTS</div>
@@ -17834,15 +17762,15 @@ self.onmessage = event => {
                     <div id="tm-reader-tts-time" class="tm-reader-tts-time"></div>
                 </div>
                 <div class="tm-reader-tts-controls">
-                    <button id="tm-reader-tts-toggle" class="tm-btn" type="button">Tạm dừng</button>
-                    <button id="tm-reader-tts-next" class="tm-btn" type="button">Tiếp</button>
-                    <button id="tm-reader-tts-stop" class="tm-btn" type="button">Dừng</button>
+                    <button id="tm-reader-tts-toggle" class="tm-btn" type="button">${tmIcon('pause')}Tạm dừng</button>
+                    <button id="tm-reader-tts-next" class="tm-btn" type="button">${tmIcon('skip')}Tiếp</button>
+                    <button id="tm-reader-tts-stop" class="tm-btn" type="button">${tmIcon('stop')}Dừng</button>
                 </div>
             </div>
         `;
         player.querySelector('#tm-reader-tts-toggle')?.addEventListener('click', libReaderTtsTogglePause);
         player.querySelector('#tm-reader-tts-next')?.addEventListener('click', () => libReaderTtsSkipSegment());
-        player.querySelector('#tm-reader-tts-stop')?.addEventListener('click', () => libReaderTtsStop({ notify: 'Đã dừng TTS.' }));
+        player.querySelector('#tm-reader-tts-stop')?.addEventListener('click', () => libReaderTtsStop({ notify: tmText('Đã dừng TTS.') }));
         libReaderUI.root.appendChild(player);
         return player;
     }
@@ -17859,11 +17787,11 @@ self.onmessage = event => {
         if (!active) return;
 
         const chapterText = state.totalChapters
-            ? `Chương ${state.chapterIndex + 1}/${state.totalChapters}`
+            ? tmText('Chương {0}/{1}', state.chapterIndex + 1, state.totalChapters)
             : 'TTS';
         const segmentText = state.segments?.length
-            ? `Đoạn ${Math.min(state.segmentIndex + 1, state.segments.length)}/${state.segments.length}`
-            : 'Đang tải';
+            ? tmText('Đoạn {0}/{1}', Math.min(state.segmentIndex + 1, state.segments.length), state.segments.length)
+            : tmText('Đang tải');
         const titleEl = player.querySelector('#tm-reader-tts-title');
         const statusEl = player.querySelector('#tm-reader-tts-status');
         const timeEl = player.querySelector('#tm-reader-tts-time');
@@ -17872,10 +17800,10 @@ self.onmessage = event => {
         if (statusEl) statusEl.textContent = state.status || `${chapterText} · ${segmentText}`;
         if (timeEl) {
             timeEl.textContent = state.sleepEndsAt
-                ? `Ngủ ${libReaderTtsFormatDuration(state.sleepEndsAt - Date.now())}`
+                ? tmText('Ngủ {0}', libReaderTtsFormatDuration(state.sleepEndsAt - Date.now()))
                 : segmentText;
         }
-        if (toggleBtn) toggleBtn.textContent = paused ? 'Phát' : 'Tạm dừng';
+        if (toggleBtn) toggleBtn.innerHTML = ttHTML(`${tmIcon(paused ? 'play' : 'pause')}${paused ? tmText('Phát') : tmText('Tạm dừng')}`);
     }
 
     function libReaderTtsSetStatus(status) {
@@ -17963,7 +17891,7 @@ self.onmessage = event => {
     }
 
     function libReaderTtsStopBySleepTimer() {
-        libReaderTtsStop({ notify: 'Hẹn giờ ngủ đã dừng TTS.' });
+        libReaderTtsStop({ notify: tmText('Hẹn giờ ngủ đã dừng TTS.') });
     }
 
     function libReaderTtsSleepFadeMs(state = libReaderTtsState) {
@@ -17976,7 +17904,7 @@ self.onmessage = event => {
         if (!state?.active || state.sleepFadeStarted) return;
         state.sleepFadeStarted = true;
         const fadeMs = libReaderTtsSleepFadeMs(state);
-        libReaderTtsSetStatus(`Hẹn giờ ngủ · đang giảm âm lượng ${libReaderTtsFormatDuration(fadeMs)}`);
+        libReaderTtsSetStatus(tmText('Hẹn giờ ngủ · đang giảm âm lượng {0}', libReaderTtsFormatDuration(fadeMs)));
         try {
             if (state.core && typeof state.core.fadeOutAndStop === 'function') {
                 state.core.fadeOutAndStop(fadeMs);
@@ -18003,7 +17931,7 @@ self.onmessage = event => {
         const state = libReaderTtsState;
         const text = String(message || '').trim();
         if (!state?.active || !text) {
-            libReaderTtsStop({ notify: text || 'Đã dừng TTS.' });
+            libReaderTtsStop({ notify: text || tmText('Đã dừng TTS.') });
             return;
         }
         if (state.pollTimer) clearInterval(state.pollTimer);
@@ -18020,7 +17948,7 @@ self.onmessage = event => {
         state.segmentStartedAt = Date.now();
         state.prefetchJobId = (state.prefetchJobId || 0) + 1;
         libReaderTtsSetActiveHighlight(null);
-        libReaderTtsSetStatus('Đang phát thông báo kết thúc...');
+        libReaderTtsSetStatus(tmText('Đang phát thông báo kết thúc...'));
 
         const result = state.core.speakText(text, {
             provider: state.settings.provider || 'browser',
@@ -18055,7 +17983,7 @@ self.onmessage = event => {
         const maxChars = libReaderTtsEffectiveMaxChars(state.settings);
         const segments = [];
         const shouldReadTitle = !!state.settings.includeTitle && Number(startOffset || 0) <= 0;
-        const title = (libReaderUI?.chapterTitle?.textContent || chapter.title || `Chương ${index + 1}`).trim();
+        const title = (libReaderUI?.chapterTitle?.textContent || chapter.title || tmText('Chương {0}', index + 1)).trim();
         if (shouldReadTitle && title) {
             segments.push({ text: title, start: 0, end: 0, type: 'title', id: '' });
         }
@@ -18068,13 +17996,13 @@ self.onmessage = event => {
         libReaderTtsApplyHighlights(textRoot, bodySegments);
 
         state.chapterIndex = index;
-        state.chapterTitle = title || `Chương ${index + 1}`;
+        state.chapterTitle = title || tmText('Chương {0}', index + 1);
         state.textRoot = textRoot;
         state.segments = segments;
         state.segmentIndex = 0;
         state.prefetchedSegments = new Set();
         state.totalChapters = libReaderState.chapters.length;
-        libReaderTtsSetStatus(`Đang chuẩn bị ${state.chapterTitle}...`);
+        libReaderTtsSetStatus(tmText('Đang chuẩn bị {0}...', state.chapterTitle));
         return segments.length > 0;
     }
 
@@ -18097,7 +18025,7 @@ self.onmessage = event => {
         state.paused = false;
         state.segmentStartedAt = Date.now();
         libReaderTtsSetActiveHighlight(segment);
-        libReaderTtsSetStatus(`Đang tải audio · Đoạn ${state.segmentIndex + 1}/${state.segments.length}`);
+        libReaderTtsSetStatus(tmText('Đang tải audio · Đoạn {0}/{1}', state.segmentIndex + 1, state.segments.length));
 
         const result = state.core.speakText(segment.text, {
             provider: state.settings.provider || 'browser',
@@ -18109,7 +18037,7 @@ self.onmessage = event => {
         });
         if (!result || result.ok === false) {
             const reason = result?.reason || 'tts failed';
-            libReaderTtsStop({ notify: `Không phát TTS được: ${reason}` });
+            libReaderTtsStop({ notify: tmText('Không phát TTS được: {0}', reason) });
             return;
         }
 
@@ -18129,38 +18057,38 @@ self.onmessage = event => {
         try {
             coreState = state.core.getState();
         } catch (err) {
-            libReaderTtsStop({ notify: 'TTS runtime bị dừng.' });
+            libReaderTtsStop({ notify: tmText('TTS runtime bị dừng.') });
             return;
         }
         const lastError = String(coreState?.lastError || '').trim();
         if (lastError) {
             if (state.endingAnnouncementActive) {
-                libReaderTtsStop({ notify: state.endingNotify || `TTS lỗi: ${lastError}` });
+                libReaderTtsStop({ notify: state.endingNotify || tmText('TTS lỗi: {0}', lastError) });
                 return;
             }
-            libReaderTtsStop({ notify: `TTS lỗi: ${lastError}` });
+            libReaderTtsStop({ notify: tmText('TTS lỗi: {0}', lastError) });
             return;
         }
         state.paused = !!coreState?.paused;
         const elapsed = Date.now() - (state.segmentStartedAt || Date.now());
         if (state.endingAnnouncementActive) {
             if (!coreState?.playing && elapsed > 650 && !state.paused) {
-                libReaderTtsStop({ notify: state.endingNotify || 'Đã dừng TTS.' });
+                libReaderTtsStop({ notify: state.endingNotify || tmText('Đã dừng TTS.') });
                 return;
             }
             if (coreState?.remoteLoading || coreState?.silentKeepAliveActive) {
-                libReaderTtsSetStatus('Đang tải thông báo kết thúc...');
+                libReaderTtsSetStatus(tmText('Đang tải thông báo kết thúc...'));
             } else if (coreState?.paused) {
-                libReaderTtsSetStatus('Tạm dừng thông báo kết thúc');
+                libReaderTtsSetStatus(tmText('Tạm dừng thông báo kết thúc'));
             } else {
-                libReaderTtsSetStatus('Đang phát thông báo kết thúc...');
+                libReaderTtsSetStatus(tmText('Đang phát thông báo kết thúc...'));
             }
             libReaderTtsUpdatePlayer();
             return;
         }
         if (!coreState?.playing && elapsed > 650 && !state.paused) {
             if (state.sleepFadeStarted) {
-                libReaderTtsSetStatus('Hẹn giờ ngủ · đang giảm âm lượng');
+                libReaderTtsSetStatus(tmText('Hẹn giờ ngủ · đang giảm âm lượng'));
                 return;
             }
             clearInterval(state.pollTimer);
@@ -18170,16 +18098,16 @@ self.onmessage = event => {
             return;
         }
         if (state.sleepFadeStarted || coreState?.fadingOut) {
-            libReaderTtsSetStatus(`Hẹn giờ ngủ · đang giảm âm lượng · Đoạn ${state.segmentIndex + 1}/${state.segments.length}`);
+            libReaderTtsSetStatus(tmText('Hẹn giờ ngủ · đang giảm âm lượng · Đoạn {0}/{1}', state.segmentIndex + 1, state.segments.length));
         } else if (coreState?.remoteLoading || coreState?.silentKeepAliveActive) {
-            const label = coreState.silentKeepAliveActive ? 'Đang chờ audio · giữ media' : 'Đang tải audio';
-            libReaderTtsSetStatus(`${label} · Đoạn ${state.segmentIndex + 1}/${state.segments.length}`);
+            const label = coreState.silentKeepAliveActive ? tmText('Đang chờ audio · giữ media') : tmText('Đang tải audio');
+            libReaderTtsSetStatus(tmText('{0} · Đoạn {1}/{2}', label, state.segmentIndex + 1, state.segments.length));
         } else if (coreState?.playing && !coreState?.paused) {
-            libReaderTtsSetStatus(`Đang phát · Đoạn ${state.segmentIndex + 1}/${state.segments.length}`);
+            libReaderTtsSetStatus(tmText('Đang phát · Đoạn {0}/{1}', state.segmentIndex + 1, state.segments.length));
         } else if (coreState?.paused) {
-            libReaderTtsSetStatus(`Tạm dừng · Đoạn ${state.segmentIndex + 1}/${state.segments.length}`);
+            libReaderTtsSetStatus(tmText('Tạm dừng · Đoạn {0}/{1}', state.segmentIndex + 1, state.segments.length));
         } else {
-            libReaderTtsSetStatus(`Đang tải audio · Đoạn ${state.segmentIndex + 1}/${state.segments.length}`);
+            libReaderTtsSetStatus(tmText('Đang tải audio · Đoạn {0}/{1}', state.segmentIndex + 1, state.segments.length));
         }
         libReaderTtsUpdatePlayer();
     }
@@ -18193,22 +18121,22 @@ self.onmessage = event => {
         if (!canContinue) {
             const hasNextChapter = nextIndex < (libReaderState?.chapters?.length || 0);
             const message = hasNextChapter
-                ? 'Đã dừng ở cuối chương. Bật Tự qua đoạn chương và Tự đọc chương kế để tự động đọc tiếp tới hết truyện.'
-                : 'Bạn đã tới cuối truyện.';
+                ? tmText('Đã dừng ở cuối chương. Bật Tự qua đoạn chương và Tự đọc chương kế để tự động đọc tiếp tới hết truyện.')
+                : tmText('Bạn đã tới cuối truyện.');
             libReaderTtsSpeakAnnouncementAndStop(message);
             return;
         }
-        libReaderTtsSetStatus(`Đang chuyển sang chương ${nextIndex + 1}...`);
+        libReaderTtsSetStatus(tmText('Đang chuyển sang chương {0}...', nextIndex + 1));
         try {
             const ok = await libReaderTtsPrepareChapter(nextIndex, 0);
             if (!ok) {
-                libReaderTtsStop({ notify: 'Không có nội dung TTS ở chương tiếp.' });
+                libReaderTtsStop({ notify: tmText('Không có nội dung TTS ở chương tiếp.') });
                 return;
             }
             libReaderTtsPlayCurrentSegment();
         } catch (err) {
             console.error(err);
-            libReaderTtsStop({ notify: 'Không chuyển chương TTS được.' });
+            libReaderTtsStop({ notify: tmText('Không chuyển chương TTS được.') });
         }
     }
 
@@ -18219,14 +18147,14 @@ self.onmessage = event => {
             if (state.paused) {
                 state.core.resume();
                 state.paused = false;
-                libReaderTtsSetStatus(`Đang phát · Đoạn ${state.segmentIndex + 1}/${state.segments.length}`);
+                libReaderTtsSetStatus(tmText('Đang phát · Đoạn {0}/{1}', state.segmentIndex + 1, state.segments.length));
             } else {
                 state.core.pause();
                 state.paused = true;
-                libReaderTtsSetStatus(`Tạm dừng · Đoạn ${state.segmentIndex + 1}/${state.segments.length}`);
+                libReaderTtsSetStatus(tmText('Tạm dừng · Đoạn {0}/{1}', state.segmentIndex + 1, state.segments.length));
             }
         } catch (err) {
-            libReaderTtsStop({ notify: 'Không điều khiển TTS được.' });
+            libReaderTtsStop({ notify: tmText('Không điều khiển TTS được.') });
         }
         libReaderTtsUpdatePlayer();
     }
@@ -18237,7 +18165,7 @@ self.onmessage = event => {
         if (state.pollTimer) clearInterval(state.pollTimer);
         state.pollTimer = 0;
         if (state.endingAnnouncementActive) {
-            libReaderTtsStop({ notify: state.endingNotify || 'Đã dừng TTS.' });
+            libReaderTtsStop({ notify: state.endingNotify || tmText('Đã dừng TTS.') });
             return;
         }
         state.prefetchJobId = (state.prefetchJobId || 0) + 1;
@@ -18251,7 +18179,7 @@ self.onmessage = event => {
         if (!context?.chapter) return false;
         const core = getTtsCore();
         if (!core || typeof core.speakText !== 'function' || typeof core.getState !== 'function') {
-            showNotification('TTS core chưa sẵn sàng.');
+            showNotification(tmText('TTS core chưa sẵn sàng.'));
             return true;
         }
 
@@ -18279,7 +18207,7 @@ self.onmessage = event => {
             totalChapters: libReaderState?.chapters?.length || 0,
             segmentIndex: 0,
             segments: [],
-            status: 'Đang chuẩn bị...',
+            status: tmText('Đang chuẩn bị...'),
             sleepEndsAt: settings.sleepTimerEnabled ? Date.now() + (sleepMinutes * 60 * 1000) : 0,
             pollTimer: 0,
             sleepTimer: 0,
@@ -18297,12 +18225,12 @@ self.onmessage = event => {
         }
         libReaderTtsEnsurePlayer();
         libReaderTtsUpdatePlayer();
-        showNotification('Đang chuẩn bị phát TTS từ đoạn chọn...', 1800);
+        showNotification(tmText('Đang chuẩn bị phát TTS từ đoạn chọn...'), 1800);
 
         try {
             const ok = await libReaderTtsPrepareChapter(context.chapterIndex, startOffset);
             if (!ok) {
-                libReaderTtsStop({ notify: 'Không có nội dung để phát TTS.' });
+                libReaderTtsStop({ notify: tmText('Không có nội dung để phát TTS.') });
                 return true;
             }
             hideSelectionEditButton();
@@ -18311,7 +18239,7 @@ self.onmessage = event => {
             libReaderTtsPlayCurrentSegment();
         } catch (err) {
             console.error(err);
-            libReaderTtsStop({ notify: 'Không khởi động TTS reader được.' });
+            libReaderTtsStop({ notify: tmText('Không khởi động TTS reader được.') });
         }
         return true;
     }
@@ -18325,7 +18253,7 @@ self.onmessage = event => {
         if (libReaderState) libReaderState.fullscreen = isFullscreen;
         libReaderUI.root.classList.toggle('tm-reader-fullscreen', isFullscreen);
         if (libReaderUI.btnFullscreen) {
-            libReaderUI.btnFullscreen.textContent = isFullscreen ? 'Thoát full' : 'Fullscreen';
+            libReaderUI.btnFullscreen.innerHTML = ttHTML(`${tmIcon('expand')}${isFullscreen ? tmText('Thu nhỏ') : tmText('Toàn màn hình')}`);
         }
         if (isFullscreen) {
             libReaderSetFullscreenUiVisible(true, { autoHideMs: 2200 });
@@ -18413,8 +18341,10 @@ self.onmessage = event => {
         if (!libReaderUI) return;
         config = loadConfig();
         const style = config.readerStyle || DEFAULT_CONFIG.readerStyle;
-        const bg = (style.bgColor || '#f7f4ee').trim();
-        const text = (style.textColor || '#1f1f1f').trim();
+        const useDark = tmIsDarkTheme()
+            && style.bgColor === DEFAULT_CONFIG.readerStyle.bgColor && style.textColor === DEFAULT_CONFIG.readerStyle.textColor;
+        const bg = useDark ? '#1b1e2b' : (style.bgColor || '#f7f4ee').trim();
+        const text = useDark ? '#d9dcea' : (style.textColor || '#1f1f1f').trim();
         const rgb = (hex) => {
             const clean = hex.replace('#', '');
             if (clean.length !== 6) return null;
@@ -18458,7 +18388,7 @@ self.onmessage = event => {
         if (libReaderState) libReaderState.fullscreen = isFullscreen;
         libReaderUI.root.classList.toggle('tm-reader-fullscreen', isFullscreen);
         if (libReaderUI.btnFullscreen) {
-            libReaderUI.btnFullscreen.textContent = isFullscreen ? 'Thoát full' : 'Fullscreen';
+            libReaderUI.btnFullscreen.innerHTML = ttHTML(`${tmIcon('expand')}${isFullscreen ? tmText('Thu nhỏ') : tmText('Toàn màn hình')}`);
         }
 
         const viewMode = config.readerMode === 'vertical' ? 'vertical' : 'single';
@@ -18603,7 +18533,7 @@ self.onmessage = event => {
         const chapters = libReaderState.chapters;
         const activeIndex = libReaderState.currentIndex;
         libReaderUI.toc.innerHTML = chapters.map((ch, idx) => {
-            const title = escapeHtml(ch.title || `Chương ${idx + 1}`);
+            const title = escapeHtml(ch.title || tmText('Chương {0}', idx + 1));
             const active = idx === activeIndex ? 'active' : '';
             return `<div class="tm-reader-toc-item ${active}" data-index="${idx}">${title}</div>`;
         }).join('');
@@ -18618,7 +18548,7 @@ self.onmessage = event => {
         if (libReaderState.book.langSource === 'vi' || libReaderState.mode === 'raw') return;
 
         const version = libNameScopeVersion(libReaderState.book, config);
-        const rawTitles = chapters.map((ch, idx) => ch.title || `Chương ${idx + 1}`);
+        const rawTitles = chapters.map((ch, idx) => ch.title || tmText('Chương {0}', idx + 1));
         try {
             const translatedText = await translatePanelText(rawTitles.join('\n'), 'text', {
                 nameSet: libGetEffectiveNameSet(libReaderState.book, config)
@@ -18818,7 +18748,7 @@ self.onmessage = event => {
             return await libTranslateAndCacheChapter(chapter.chapterId);
         } catch (err) {
             console.error(err);
-            showNotification('Dịch chương thất bại.');
+            showNotification(tmText('Dịch chương thất bại.'));
             return '';
         }
     }
@@ -18873,7 +18803,7 @@ self.onmessage = event => {
                 transText = await libTranslateAndCacheChapter(chapter.chapterId);
             } catch (err) {
                 console.error(err);
-                showNotification('Dịch chương thất bại.');
+                showNotification(tmText('Dịch chương thất bại.'));
                 transText = '';
             } finally {
                 if (typeof options.onTranslateEnd === 'function') {
@@ -18888,7 +18818,7 @@ self.onmessage = event => {
     }
 
     async function libReaderResolveChapterTitle(chapter, indexHint) {
-        const fallbackTitle = chapter.title || `Chương ${(indexHint ?? libReaderState?.currentIndex ?? 0) + 1}`;
+        const fallbackTitle = chapter.title || tmText('Chương {0}', (indexHint ?? libReaderState?.currentIndex ?? 0) + 1);
         if (!libReaderState || libReaderState.book.langSource === 'vi' || libReaderState.mode === 'raw') {
             return fallbackTitle;
         }
@@ -18961,43 +18891,43 @@ self.onmessage = event => {
 
         const topSpacer = document.createElement('div');
         topSpacer.className = 'tm-reader-spacer';
-        topSpacer.textContent = prev ? `Kéo lên để về: ${await libReaderResolveChapterTitle(prev, index - 1)}` : 'Đầu truyện';
+        topSpacer.textContent = prev ? tmText('Kéo lên để về: {0}', await libReaderResolveChapterTitle(prev, index - 1)) : tmText('Đầu truyện');
         libReaderUI.content.appendChild(topSpacer);
 
         if (prev) {
             const sepTop = document.createElement('div');
             sepTop.className = 'tm-reader-sep';
-            sepTop.textContent = `Chương trước: ${await libReaderResolveChapterTitle(prev, index - 1)}`;
+            sepTop.textContent = tmText('Chương trước: {0}', await libReaderResolveChapterTitle(prev, index - 1));
             libReaderUI.content.appendChild(sepTop);
         }
 
         const blockTitle = document.createElement('div');
         blockTitle.className = 'tm-reader-block-title';
-        blockTitle.textContent = title || `Chương ${index + 1}`;
+        blockTitle.textContent = title || tmText('Chương {0}', index + 1);
         libReaderUI.content.appendChild(blockTitle);
 
         const blockText = document.createElement('div');
         blockText.className = 'tm-reader-block-text';
         const display = await libReaderResolveChapterDisplay(chapter, {
-            onTranslateStart: () => { blockText.textContent = 'Đang dịch...'; }
+            onTranslateStart: () => { blockText.textContent = tmText('Đang dịch...'); }
         });
         if (display.html && libReaderState.mode === 'trans' && libReaderState.book.langSource === 'zh') {
             blockText.innerHTML = display.html;
         } else {
-            blockText.innerHTML = libTextToHtml(display.text || 'Chương trống.');
+            blockText.innerHTML = libTextToHtml(display.text || tmText('Chương trống.'));
         }
         libReaderUI.content.appendChild(blockText);
 
         if (next) {
             const sepBottom = document.createElement('div');
             sepBottom.className = 'tm-reader-sep';
-            sepBottom.textContent = `Chương tiếp: ${await libReaderResolveChapterTitle(next, index + 1)}`;
+            sepBottom.textContent = tmText('Chương tiếp: {0}', await libReaderResolveChapterTitle(next, index + 1));
             libReaderUI.content.appendChild(sepBottom);
         }
 
         const bottomSpacer = document.createElement('div');
         bottomSpacer.className = 'tm-reader-spacer';
-        bottomSpacer.textContent = next ? `Kéo xuống để sang: ${await libReaderResolveChapterTitle(next, index + 1)}` : 'Hết truyện';
+        bottomSpacer.textContent = next ? tmText('Kéo xuống để sang: {0}', await libReaderResolveChapterTitle(next, index + 1)) : tmText('Hết truyện');
         libReaderUI.content.appendChild(bottomSpacer);
 
         if (libReaderUI.contentWrap) {
@@ -19030,15 +18960,15 @@ self.onmessage = event => {
         const block = document.createElement('section');
         block.className = 'tm-reader-block';
         block.dataset.chapterId = chapter.chapterId;
-        block.innerHTML = `
+        block.innerHTML = tmHtml`
             <div class="tm-reader-sep">— Chương ${index + 1} —</div>
-            <div class="tm-reader-block-title">${escapeHtml(chapter.title || `Chương ${index + 1}`)}</div>
+            <div class="tm-reader-block-title">${escapeHtml(chapter.title || tmText('Chương {0}', index + 1))}</div>
             <div class="tm-reader-block-text">Đang dịch...</div>
         `;
         libReaderUI.content.appendChild(block);
         const blockText = block.querySelector('.tm-reader-block-text');
         const display = await libReaderResolveChapterDisplay(chapter, {
-            onTranslateStart: () => { if (blockText) blockText.textContent = 'Đang dịch...'; }
+            onTranslateStart: () => { if (blockText) blockText.textContent = tmText('Đang dịch...'); }
         });
         if (blockText) {
             if (display.html && libReaderState.mode === 'trans' && libReaderState.book.langSource === 'zh') {
@@ -19059,8 +18989,8 @@ self.onmessage = event => {
         libReaderClearBoundaryGate();
         libReaderApplySettings();
         libReaderUI.bookTitle.textContent = await libReaderResolveBookTitle(book);
-        libReaderUI.chapterSub.textContent = `Chương ${currentIndex + 1} / ${chapters.length}`;
-        libReaderUI.chapterTitle.textContent = chapter.title || `Chương ${currentIndex + 1}`;
+        libReaderUI.chapterSub.textContent = tmText('Chương {0} / {1}', currentIndex + 1, chapters.length);
+        libReaderUI.chapterTitle.textContent = chapter.title || tmText('Chương {0}', currentIndex + 1);
         libReaderState.lastScrollRatio = (book.lastReadChapterId === chapter.chapterId && typeof book.lastReadScrollRatio === 'number')
             ? Math.max(0, Math.min(1, book.lastReadScrollRatio))
             : 0;
@@ -19089,13 +19019,13 @@ self.onmessage = event => {
         libReaderUI.chapterTitle.textContent = title;
         const display = await libReaderResolveChapterDisplay(chapter, {
             onTranslateStart: () => {
-                libReaderUI.content.textContent = 'Đang dịch...';
+                libReaderUI.content.textContent = tmText('Đang dịch...');
             }
         });
         if (display.html && libReaderState.mode === 'trans' && libReaderState.book.langSource === 'zh') {
             libReaderUI.content.innerHTML = display.html;
         } else {
-            libReaderUI.content.innerHTML = libTextToHtml(display.text || 'Chương trống.');
+            libReaderUI.content.innerHTML = libTextToHtml(display.text || tmText('Chương trống.'));
         }
         if (libReaderUI.contentWrap && book.lastReadChapterId === chapter.chapterId && typeof book.lastReadScrollRatio === 'number') {
             const max = libReaderUI.contentWrap.scrollHeight - libReaderUI.contentWrap.clientHeight;
@@ -19109,13 +19039,13 @@ self.onmessage = event => {
     async function openLibraryReader(bookId, options = {}) {
         const book = libFindBookInIndex(bookId);
         if (!book) {
-            showNotification('Không tìm thấy truyện.');
+            showNotification(tmText('Không tìm thấy truyện.'));
             return;
         }
         if (!await libEnsureBookActionOnCurrentOrigin(bookId, 'reader')) return;
         const chapters = await libGetChaptersByBook(bookId);
         if (!chapters.length) {
-            showNotification('Truyện chưa có chương.');
+            showNotification(tmText('Truyện chưa có chương.'));
             return;
         }
         libReaderEnterCleanMode();
@@ -19161,7 +19091,7 @@ self.onmessage = event => {
             return;
         }
         try {
-            showLoading('Đang tải từ điển local...');
+            showLoading(tmText('Đang tải từ điển local...'));
             await window.TranslateZhToVi.init({
                 nameUrl: 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/translate/zh_to_vi/Name.json',
                 vpUrl: 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/translate/zh_to_vi/VP.json',
@@ -19170,7 +19100,7 @@ self.onmessage = event => {
             console.log('[tm-translate] Thư viện dịch local đã sẵn sàng.');
         } catch (err) {
             console.error('[tm-translate] Lỗi khởi tạo thư viện dịch local:', err);
-            alert('Không thể tải từ điển local. Vui lòng kiểm tra kết nối mạng và thử lại.');
+            alert(tmText('Không thể tải từ điển local. Vui lòng kiểm tra kết nối mạng và thử lại.'));
             config.translationMode = 'server';
         } finally {
             removeLoading();
@@ -19208,123 +19138,7 @@ self.onmessage = event => {
         return htmlParts.join('\n');
     }
 
-    const welcomeHtml = `
-<div class="tm-welcome-title">🌸 Chào mừng đến với TM Translate 🌸</div>
-		<div class="tm-welcome-sub">TM Translate v${CURRENT_VERSION} • Dịch trang web Trung → Việt, quản lý Name-set, Thư viện đọc offline, OCR dịch ảnh và TTS</div>
-		<div class="tm-welcome-banner">
-		  <strong>✨ v${CURRENT_VERSION}:</strong> Bôi đen chữ rồi bấm D để dịch riêng đoạn chọn ngay trên trang. Không chọn chữ thì vẫn dịch toàn trang.
-	</div>
-<div style="height:8px;"></div>
-    `.trim();
-
-    const guideMarkdown = `
-### 🟢 Nút Nổi (Floating Buttons)
-- **Dịch Trang** (xanh lá): Bôi đen chữ rồi bấm D để chỉ dịch đoạn chọn ngay tại chỗ. Không chọn chữ thì dịch toàn trang. Dịch riêng giữ nguyên thẻ và phần chữ ngoài vùng chọn, không bật chế độ rút gọn hay tự dịch khi cuộn.
-- **Thư viện** (xanh ngọc): Mở Thư viện toàn màn hình để import/đọc/export, tìm kiếm, đổi bìa và sao lưu/khôi phục truyện.
-- **Edit Name** (xanh dương, hình bút chì): Bôi đen đoạn đã dịch trên web → bấm bút chì để sửa tên. Dự đoán beta tự bật cùng Edit Name: dấu câu/ký hiệu (kể cả \`《》\`, ngoặc và dấu nháy), các Name đang áp dụng và Hán Việt cùng thu hẹp cụm. Nếu bôi trong một Name, hai ô luôn hiện trọn Name Trung/Việt. Tắt beta sẽ dùng nguyên khối Trung/Việt như cách cũ.
-- Khi tắt **Edit Name**, bản dịch được ghi thẳng vào text-node/link. Script không tạo thêm span hay tooltip \`title\`.
-- **Dịch Nhanh** (xám): Dán text và dịch nhanh mà không cần dịch cả trang.
-- **OCR** (teal): Dịch chữ trong ảnh — khoanh vùng hoặc dịch ảnh.
-- **Style** (tối): Tùy chỉnh giao diện Chế độ đọc rút gọn.
-- **Quay Về** (vàng): Quay lại trang gốc chưa dịch.
-
-### 📚 Thư Viện & Đọc Truyện
-- Import **TXT/EPUB/ZIP/DOCX/DOC/ODT/RTF/HTML**, chọn ngôn ngữ nguồn (Trung → có RAW/DỊCH, Việt → chỉ đọc). ZIP có thể chứa một hoặc nhiều file được hỗ trợ. Mặc định bật **Tùy chỉnh trước khi nhập** để duyệt/sửa truyện rồi mới lưu. Bỏ chọn để import tự động như cũ. File lớn hiện skeleton/trạng thái trước, chia chương và giải nén ở nền khi có thể. EPUB có bìa nhúng sẽ tự lấy đúng bìa đó. DOC nhị phân cũ được đọc best-effort. Nên đổi sang DOCX nếu file không đọc được.
-- Truyện chưa đọc sẽ mở **trang Thông tin** trước. Truyện đang đọc mở tiếp Reader. Trang Thông tin có bìa, tác giả Hán Việt, mô tả, link bổ sung, mục lục, Đọc ngay/Đọc tiếp và BN.
-- Reader có: Thông tin, BN, RAW/DỊCH, Fullscreen, Mục lục, cache dịch + prefetch chương, nút mở nhanh Cài đặt/TTS.
-- Thư viện hiển thị dạng toàn màn hình, truyện vừa import hoặc vừa đọc nằm trước, có tổng số truyện, phân trang/lazy load khi cuộn và bìa mặc định cho từng truyện.
-- Nút **Chỉnh sửa** cho phép sửa text gốc của tên truyện, tác giả, mô tả, bìa, link bổ sung, RAW/Việt. Sửa tên/raw từng chương, chèn/xóa/đổi thứ tự chương và chia lại bằng regex có preview + giới hạn ký tự.
-- Popup Import Tùy chỉnh, Chỉnh sửa truyện và Edit Name không đóng khi chạm ra ngoài. Nếu nội dung đang sửa dở, nút Đóng/Bỏ sẽ hỏi xác nhận trước và giữ nguyên popup khi chọn quay lại sửa.
-- Khi import có thể chọn **Tampermonkey** (dùng chung mọi domain, vùng an toàn 50 MiB) hoặc **Thiết bị này** (RAW/cache ưu tiên OPFS, tự fallback IndexedDB. Bìa/chương nằm trong IndexedDB). Lựa chọn local có quota lớn hơn nhưng theo từng domain/profile và có thể mất nếu xóa dữ liệu website. Không phải dung lượng vô hạn.
-- Index nhẹ vẫn nằm trong Tampermonkey nên truyện local hiện ở mọi website, đồng thời index cũng bị chặn trước vùng 64 MiB. Khi bấm truyện từ sai domain, script tự mở tab domain đã import và tiếp tục Reader/Thông tin/Chỉnh sửa/BN/Xuất/Xóa. Backup chỉ đọc được truyện local thuộc domain tab hiện tại và sẽ cảnh báo những truyện phải bỏ qua.
-- Nội dung lưu trong Tampermonkey được nén gzip. Lần đầu lên bản mới, script tự hiện tiến độ thu gọn dữ liệu cũ rồi dùng lại bình thường, không xóa truyện. Thư viện hiện dung lượng kho nén/quota domain, tự dọn cache dịch khi GM gần đầy và kiểm tra đủ chỗ trước khi import để không ghi dở nửa truyện. Bìa lớn được tự thu nhỏ. Ảnh bìa vẫn đi theo backup và EPUB.
-- Tên tác giả Trung được phiên âm Hán Việt, viết hoa và tách đúng ranh giới chữ Latin/Trung.
-- Ô tìm kiếm mặc định bật toàn bộ phạm vi: tên truyện, tác giả raw, tác giả dịch, raw Trung và cache dịch.
-- **BN** cho phép chọn nhiều Bộ Name Chung và quản lý một Bộ Name Riêng cho từng truyện (nhập file/text, thêm, sửa, xóa, xuất). Name Riêng luôn ưu tiên hơn Name Chung. Edit Name trong Reader mặc định lưu vào Riêng nhưng có thể chọn một bộ Chung đang áp dụng. Tên truyện và văn án cũng dùng đúng tổ hợp BN này khi dịch.
-- Trong **BN → Phân tích Name**, chọn phạm vi chương, độ dài Name tối đa 12 ký tự Hán, tần suất và loại PER/LOC/ORG. **LAC Local** là mặc định cho cấu hình mới. **BERT Mini Local** chạy ONNX trong Worker với cửa sổ chồng lấn, có cache và hủy tác vụ. Model LAC/BERT được kiểm tra SHA-256 và có mirror Drive. BERT tải thêm tokenizer và runtime ở lần đầu.
-- **TexSmart** được giữ làm tùy chọn online. **HanLP (Thử nghiệm)** chỉ dùng để thử nghiệm/nghiên cứu, không khuyến khích quét truyện hằng ngày. HanLP hỗ trợ ẩn danh hoặc API key tùy chọn, giữ nhịp bảo thủ tối đa 2 lần/phút qua GM storage và dừng khi hết quota. Chỉ engine online được chọn mới nhận nội dung. Sau khi quét, duyệt gợi ý rồi thêm Name Riêng và bấm **Lưu & áp dụng**. Lỗi gợi ý không làm mất kết quả quét.
-- **Sao lưu/Khôi phục** dùng file \`.tmbackup.jsonl\`: bấm **Sao lưu** để tải file backup, bấm **Khôi phục** để chọn file đó nhập lại. File gồm index thư viện, raw, cache dịch và ảnh bìa.
-- Trên phone, thanh nút Reader nằm trên một hàng cuộn ngang. Vuốt sang trái/phải để mở các nút còn lại. Nút Fullscreen/Mục lục/RAW/DỊCH được đặt trước để thao tác đọc chính luôn dễ chạm.
-- Bôi đen text trong Reader sẽ hiện thanh **Phát / Sửa tên hoặc Thay thế từ / Xóa rác / Sao chép**. Trên mobile, menu copy/share mặc định của máy được ẩn trong Reader.
-- **Phát** mở mini-player TTS và đọc từ vị trí bôi đen tới hết chương. Nếu bật **Tự qua đoạn/chương** + **Tự đọc chương kế** thì tự sang chương sau.
-- Mini-player có đĩa quay, Tạm dừng/Phát, Tiếp, Dừng, countdown hẹn giờ ngủ, highlight đoạn đang đọc và tự cuộn khi bật.
-- Khi tới cuối chương mà chưa bật đủ **Tự qua đoạn/chương** + **Tự đọc chương kế**, TTS sẽ phát thông báo nhắc bật hai tùy chọn này rồi dừng. Khi hết truyện sẽ phát thông báo đã tới cuối truyện.
-- TTS ưu tiên ngắt đoạn tại dấu câu/xuống dòng. Remote TTS prefetch trước các đoạn kế tiếp và phát audio giữ media âm lượng rất thấp khi phải chờ audio thật.
-- Truyện Trung RAW+DỊCH: **Sửa tên** dùng được cả khi chọn text ở RAW hoặc DỊCH. Truyện chỉ RAW: nút đổi thành **Thay thế từ**.
-- **Xóa rác** luôn mở popup để sửa đoạn raw trước khi xác nhận. Có tùy chọn không phân biệt hoa thường khi cần.
-- Kiểu đọc cuộn dọc: chạm đầu/cuối chương rồi cuộn thêm một nhịp mới chuyển chương.
-- Tự lưu **tiến độ đọc** (chương + vị trí cuộn).
-- Nút **Xuất file...** mở lựa chọn TXT/EPUB/HTML, phạm vi toàn bộ/chương đang đọc/từ chương đang đọc/khoảng tùy chọn, Dịch khi xuất cho RAW và EPUB 2/3. Bản xuất dùng đúng Bộ Name của truyện theo ưu tiên **Name Riêng > Name Chung**, đồng thời sửa lại viết hoa Name trong cache cũ. TXT bắt đầu bằng Tên sách, Tác giả, Mô tả rồi mới tới từng cặp tên chương/nội dung. EPUB và HTML đều có trang Thông tin gồm metadata, link bổ sung và mục lục. HTML mở trang này trước khi vào Reader.
-- Khi dịch trong lúc xuất, khoảng cách giữa hai request tối thiểu 800 ms nếu cài đặt thấp hơn. Request lỗi sẽ retry với delay tăng dần có giới hạn. Request thành công kế tiếp trở về delay xuất mặc định.
-
-### 📷 OCR (Dịch Ảnh)
-- Chạy trên trình duyệt (không gửi ảnh lên server lạ).
-- Chế độ: **Khoanh vùng** hoặc **Dịch ảnh**. Nguồn: màn hình hoặc import.
-- Kết quả có thể bôi đen copy, click tên highlight để Edit Name.
-
-### ⚙️ Cài Đặt
-- Giao diện Cài đặt tự chuyển sang full-screen trên điện thoại. Tab cuộn ngang, form/nút xếp dọc để không bị cắt mất.
-- **Tab Chung**: Chế độ dịch (Server/Local), bật/tắt nút, Simplified View, chặn JS.
-- **Tab Bộ Tên**: Tạo/Xóa bộ name, nhập file JSON/TXT, xuất, thêm/sửa nhanh.
-- **Tab Thư viện**: Hiển thị nút, prefetch, kiểu đọc và giao diện reader.
-- **Tab TTS**: Chọn nguồn Browser/TikTok/Google/Gemini/Bing/Zalo, giọng đọc, tốc độ/cao độ/âm lượng, độ dài đoạn, delay, hẹn giờ ngủ, prefetch remote, retry/timeout/request gap và thay thế từ trước khi đọc.
-- Hẹn giờ ngủ chỉ chạy khi bật checkbox. Cookie TikTok/API key Zalo được lưu ngay khi bấm **Lưu** trong popup.
-- Khi hẹn giờ ngủ gần dừng, TTS sẽ giảm âm lượng dần trong vài giây rồi mới ngắt.
-- **Tự cuộn** sẽ highlight/cuộn theo đoạn đang đọc; **Tự qua đoạn/chương** + **Tự đọc chương kế** cho phép phát tiếp sang chương sau.
-- TikTok có popup nhập Cookie. Zalo có popup nhập một hoặc nhiều API key. Gemini cần đăng nhập gemini.google.com. Bing có thể cần mở bing.com/translator một lần nếu token hết hạn.
-- Hướng dẫn TTS chi tiết: [HUONG_DAN_SU_DUNG_TTS_READER.md](https://github.com/BaoBao666888/Novel-Downloader5/blob/main/tools/HUONG_DAN_SU_DUNG_TTS_READER.md).
-- **Tab Từ điển Local**: Tìm/sửa/xóa mục, khôi phục gốc.
-- **Tab Blacklist**: Chặn domain không muốn script chạy.
-- **Tab Nâng cao**: Provider dịch, delay, max ký tự, retry.
-- **Tab OCR**: Action mode, nguồn ảnh, kiểu hiển thị, quản lý model.
-    `.trim();
-
-    const changelogMarkdown = `
-### v3.5.5.21_beta
-- Nhận truyện gửi thẳng từ **Novel Downloader**, kèm bìa, tác giả và văn án. Không cần xuất file rồi Import.
-- Gửi lại bộ đã có thì chỉ tải và thêm chương mới. Tiến độ đọc, Name và bản dịch cũ được giữ.
-- Kho Tampermonkey đầy thì có thể chuyển sang lưu trên thiết bị ngay lúc nhận truyện.
-
-### v3.5.5.20_beta
-- Nút D ưu tiên dịch đoạn đang bôi đen. Giữ nguyên chữ ngoài vùng chọn, thẻ HTML và sự kiện của trang.
-- Giữ vùng chọn khi bấm nút trên máy tính và cảm ứng. Nếu trang thay đổi trong lúc dịch hoặc bản dịch lỗi, không ghi đè nội dung gốc.
-- Không chọn chữ thì vẫn dịch toàn trang như trước. Dịch lại sau khi sửa Name vẫn áp dụng cho cả trang.
-- OCR local dùng WASM một luồng đúng phiên bản, không cần SharedArrayBuffer hay OffscreenCanvas. Trình duyệt không chụp màn hình được sẽ mở phần nhập ảnh. Khoanh vùng hỗ trợ cảm ứng.
-- Model/WASM lớn của Helper nằm trong Releases thay vì Git, kèm checksum và công cụ khôi phục/build.
-
-### ✨ v3.5.5.19_beta
-- Thêm **BERT Mini Local** trong Worker và **HanLP REST (Thử nghiệm)** với API key tùy chọn. HanLP chỉ dùng cho thử nghiệm/nghiên cứu, không khuyến khích dùng thực tế. Giữ LAC và TexSmart, không tự bật engine online.
-- Chuẩn hóa PER/LOC/ORG, cho Name dài tối đa 12 ký tự Hán và chia đầu vào theo từng engine.
-- HanLP giữ nhịp bảo thủ tối đa 2 lần/phút qua GM storage, dừng khi hết quota và không tự retry HTTP 429.
-- LAC/BERT có mirror Drive được kiểm tra SHA-256. Bổ sung ghi nhận license model/runtime và rà văn bản UI, hướng dẫn.
-- Sửa LAC bị chặn bởi SHA-256 cũ: ghim revision model đã kiểm tra, phục hồi sau lỗi Worker và dùng LAC làm engine mặc định cho cấu hình mới.
-- Bỏ IBM demo đã ngừng hoạt động. Lỗi khởi tạo LAC hoặc gợi ý Hán-Việt không còn làm hỏng engine/kết quả còn lại. TexSmart báo lỗi rõ khi dịch vụ không truy cập được.
-- Đồng bộ Name giữa Edit Name, Reader, TXT, EPUB và HTML: ưu tiên cụm dài, sửa lỗi \`沈庄园=Thẩm trang viên\` bị Name ngắn \`沈庄=Thẩm Trang\` ghi đè.
-- Name chữ thường được viết hoa ở đầu câu/đầu dòng, kể cả sau dấu nháy. Không hạ chữ hoa đầu Name đã có. Bổ sung AGPL-3.0 và ghi nhận license bên thứ ba.
-
-### 📦 v3.5.5.17_beta - v3.5.5.18_beta (tóm tắt)
-- Thêm Phân tích Name trong BN theo phạm vi/tần suất/loại NER, gợi ý Việt và duyệt trước khi thêm Name Riêng.
-- Thêm LAC Local chạy model BiGRU-CRF bằng Web Worker, kiểm tra model, cache theo domain và nút xóa. Tách lõi NER thành thư viện riêng.
-
-### ✨ v3.5.5.16_beta
-- Dịch trang mobile giữ nguyên ảnh, icon và các thẻ con bên trong link có bố cục. Link thuần chữ dài không còn tràn ngang.
-- Giữ nguyên chữ hoa do DichNgay/server trả về, không còn đoán sai \`Troy\` thành \`troy\` sau dấu nháy.
-
-### 📦 v3.5.5.13_beta - v3.5.5.15_beta (tóm tắt)
-- Hoàn thiện **Xuất file...**, import ZIP/file lớn, áp dụng đúng **Name Riêng > Name Chung**, giảm giật Reader và giữ vị trí cuộn khi Edit Name.
-- Nén kho Tampermonkey, tự cảnh báo/dọn cache trước vùng nguy hiểm. Cho chọn lưu truyện bằng Tampermonkey hoặc IndexedDB/OPFS theo domain.
-- Sửa bìa EPUB cho máy đọc sách: bìa lớn nén thành JPEG và bìa WebP do bản cũ tạo được tự chuyển đổi.
-
-### 📦 v3.5.5.10_beta - v3.5.5.12_beta (tóm tắt)
-- Hoàn thiện UI phone, trang Thông tin, chỉnh metadata/raw/chương và chia regex. Thêm Name Riêng, nhiều Name Chung, tác giả Hán-Việt, bìa EPUB, import Word và export có trang Thông tin.
-- Ổn định Edit Name beta bằng dấu câu/Name/Hán-Việt/neo Latin, sửa fallback và cặp Trung-Việt. Vá cache theo paragraph, tối ưu Reader, marquee tên truyện và thứ tự truyện mới import.
-- Sửa chia lại chương còn sót tiêu đề cũ, tải lại từ điển Hán-Việt khi lỗi, giao diện Reader/BN/Chỉnh sửa trên phone và nhận diện từ Latin có dấu nối.
-
-### 📦 Các bản trước (tóm tắt)
-- v3.5.5.8 - v3.5.5.9: backup/restore JSONL dung lượng lớn, CSS thư viện cách ly và sửa popup Hướng dẫn.
-- v3.5.5 - v3.5.5.7: Thư viện fullscreen, Reader mobile, RAW/DỊCH, chọn text, TTS nhiều nguồn, tiến độ đọc và export TXT/EPUB/HTML.
-- v3.3.x - v3.5.4: Simplified view, OCR, dịch local, Shadow DOM, blacklist và các đợt ổn định giao diện/server.
-    `.trim();
+    const helpDoc = name => window.TMTexts.doc(name, CURRENT_VERSION);
 
     function openHelpModal(contentHtml) {
         tmRemoveEl('tm-help-overlay');
@@ -19337,10 +19151,11 @@ self.onmessage = event => {
         const modal = document.createElement('div');
         modal.id = 'tm-help-modal';
         modal.className = 'tm-help-modal';
-        modal.innerHTML = `
+        modal.innerHTML = tmHtml`
             <div class="tm-help-header">
-                <span>📖 TM Translate v${CURRENT_VERSION} — Hướng dẫn</span>
-                <button class="tm-btn tm-help-close" id="tm-help-close-btn">✕ Đóng</button>
+                ${tmIcon('book')}
+                <span>TM Translate v${CURRENT_VERSION} — Hướng dẫn</span>
+                <button class="nd-close" id="tm-help-close-btn" type="button" title="Đóng" aria-label="Đóng">${tmIcon('x')}</button>
             </div>
             <div class="tm-help-content" id="tm-help-content"></div>
         `;
@@ -19356,16 +19171,11 @@ self.onmessage = event => {
     }
 
     function openHelpModalFull() {
-        openHelpModal([welcomeHtml, renderHelpMarkdown(guideMarkdown), '<div style="height:8px;"></div>', renderHelpMarkdown(changelogMarkdown)].join('\n'));
+        openHelpModal([helpDoc('welcome'), renderHelpMarkdown(helpDoc('guide')), renderHelpMarkdown(helpDoc('changelog'))].join('\n'));
     }
 
     function openHelpModalUpdateOnly() {
-        const updateBanner = `
-	<div class="tm-update-banner">
-	  <div style="font-size:15px;font-weight:700;">🌈 TM Translate v${CURRENT_VERSION} đã sẵn sàng!</div>
-	  <div style="font-size:12px;color:#6a4f7a;">Trong Novel Downloader v3.5.448.37 trở lên, bấm nút TM để đưa truyện thẳng vào Thư viện.</div>
-	</div>`.trim();
-        openHelpModal([updateBanner, renderHelpMarkdown(changelogMarkdown)].join('\n'));
+        openHelpModal([helpDoc('update'), renderHelpMarkdown(helpDoc('changelog'))].join('\n'));
     }
 
     /* ================== INIT ================== */
@@ -19377,19 +19187,20 @@ self.onmessage = event => {
     if (checkBlacklistStatus()) {
         console.log('[tm-translate] Trang này nằm trong Blacklist. Script đã dừng hoạt động.');
 
+        tmApplyTheme();
         injectGlobalCSS();
 
         // Truyện local có thể đã được import từ một domain hiện đang nằm trong blacklist.
         // Cho phép yêu cầu mở nhanh hoàn tất trước khi dừng các tính năng dịch trang.
         void libHandleQuickOpenRequest().catch(err => {
             console.error('[tm-translate] Mở nhanh truyện theo domain thất bại:', err);
-            showNotification('Không thể mở nhanh truyện trên domain lưu dữ liệu.');
+            showNotification(tmText('Không thể mở nhanh truyện trên domain lưu dữ liệu.'));
         });
 
         // Người dùng tự bấm gửi từ Novel Downloader nên vẫn nhận truyện trên trang bị chặn.
         libNdListen();
 
-        GM_registerMenuCommand('🚫 Mở Cài đặt (Bỏ chặn)', () => {
+        GM_registerMenuCommand(tmText('Mở Cài đặt (Bỏ chặn)'), () => {
             openSettingsUI();
             setTimeout(() => {
                 const blTab = tmUIRoot.querySelector('[data-tab="blacklist"]');
@@ -19400,11 +19211,11 @@ self.onmessage = event => {
         return;
     }
 
-    GM_registerMenuCommand('Dịch trang này', startTranslateAction);
-    GM_registerMenuCommand('Bảng dịch nhanh', showQuickTranslatePanel);
-    GM_registerMenuCommand('Dịch vùng chọn (OCR)', activateAreaSelectionMode);
-    GM_registerMenuCommand('Thư viện (Beta)', openLibraryListModal);
-    GM_registerMenuCommand('Cài đặt', openSettingsUI);
+    GM_registerMenuCommand(tmText('Dịch trang này'), startTranslateAction);
+    GM_registerMenuCommand(tmText('Bảng dịch nhanh'), showQuickTranslatePanel);
+    GM_registerMenuCommand(tmText('Dịch vùng chọn (OCR)'), activateAreaSelectionMode);
+    GM_registerMenuCommand(tmText('Thư viện (Beta)'), openLibraryListModal);
+    GM_registerMenuCommand(tmText('Cài đặt'), openSettingsUI);
 
     window._tm_translate = {
         start: startTranslateAction,
@@ -19416,11 +19227,14 @@ self.onmessage = event => {
         predictEditNameSource: editNamePredictSourceForTexts,
     };
 
+    tmApplyTheme();
     injectGlobalCSS();
+    // Chủ đề Tự động: trình duyệt đổi sáng/tối thì trang đọc đang mở cũng đổi theo.
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => tmApplyTheme());
     updateFloatingButtons();
     void libHandleQuickOpenRequest().catch(err => {
         console.error('[tm-translate] Mở nhanh truyện theo domain thất bại:', err);
-        showNotification('Không thể mở nhanh truyện trên domain lưu dữ liệu.');
+        showNotification(tmText('Không thể mở nhanh truyện trên domain lưu dữ liệu.'));
     });
 
     libNdListen();
