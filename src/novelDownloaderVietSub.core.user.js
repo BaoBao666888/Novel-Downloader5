@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.35
+// @version     3.5.448.36
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -11,12 +11,12 @@
 // @updateURL   https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/novelDownloaderVietSub.user.js
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jquery/3.1.0/jquery.js
 
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.1.0
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.2.0
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.8
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.9
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.15
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.3
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.5
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.6
 
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/chs2cht.js
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jszip/3.0.0/jszip.min.js
@@ -198,7 +198,7 @@ function decryptDES(encrypted, key, iv) {
     const ND_LAUNCHER_POSITION_KEY = 'ND_LAUNCHER_POSITION';
     const ND_DEBUG_BRIDGE_CLIENT_URL = 'http://127.0.0.1:17888/nd-debug-bridge.js?v=1.3.3';
     const ND_RULE_EDITOR_CLIENT_URL = 'http://127.0.0.1:17888/nd-rule-editor.js';
-    const ND_RULE_EDITOR_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.5';
+    const ND_RULE_EDITOR_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.6';
     const ND_SUPPORTED_SITES_REMOTE_URL = 'https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/src/rules/supported-sites.json?v=1';
     const ND_SUPPORTED_SITES_CACHE_KEY = 'ND_SUPPORTED_SITES_CACHE_V1';
     function getNovelDownloaderUIRoot(create = false) {
@@ -1742,8 +1742,8 @@ function decryptDES(encrypted, key, iv) {
         const root = getNovelDownloaderUIRoot(true) || document.body;
         ensureNovelDownloaderUIStyle('ndNovelDownloaderLauncherStyle', [
             `#${ND_LAUNCHER_ID}{position:fixed;left:18px;top:18px;z-index:var(--nd-ui-z-launcher);display:none;pointer-events:auto;user-select:none;}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-main{height:42px;gap:8px;padding:0 16px 0 10px;border-color:var(--nd-ui-accent);border-radius:99px;background:var(--nd-ui-accent);color:var(--nd-ui-on-accent);box-shadow:var(--nd-ui-shadow-sm);cursor:grab;touch-action:none;white-space:nowrap;}`,
-            `#${ND_LAUNCHER_ID} .nd-launcher-main:hover{background:var(--nd-ui-accent-hover);}`,
+            `#${ND_LAUNCHER_ID} .nd-launcher-main{height:42px;gap:8px;padding:0 16px 0 10px;border-color:var(--nd-ui-accent);border-radius:99px;background:var(--nd-ui-bg);color:var(--nd-ui-text);box-shadow:var(--nd-ui-shadow-sm);cursor:grab;touch-action:none;white-space:nowrap;}`,
+            `#${ND_LAUNCHER_ID} .nd-launcher-main:hover{background:var(--nd-ui-bg-hover);}`,
             `#${ND_LAUNCHER_ID}.is-dragging .nd-launcher-main{cursor:grabbing;}`,
             `#${ND_LAUNCHER_ID} .nd-launcher-menu{display:none;position:absolute;right:0;top:calc(100% + 8px);width:max-content;min-width:100%;flex-direction:column;padding:6px;border-radius:var(--nd-ui-radius-lg);background:var(--nd-ui-bg);box-shadow:var(--nd-ui-shadow);}`,
             `#${ND_LAUNCHER_ID}.is-open .nd-launcher-menu{display:flex;}`,
@@ -1951,6 +1951,7 @@ function decryptDES(encrypted, key, iv) {
         reference: true,
         includeIntro: true,
         uiLanguage: 'auto',
+        uiTheme: 'auto',
         format: true,
         useCommon: true,
         modeManual: true,
@@ -1964,6 +1965,7 @@ function decryptDES(encrypted, key, iv) {
         customize: '[]',
         ...savedConfig,
     };
+    window.NDUITheme.setTheme(Config.uiTheme);
 
     // ============================================================================
     // Optional Local Model Cleanup Client
@@ -3587,6 +3589,11 @@ function decryptDES(encrypted, key, iv) {
             '        <option value="zh">中文</option>',
             '        <option value="en">English</option>',
             '      </select></label>',
+            '      <label class="nd-field"><span>Chủ đề</span><select name="uiTheme">',
+            '        <option value="auto">Tự động</option>',
+            '        <option value="light">Sáng</option>',
+            '        <option value="dark">Tối</option>',
+            '      </select></label>',
             '      <label class="nd-field"><span>Chuyển đổi chữ:</span><select name="language">',
             '        <option value="">Không chuyển đổi</option>',
             '        <option value="sc">Giản thể</option>',
@@ -4060,7 +4067,7 @@ function decryptDES(encrypted, key, iv) {
         }
         updateNovelDownloaderLauncherVisibility();
         window.setTimeout(maybeShowNovelDownloaderVersionNotice, 0);
-        container.find('input,select,textarea,[name="buttons"] button').not('[name="uiLanguage"]').attr('disabled', 'disabled');
+        container.find('input,select,textarea,[name="buttons"] button').not('[name="uiLanguage"],[name="uiTheme"]').attr('disabled', 'disabled');
         container.find('[name="config"]').find('input,select,textarea').on('change', function (e) {
             const { name } = e.target;
             let value = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? (e.target.value || this.placeholder) * 1 : (e.target.value || e.target.placeholder);
@@ -4070,6 +4077,7 @@ function decryptDES(encrypted, key, iv) {
             }
             Config[name] = value;
             GM_setValue('config', Config);
+            if (name === 'uiTheme') window.NDUITheme.setTheme(value);
             if (name === 'uiLanguage') {
                 uiLanguage = resolveUiLanguage(value);
                 uiRoot.querySelectorAll('[data-nd-localized]').forEach((panel) => {
@@ -5281,7 +5289,7 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:var(--nd-ui-z-main);display:flex;flex-direction:column;width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 24px);border-radius:var(--nd-ui-radius-lg);background:var(--nd-ui-bg);box-shadow:var(--nd-ui-shadow);overflow:hidden;pointer-events:auto;}',
             '.novel-downloader-v3.opacity01,.nd-follow-main-opacity{opacity:.1!important;}',
             '.novel-downloader-v3.opacity01:hover,.nd-follow-main-opacity:hover{opacity:.6!important;}',
-            '.novel-downloader-v3 .nd-logo{flex:none;width:28px;height:28px;color:var(--nd-ui-accent);}',
+            '.novel-downloader-v3 .nd-logo{flex:none;width:30px;height:30px;}',
             '.novel-downloader-v3 .nd-main-heading{flex:1 1 auto;min-width:0;}',
             '.novel-downloader-v3 span[title]{cursor:help;text-decoration:underline dotted var(--nd-ui-line-strong);text-underline-offset:3px;}',
             '.novel-downloader-v3 .nd-main-links{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:-8px -8px 10px;}',

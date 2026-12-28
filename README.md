@@ -42,6 +42,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
     *   Trên **WikiCV**, script lấy bản convert tiếng Việt. Chủ truyện và đồng quản lý có thể chọn **Bản convert tiếng Việt** hoặc **Raw tiếng Trung**. Nếu có nhiều bộ name, chọn tối đa 3 bộ cho bản convert. Bấm **Lấy lại DS chương** để đổi lựa chọn. Sau khi cập nhật từ bản cũ, hãy tải lại EPUB và mở file mới.
 4.  **Cấu hình (Tùy chọn):** Điều chỉnh các tùy chọn tải xuống như định dạng file, số luồng, thời gian chờ, có tải chương VIP hay không, v.v.
     *   Trong **Cài đặt nâng cao → Ngôn ngữ giao diện**, chọn Tiếng Việt, 中文, English hoặc Tự động. Script ưu tiên ngôn ngữ được hỗ trợ đầu tiên của trình duyệt và dùng tiếng Việt nếu không khớp. Lựa chọn này áp dụng cho giao diện, thông báo, log, Debug Bridge, Hướng dẫn, Changelog và nhãn trong file TXT/ZIP/EPUB. Mục này độc lập với chuyển đổi chữ Giản thể/Phồn thể.
+    *   Trong **Cài đặt nâng cao → Chủ đề**, chọn Sáng, Tối hoặc Tự động. Mặc định là Tự động, theo chế độ sáng/tối của trình duyệt.
     *   Bỏ chọn **Kèm văn án trong TXT và ZIP** để bỏ phần giới thiệu khỏi TXT và file thông tin trong ZIP. Văn án trong EPUB và ô tóm tắt vẫn được giữ. Script ghi nhớ cả hai lựa chọn.
 5.  **Chọn chương:** Bấm `Chọn chương` để mở danh sách chương trong popup. Nhập phạm vi như `1-25, 35, 50`. Dòng trạng thái sẽ báo số chương hợp lệ, còn thẻ chương thường/VIP được phân màu riêng. Bấm một thẻ rồi chọn `Lấy thử chap`, hoặc nhấp đúp thẻ để xem ngay title và nội dung. Nội dung xem thử được làm sạch giống file xuất. Nút `Copy chương` sao chép theo dạng `title\ncontent`.
 6.  **Bắt đầu tải:** Nhấn `TXT`, `ZIP` hoặc `EPUB` ở cuối bảng. Khi tải EPUB, chọn EPUB 2 để tương thích máy đọc cũ hoặc EPUB 3 cho metadata/nav hiện đại. Cả ba định dạng dùng tên file theo dạng `tên truyện__tác giả`.
@@ -247,7 +248,7 @@ Rule.special.push({
 *   **src/i18n/**: Toàn bộ chữ của Novel Downloader bằng tiếng Việt, Anh và Trung. Xem [cách sửa hoặc thêm câu](src/i18n/README.md).
 *   **src/rules/special\\*** và **src/rules/template\\***: Rule gốc đã tách theo file riêng để sửa/thêm từng site dễ hơn.
 *   **auto inject tokenOptions.user.js:** Script phụ tự tạo window.tokenOptions (token JJWXC, API Fanqie) cho novelDownloaderVietSub; [Cài đặt](https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/auto%20inject%20tokenOptions.user.js).
-*   **nd-ui-theme.js:** Style chung cho mọi bảng của Novel Downloader: biến màu, cỡ chữ, bo góc, thứ tự lớp (`--nd-ui-*`), nút, ô nhập và khung cửa sổ (`nd-modal`, `nd-window`, `nd-note`, `nd-tag`). Đổi giao diện thì sửa ở đây, UI mới chỉ cần dùng lại các class này.
+*   **nd-ui-theme.js:** Style chung cho mọi bảng của Novel Downloader: biến màu, cỡ chữ, bo góc, thứ tự lớp (`--nd-ui-*`), nút, ô nhập và khung cửa sổ (`nd-modal`, `nd-window`, `nd-note`, `nd-tag`). Có hai bộ màu sáng và tối, đổi bằng `NDUITheme.setTheme`. Đổi giao diện thì sửa ở đây, UI mới chỉ cần dùng lại các class này.
 *   **nd-console-panel.js:** Panel console trong UI chính, bắt `console.log/info/warn/error/debug`, giữ màu `%c`, hỗ trợ copy/xóa/ẩn.
 *   **nd-download-manager.js:** Module quản lý tải xuống, lưu queue/lịch sử bằng GM storage và cung cấp action copy lỗi, clear history, hủy/retry runtime.
 *   **nd-file-save.js:** Module lưu file/thư mục, xử lý File System Access API, IndexedDB handle và fallback `saveAs`.

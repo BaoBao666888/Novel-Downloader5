@@ -100,6 +100,18 @@
       "en": "Auto",
       "zh": "自动"
     },
+    "Chủ đề": {
+      "en": "Theme",
+      "zh": "主题"
+    },
+    "Sáng": {
+      "en": "Light",
+      "zh": "浅色"
+    },
+    "Tối": {
+      "en": "Dark",
+      "zh": "深色"
+    },
     "Kèm văn án trong TXT và ZIP": {
       "en": "Include synopsis in TXT and ZIP",
       "zh": "TXT 和 ZIP 包含简介"
