@@ -64,13 +64,25 @@
       "en": "Chapters",
       "zh": "选择章节"
     },
-    "Dán URL hàng loạt": {
-      "en": "Paste batch URLs",
-      "zh": "粘贴批量网址"
-    },
-    "Tải xuống hàng loạt": {
+    "URL hàng loạt": {
       "en": "Batch URLs",
       "zh": "批量下载"
+    },
+    "{0} URL hàng loạt": {
+      "en": "{0} batch URLs",
+      "zh": "批量下载 {0} 个网址"
+    },
+    "Mỗi dòng một link chương": {
+      "en": "One chapter URL per line",
+      "zh": "每行一个章节链接"
+    },
+    "Tùy chọn chương": {
+      "en": "Chapter options",
+      "zh": "章节选项"
+    },
+    "Xem hướng dẫn": {
+      "en": "Show help",
+      "zh": "查看说明"
     },
     "Thêm chương trước": {
       "en": "Previous chapters",
@@ -736,9 +748,9 @@
       "en": "Error",
       "zh": "错误"
     },
-    "Ưu tiên: Tải xuống hàng loạt>Phạm vi tải xuống>Tất cả các chương": {
-      "en": "Priority: batch URLs > chapter range > all chapters",
-      "zh": "优先级：批量下载 > 下载范围 > 全部章节"
+    "Mỗi dòng một link chương\nÔ này có link thì script chỉ tải các link đó, bỏ qua phạm vi đã chọn": {
+      "en": "One chapter URL per line\nWhen this box has URLs, only those are downloaded and the selected range is ignored",
+      "zh": "每行一个章节链接\n填写后只下载这些链接，忽略所选范围"
     },
     "Lưu ý về Auto: Nếu chỉ có một đoạn văn bản giữa tất cả các dòng trống thì loại bỏ các dòng trống, nếu không thì giữ nguyên": {
       "en": "Auto removes blank lines only if they separate single paragraphs.",
@@ -756,9 +768,9 @@
       "en": "Purchase VIP chapters before downloading. If automatic purchases are enabled, you accept responsibility for any charges.",
       "zh": "请先购买 VIP 章节。如开启自动购买，相关费用由你承担。"
     },
-    "Dùng cho các trang web chia một chương thành nhiều trang\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn\nNếu mở từ trang chương và rule không lấy được mục lục, script sẽ tải nối tiếp các chương liền kề": {
-      "en": "For chapters split across pages. Chapters listed in the catalog are only downloaded when they are in the selected range. When opened from a chapter page without a catalog, the adjacent chapters are downloaded one after another.",
-      "zh": "用于多页章节。目录中的章节仅在所选范围内时才会下载。若从章节页打开且规则无法获取目录，则会依次下载相邻章节。"
+    "Bật khi web chia một chương thành nhiều trang mà bản tải bị thiếu, hoặc khi mở từ trang chương mà không có mục lục\nTrang tiếp theo có link dạng 123_2.html thì script tự tải, không cần bật\nChương đã có trong mục lục chỉ được tải khi nằm trong phạm vi đã chọn": {
+      "en": "Turn on if a site splits chapters across pages and downloads come out incomplete, or when you start from a chapter page without a catalog\nNext pages with links like 123_2.html are downloaded automatically, no need to turn this on\nChapters listed in the catalog are only downloaded when they are in the selected range",
+      "zh": "网站将一章分成多页而下载内容不完整，或从章节页打开且没有目录时开启\n链接形如 123_2.html 的后续分页会自动下载，无需开启\n目录中的章节仅在所选范围内时才会下载"
     },
     "Tiến trình hoàn thành chương\nKhi góc phải bên dưới biểu hiện【Tải xuống đã hoàn tất】, nếu thanh tiến trình chưa chạy xong, bạn có thể thử nhấp lại và tập lệnh sẽ thử lại chương bị lỗi trước đó\n（Chỉ hợp lệ đối với các lỗi do sự cố mạng, nếu tập lệnh có vấn đề, vui lòng đưa ra phản hồi hoặc tự mình giải quyết）": {
       "en": "If progress is incomplete, retry the download to recover network failures. Report rule errors via Feedback.",
