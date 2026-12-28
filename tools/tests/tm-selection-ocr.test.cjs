@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { text: tmText } = require('../TM_Texts.js');
 
 const root = path.resolve(__dirname, '../..');
 const main = fs.readFileSync(path.join(root, 'TM Translate.user.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -18,6 +19,7 @@ function declaration(source, name, indent = '    ') {
 function selectionContext(translate) {
     const messages = [];
     const context = vm.createContext({
+        tmText,
         console: { error() {} },
         window: { location: { hostname: 'example.test' }, getSelection: () => null },
         document: { body: { contains: (node) => node.connected !== false } },
@@ -96,6 +98,7 @@ test('D button preserves a pointer selection but never reuses it for later click
     const calls = [];
     let selected = { parts: ['selected'] };
     const context = vm.createContext({
+        tmText,
         getPageTranslationSelection: () => selected,
         startTranslateAction: (options) => calls.push(options.selection),
     });
@@ -135,6 +138,7 @@ function imageDecoder({ width = 100, height = 40, fail = false } = {}) {
     const calls = [];
     const source = fs.readFileSync(path.join(helperDir, 'offscreen.js'), 'utf8');
     const context = vm.createContext({
+        tmText,
         setTimeout, clearTimeout,
         Image: class {
             naturalWidth = width;
