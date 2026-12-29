@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.44
+// @version     3.5.448.45
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -1955,6 +1955,7 @@ function decryptDES(encrypted, key, iv) {
         thread: 1,
         imageThread: 4,
         imageSaver: false,
+        comicMerge: false,
         retry: 3,
         timeout: 60000,
         reference: true,
@@ -3652,6 +3653,7 @@ function decryptDES(encrypted, key, iv) {
             '    </div>',
             '    <div class="nd-main-checks">',
             '      <label class="nd-check"><input type="checkbox" name="imageSaver"><span title="Tải nhanh hơn nhưng ảnh kém nét hơn\nChỉ có tác dụng với web có sẵn bản ảnh nén như MangaDex">Truyện tranh: tải ảnh nén</span></label>',
+            '      <label class="nd-check"><input type="checkbox" name="comicMerge"><span title="Mặc định mỗi chương là một file CBZ, lưu ngay khi đủ ảnh\nGộp thì mọi ảnh nằm trong bộ nhớ đến khi tải xong, nên bộ dài hãy chọn từng đoạn chương">Truyện tranh: gộp các chương vào 1 file CBZ</span></label>',
             '    </div>',
             '    <div class="nd-main-sentence">',
             '      <span>Tải xuống liên tục thất bại</span> <input type="number" name="failedCount" min="0" title="0 để tắt"> <span>lần, tạm dừng</span> <input type="number" name="failedWait" min="0" title="0 để tiếp tục thủ công"> <span>giây sau đó tiếp tục tải xuống</span>',
@@ -3686,7 +3688,7 @@ function decryptDES(encrypted, key, iv) {
             '  </div>',
             '  <div name="buttons">',
             '    <div class="nd-main-downloads">',
-            `      <button type="button" name="download" class="primary" format="cbz" title="Tải xuống - CBZ, mỗi chương một file">${icon('download')}CBZ</button>`,
+            `      <button type="button" name="download" class="primary" format="cbz" title="Tải xuống - CBZ">${icon('download')}CBZ</button>`,
             `      <button type="button" name="download" class="primary" format="text" title="Tải xuống - TXT">${icon('download')}TXT</button>`,
             `      <button type="button" name="download" class="primary" format="zip" title="Tải xuống - ZIP">${icon('download')}ZIP</button>`,
             `      <button type="button" name="download" class="primary" format="epub" title="Tải xuống - EPUB">${icon('download')}EPUB</button>`,
@@ -6152,7 +6154,7 @@ function decryptDES(encrypted, key, iv) {
 
     const cleanFileName = (name) => String(name || '').replace(/[\\/:*?"<>|\s\x00-\x1f]+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '');
 
-    function getComicInfoXml({ chapter, images }) {
+    function getComicInfoXml({ chapter, images, bookmarks = [] }) {
         const { book } = Storage;
         const fields = {
             Title: chapter.title,
@@ -6166,12 +6168,14 @@ function decryptDES(encrypted, key, iv) {
         };
         const body = Object.entries(fields).filter(([, value]) => value)
             .map(([name, value]) => `<${name}>${escapeDownloadXml(value)}</${name}>`).join('');
-        return `<?xml version="1.0" encoding="UTF-8"?>\n<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${body}</ComicInfo>`;
+        // App có hỗ trợ sẽ hiện Bookmark thành mục lục chương.
+        const pages = bookmarks.length ? `<Pages>${bookmarks.map(({ index, attributes }) => `<Page Image="${index}" ${attributes}/>`).join('')}</Pages>` : '';
+        return `<?xml version="1.0" encoding="UTF-8"?>\n<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${body}${pages}</ComicInfo>`;
     }
 
     // perChapter: mỗi chương một file CBZ, lưu ngay khi đủ ảnh để không giữ cả bộ trong bộ nhớ.
-    // Ngược lại gộp cả bộ vào một ZIP, mỗi chương một thư mục.
-    async function exportComic(chapters, options, perChapter) {
+    // Ngược lại gộp cả bộ vào một ZIP, mỗi chương một thư mục. merged: gộp cả bộ vào một CBZ.
+    async function exportComic(chapters, options, perChapter, merged = false) {
         const bookTitle = cleanFileName(Storage.book.title || chapters[0]?.title) || 'comic';
         const groups = chapters.map((chapter, index) => ({
             chapter,
@@ -6186,6 +6190,35 @@ function decryptDES(encrypted, key, iv) {
             for (let copy = 2; usedNames.has(name); copy++) name = `${base} (${copy})`;
             usedNames.add(name);
             return name;
+        };
+        // Nhiều app chỉ xếp trang theo tên file, nên tên trang phải tăng dần qua mọi chương thay vì dùng thư mục.
+        const addMergedPages = (zip, cover) => {
+            const chapterWidth = Math.max(3, String(groups.length).length);
+            const pageWidth = Math.max(3, ...groups.map((group) => String(group.images.length).length));
+            const missing = [];
+            const bookmarks = [];
+            let pageCount = 0;
+            if (cover) {
+                zip.file(`${'0'.repeat(chapterWidth)}-cover.${getEpubImageMeta(cover).extension}`, cover);
+                bookmarks.push({ index: pageCount++, attributes: 'Type="FrontCover"' });
+            }
+            groups.forEach((group, groupIndex) => {
+                let isFirstPage = true;
+                group.images.forEach((image, index) => {
+                    const page = `${String(groupIndex + 1).padStart(chapterWidth, '0')}-${String(index + 1).padStart(pageWidth, '0')}`;
+                    if (!image.blob) {
+                        missing.push(`${page}: ${image.url}`);
+                        return;
+                    }
+                    zip.file(`${page}.${getEpubImageMeta(image.blob).extension}`, image.blob);
+                    const title = [group.chapter.volume, group.chapter.title].filter(Boolean).join(' ');
+                    if (isFirstPage && title) bookmarks.push({ index: pageCount, attributes: `Bookmark="${escapeDownloadXml(title)}"` });
+                    isFirstPage = false;
+                    pageCount++;
+                });
+            });
+            if (missing.length) zip.file('thieu-anh.txt', missing.join('\n'));
+            zip.file('ComicInfo.xml', getComicInfoXml({ chapter: { url: window.location.href }, images: { length: pageCount }, bookmarks }));
         };
         const addPages = (zip, group, folder = '') => {
             const width = Math.max(3, String(group.images.length).length);
@@ -6208,6 +6241,7 @@ function decryptDES(encrypted, key, iv) {
             ask: true,
             onGroup: async (group) => {
                 if (!group.images.some((image) => image.blob)) return;
+                if (merged) return;
                 const name = getName(group);
                 if (book) {
                     addPages(book, group, `${name}/`);
@@ -6226,11 +6260,18 @@ function decryptDES(encrypted, key, iv) {
         });
         if (options.isCancelled?.()) return { missingImages: 0 };
         if (book && groups.some((group) => group.images.some((image) => image.blob))) {
+            let cover = null;
             try {
-                const cover = Storage.book.cover || Storage.book.coverBlob ? await loadBookCover() : null;
-                if (cover) book.file(`cover.${getEpubImageMeta(cover).extension}`, cover);
+                cover = Storage.book.cover || Storage.book.coverBlob ? await loadBookCover() : null;
+                if (cover && !merged) book.file(`cover.${getEpubImageMeta(cover).extension}`, cover);
             } catch (error) {
                 console.warn(ndText('[ND] Không tải được ảnh bìa:'), error);
+            }
+            if (merged) {
+                addMergedPages(book, cover);
+                const range = [...new Set([groups[0], groups.at(-1)].map((group) => String(group.number).padStart(numberWidth, '0')))].join('-');
+                await download(await pack(book, 'application/vnd.comicbook+zip'), `${bookTitle} - ${range}.cbz`);
+                return { missingImages };
             }
             await download(await pack(book, 'application/zip'), `${bookTitle}__${cleanFileName(Storage.book.writer) || 'novelDownloader'}.zip`);
         }
@@ -6526,7 +6567,7 @@ function decryptDES(encrypted, key, iv) {
             download(file, `${title}__${writer}.epub`);
             return { missingImages };
         },
-        cbz: (chapters, options = {}) => exportComic(chapters, options, true),
+        cbz: (chapters, options = {}) => exportComic(chapters, options, !Config.comicMerge, Config.comicMerge),
         zip: async (chapters, options = {}) => {
             if (Storage.rule.comic) return exportComic(chapters, options, false);
             const { length } = String(chapters.length);

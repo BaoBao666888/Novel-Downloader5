@@ -26,7 +26,7 @@ function createComic({ rule = {}, config = {}, respond, answers = [], pageFetch 
         setTimeout: (callback, ms) => setTimeout(callback, ms / 1000),
         Config: { retry: 2, imageThread: 4, ...config },
         Storage: { rule: { comic: true, ...rule }, book: { title: 'Truyện: A', writer: 'B' } },
-        window: { Blob, AbortController }, unsafeWindow: { fetch: pageFetch }, xhr: { waitWhilePaused: async () => {} },
+        window: { Blob, AbortController, location: { href: 'https://comic.test/' } }, unsafeWindow: { fetch: pageFetch }, xhr: { waitWhilePaused: async () => {} },
         waitInMs: async () => {},
         GM_xmlhttpRequest({ url, headers, onload }) {
             log.requests.push({ url, referer: headers?.Referer });
@@ -44,7 +44,7 @@ function createComic({ rule = {}, config = {}, respond, answers = [], pageFetch 
         showCustomConfirm: async (message) => { log.questions.push(message); return answers.shift(); },
         JSZip: class {
             constructor() { this.names = []; }
-            file(name) { this.names.push(name); }
+            file(name, data) { this.names.push(name); if (name === 'ComicInfo.xml') log.info = data; }
             async generateAsync() { return this.names; }
         },
         download: async (names, name) => log.saved.push({ name, names: [...names] }),
@@ -85,6 +85,16 @@ test('ZIP keeps every chapter in its own folder', async () => {
         name: 'Truyện A__B.zip',
         names: ['001 Ch. 1/001.jpg', '001 Ch. 1/ComicInfo.xml', '002 Ch. 2/001.jpg', '002 Ch. 2/ComicInfo.xml'],
     }]);
+});
+
+test('merged CBZ holds every chapter in reading order with a bookmark at each start', async () => {
+    const { context, log } = createComic({ respond: (url) => (url.endsWith('/4/a') ? 404 : JPEG), answers: ['lưu bản thiếu ảnh'] });
+    await context.exportComic([chapter(3, ['a', 'b']), chapter(4, ['a', 'b', 'c'], { volume: 'Vol. 2' })], {}, false, true);
+    assert.deepEqual(log.saved, [{
+        name: 'Truyện A - 003-004.cbz',
+        names: ['001-001.jpg', '001-002.jpg', '002-002.jpg', '002-003.jpg', 'thieu-anh.txt', 'ComicInfo.xml'],
+    }]);
+    assert.match(log.info, /<PageCount>4<\/PageCount><Pages><Page Image="0" Bookmark="Ch\. 3"\/><Page Image="2" Bookmark="Vol\. 2 Ch\. 4"\/><\/Pages>/);
 });
 
 test('server errors and non-image replies are retried', async () => {

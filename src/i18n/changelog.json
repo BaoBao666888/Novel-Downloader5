@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.5.448.45",
+    "vi": [
+      "Thêm <b>Truyện tranh: gộp các chương vào 1 file CBZ</b> trong Cài đặt nâng cao. Mặc định vẫn là mỗi chương một file."
+    ],
+    "en": [
+      "Added <b>Comics: merge chapters into one CBZ file</b> to Advanced settings. One file per chapter is still the default."
+    ],
+    "zh": [
+      "高级设置新增<b>漫画：将各章合并为一个 CBZ 文件</b>。默认仍为每章一个文件。"
+    ]
+  },
+  {
     "version": "3.5.448.44",
     "vi": [
       "Sửa lỗi ảnh <b>MangaDex</b> bị treo sau vài ảnh đầu trên Chrome."
