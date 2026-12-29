@@ -39,6 +39,9 @@ written, two tabs do not mix chapters, cleanup is complete and old data still lo
 `nd-i18n.test.cjs` checks that every interface text has English and Chinese
 translations with matching placeholders, and that the build is up to date.
 
+`nd-trusted-types.test.cjs` checks that sites with Trusted Types let ND build its UI while
+the site's own code stays blocked.
+
 `nd-security.test.cjs` checks that no ND API reaches `unsafeWindow`, the UI root
 stays closed, and websites cannot send Debug Bridge commands.
 
