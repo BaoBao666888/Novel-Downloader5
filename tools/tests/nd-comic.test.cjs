@@ -17,8 +17,8 @@ function loadRule(file, globals) {
 const getUrls = (html) => [...html.matchAll(/<img data-src="([^"]*)"/g)].map((match) => match[1].replace(/&amp;/g, '&'));
 
 // Run the production image code with a fake network. respond(url) returns bytes or an HTTP status.
-function createComic({ rule = {}, config = {}, respond, answers = [] }) {
-    const start = core.indexOf('    function requestImage(');
+function createComic({ rule = {}, config = {}, respond, answers = [], pageFetch }) {
+    const start = core.indexOf('    const pageFetchBlockedHosts');
     const end = core.indexOf('    const downloadTo = {', start);
     const log = { requests: [], saved: [], questions: [], running: 0, peak: 0 };
     const context = vm.createContext({
@@ -26,7 +26,7 @@ function createComic({ rule = {}, config = {}, respond, answers = [] }) {
         setTimeout: (callback, ms) => setTimeout(callback, ms / 1000),
         Config: { retry: 2, imageThread: 4, ...config },
         Storage: { rule: { comic: true, ...rule }, book: { title: 'Truyện: A', writer: 'B' } },
-        window: { Blob }, xhr: { waitWhilePaused: async () => {} },
+        window: { Blob, AbortController }, unsafeWindow: { fetch: pageFetch }, xhr: { waitWhilePaused: async () => {} },
         waitInMs: async () => {},
         GM_xmlhttpRequest({ url, headers, onload }) {
             log.requests.push({ url, referer: headers?.Referer });
@@ -112,6 +112,35 @@ test('a hung connection is dropped, reopened once, then replaced by a link from 
     });
     assert.equal((await context.exportComic([chapter(1, ['a'])], {}, true)).missingImages, 0);
     assert.deepEqual(log.requests.map((request) => request.url), ['https://img.test/1/a', 'https://img.test/1/a', 'https://new.test/a']);
+});
+
+test('page fetch skips the userscript manager, and a host that refuses it is asked only once', async () => {
+    const fetched = [];
+    const pageFetch = async (url) => {
+        fetched.push(url);
+        if (url.includes('/2/')) throw new TypeError('Failed to fetch');
+        return new Response(JPEG);
+    };
+    const run = async (number, pages) => {
+        const { context, log } = createComic({ rule: { pageFetch: true, imageThread: 1 }, respond: () => JPEG, pageFetch });
+        assert.equal((await context.exportComic([chapter(number, pages)], {}, true)).missingImages, 0);
+        return log.requests.length;
+    };
+    assert.equal(await run(1, ['a', 'b']), 0);
+    assert.equal(await run(2, ['a', 'b']), 2);
+    assert.equal(fetched.length, 3);
+});
+
+test('a hung page fetch is aborted and retried', async () => {
+    let calls = 0;
+    const { context, log } = createComic({
+        rule: { pageFetch: true }, respond: () => JPEG,
+        pageFetch: (url, { signal }) => (++calls > 1 ? Promise.resolve(new Response(JPEG)) : new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason));
+        })),
+    });
+    assert.equal((await context.exportComic([chapter(1, ['a'])], {}, true)).missingImages, 0);
+    assert.deepEqual([calls, log.requests.length], [2, 0]);
 });
 
 test('a chapter is reported complete only after its file is saved', async () => {
@@ -221,7 +250,7 @@ test('MangaDex: picks one group per chapter, skips external chapters and builds 
             requests.push(new URL(url));
             return { status: 200, responseText: JSON.stringify(replies[new URL(url).pathname]) };
         } },
-        GM_xmlhttpRequest: (request) => reports.push(JSON.parse(request.data)),
+        AbortSignal, unsafeWindow: { fetch: async (url, request) => reports.push(JSON.parse(request.body)) },
     });
     const chapters = await rule.getChapters();
     assert.deepEqual(Array.from(chapters, ({ title, url, translator }) => [title, url.slice(-2), translator]),

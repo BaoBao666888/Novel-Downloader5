@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.5.448.44",
+    "vi": [
+      "Sửa lỗi ảnh <b>MangaDex</b> bị treo sau vài ảnh đầu trên Chrome."
+    ],
+    "en": [
+      "Fixed <b>MangaDex</b> images hanging after the first few on Chrome."
+    ],
+    "zh": [
+      "修复在 Chrome 上下载 <b>MangaDex</b> 时前几张图片之后卡住的问题。"
+    ]
+  },
+  {
     "version": "3.5.448.43",
     "vi": [
       "Truyện tranh: bảng tải hiện số ảnh của từng chương và chỉ báo <b>Hoàn thành</b> khi chương đã đủ ảnh.",
