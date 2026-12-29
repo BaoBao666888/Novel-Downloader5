@@ -932,9 +932,9 @@
       "en": "Advanced settings",
       "zh": "高级设置"
     },
-    "Tải xuống - CBZ, mỗi chương một file": {
-      "en": "Download CBZ, one file per chapter",
-      "zh": "下载 CBZ，每章一个文件"
+    "Tải xuống - CBZ": {
+      "en": "Download CBZ",
+      "zh": "下载 CBZ"
     },
     "Tải xuống - ZIP, gộp mọi chương": {
       "en": "Download ZIP, all chapters in one file",
@@ -951,6 +951,14 @@
     "Tải nhanh hơn nhưng ảnh kém nét hơn\nChỉ có tác dụng với web có sẵn bản ảnh nén như MangaDex": {
       "en": "Faster, but images are less sharp\nOnly works on sites that offer compressed images, such as MangaDex",
       "zh": "下载更快，但图片清晰度较低\n仅对提供压缩图片的网站有效，例如 MangaDex"
+    },
+    "Truyện tranh: gộp các chương vào 1 file CBZ": {
+      "en": "Comics: merge chapters into one CBZ file",
+      "zh": "漫画：将各章合并为一个 CBZ 文件"
+    },
+    "Mặc định mỗi chương là một file CBZ, lưu ngay khi đủ ảnh\nGộp thì mọi ảnh nằm trong bộ nhớ đến khi tải xong, nên bộ dài hãy chọn từng đoạn chương": {
+      "en": "By default each chapter is its own CBZ file, saved as soon as its images are in\nA merged file keeps every image in memory until the end, so download long series in parts",
+      "zh": "默认每章一个 CBZ 文件，图片下载完即保存\n合并时所有图片会留在内存中直到下载结束，长篇漫画请分段下载"
     },
     "Truyện tranh: tải ảnh nén": {
       "en": "Comics: download compressed images",
