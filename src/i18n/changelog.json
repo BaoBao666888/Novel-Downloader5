@@ -1,5 +1,20 @@
 [
   {
+    "version": "3.5.448.46",
+    "vi": [
+      "<b>Tốc độ và thử lại</b> có thêm mục <b>Riêng web này</b>: đặt số riêng cho từng web, ô để trống thì dùng số chung.",
+      "Rule có thể đặt giới hạn tốc độ để tránh bị web chặn. Đã đặt cho <b>Fanqie</b>, <b>69shuba</b>, <b>WikiCV</b>, <b>1qxs</b> và 6 web khác, thời gian chờ từ 0,5 tới 2 giây mỗi chương."
+    ],
+    "en": [
+      "<b>Speed and retries</b> has a new <b>This site only</b> tab: set separate numbers per site; empty fields use the shared ones.",
+      "Rules can set speed limits to avoid being blocked. Set for <b>Fanqie</b>, <b>69shuba</b>, <b>WikiCV</b>, <b>1qxs</b> and 6 other sites, with a wait of 0.5 to 2 seconds per chapter."
+    ],
+    "zh": [
+      "<b>速度和重试</b>新增<b>仅此网站</b>：可为每个网站单独设置，留空则使用通用设置。",
+      "规则可以设置速度限制，避免被网站封锁。已为<b>番茄小说</b>、<b>69书吧</b>、<b>WikiCV</b>、<b>1qxs</b> 等网站设置，每章等待 0.5 到 2 秒。"
+    ]
+  },
+  {
     "version": "3.5.448.45",
     "vi": [
       "Thêm <b>Truyện tranh: gộp các chương vào 1 file CBZ</b> trong Cài đặt nâng cao. Mặc định vẫn là mỗi chương một file."

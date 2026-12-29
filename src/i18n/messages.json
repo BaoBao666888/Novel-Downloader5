@@ -900,6 +900,30 @@
       "en": "Speed and retries",
       "zh": "速度和重试"
     },
+    "Mọi web": {
+      "en": "All sites",
+      "zh": "所有网站"
+    },
+    "Riêng web này": {
+      "en": "This site only",
+      "zh": "仅此网站"
+    },
+    "Dùng lại số chung": {
+      "en": "Use the shared numbers again",
+      "zh": "恢复通用设置"
+    },
+    "Web này: {0}": {
+      "en": "This site: {0}",
+      "zh": "此网站：{0}"
+    },
+    "Tối thiểu {0}": {
+      "en": "Minimum {0}",
+      "zh": "最少 {0}"
+    },
+    "Tối đa {0}": {
+      "en": "Maximum {0}",
+      "zh": "最多 {0}"
+    },
     "Quy tắc lấy truyện": {
       "en": "Extraction rules",
       "zh": "抓取规则"

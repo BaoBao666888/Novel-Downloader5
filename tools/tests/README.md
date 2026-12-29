@@ -22,6 +22,9 @@ sample pages through Debug Bridge.
 `nd-settings-catalog.test.cjs` covers xsw.tw catalog retries (#43), UI locale
 selection, and the optional synopsis in TXT and ZIP.
 
+`nd-speed.test.cjs` covers the shared speed settings, the numbers for one site and the
+limits set by a rule.
+
 `nd-epub.test.cjs` checks EPUB 2 and 3 chapter links in the table of contents,
 package manifest and EPUB 2 NCX, with and without a synopsis (#45). It also checks
 XML escaping. Chapter cleanup needs a real DOM, so check it in a browser.

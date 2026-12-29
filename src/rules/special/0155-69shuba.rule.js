@@ -6,6 +6,8 @@
             siteName: '69shuba',
             url: /69shuba\.(?:cx|com)\/book\/\d+(?:\.htm|\/)?(?:[?#].*)?$/,
             chapterUrl: /69shuba\.(?:cx|com)\/txt\/\d+\/\d+(?:\.html?)?(?:[?#].*)?$/,
+            thread: 1,
+            minDelay: 1000,
             charset: 'gbk',
             infoPage: () => {
                 const match = window.location.pathname.match(/\/(?:book|txt)\/(\d+)/);

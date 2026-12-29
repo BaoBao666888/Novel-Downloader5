@@ -102,6 +102,7 @@
                 return { title, content: parts.join('<br>') };
             },
             thread: 1,
+            minDelay: 2000,
         }
 // @rule-end
 )

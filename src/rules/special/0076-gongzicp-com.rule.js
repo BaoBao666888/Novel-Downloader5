@@ -84,6 +84,7 @@
             content: '.cp-reader .content',
             elementRemove: '.cp-hidden,.watermark,.cpDotToggleBtn',
             thread: 1,
+            minDelay: 2000,
             getChapters: async () => {
                 const match = window.location.pathname.match(/^\/(?:novel-(\d+)|read-(?:\d+-)?(\d+))\.html$/);
                 if (!match) return [];

@@ -79,6 +79,7 @@
             chapterPrev: '#J_BtnPagePrev',
             chapterNext: '#J_BtnPageNext',
             thread: 1,
+            minDelay: 2000,
             vip: {
                 deal: null,
                 iframe: async (win) => {
