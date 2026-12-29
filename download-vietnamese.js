@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        download
-// @version     1.3.8
+// @version     1.3.9
 // @include     *
 // ==/UserScript==
 // TODO: 支持fetch,xhr
@@ -47,12 +47,16 @@
         '#gmDownloadDialog>.task>div[status="abort"]>[name="status"]::before{content:var(--nd-abort, "Bị hủy");}',
         '#gmDownloadDialog>.task>div[status="load"]>[name="status"]::before{content:var(--nd-load, "Hoàn thành");}',
 
+        '#gmDownloadDialog>.task>div[status="waiting"]>[name="status"]{color:var(--nd-ui-muted,#5c647f);}',
+        '#gmDownloadDialog>.task>div>[name="status"][label]::before{content:attr(label)!important;font-variant-numeric:tabular-nums;}',
+
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]{flex:none;font-size:12px;font-weight:600;color:var(--nd-ui-danger,#b3323a);cursor:pointer;}',
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]:hover{text-decoration:underline;}',
         '#gmDownloadDialog>.task>div[status="downloading"]>[name="abort"]::before{content:var(--nd-cancel, "Hủy");}',
         // i18n-ignore-end
         '@media(max-width:640px){#gmDownloadDialog{bottom:200px;}}'
       ].join(''),
+      loadLabel: '', // Thay chữ "Hoàn thành" khi tải xong request mà việc chưa xong
       progress: '{order}{title}{progress}{status}{abort}',
       thread: 5,
       onComplete (list) { }, // 当list任务全部完成时(不管是否有下载错误)
@@ -163,7 +167,7 @@
           return `<progress value="${value}" max="${max}" style="display:none;"></progress>`;
         } else if ($1 === 'status') {
           return '<span name="status"></span>';
-        } else if ($1 === 'abort') {
+        } else if ($1 === 'abort' && !task.manual) {
           return '<a name="abort"></a>';
         } else {
           return '';
@@ -176,9 +180,13 @@
       }
       storage.element.dialog.querySelector('.task').appendChild(elem);
     }
+    const statusElement = elem.querySelector('[name="status"]');
+    if (task.label) statusElement?.setAttribute('label', task.label);
+    else statusElement?.removeAttribute('label');
+    const statusChanged = elem.getAttribute('status') !== task.status;
     elem.setAttribute('status', task.status);
-    elem.scrollIntoView({ behavior: 'smooth', block: 'end', inline: 'nearest' });
-    setTotalProgress('value', storage.list.filter(i => i.status && i.status !== 'downloading').length);
+    if (!task.manual || statusChanged) elem.scrollIntoView({ behavior: 'smooth', block: 'end', inline: 'nearest' });
+    setTotalProgress('value', storage.list.filter(i => i.status && !['downloading', 'waiting'].includes(i.status)).length);
   };
 
   const main = xhr;
@@ -220,7 +228,7 @@
     if (ui?.ndText) {
       ui.localizeTemplate?.(dialog);
       const translateStatus = () => {
-        const statuses = { downloading: 'Đang tải', error: 'Lỗi', timeout: 'Quá giờ', abort: 'Bị hủy', load: 'Hoàn thành', cancel: 'Hủy' };
+        const statuses = { downloading: 'Đang tải', error: 'Lỗi', timeout: 'Quá giờ', abort: 'Bị hủy', load: storage.config.loadLabel || 'Hoàn thành', cancel: 'Hủy' };
         for (const [key, text] of Object.entries(statuses)) {
           dialog.style.setProperty('--nd-' + key, JSON.stringify(ui.ndText(text)));
         }
@@ -501,7 +509,7 @@
       ensureDialogMounted();
       const req = Object.assign({ url: '', title: '' }, request);
       req.index = storage.list.length;
-      const task = { request: req, status: 'downloading' };
+      const task = { request: req, status: 'downloading', manual: true };
       storage.list.push(task);
       try {
         setTotalProgress('max', storage.list.length);
@@ -521,6 +529,13 @@
         else res = { lengthComputable: true, total: 100, loaded: 0, statusText: 'ERROR' };
       }
       updateProgress(task, res);
+    },
+    // Cập nhật việc nhiều bước, không mở lại bảng khi người dùng đã ẩn. label thay cho chữ trạng thái.
+    track (index, { status, label = '', loaded = 0, total = 0 }) {
+      const task = storage.list.find(i => i.request.index === index);
+      if (!task) return;
+      Object.assign(task, { status, label });
+      updateProgress(task, { lengthComputable: total > 0, total, loaded, statusText: '' });
     },
     done (index, patch = {}) {
       this.set(index, Object.assign({ status: 'load' }, patch), { lengthComputable: true, total: 100, loaded: 100, statusText: 'OK' });

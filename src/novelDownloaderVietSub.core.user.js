@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.42
+// @version     3.5.448.43
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -13,8 +13,8 @@
 // @require     https://cdnjs.cloudflare.com/ajax/libs/jquery/3.1.0/jquery.js
 
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.2.0
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.8
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.9
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.9
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.10
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.15
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.3
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.6
@@ -1954,6 +1954,7 @@ function decryptDES(encrypted, key, iv) {
     const Config = {
         thread: 1,
         imageThread: 4,
+        imageSaver: false,
         retry: 3,
         timeout: 60000,
         reference: true,
@@ -3000,6 +3001,7 @@ function decryptDES(encrypted, key, iv) {
         // ?comic: true với web truyện tranh. Chương chỉ lấy các thẻ <img> (data-original, data-src hoặc src) trong content.
         //   Bảng tải hiện nút CBZ, ZIP ảnh và EPUB thay cho TXT.
         // ?imageThread: số ảnh tải cùng lúc tối đa, dùng khi web dễ chặn
+        // Config.imageSaver: true khi người dùng muốn ảnh nén, rule nào có bản nén thì trả về link bản đó
         // ?refreshImages: async (chapter)=>content mới, gọi khi còn ảnh lỗi (link hết hạn hoặc cần đổi máy chủ).
         //   Phải trả về đủ số ảnh, đúng thứ tự cũ
         // ?onImage: ({url,ok,bytes,duration,responseHeaders})=>null, gọi sau mỗi lần tải ảnh
@@ -3260,7 +3262,9 @@ function decryptDES(encrypted, key, iv) {
         try {
             loadCustomRulesFromConfig(Config.customize);
         } catch (error) {
-            console.error(ndText('[ND] Lỗi khi nạp Quy tắc tùy chỉnh:'), error);
+            // CSP của web cấm eval thì rule trong ô này không chạy được, rule có sẵn vẫn dùng bình thường.
+            if (error?.name === 'EvalError') console.warn(ndText('[ND] Web này cấm chạy Quy tắc tùy chỉnh. Rule có sẵn vẫn dùng bình thường.'));
+            else console.error(ndText('[ND] Lỗi khi nạp Quy tắc tùy chỉnh:'), error);
         }
     }
 
@@ -3643,6 +3647,9 @@ function decryptDES(encrypted, key, iv) {
             '      <label class="nd-field"><span>Luồng tải xuống:</span><input type="number" name="thread"></label>',
             '      <label class="nd-field"><span>Số ảnh tải cùng lúc:</span><input type="number" name="imageThread" min="1" max="10" placeholder="4"></label>',
             '      <label class="nd-field"><span>Số lần thử lại:</span><input type="number" name="retry"></label>',
+            '    </div>',
+            '    <div class="nd-main-checks">',
+            '      <label class="nd-check"><input type="checkbox" name="imageSaver"><span title="Tải nhanh hơn nhưng ảnh kém nét hơn\nChỉ có tác dụng với web có sẵn bản ảnh nén như MangaDex">Truyện tranh: tải ảnh nén</span></label>',
             '    </div>',
             '    <div class="nd-main-sentence">',
             '      <span>Tải xuống liên tục thất bại</span> <input type="number" name="failedCount" min="0" title="0 để tắt"> <span>lần, tạm dừng</span> <input type="number" name="failedWait" min="0" title="0 để tiếp tục thủ công"> <span>giây sau đó tiếp tục tải xuống</span>',
@@ -4824,13 +4831,17 @@ function decryptDES(encrypted, key, iv) {
                 }
 
                 //hết
+                // Buộc lưu chạy khi các chương khác còn đang tải, nên không được thay danh sách trong bảng.
+                const trackImages = Storage.rule.comic && !force ? createComicTracker(chapters) : undefined;
                 const exported = await downloadTo[format](chapters, {
+                    onGroupProgress: trackImages,
                     epubVersion,
                     tmTransfer,
                     isCancelled: () => downloadManagerCancelled,
-                    onImageProgress: (completed, total) => {
+                    onImageProgress: (completed, total, bytes) => {
                         updateMainProgress(completed, total);
-                        container.find('[name="progress-text"]').text(ndText('{0} / {1} ảnh', completed, total));
+                        const size = bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : '';
+                        container.find('[name="progress-text"]').text(ndText('{0} / {1} ảnh', completed, total) + size);
                         document.title = `[${ndText('{0} / {1} ảnh', completed, total)}]${Storage.title}`;
                     },
                 });
@@ -5145,6 +5156,7 @@ function decryptDES(encrypted, key, iv) {
                         onfailed: onChapterFailed,
                         onfailedEvery: onChapterFailedEvery,
                         checkLoad: async (res) => (res.status >= 200 && res.status < 300),
+                        loadLabel: Storage.rule.comic ? 'Đã lấy link ảnh' : '',
                     });
                     if (hasPendingChapters) xhr.showDialog();
                 } catch (e) {
@@ -5928,14 +5940,44 @@ function decryptDES(encrypted, key, iv) {
         if (rule.comic && content && !getChapterImageUrls(content, url, rule).length) throw new Error(ndText('Chương không có ảnh'));
     }
 
-    function requestImage({ url, referer }) {
+    // Bảng tải liệt kê từng chương truyện tranh, chỉ báo hoàn thành khi chương đã đủ ảnh.
+    function createComicTracker(chapters) {
+        xhr.init({ retry: 0, timeout: Config.timeout });
+        const rows = new Map();
+        for (const chapter of chapters) {
+            if (chapter.isVolumeHeading || !chapter.content) continue;
+            const row = xhr.manual.add({ url: chapter.url, title: chapter.title || '' });
+            rows.set(chapter, row);
+            xhr.manual.track(row, { status: 'waiting', label: ndText('Chờ tải ảnh') });
+        }
+        return ({ chapter, images }, status) => {
+            if (!rows.has(chapter)) return;
+            const loaded = images.filter((image) => image.blob).length;
+            const label = status === 'load' ? '' : ndText('{0} / {1} ảnh', loaded, images.length);
+            xhr.manual.track(rows.get(chapter), { status, label, loaded, total: images.length });
+        };
+    }
+
+    // stallLimit: số ms không nhận thêm dữ liệu thì bỏ kết nối. Kết nối bị treo thường chạy lại ngay khi mở kết nối mới.
+    function requestImage({ url, referer }, stallLimit) {
         const inline = url.match(/^data:[^,]*;base64,(.*)$/s);
         if (inline) return Promise.resolve({ bytes: ndBase64ToUint8Array(inline[1]), responseHeaders: '' });
         const fail = (message, status) => Object.assign(new Error(message), { status });
+        let stallTimer;
         return new Promise((resolve, reject) => {
-            GM_xmlhttpRequest({
+            let request;
+            const watchStall = () => {
+                clearTimeout(stallTimer);
+                stallTimer = setTimeout(() => {
+                    reject(Object.assign(fail(ndText('Máy chủ ảnh ngừng gửi dữ liệu: {0}', url)), { timedOut: true }));
+                    request?.abort?.();
+                }, stallLimit);
+            };
+            watchStall();
+            request = GM_xmlhttpRequest({
                 method: 'GET',
                 url,
+                onprogress: watchStall,
                 headers: referer ? { Referer: referer } : undefined,
                 responseType: 'arraybuffer',
                 timeout: Config.timeout,
@@ -5943,19 +5985,19 @@ function decryptDES(encrypted, key, iv) {
                     ? resolve({ bytes: new Uint8Array(res.response), responseHeaders: res.responseHeaders || '' })
                     : reject(fail(ndText('HTTP {0} khi tải {1}', res.status, url), res.status))),
                 onerror: () => reject(fail(ndText('Không tải được {0}', url))),
-                ontimeout: () => reject(fail(ndText('Timeout khi tải {0}', url))),
+                ontimeout: () => reject(Object.assign(fail(ndText('Timeout khi tải {0}', url)), { timedOut: true })),
             });
-        });
+        }).finally(() => clearTimeout(stallTimer));
     }
 
-    async function downloadImage(image) {
+    async function downloadImage(image, stallLimit) {
         const { url } = image;
         const startedAt = Date.now();
         let bytes = 0;
         let ok = false;
         let responseHeaders = '';
         try {
-            const response = await requestImage(image);
+            const response = await requestImage(image, stallLimit);
             ({ responseHeaders } = response);
             bytes = response.bytes.length;
             const type = detectImageMime(response.bytes);
@@ -5984,12 +6026,14 @@ function decryptDES(encrypted, key, iv) {
                     await xhr.waitWhilePaused();
                     if (isCancelled()) return;
                     try {
-                        await downloadImage(image);
-                        onImage();
+                        await downloadImage(image, 20000 * (attempt + 1));
+                        onImage(image);
                     } catch (error) {
                         console.warn(ndText('[ND] Lỗi tải ảnh (lần {0}):', attempt + 1), error.message);
                         // Các mã 4xx này không tự hết khi gọi lại cùng một link.
                         if (error.status >= 400 && error.status < 500 && ![408, 425, 429].includes(error.status)) break;
+                        // Kết nối mới vẫn treo: xin link ở máy chủ khác thay vì đợi thêm nhiều lần.
+                        if (attempt && error.timedOut && Storage.rule.refreshImages) break;
                     }
                 }
             }
@@ -6001,10 +6045,10 @@ function decryptDES(encrypted, key, iv) {
 
     // Mỗi group là một chương: { chapter, images: [{ url, referer }] }. onGroup nhận chương đã đủ ảnh,
     // hoặc chương thiếu ảnh khi người dùng chọn lưu luôn. Trả về số ảnh thiếu.
-    async function downloadImageGroups(groups, { ask = false, onGroup = async () => {}, onImageProgress = () => {}, isCancelled = () => false } = {}) {
+    async function downloadImageGroups(groups, { ask = false, onGroup = async () => {}, onImageProgress = () => {}, onGroupProgress = () => {}, isCancelled = () => false } = {}) {
         const total = new Set(groups.flatMap((group) => group.images)).size;
         let completed = 0;
-        const options = { isCancelled, onImage: () => onImageProgress(++completed, total) };
+        let bytes = 0;
         if (total) onImageProgress(0, total);
         let pending = groups;
         while (pending.length) {
@@ -6016,6 +6060,17 @@ function decryptDES(encrypted, key, iv) {
                     unfinished.push(group);
                     continue;
                 }
+                const options = {
+                    isCancelled,
+                    onImage: (image) => {
+                        bytes += image.blob.size;
+                        onImageProgress(++completed, total, bytes);
+                        onGroupProgress(group, 'downloading');
+                    },
+                };
+                onGroupProgress(group, 'downloading');
+                const startedAt = Date.now();
+                const startedBytes = bytes;
                 await downloadImages(group.images, options);
                 if (getMissingImages([group]).length && typeof Storage.rule.refreshImages === 'function' && !isCancelled()) {
                     try {
@@ -6028,13 +6083,19 @@ function decryptDES(encrypted, key, iv) {
                     }
                 }
                 if (isCancelled()) return 0;
+                if (bytes > startedBytes) {
+                    console.log(ndText('[ND] {0}: {1} MB ảnh trong {2} giây, máy chủ {3}', group.chapter.title || '',
+                        ((bytes - startedBytes) / 1048576).toFixed(1), Math.round((Date.now() - startedAt) / 1000), new URL(group.images[0].url).host));
+                }
                 const missing = getMissingImages([group]).length;
                 if (missing) {
                     failedInRow = missing === group.images.length ? failedInRow + 1 : 0;
                     unfinished.push(group);
+                    onGroupProgress(group, 'error');
                 } else {
                     failedInRow = 0;
                     await onGroup(group);
+                    onGroupProgress(group, 'load');
                 }
             }
             pending = unfinished;

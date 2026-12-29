@@ -1,5 +1,23 @@
 [
   {
+    "version": "3.5.448.43",
+    "vi": [
+      "Truyện tranh: bảng tải hiện số ảnh của từng chương và chỉ báo <b>Hoàn thành</b> khi chương đã đủ ảnh.",
+      "Kết nối ảnh bị treo quá 20 giây sẽ được bỏ và tải lại, thay vì đợi hết 60 giây.",
+      "Thêm <b>Truyện tranh: tải ảnh nén</b> trong Cài đặt nâng cao, dùng được với MangaDex."
+    ],
+    "en": [
+      "Comics: the download list shows the image count of each chapter and says <b>Completed</b> only when all its images are in.",
+      "An image connection that hangs for 20 seconds is dropped and retried instead of waiting the full 60 seconds.",
+      "Added <b>Comics: download compressed images</b> to Advanced settings; works with MangaDex."
+    ],
+    "zh": [
+      "漫画：下载列表显示每章的图片数，图片全部下载后才显示<b>已完成</b>。",
+      "图片连接卡住 20 秒后会断开并重试，不再等满 60 秒。",
+      "高级设置新增<b>漫画：下载压缩图片</b>，适用于 MangaDex。"
+    ]
+  },
+  {
     "version": "3.5.448.42",
     "vi": [
       "Sửa lỗi không hiện nút mở Novel Downloader trên <b>MangaDex</b> và các web chặn gán HTML (Trusted Types).",

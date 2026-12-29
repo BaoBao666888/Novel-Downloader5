@@ -920,6 +920,34 @@
       "en": "Images at a time:",
       "zh": "同时下载图片数："
     },
+    "[ND] Web này cấm chạy Quy tắc tùy chỉnh. Rule có sẵn vẫn dùng bình thường.": {
+      "en": "[ND] This site blocks custom rules. Built-in rules still work.",
+      "zh": "[ND] 该网站禁止运行自定义规则，内置规则仍可正常使用。"
+    },
+    "Tải nhanh hơn nhưng ảnh kém nét hơn\nChỉ có tác dụng với web có sẵn bản ảnh nén như MangaDex": {
+      "en": "Faster, but images are less sharp\nOnly works on sites that offer compressed images, such as MangaDex",
+      "zh": "下载更快，但图片清晰度较低\n仅对提供压缩图片的网站有效，例如 MangaDex"
+    },
+    "Truyện tranh: tải ảnh nén": {
+      "en": "Comics: download compressed images",
+      "zh": "漫画：下载压缩图片"
+    },
+    "Đã lấy link ảnh": {
+      "en": "Links ready",
+      "zh": "已获取图片链接"
+    },
+    "Chờ tải ảnh": {
+      "en": "Waiting",
+      "zh": "等待下载图片"
+    },
+    "Máy chủ ảnh ngừng gửi dữ liệu: {0}": {
+      "en": "The image server stopped sending data: {0}",
+      "zh": "图片服务器停止发送数据：{0}"
+    },
+    "[ND] {0}: {1} MB ảnh trong {2} giây, máy chủ {3}": {
+      "en": "[ND] {0}: {1} MB of images in {2} seconds, server {3}",
+      "zh": "[ND] {0}：{2} 秒内下载 {1} MB 图片，服务器 {3}"
+    },
     "Chương có {0} ảnh.": {
       "en": "The chapter has {0} images.",
       "zh": "本章有 {0} 张图片。"
