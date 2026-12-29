@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.43
+// @version     3.5.448.44
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -3004,6 +3004,8 @@ function decryptDES(encrypted, key, iv) {
         // Config.imageSaver: true khi người dùng muốn ảnh nén, rule nào có bản nén thì trả về link bản đó
         // ?refreshImages: async (chapter)=>content mới, gọi khi còn ảnh lỗi (link hết hạn hoặc cần đổi máy chủ).
         //   Phải trả về đủ số ảnh, đúng thứ tự cũ
+        // ?pageFetch: true khi máy chủ ảnh cho chính trang web đọc ảnh (CORS). Ảnh tải bằng fetch của trang, không phải
+        //   xếp hàng trong Tampermonkey. Máy chủ nào từ chối thì tự chuyển về GM_xmlhttpRequest
         // ?onImage: ({url,ok,bytes,duration,responseHeaders})=>null, gọi sau mỗi lần tải ảnh
 
         // ?vip:{} 对于vip页面
@@ -5958,6 +5960,23 @@ function decryptDES(encrypted, key, iv) {
         };
     }
 
+    // Tampermonkey trên Chrome chỉ cho một GM_xmlhttpRequest chờ phản hồi tại một thời điểm, tính cho mọi script
+    // (https://github.com/Tampermonkey/tampermonkey/issues/2215). Một máy chủ im lặng là chặn mọi ảnh phía sau.
+    const pageFetchBlockedHosts = new Set();
+    async function fetchImageFromPage(url, watchStall, signal) {
+        const response = await unsafeWindow.fetch(url, { credentials: 'omit', signal });
+        const responseHeaders = [...response.headers].map((header) => header.join(': ')).join('\r\n');
+        const chunks = [];
+        if (response.ok) {
+            const reader = response.body.getReader();
+            for (let part = await reader.read(); !part.done; part = await reader.read()) {
+                watchStall();
+                chunks.push(part.value);
+            }
+        }
+        return { status: response.status, response: await new window.Blob(chunks).arrayBuffer(), responseHeaders };
+    }
+
     // stallLimit: số ms không nhận thêm dữ liệu thì bỏ kết nối. Kết nối bị treo thường chạy lại ngay khi mở kết nối mới.
     function requestImage({ url, referer }, stallLimit) {
         const inline = url.match(/^data:[^,]*;base64,(.*)$/s);
@@ -5966,26 +5985,43 @@ function decryptDES(encrypted, key, iv) {
         let stallTimer;
         return new Promise((resolve, reject) => {
             let request;
+            let stalled = false;
+            const { host } = new URL(url);
+            const onload = (res) => (res.status >= 200 && res.status < 300 && res.response
+                ? resolve({ bytes: new Uint8Array(res.response), responseHeaders: res.responseHeaders || '' })
+                : reject(fail(ndText('HTTP {0} khi tải {1}', res.status, url), res.status)));
             const watchStall = () => {
                 clearTimeout(stallTimer);
                 stallTimer = setTimeout(() => {
+                    stalled = true;
                     reject(Object.assign(fail(ndText('Máy chủ ảnh ngừng gửi dữ liệu: {0}', url)), { timedOut: true }));
                     request?.abort?.();
                 }, stallLimit);
             };
             watchStall();
-            request = GM_xmlhttpRequest({
+            const requestWithManager = () => GM_xmlhttpRequest({
                 method: 'GET',
                 url,
                 onprogress: watchStall,
                 headers: referer ? { Referer: referer } : undefined,
                 responseType: 'arraybuffer',
                 timeout: Config.timeout,
-                onload: (res) => (res.status >= 200 && res.status < 300 && res.response
-                    ? resolve({ bytes: new Uint8Array(res.response), responseHeaders: res.responseHeaders || '' })
-                    : reject(fail(ndText('HTTP {0} khi tải {1}', res.status, url), res.status))),
+                onload,
                 onerror: () => reject(fail(ndText('Không tải được {0}', url))),
                 ontimeout: () => reject(Object.assign(fail(ndText('Timeout khi tải {0}', url)), { timedOut: true })),
+            });
+            if (!Storage.rule.pageFetch || pageFetchBlockedHosts.has(host)) {
+                request = requestWithManager();
+                return;
+            }
+            const controller = new window.AbortController();
+            request = controller;
+            fetchImageFromPage(url, watchStall, controller.signal).then(onload, () => {
+                if (stalled) return;
+                // CORS, CSP hoặc mất mạng: trình duyệt không cho biết lý do nên thử lại bằng trình quản lý script.
+                pageFetchBlockedHosts.add(host);
+                watchStall();
+                request = requestWithManager();
             });
         }).finally(() => clearTimeout(stallTimer));
     }

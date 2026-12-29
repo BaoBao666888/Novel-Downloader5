@@ -119,16 +119,17 @@
                 },
                 deal: async (chapter) => ({ title: chapter.title, content: await loadPages(chapter) }),
                 refreshImages: loadPages, // Link ảnh chỉ dùng được khoảng 15 phút.
+                pageFetch: true,
                 // MangaDex yêu cầu báo kết quả tải từ các máy chủ do cộng đồng góp.
+                // Gửi bằng fetch của trang: qua GM_xmlhttpRequest thì Tampermonkey bắt ảnh phía sau đợi báo cáo gửi xong.
                 onImage: ({ url, ok, bytes, duration, responseHeaders }) => {
                     if (/(^|\.)mangadex\.org$/.test(new URL(url).hostname)) return;
-                    GM_xmlhttpRequest({
+                    unsafeWindow.fetch('https://api.mangadex.network/report', {
                         method: 'POST',
-                        timeout: 15000,
-                        url: 'https://api.mangadex.network/report',
                         headers: { 'Content-Type': 'application/json' },
-                        data: JSON.stringify({ url, success: ok, bytes, duration, cached: /^x-cache:\s*hit/im.test(responseHeaders) }),
-                    });
+                        body: JSON.stringify({ url, success: ok, bytes, duration, cached: /^x-cache:\s*hit/im.test(responseHeaders) }),
+                        signal: AbortSignal.timeout(15000),
+                    }).catch(() => {});
                 },
             };
         })()
