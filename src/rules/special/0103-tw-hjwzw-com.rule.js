@@ -6,6 +6,8 @@
             siteName: '黄金屋中文',
             url: 'hjwzw.com/Book/Chapter/\\d+',
             chapterUrl: 'hjwzw.com/Book/Read/\\d+,\\d+',
+            thread: 1,
+            minDelay: 500,
             title: 'h1',
             writer: '[title^="作者"]',
             chapter: '#tbchapterlist>table>tbody>tr>td>a',

@@ -23,6 +23,8 @@
             },
             url: /www.wfxs.tw\/booklist\/\d+\.html/,
             chapterUrl: /www.wfxs.tw\/xiaoshuo\/\d+\/\d+\/(\d+\.html|)$/,
+            thread: 1,
+            minDelay: 1000,
             infoPage: '.tabstit > a[href^="/xiaoshuo/"],.nav a[href^="/xiaoshuo/"]',
             title: '.booktitle > h1',
             writer: '.booktitle > #author > a',

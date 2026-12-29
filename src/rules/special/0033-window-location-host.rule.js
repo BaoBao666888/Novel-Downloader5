@@ -14,6 +14,8 @@
             },
             url: /m\.1qxs\.com\/(?:xs_\d+\/\d+|catalog_\d+\/\d+(?:\/\d+)?)\/?(?:\?.*)?$/,
             chapterUrl: /m\.1qxs\.com\/xs_\d+\/\d+\/\d+(?:\/\d+)?\/?(?:\?.*)?$/,
+            thread: 1,
+            minDelay: 10000,
             infoPage: () => {
                 const m = window.location.pathname.match(/^\/(?:xs|catalog)_(\d+)\/(\d+)/);
                 if (!m) return window.location.href;

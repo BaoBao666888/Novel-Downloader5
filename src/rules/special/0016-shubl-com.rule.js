@@ -90,6 +90,7 @@
             chapterPrev: '#J_BtnPagePrev',
             chapterNext: '#J_BtnPageNext',
             thread: 1,
+            minDelay: 2000,
         }
 // @rule-end
 )

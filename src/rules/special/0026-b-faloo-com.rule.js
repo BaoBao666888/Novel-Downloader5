@@ -6,6 +6,8 @@
             siteName: '飞卢',
             url: /b.faloo.com\/\d+.html/,
             chapterUrl: /b.faloo.com\/\d+_\d+.html/,
+            thread: 1,
+            minDelay: 1000,
             title: '#novelName',
             writer: '#novelName+a',
             intro: '.T-L-T-C-Box1',
