@@ -6,6 +6,8 @@
             siteName: '番茄小说 (Fanqie)', // ID duy nhất để tìm rule này
             url: '://fanqienovel.com/page/\\d+',
             chapterUrl: '://fanqienovel.com/reader/\\d+',
+            thread: 1,
+            minDelay: 2000, // Gọi dồn dập thì web hay trả trang trắng.
             filter: () => {
                 if (window.location.pathname.startsWith('/page/')) return 1;
                 if (window.location.pathname.startsWith('/reader/')) return 2;

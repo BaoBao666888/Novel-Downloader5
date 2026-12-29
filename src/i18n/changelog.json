@@ -1,5 +1,20 @@
 [
   {
+    "version": "3.5.448.45",
+    "vi": [
+      "<b>Tốc độ và thử lại</b> có thêm mục <b>Riêng web này</b>: đặt số riêng cho từng web, ô để trống thì dùng số chung.",
+      "Rule có thể đặt giới hạn tốc độ để tránh bị web chặn. <b>Fanqie</b> tải 1 luồng và chờ ít nhất 2 giây giữa các chương."
+    ],
+    "en": [
+      "<b>Speed and retries</b> has a new <b>This site only</b> tab: set separate numbers per site; empty fields use the shared ones.",
+      "Rules can set speed limits to avoid being blocked. <b>Fanqie</b> uses 1 thread and waits at least 2 seconds between chapters."
+    ],
+    "zh": [
+      "<b>速度和重试</b>新增<b>仅此网站</b>：可为每个网站单独设置，留空则使用通用设置。",
+      "规则可以设置速度限制，避免被网站封锁。<b>番茄小说</b>使用 1 个线程，章节间至少等待 2 秒。"
+    ]
+  },
+  {
     "version": "3.5.448.44",
     "vi": [
       "Sửa lỗi ảnh <b>MangaDex</b> bị treo sau vài ảnh đầu trên Chrome."

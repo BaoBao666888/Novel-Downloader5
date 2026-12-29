@@ -60,7 +60,7 @@ const chapter = (number, pages, extra) => ({
 
 test('images download in parallel within the limit and carry the chapter as referer', async () => {
     const pages = Array.from({ length: 12 }, (_, i) => i + 1);
-    const { context, log } = createComic({ rule: { imageThread: 3 }, respond: () => JPEG });
+    const { context, log } = createComic({ config: { imageThread: 3 }, respond: () => JPEG });
     const progress = [];
     const result = await context.exportComic([chapter(1, pages)], { onImageProgress: (...args) => progress.push(args) }, true);
     assert.equal(result.missingImages, 0);
@@ -122,7 +122,7 @@ test('page fetch skips the userscript manager, and a host that refuses it is ask
         return new Response(JPEG);
     };
     const run = async (number, pages) => {
-        const { context, log } = createComic({ rule: { pageFetch: true, imageThread: 1 }, respond: () => JPEG, pageFetch });
+        const { context, log } = createComic({ rule: { pageFetch: true }, config: { imageThread: 1 }, respond: () => JPEG, pageFetch });
         assert.equal((await context.exportComic([chapter(number, pages)], {}, true)).missingImages, 0);
         return log.requests.length;
     };

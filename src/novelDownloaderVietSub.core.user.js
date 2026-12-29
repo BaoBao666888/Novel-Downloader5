@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.44
+// @version     3.5.448.45
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -1638,7 +1638,7 @@ function decryptDES(encrypted, key, iv) {
                     : [],
                 onApply: (customize, meta = {}) => {
                     Config.customize = customize || '[]';
-                    GM_setValue('config', Config);
+                    saveConfig();
                     if (options.container) syncCustomRuleEditorUi(options.container);
                     console.log(ndText('[ND] Đã áp dụng {0}/{1} rule tùy chỉnh từ Rule Editor.', meta.enabledCount || 0, meta.totalCount || 0));
                 }
@@ -1951,12 +1951,10 @@ function decryptDES(encrypted, key, iv) {
         savedConfig.addChapterNextReset = true;
         GM_setValue('config', savedConfig);
     }
+    const speedDefaults = { delayBetweenChapters: 2000, timeout: 60000, thread: 1, imageThread: 4, retry: 3 };
     const Config = {
-        thread: 1,
-        imageThread: 4,
+        ...speedDefaults,
         imageSaver: false,
-        retry: 3,
-        timeout: 60000,
         reference: true,
         includeIntro: true,
         uiLanguage: 'auto',
@@ -1966,7 +1964,6 @@ function decryptDES(encrypted, key, iv) {
         modeManual: true,
         templateRule: true,
         volume: true,
-        delayBetweenChapters: 2000,
         failedCount: 5,
         failedWait: 60,
         addChapterPrev: false,
@@ -1976,6 +1973,53 @@ function decryptDES(encrypted, key, iv) {
         ...savedConfig,
     };
     window.NDUITheme.setTheme(Config.uiTheme);
+
+    // === Tốc độ và thử lại: số chung cho mọi web, số riêng từng rule và giới hạn ghi trong rule ===
+    // Đọc Config.thread, Config.delayBetweenChapters... luôn ra số thật sự dùng cho web đang mở.
+    const globalSpeed = Object.fromEntries(Object.keys(speedDefaults).map((name) => [name, Config[name]]));
+    let ruleSpeeds = GM_getValue('ruleSpeeds', {});
+
+    function getSpeedRuleKey() {
+        // Rule chung chạy trên mọi web lạ nên tách theo tên miền.
+        return Storage.rule === Rule ? window.location.hostname : String(Storage.rule?.siteName || window.location.hostname);
+    }
+
+    function getSpeedLimit(name) {
+        const rule = Storage.rule || {};
+        const positive = (value) => (Number(value) > 0 ? Number(value) : undefined);
+        if (name === 'delayBetweenChapters') return { min: positive(rule.minDelay) };
+        if (name === 'thread' || name === 'imageThread') return { max: positive(rule[name]) };
+        return {};
+    }
+
+    function clampSpeed(name, value) {
+        const { min = -Infinity, max = Infinity } = getSpeedLimit(name);
+        return Math.min(max, Math.max(min, Number(value) || 0));
+    }
+
+    function getRuleSpeed() {
+        return Storage.rule && ruleSpeeds[getSpeedRuleKey()] || {};
+    }
+
+    // values rỗng nghĩa là web này dùng lại số chung.
+    function saveRuleSpeed(values) {
+        ruleSpeeds = { ...GM_getValue('ruleSpeeds', {}) }; // Tab khác có thể vừa lưu cho web khác.
+        if (Object.keys(values).length) ruleSpeeds[getSpeedRuleKey()] = values;
+        else delete ruleSpeeds[getSpeedRuleKey()];
+        GM_setValue('ruleSpeeds', ruleSpeeds);
+    }
+
+    for (const name of Object.keys(speedDefaults)) {
+        Object.defineProperty(Config, name, {
+            enumerable: true,
+            get: () => clampSpeed(name, getRuleSpeed()[name] ?? globalSpeed[name]),
+            set: (value) => { globalSpeed[name] = value; },
+        });
+    }
+
+    function saveConfig() {
+        GM_setValue('config', { ...Config, ...globalSpeed });
+    }
 
     // ============================================================================
     // Optional Local Model Cleanup Client
@@ -2996,7 +3040,9 @@ function decryptDES(encrypted, key, iv) {
         // ?charset:utf-8||gb2312||other
         //   通常来说不用设置
 
-        // ?thread:下载线程数 通常来说不用设置
+        // ?thread: số luồng tối đa. Người dùng chỉnh cao hơn thì vẫn chỉ chạy tới mức này
+        // ?minDelay: thời gian chờ tối thiểu giữa các chương (ms). Người dùng chỉnh thấp hơn thì vẫn chờ đủ mức này
+        //   Không đặt thì dùng số trong "Tốc độ và thử lại"
 
         // ?comic: true với web truyện tranh. Chương chỉ lấy các thẻ <img> (data-original, data-src hoặc src) trong content.
         //   Bảng tải hiện nút CBZ, ZIP ảnh và EPUB thay cho TXT.
@@ -3642,13 +3688,20 @@ function decryptDES(encrypted, key, iv) {
             '      <label class="nd-check"><input type="checkbox" name="volume"><span>Phân chia chương theo quyển</span></label>',
             '      <label class="nd-check"><input type="checkbox" name="sort"><span>Sắp xếp chương</span></label>',
             '    </div>',
-            '    <h3>Tốc độ và thử lại</h3>',
+            '    <div class="nd-main-subhead">',
+            '      <h3>Tốc độ và thử lại</h3>',
+            `      <button type="button" name="reset-speed" class="ghost nd-icon-btn" title="Dùng lại số chung" aria-label="Dùng lại số chung" hidden>${icon('refresh')}</button>`,
+            '      <div class="nd-main-scope">',
+            '        <button type="button" name="speed-scope" value="global" aria-pressed="true">Mọi web</button>',
+            '        <button type="button" name="speed-scope" value="rule" aria-pressed="false">Riêng web này</button>',
+            '      </div>',
+            '    </div>',
             '    <div class="nd-main-fields is-numbers">',
-            '      <label class="nd-field"><span>Thời gian chờ giữa các chương (ms):</span><input type="number" name="delayBetweenChapters" min="0" placeholder="2000"></label>',
-            '      <label class="nd-field"><span>Thời gian chờ - timeout:</span><input type="number" name="timeout"></label>',
-            '      <label class="nd-field"><span>Luồng tải xuống:</span><input type="number" name="thread"></label>',
-            '      <label class="nd-field"><span>Số ảnh tải cùng lúc:</span><input type="number" name="imageThread" min="1" max="10" placeholder="4"></label>',
-            '      <label class="nd-field"><span>Số lần thử lại:</span><input type="number" name="retry"></label>',
+            '      <label class="nd-field"><span class="nd-speed-label"><span>Thời gian chờ giữa các chương (ms):</span><span class="nd-tag" data-tone="info" data-speed="delayBetweenChapters" hidden></span></span><input type="number" name="delayBetweenChapters" min="0"></label></label>',
+            '      <label class="nd-field"><span class="nd-speed-label"><span>Thời gian chờ - timeout:</span><span class="nd-tag" data-tone="info" data-speed="timeout" hidden></span></span><input type="number" name="timeout" min="0"></label></label>',
+            '      <label class="nd-field"><span class="nd-speed-label"><span>Luồng tải xuống:</span><span class="nd-tag" data-tone="info" data-speed="thread" hidden></span></span><input type="number" name="thread" min="1"></label></label>',
+            '      <label class="nd-field"><span class="nd-speed-label"><span>Số ảnh tải cùng lúc:</span><span class="nd-tag" data-tone="info" data-speed="imageThread" hidden></span></span><input type="number" name="imageThread" min="1"></label></label>',
+            '      <label class="nd-field"><span class="nd-speed-label"><span>Số lần thử lại:</span><span class="nd-tag" data-tone="info" data-speed="retry" hidden></span></span><input type="number" name="retry" min="0"></label></label>',
             '    </div>',
             '    <div class="nd-main-checks">',
             '      <label class="nd-check"><input type="checkbox" name="imageSaver"><span title="Tải nhanh hơn nhưng ảnh kém nét hơn\nChỉ có tác dụng với web có sẵn bản ảnh nén như MangaDex">Truyện tranh: tải ảnh nén</span></label>',
@@ -4159,7 +4212,52 @@ function decryptDES(encrypted, key, iv) {
         updateNovelDownloaderLauncherVisibility();
         window.setTimeout(maybeShowNovelDownloaderVersionNotice, 0);
         container.find('input,select,textarea,[name="buttons"] button').not('[name="uiLanguage"],[name="uiTheme"]').attr('disabled', 'disabled');
-        container.find('[name="config"]').find('input,select,textarea').not('[name="batch"]').on('change', function (e) {
+        const speedInputs = container.find('.is-numbers input');
+        let speedScope = 'global';
+        const syncSpeedUi = () => {
+            const own = getRuleSpeed();
+            const isRule = speedScope === 'rule';
+            container.find('[name="speed-scope"]').each((_, button) => button.setAttribute('aria-pressed', String(button.value === speedScope)));
+            container.find('[name="reset-speed"]').prop('hidden', !isRule || !Object.keys(own).length);
+            speedInputs.each((_, input) => {
+                const { name } = input;
+                const { min, max } = getSpeedLimit(name);
+                input.value = (isRule ? own : globalSpeed)[name] ?? '';
+                input.placeholder = isRule ? Config[name] : speedDefaults[name];
+                let text = '';
+                if (!isRule) text = Config[name] === Number(globalSpeed[name]) ? '' : ndText('Web này: {0}', Config[name]);
+                else if (min) text = ndText('Tối thiểu {0}', min);
+                else if (max) text = ndText('Tối đa {0}', max);
+                const tag = container.find(`[data-speed="${name}"]`)[0];
+                tag.textContent = text;
+                tag.hidden = !text;
+            });
+            // Đổi số giữa lúc tải thì hàng đợi đang chạy cũng nhận số mới.
+            for (const name of ['thread', 'timeout']) xhr.storage.config.set(name, Config[name]);
+        };
+        speedInputs.on('change', ({ target }) => {
+            const { name } = target;
+            const value = target.value === '' ? null : Math.max(Number(target.min), Number(target.value));
+            if (speedScope === 'rule') {
+                const own = { ...getRuleSpeed() };
+                if (value === null) delete own[name];
+                else own[name] = clampSpeed(name, value);
+                saveRuleSpeed(own);
+            } else {
+                Config[name] = value ?? speedDefaults[name];
+                saveConfig();
+            }
+            syncSpeedUi();
+        });
+        container.find('[name="speed-scope"]').on('click', (event) => {
+            speedScope = event.currentTarget.value;
+            syncSpeedUi();
+        });
+        container.find('[name="reset-speed"]').on('click', () => {
+            saveRuleSpeed({});
+            syncSpeedUi();
+        });
+        container.find('[name="config"]').find('input,select,textarea').not('[name="batch"]').not(speedInputs).on('change', function (e) {
             const { name } = e.target;
             let value = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? (e.target.value || this.placeholder) * 1 : (e.target.value || e.target.placeholder);
             if (e.target.type === 'checkbox' && value && e.target.getAttribute('confirm')) {
@@ -4167,7 +4265,7 @@ function decryptDES(encrypted, key, iv) {
                 e.target.checked = value;
             }
             Config[name] = value;
-            GM_setValue('config', Config);
+            saveConfig();
             if (name === 'uiTheme') window.NDUITheme.setTheme(value);
             if (name === 'uiLanguage') {
                 uiLanguage = resolveUiLanguage(value);
@@ -4177,11 +4275,9 @@ function decryptDES(encrypted, key, iv) {
                 toggleAdvancedConfig(true);
                 if (chapters) syncConsoleButtons();
                 syncCustomRuleEditorUi(container);
+                syncSpeedUi();
                 updateDownloadDirUI();
                 container.find('[name="mode"]').text(ndText(Storage.mode === 1 ? 'Chế độ mục lục' : 'Chế độ chương'));
-            }
-            if (['retry', 'thread', 'timeout'].includes(name)) {
-                xhr.storage.config.set(name, value);
             }
         }).each(function (i, e) {
             if (Config[e.name] === undefined) return;
@@ -4194,6 +4290,7 @@ function decryptDES(encrypted, key, iv) {
             }
         });
         syncCustomRuleEditorUi(container);
+        syncSpeedUi();
 
         // === Chọn thư mục lưu (File System Access + IDB lưu handle) ===
         Storage.downloadDirHandle = Storage.downloadDirHandle || null;
@@ -4256,7 +4353,7 @@ function decryptDES(encrypted, key, iv) {
             const storageKey = downloadDirStorageKey; // Khóa lưu theo link hiện tại
 
             Config.rememberDownloadDir = isChecked;
-            GM_setValue('config', Config);
+            saveConfig();
             ndShowToast(isChecked ? ndText('Đã bật "Ghi nhớ thư mục".') : ndText('Đã tắt "Ghi nhớ thư mục".'), 'info', 2500);
 
             if (isChecked) {
@@ -5150,10 +5247,9 @@ function decryptDES(encrypted, key, iv) {
                 // Init xhr dialog once per attempt so progress UI works for both download + deal flows
                 // Không còn chương nào cần tải thì giữ nguyên danh sách của lượt trước.
                 if (hasPendingChapters || !xhr.storage.getSelf().config) try {
-                    const baseThread = Storage.rule.thread && Storage.rule.thread < Config.thread ? Storage.rule.thread : Config.thread;
                     xhr.init({
                         retry: 0,
-                        thread: Math.max(1, baseThread || 1),
+                        thread: Math.max(1, Config.thread),
                         timeout: Config.timeout,
                         onfailed: onChapterFailed,
                         onfailedEvery: onChapterFailedEvery,
@@ -5234,7 +5330,7 @@ function decryptDES(encrypted, key, iv) {
                 // 2. Xử lý 'download' (xhr.list)
                 if (currentRunList.download.length > 0) {
                     console.log(ndText('Bắt đầu xử lý tải xuống {0} chương theo lô.', currentRunList.download.length));
-                    const chunkSize = Math.max(1, (Storage.rule.thread && Storage.rule.thread < Config.thread ? Storage.rule.thread : Config.thread) || 1);
+                    const chunkSize = Math.max(1, Config.thread);
 
                     for (let i = 0, batch = 1; ; batch++) {
                         // retry: 0 khiến thư viện báo xong lô ngay khi chương vừa bắt đầu tải.
@@ -5474,6 +5570,15 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 .useless.is-visible{display:grid;}',
             '.novel-downloader-v3 .useless h3{margin:0;}',
             '.novel-downloader-v3 .useless h3:not(:first-child){margin-top:8px;padding-top:16px;border-top:1px solid var(--nd-ui-line);}',
+            '.novel-downloader-v3 .nd-main-subhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;padding-top:12px;border-top:1px solid var(--nd-ui-line);}',
+            '.novel-downloader-v3 .nd-main-subhead h3{margin-right:auto;}',
+            '.novel-downloader-v3 .nd-main-scope{display:flex;}',
+            '.novel-downloader-v3 .nd-main-scope button{border-color:var(--nd-ui-line);color:var(--nd-ui-muted);font-size:12px;}',
+            '.novel-downloader-v3 .nd-main-scope button[aria-pressed="true"]{color:var(--nd-ui-accent-hover);}',
+            '.novel-downloader-v3 .nd-main-scope button:first-child{border-radius:var(--nd-ui-radius) 0 0 var(--nd-ui-radius);}',
+            '.novel-downloader-v3 .nd-main-scope button:last-child{margin-left:-1px;border-radius:0 var(--nd-ui-radius) var(--nd-ui-radius) 0;}',
+            '.novel-downloader-v3 .nd-speed-label{display:flex;align-items:center;justify-content:space-between;gap:6px;}',
+            '.novel-downloader-v3 .nd-speed-label .nd-tag{flex:none;}',
             '.novel-downloader-v3 .nd-main-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));align-items:end;gap:10px 16px;}',
             '.novel-downloader-v3 .nd-main-sentence input{display:inline-block;width:64px;margin:0 2px;}',
             '.novel-downloader-v3 .nd-main-foot{flex:none;display:grid;gap:12px;padding:12px 18px;border-top:1px solid var(--nd-ui-line);background:var(--nd-ui-bg-soft);}',
@@ -6052,7 +6157,7 @@ function decryptDES(encrypted, key, iv) {
     // Ảnh tải xong có blob. Ảnh lỗi giữ nguyên để người gọi thử lại hoặc báo thiếu.
     async function downloadImages(images, { onImage = () => {}, isCancelled = () => false } = {}) {
         const queue = [...new Set(images)].filter((image) => !image.blob);
-        const limit = Math.min(Config.imageThread || 4, Storage.rule.imageThread || Infinity, 10);
+        const limit = Math.min(Config.imageThread || 4, 10);
         const retries = Math.max(0, Config.retry || 0);
         const worker = async () => {
             while (queue.length && !isCancelled()) {
