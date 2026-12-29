@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        nd-console-panel
-// @version     1.0.9
+// @version     1.0.10
 // @include     *
 // ==/UserScript==
 /* eslint-env browser */
@@ -531,6 +531,12 @@
             }
         });
         window.addEventListener('error', (event) => {
+            // Ảnh, script... của trang tải lỗi cũng tới đây nhưng không có message.
+            const { target } = event;
+            if (!event.message && target?.tagName) {
+                addEntry('warn', [`<${target.tagName.toLowerCase()}>`, target.currentSrc || target.src || target.href || '']);
+                return;
+            }
             addEntry('error', [
                 event.message || 'Uncaught error',
                 event.filename ? `${event.filename}:${event.lineno || 0}:${event.colno || 0}` : '',

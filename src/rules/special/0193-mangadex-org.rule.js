@@ -69,8 +69,9 @@
             }
 
             async function loadPages(chapter) {
-                const { baseUrl, chapter: { hash, data } } = await api(`/at-home/server/${chapter.url.split('/').pop()}`);
-                return data.map((file) => `<img data-src="${baseUrl}/data/${hash}/${file}">`).join('');
+                const { baseUrl, chapter: { hash, data, dataSaver } } = await api(`/at-home/server/${chapter.url.split('/').pop()}`);
+                const [folder, files] = Config.imageSaver && dataSaver?.length ? ['data-saver', dataSaver] : ['data', data];
+                return files.map((file) => `<img data-src="${baseUrl}/${folder}/${hash}/${file}">`).join('');
             }
 
             return {
@@ -123,6 +124,7 @@
                     if (/(^|\.)mangadex\.org$/.test(new URL(url).hostname)) return;
                     GM_xmlhttpRequest({
                         method: 'POST',
+                        timeout: 15000,
                         url: 'https://api.mangadex.network/report',
                         headers: { 'Content-Type': 'application/json' },
                         data: JSON.stringify({ url, success: ok, bytes, duration, cached: /^x-cache:\s*hit/im.test(responseHeaders) }),

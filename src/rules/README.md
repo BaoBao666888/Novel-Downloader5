@@ -29,6 +29,7 @@ File `novelDownloaderVietSub.user.js` là output để Tampermonkey cài/update,
 Thêm `comic: true` để bảng tải hiện CBZ, ZIP ảnh và EPUB. `content` hoặc `deal` trả về HTML chứa các thẻ `<img>` theo đúng thứ tự trang. Core đọc link ở `data-original`, `data-src` rồi mới tới `src`, và gửi kèm `Referer` là link chương. Nên dùng `data-src` để trình duyệt không tự tải ảnh.
 
 - `imageThread`: giới hạn số ảnh tải cùng lúc khi web dễ chặn.
+- `Config.imageSaver`: người dùng chọn ảnh nén. Web có bản nén thì rule trả về link bản đó, xem rule MangaDex.
 - `refreshImages: async (chapter) => html`: trả về danh sách ảnh mới, đủ số lượng và đúng thứ tự cũ. Core gọi khi còn ảnh lỗi, dùng cho link hết hạn hoặc để đổi máy chủ ảnh.
 - `onImage: ({ url, ok, bytes, duration, responseHeaders }) => {}`: chạy sau mỗi lần tải một ảnh.
 

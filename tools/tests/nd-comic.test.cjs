@@ -22,7 +22,8 @@ function createComic({ rule = {}, config = {}, respond, answers = [] }) {
     const end = core.indexOf('    const downloadTo = {', start);
     const log = { requests: [], saved: [], questions: [], running: 0, peak: 0 };
     const context = vm.createContext({
-        ndText, URL, Uint8Array, JSON, console: { warn() {} },
+        ndText, URL, Uint8Array, JSON, console: { log() {}, warn() {} }, clearTimeout, Date,
+        setTimeout: (callback, ms) => setTimeout(callback, ms / 1000),
         Config: { retry: 2, imageThread: 4, ...config },
         Storage: { rule: { comic: true, ...rule }, book: { title: 'Truyện: A', writer: 'B' } },
         window: { Blob }, xhr: { waitWhilePaused: async () => {} },
@@ -33,6 +34,7 @@ function createComic({ rule = {}, config = {}, respond, answers = [] }) {
             setImmediate(() => {
                 log.running--;
                 const result = respond(url);
+                if (result === 'stall') return;
                 onload(typeof result === 'number' ? { status: result } : { status: 200, response: result.buffer });
             });
         },
@@ -64,7 +66,7 @@ test('images download in parallel within the limit and carry the chapter as refe
     assert.equal(result.missingImages, 0);
     assert.equal(log.peak, 3);
     assert.ok(log.requests.every((request) => request.referer === 'https://comic.test/1'));
-    assert.deepEqual(progress.at(-1), [12, 12]);
+    assert.deepEqual(progress.at(-1), [12, 12, 48]);
 });
 
 test('each chapter becomes one CBZ named by its catalog position', async () => {
@@ -100,6 +102,26 @@ test('refused links are replaced once by fresh ones, without repeating the old l
     });
     assert.equal((await context.exportComic([chapter(1, ['a', 'b'])], {}, true)).missingImages, 0);
     assert.deepEqual(log.requests.map((request) => request.url), ['https://img.test/1/a', 'https://img.test/1/b', 'https://new.test/b']);
+});
+
+test('a hung connection is dropped, reopened once, then replaced by a link from another server', async () => {
+    const { context, log } = createComic({
+        rule: { refreshImages: async () => '<img data-src="https://new.test/a">' },
+        config: { retry: 5 },
+        respond: (url) => (url.startsWith('https://img.test') ? 'stall' : JPEG),
+    });
+    assert.equal((await context.exportComic([chapter(1, ['a'])], {}, true)).missingImages, 0);
+    assert.deepEqual(log.requests.map((request) => request.url), ['https://img.test/1/a', 'https://img.test/1/a', 'https://new.test/a']);
+});
+
+test('a chapter is reported complete only after its file is saved', async () => {
+    const { context, log } = createComic({ respond: () => JPEG });
+    const seen = [];
+    await context.exportComic([chapter(1, ['a', 'b']), chapter(2, ['a'])], {
+        onGroupProgress: (group, status) => seen.push(`${group.chapter.catalogOrder} ${status} ${log.saved.length}`),
+    }, true);
+    assert.deepEqual(seen.filter((entry) => entry.includes('load ')), ['1 load 1', '2 load 2']);
+    assert.equal(seen.filter((entry) => entry.startsWith('1 downloading')).length, 3);
 });
 
 test('missing images are reported, retried on request and listed when saved anyway', async () => {
@@ -186,11 +208,13 @@ test('MangaDex: picks one group per chapter, skips external chapters and builds 
             item(10, '1', 'Small'), item(11, '1', 'Big'), item(12, '2', 'Big'),
             item(13, '3', 'Big', { externalUrl: 'https://x.test' }), item(14, null, 'Big', { title: 'Extra' }),
         ] },
-        [`/at-home/server/${id(11)}`]: { baseUrl: 'https://node.test', chapter: { hash: 'h', data: ['1.png', '2.png'] } },
+        [`/at-home/server/${id(11)}`]: { baseUrl: 'https://node.test', chapter: { hash: 'h', data: ['1.png', '2.png'], dataSaver: ['a.jpg', 'b.jpg'] } },
     };
     const requests = [];
     const reports = [];
+    const config = {};
     const rule = loadRule('0193-mangadex-org.rule.js', {
+        Config: config,
         location: { pathname: `/title/${id(1)}/slug` }, uiLanguage: 'vi', Intl,
         showCustomConfirm: async (message, buttons) => buttons[0].toLowerCase(),
         xhr: { sync: async (url) => {
@@ -205,6 +229,8 @@ test('MangaDex: picks one group per chapter, skips external chapters and builds 
     assert.equal(requests.at(-1).searchParams.get('translatedLanguage[]'), 'vi');
     const { content } = await rule.deal(chapters[0]);
     assert.deepEqual(getUrls(content), ['https://node.test/data/h/1.png', 'https://node.test/data/h/2.png']);
+    config.imageSaver = true;
+    assert.deepEqual(getUrls((await rule.deal(chapters[0])).content), ['https://node.test/data-saver/h/a.jpg', 'https://node.test/data-saver/h/b.jpg']);
     const report = { ok: true, bytes: 5, duration: 9, responseHeaders: 'x-cache: HIT' };
     rule.onImage({ url: 'https://uploads.mangadex.org/a', ...report });
     rule.onImage({ url: 'https://node.test/a', ...report });
