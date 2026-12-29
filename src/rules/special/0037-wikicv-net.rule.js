@@ -507,7 +507,7 @@
                 intro: '.book-desc-detail',
                 cover: (doc) => absoluteUrl(doc.querySelector('.cover-wrapper img')?.getAttribute('src')),
                 thread: 1,
-                minDelay: 4000,
+                minDelay: 2000,
                 getChapters: async (doc = document) => {
                     // Reuse the UTF-8 book page just read for metadata, once per refresh.
                     const bookDoc = infoDoc || await getBookPageDoc(doc);
