@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.5.448.47",
+    "vi": [
+      "Thêm hỗ trợ <b>思兔閱讀</b> (sto9.com): lấy đủ mục lục và bỏ dòng quảng cáo web chèn trong chương (#67)."
+    ],
+    "en": [
+      "Added support for <b>思兔閱讀</b> (sto9.com): reads the full catalog and removes the site's ad line from chapters (#67)."
+    ],
+    "zh": [
+      "新增支持 <b>思兔閱讀</b> (sto9.com)：读取完整目录，并去除正文中插入的网站广告 (#67)。"
+    ]
+  },
+  {
     "version": "3.5.448.46",
     "vi": [
       "<b>Tốc độ và thử lại</b> có thêm mục <b>Riêng web này</b>: đặt số riêng cho từng web, ô để trống thì dùng số chung.",

@@ -10,6 +10,7 @@ const rules = {
     shuku: 'src/rules/special/0006-52shuku-vip.rule.js',
     wenku: 'src/rules/special/0145-256wenku-com.rule.js',
     ilwxs: 'src/rules/special/0192-ilwxs-com.rule.js',
+    sto9: 'src/rules/special/0194-sto9-com.rule.js',
 };
 
 const ndText = (text, ...args) => text.replace(/\{(\d+)\}/g, (_, i) => args[i]);
@@ -409,4 +410,35 @@ test('ilwxs.com fails on an empty catalog page and on the "still being typed" no
     assert.equal(rule.contentCheck(chapter('晶莹剔透的露水')), true);
     assert.equal(rule.contentCheck(chapter('本章节内容正在手打中，当您看到这段文字')), false);
     assert.equal(rule.contentCheck(chapter(null)), false);
+});
+
+test('sto9.com recognizes book, catalog and chapter pages but not the end page', () => {
+    const load = (page, host = 'sto9.com') => loadRule('sto9', `https://${host}${page}`).rule;
+    assert.equal(load('/book/2522.html').filter(), 1);
+    assert.equal(load('/book/2522/index.html').filter(), 1);
+    assert.equal(load('/txt/2522/808538.html').filter(), 2);
+    assert.equal(load('/txt/2522/end.html').filter(), 0);
+    assert.equal(load('/').filter(), 0);
+    assert.equal(load('/book/2522.html', 'sto9.com.example').filter(), 0);
+    assert.equal(load('/book/2522.html').infoPage(), '');
+    assert.equal(load('/txt/2522/808538.html').infoPage(), 'https://sto9.com/book/2522.html');
+});
+
+test('sto9.com reads the full catalog from its list endpoint and rejects an empty one', async () => {
+    let requested;
+    let links = [anchor(' First ', 'https://sto9.com/txt/7/1.html'), anchor('First again', '/txt/7/1.html'),
+        anchor('Other book', '/txt/8/2.html'), anchor('Last', '/txt/7/3.html')];
+    const { rule } = loadRule('sto9', 'https://sto9.com/txt/7/3.html', {
+        fetchDoc: async (url) => {
+            requested = url;
+            return { querySelectorAll: () => links };
+        },
+    });
+    const chapters = await rule.getChapters();
+    assert.equal(requested, 'https://sto9.com/ajax_novels/chapterlist/7.html');
+    assert.deepEqual(Array.from(chapters, ({ title, url }) => [title, url]), [
+        ['First', 'https://sto9.com/txt/7/1.html'], ['Last', 'https://sto9.com/txt/7/3.html'],
+    ]);
+    links = [];
+    await assert.rejects(rule.getChapters(), /sto9\.com/);
 });

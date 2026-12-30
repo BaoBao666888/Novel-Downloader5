@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-28",
+  "updatedAt": "2026-12-30",
   "source": "src/rules/special",
   "sites": [
     {
@@ -1746,6 +1746,16 @@
       "kind": "special",
       "domains": [
         "mangadex.org"
+      ]
+    },
+    {
+      "name": "思兔閱讀 (sto9.com)",
+      "ruleName": "思兔閱讀 (sto9.com)",
+      "file": "src/rules/special/0194-sto9-com.rule.js",
+      "kind": "special",
+      "domains": [
+        "sto9.com",
+        "www.sto9.com"
       ]
     }
   ]
