@@ -3753,6 +3753,14 @@
     "MangaDex: Không có chương nào đọc được trên web này.": {
       "en": "MangaDex: No chapters can be read on this site.",
       "zh": "MangaDex：本站没有可阅读的章节。"
+    },
+    "sto9.com: Không tìm thấy nội dung chương.": {
+      "en": "sto9.com: Chapter content not found.",
+      "zh": "sto9.com：未找到章节内容。"
+    },
+    "sto9.com: Không tìm thấy chương trong mục lục.": {
+      "en": "sto9.com: No chapters found in the catalog.",
+      "zh": "sto9.com：目录中未找到章节。"
     }
   }
 }
