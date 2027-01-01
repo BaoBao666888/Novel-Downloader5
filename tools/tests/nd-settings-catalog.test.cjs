@@ -67,7 +67,7 @@ test('TXT and ZIP omit only the synopsis when disabled and include it by default
     const Config = {};
     let output;
     const exporters = vm.runInNewContext(source + '\ndownloadTo', {
-        ndText,
+        ndText, applyTitleTemplate: (template, title) => title,
         Storage: { rule: {}, book }, Config, window: { Blob }, getDownloadCredit: () => ({}),
         download: data => { output = data; },
         JSZip: class {

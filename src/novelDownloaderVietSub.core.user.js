@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.47
+// @version     3.5.448.48
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -2022,6 +2022,231 @@ function decryptDES(encrypted, key, iv) {
         GM_setValue('config', { ...Config, ...globalSpeed });
     }
 
+    // === Mẫu đổi tên tiêu đề chương trong TXT ===
+    const TITLE_TAG_PATTERN = /\{(order|title|name)\}/;
+
+    function getTitleTagLabel(tag) {
+        if (tag === 'order') return ndText('Số thứ tự');
+        return tag === 'title' ? ndText('Tên gốc') : ndText('Tên bỏ số chương');
+    }
+
+    // "第12章 初遇", "Chương 12: Sơ ngộ", "12. Sơ ngộ" => phần tên phía sau.
+    function stripChapterNumber(title) {
+        const number = '[\\d０-９〇零一二三四五六七八九十百千万萬两兩]+';
+        const gap = '[\\s:：.．、,，\\-–—_]';
+        return String(title || '').trim().replace(new RegExp(
+            `^(?:正文\\s*)?(?:第\\s*${number}\\s*(?:章|[节節回话話集](?=${gap}|$))|(?:chương|chapter)\\s*\\d+(?![\\d.]*\\d)|\\d+\\s*[.．、:：](?!\\d))${gap}*`, // i18n-ignore
+            'i'
+        ), '');
+    }
+
+    function applyTitleTemplate(template, title, order) {
+        if (!template) return title;
+        const name = stripChapterNumber(title);
+        // Chương không có tên riêng thì bỏ luôn dấu nối đứng trước, ví dụ "Chương 12: " còn "Chương 12".
+        const source = name ? template : template.replace(/[\s:：.、\-–—_]*\{name\}/g, '');
+        const values = { title, order, name };
+        return source.replace(/\{(.*?)\}/g, (all, tag) => (Object.hasOwn(values, tag) ? String(values[tag]) : all)).trim() || title;
+    }
+
+    // Danh sách mẫu lưu riêng khỏi config để tab khác lưu cài đặt không ghi đè mất mẫu mới.
+    function getTitleTemplates() {
+        const saved = GM_getValue('titleTemplates', null) || [ndText('Chương {order}: {name}'), '#{order} {title}'];
+        const active = Config.titleRename;
+        return active && !saved.includes(active) ? [active, ...saved] : saved;
+    }
+
+    // previous rỗng là thêm mới, next rỗng là xóa. Mẫu vừa lưu được dùng luôn.
+    function saveTitleTemplate(previous, next) {
+        const templates = getTitleTemplates().slice();
+        const index = templates.indexOf(previous);
+        if (index === -1) templates.push(next);
+        else templates[index] = next;
+        GM_setValue('titleTemplates', [...new Set(templates.filter(Boolean))]);
+        Config.titleRename = next;
+        saveConfig();
+    }
+
+    function renderTitleTemplate(target, template) {
+        target.replaceChildren(...template.split(TITLE_TAG_PATTERN).map((part, index) => {
+            const node = document.createElement('span');
+            node.className = index % 2 ? 'nd-tag' : 'nd-rename-literal';
+            if (index % 2) node.dataset.tone = part === 'order' ? 'info' : 'success';
+            node.textContent = index % 2 ? getTitleTagLabel(part) : part;
+            return node;
+        }).filter((node) => node.textContent));
+    }
+
+    function renderTitlePreview(target, template, titles) {
+        target.replaceChildren(...titles.map((title, index) => {
+            const row = document.createElement('div');
+            row.className = 'nd-rename-sample';
+            const before = document.createElement('span');
+            before.className = 'nd-muted';
+            before.textContent = title;
+            const arrow = document.createElement('span');
+            arrow.className = 'nd-muted';
+            arrow.textContent = '→';
+            const after = document.createElement('strong');
+            after.textContent = applyTitleTemplate(template, title, index + 1);
+            row.append(before, arrow, after);
+            return row;
+        }));
+    }
+
+    function openTitleTemplateEditor({ template = '', titles, onSave }) {
+        const root = getNovelDownloaderUIRoot(true) || document.body;
+        const { icon } = window.NDUITheme;
+        const modal = document.createElement('div');
+        modal.className = 'nd-modal is-top is-visible';
+        modal.innerHTML = [
+            `<section class="nd-window is-small" role="dialog" aria-modal="true" aria-label="${template ? 'Sửa mẫu tên chương' : 'Tạo mẫu tên chương'}">`,
+            `  <header class="nd-window-head"><h2 class="nd-window-title">${template ? 'Sửa mẫu tên chương' : 'Tạo mẫu tên chương'}</h2>`,
+            '    <button type="button" class="nd-close" data-action="close" aria-label="Đóng">×</button></header>',
+            '  <div class="nd-window-body is-stack">',
+            '    <div class="nd-rename-insert"><span class="nd-muted">Bấm thẻ để chèn:</span>',
+            ...['order', 'title', 'name'].map((tag) => `<button type="button" data-tag="${tag}">${icon('plus')}${ndEscapeHtml(getTitleTagLabel(tag))}</button>`),
+            '    </div>',
+            '    <div class="nd-rename-editor" role="group" aria-label="Mẫu tên chương"></div>',
+            '    <div class="nd-rename-preview" data-role="preview" aria-live="polite"></div>',
+            '  </div>',
+            '  <footer class="nd-window-foot">',
+            template ? `    <button type="button" class="danger" data-action="delete">${icon('trash')}<span>Xóa</span></button>` : '',
+            '    <button type="button" data-action="close">Hủy</button>',
+            `    <button type="button" class="primary" data-action="save">${icon('check')}<span>Lưu và dùng</span></button>`,
+            '  </footer>',
+            '</section>'
+        ].join('');
+        localizeTemplate(modal);
+        root.appendChild(modal);
+
+        // parts luôn xen kẽ chữ, thẻ, chữ, thẻ, chữ: vị trí chẵn là ô gõ chữ, vị trí lẻ là thẻ.
+        const editor = modal.querySelector('.nd-rename-editor');
+        let parts = [''];
+        let caret = { index: 0, offset: 0 };
+        const getValue = () => parts.map((part, index) => (index % 2 ? `{${part}}` : part)).join('');
+        const syncPreview = () => {
+            renderTitlePreview(modal.querySelector('[data-role="preview"]'), getValue(), titles);
+            modal.querySelector('[data-action="save"]').disabled = !getValue().trim();
+        };
+        const render = (focus = true) => {
+            editor.replaceChildren(...parts.map((part, index) => {
+                if (index % 2) {
+                    const chip = document.createElement('button');
+                    chip.type = 'button';
+                    chip.className = 'nd-tag';
+                    chip.dataset.tone = part === 'order' ? 'info' : 'success';
+                    chip.dataset.remove = String(index);
+                    chip.title = ndText('Bỏ thẻ {0}', getTitleTagLabel(part));
+                    chip.setAttribute('aria-label', chip.title);
+                    chip.textContent = `${getTitleTagLabel(part)} ×`;
+                    return chip;
+                }
+                const box = document.createElement('label');
+                box.className = 'nd-rename-text';
+                box.dataset.value = part;
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.size = 1;
+                input.value = part;
+                input.autocomplete = 'off';
+                input.spellcheck = false;
+                input.dataset.index = String(index);
+                input.setAttribute('aria-label', ndText('Chữ gõ thêm'));
+                box.append(input);
+                return box;
+            }));
+            if (focus) {
+                const input = editor.querySelector(`[data-index="${caret.index}"]`);
+                input.focus();
+                input.setSelectionRange(caret.offset, caret.offset);
+            }
+            syncPreview();
+        };
+        const load = (value, focus) => {
+            parts = value.split(TITLE_TAG_PATTERN);
+            caret = { index: parts.length - 1, offset: parts[parts.length - 1].length };
+            render(focus);
+        };
+        const removeTag = (index) => {
+            caret = { index: index - 1, offset: parts[index - 1].length };
+            parts.splice(index - 1, 3, parts[index - 1] + parts[index + 1]);
+            render();
+        };
+        const insertTag = (tag) => {
+            const input = editor.querySelector(`[data-index="${caret.index}"]`);
+            parts.splice(caret.index, 1, input.value.slice(0, input.selectionStart), tag, input.value.slice(input.selectionEnd));
+            caret = { index: caret.index + 2, offset: 0 };
+            render();
+        };
+        const close = () => modal.remove();
+        const save = (next) => {
+            saveTitleTemplate(template, next);
+            close();
+            onSave();
+        };
+
+        editor.addEventListener('focusin', ({ target }) => {
+            if (target.dataset.index) caret.index = Number(target.dataset.index);
+        });
+        const onText = ({ target }) => {
+            const index = Number(target.dataset.index);
+            parts[index] = target.value;
+            target.parentElement.dataset.value = target.value;
+            // Gõ hoặc dán thẳng {order}, {title}, {name} cũng thành thẻ.
+            if (TITLE_TAG_PATTERN.test(target.value)) {
+                const added = target.value.split(TITLE_TAG_PATTERN);
+                parts.splice(index, 1, ...added);
+                caret = { index: index + added.length - 1, offset: added[added.length - 1].length };
+                render();
+                return;
+            }
+            syncPreview();
+        };
+        editor.addEventListener('input', (event) => { if (!event.isComposing) onText(event); });
+        editor.addEventListener('compositionend', onText);
+        modal.addEventListener('keydown', (event) => {
+            event.stopPropagation(); // Nhiều web truyện lật chương bằng phím mũi tên.
+            if (event.isComposing) return;
+            if (event.key === 'Escape') {
+                close();
+                return;
+            }
+            const input = event.target;
+            if (!input.dataset.index) return;
+            const index = Number(input.dataset.index);
+            const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
+            const atEnd = input.selectionStart === input.value.length;
+            const move = (next, offset) => {
+                caret = { index: next, offset };
+                const target = editor.querySelector(`[data-index="${next}"]`);
+                target.focus();
+                target.setSelectionRange(offset, offset);
+            };
+            if (event.key === 'Enter' && getValue().trim()) save(getValue().trim());
+            else if (event.key === 'Backspace' && atStart && index > 0) removeTag(index - 1);
+            else if (event.key === 'Delete' && atEnd && index < parts.length - 1) removeTag(index + 1);
+            else if (event.key === 'ArrowLeft' && atStart && index > 0) move(index - 2, parts[index - 2].length);
+            else if (event.key === 'ArrowRight' && atEnd && index < parts.length - 1) move(index + 2, 0);
+            else return;
+            event.preventDefault();
+        });
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) {
+                close();
+                return;
+            }
+            const button = event.target.closest('button');
+            if (!button) return;
+            if (button.dataset.tag) insertTag(button.dataset.tag);
+            else if (button.dataset.remove) removeTag(Number(button.dataset.remove));
+            else if (button.dataset.action === 'save') save(getValue().trim());
+            else if (button.dataset.action === 'delete') save('');
+            else close();
+        });
+        load(template, !window.matchMedia('(pointer:coarse)').matches);
+    }
+
     // ============================================================================
     // Optional Local Model Cleanup Client
     // ============================================================================
@@ -3675,12 +3900,16 @@ function decryptDES(encrypted, key, iv) {
             '        <option value="sc">Giản thể</option>',
             '        <option value="tc">Phồn thể</option>',
             '      </select></label>',
-            '      <label class="nd-field"><span title="{title} Đại diện cho tiêu đề ban đầu\n{order} đại diện cho chương\neg:#{order} {title}\n Để trống để không đổi tên nó">Đối với TEXT: Đổi tên tiêu đề chương</span><input type="text" name="titleRename"></label>',
             '      <label class="nd-field"><span title="Lưu ý về Auto: Nếu chỉ có một đoạn văn bản giữa tất cả các dòng trống thì loại bỏ các dòng trống, nếu không thì giữ nguyên">Loại bỏ dòng trống</span><select name="removeEmptyLine">',
             '        <option value="auto">Auto</option>',
             '        <option value="remove">Loại bỏ tất cả dòng trống</option>',
             '        <option value="keep">Giữ tất cả dòng trống</option>',
             '      </select></label>',
+            '    </div>',
+            '    <div class="nd-rename">',
+            '      <span title="Chỉ áp dụng cho file TXT\nSố thứ tự đếm từ chương đầu tiên được tải">TXT: đổi tên tiêu đề chương</span>',
+            '      <div name="title-templates" class="nd-rename-list" role="group" aria-label="TXT: đổi tên tiêu đề chương"></div>',
+            '      <div name="title-preview" class="nd-rename-preview"></div>',
             '    </div>',
             '    <div class="nd-main-checks">',
             '      <label class="nd-check"><input type="checkbox" name="includeIntro"><span>Kèm văn án trong TXT và ZIP</span></label>',
@@ -4096,6 +4325,7 @@ function decryptDES(encrypted, key, iv) {
 
                 const batchCount = String(container.find('[name="batch"]').val() || '').split('\n').filter((line) => line.trim()).length;
                 if (batchCount) container.find('[name="range-summary"]').text(ndText('{0} URL hàng loạt', batchCount));
+                syncTitleTemplates();
             };
 
             const closePicker = () => picker.classList.remove('is-visible');
@@ -4259,6 +4489,63 @@ function decryptDES(encrypted, key, iv) {
             saveRuleSpeed({});
             syncSpeedUi();
         });
+        // Ví dụ lấy từ chính các chương sắp tải, chưa có mục lục thì dùng tên mẫu.
+        const getSampleTitles = (count) => {
+            const showVip = container.find('[name="config"] [name="vip"]').prop('checked');
+            const titles = parseChapterRange(container.find('[name="limit"] [name="range"]').val(), chapters ? chapters.length : 0).indexes
+                .map((index) => chapters[index]).filter((chapter) => chapter.title && (showVip || !chapterIsVip(chapter)))
+                .slice(0, count).map((chapter) => chapter.title);
+            return titles.length ? titles : ['第1章 初遇', '第2章 重逢', '第3章'].slice(0, count);
+        };
+        function syncTitleTemplates() {
+            const active = Config.titleRename || '';
+            const chip = (value, className = '') => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = className;
+                button.dataset.template = value;
+                button.setAttribute('aria-pressed', String(value === active));
+                if (value) renderTitleTemplate(button, value);
+                else button.textContent = ndText('Giữ nguyên');
+                return button;
+            };
+            const tool = (action, label, iconName) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'ghost nd-icon-btn';
+                button.dataset.action = action;
+                button.title = label;
+                button.setAttribute('aria-label', label);
+                button.innerHTML = icon(iconName);
+                return button;
+            };
+            const addButton = tool('add', ndText('Tạo mẫu tên chương'), 'plus');
+            addButton.classList.remove('nd-icon-btn');
+            addButton.append(ndText('Tạo mẫu'));
+            container.find('[name="title-templates"]')[0].replaceChildren(
+                chip(''), ...getTitleTemplates().map((template) => chip(template)), addButton
+            );
+            const preview = container.find('[name="title-preview"]')[0];
+            preview.hidden = !active;
+            if (!active) return;
+            renderTitlePreview(preview, active, getSampleTitles(1));
+            preview.append(tool('edit', ndText('Sửa mẫu tên chương'), 'edit'));
+        }
+        container.find('.nd-rename').on('click', 'button[data-template],button[data-action]', (event) => {
+            const { template, action } = event.currentTarget.dataset;
+            if (action) {
+                openTitleTemplateEditor({
+                    template: action === 'edit' ? Config.titleRename : '',
+                    titles: getSampleTitles(3),
+                    onSave: syncTitleTemplates,
+                });
+                return;
+            }
+            Config.titleRename = template;
+            saveConfig();
+            syncTitleTemplates();
+            [...container.find('[data-template]')].find((button) => button.dataset.template === template).focus();
+        });
         container.find('[name="config"]').find('input,select,textarea').not('[name="batch"]').not(speedInputs).on('change', function (e) {
             const { name } = e.target;
             let value = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? (e.target.value || this.placeholder) * 1 : (e.target.value || e.target.placeholder);
@@ -4278,6 +4565,7 @@ function decryptDES(encrypted, key, iv) {
                 if (chapters) syncConsoleButtons();
                 syncCustomRuleEditorUi(container);
                 syncSpeedUi();
+                syncTitleTemplates();
                 updateDownloadDirUI();
                 container.find('[name="mode"]').text(ndText(Storage.mode === 1 ? 'Chế độ mục lục' : 'Chế độ chương'));
             }
@@ -4293,6 +4581,7 @@ function decryptDES(encrypted, key, iv) {
         });
         syncCustomRuleEditorUi(container);
         syncSpeedUi();
+        syncTitleTemplates();
 
         // === Chọn thư mục lưu (File System Access + IDB lưu handle) ===
         Storage.downloadDirHandle = Storage.downloadDirHandle || null;
@@ -5582,6 +5871,25 @@ function decryptDES(encrypted, key, iv) {
             '.novel-downloader-v3 .nd-speed-label{display:flex;align-items:center;justify-content:space-between;gap:6px;}',
             '.novel-downloader-v3 .nd-speed-label .nd-tag{flex:none;}',
             '.novel-downloader-v3 .nd-main-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));align-items:end;gap:10px 16px;}',
+            '.novel-downloader-v3 .nd-rename{display:grid;gap:7px;}',
+            '.novel-downloader-v3 .nd-rename>span{justify-self:start;font-weight:600;}',
+            '.nd-rename-list,.nd-rename-insert{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}',
+            '.nd-rename-list [data-template]{flex-wrap:wrap;justify-content:flex-start;gap:0;border-color:var(--nd-ui-line);font-weight:400;text-align:left;}',
+            '.novel-downloader-v3 .nd-rename-list [aria-pressed="true"]{border-color:var(--nd-ui-accent);background:var(--nd-ui-bg);box-shadow:inset 0 0 0 1px var(--nd-ui-accent);}',
+            '.nd-rename-literal{white-space:pre-wrap;overflow-wrap:anywhere;}',
+            '.nd-rename-preview{display:grid;gap:6px;padding:8px 12px;border-radius:var(--nd-ui-radius);background:var(--nd-ui-bg-soft);}',
+            '.novel-downloader-v3 .nd-rename-preview{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:2px 2px 2px 12px;}',
+            '.nd-rename-sample{display:flex;flex-wrap:wrap;gap:0 8px;overflow-wrap:anywhere;}',
+            '.nd-rename-sample>*{min-width:0;}',
+            '.nd-rename-insert .nd-icon{width:15px;height:15px;}',
+            '.nd-rename-insert button{padding:4px 10px 4px 7px;gap:4px;border-radius:99px;}',
+            '.nd-rename-editor{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;min-height:44px;padding:5px 8px;border:1px solid var(--nd-ui-line-strong);border-radius:var(--nd-ui-radius);font-size:16px;}',
+            '.nd-rename-editor:focus-within{outline:2px solid var(--nd-ui-accent);outline-offset:1px;}',
+            '.nd-rename-editor .nd-tag{min-height:28px;border:0;font-size:13px;}',
+            '.nd-rename-text{position:relative;display:inline-grid;min-width:14px;max-width:100%;min-height:30px;align-items:center;cursor:text;}',
+            '.nd-rename-text:last-child{flex:1 1 auto;}',
+            '.nd-rename-text::after{content:attr(data-value);padding:0 3px;white-space:pre;overflow:hidden;visibility:hidden;}',
+            '.nd-rename-text input{position:absolute;inset:0;width:100%;min-width:0;min-height:30px;padding:0 3px;border:0;background:none;font-size:16px;outline:none!important;}',
             '.novel-downloader-v3 .nd-main-sentence input{display:inline-block;width:64px;margin:0 2px;}',
             '.novel-downloader-v3 .nd-main-foot{flex:none;display:grid;gap:12px;padding:12px 18px;border-top:1px solid var(--nd-ui-line);background:var(--nd-ui-bg-soft);}',
             '.novel-downloader-v3 [name="progress"]{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;}',
@@ -6500,13 +6808,7 @@ function decryptDES(encrypted, key, iv) {
                     continue;
                 }
                 order++;
-                if (Config.titleRename) {
-                    title = Config.titleRename.replace(/\{(.*?)\}/g, (all, group1) => {
-                        if (group1 === 'title') return title;
-                        if (group1 === 'order') return String(order);
-                        return all;
-                    });
-                }
+                title = applyTitleTemplate(Config.titleRename, title, order);
                 all.push(`${title}\n${content || ''}\n`);
             }
             all = all.join('\n');

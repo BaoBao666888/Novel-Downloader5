@@ -325,7 +325,7 @@ test('Chang Pei selects the full introduction in both toggle states', () => {
 test('TXT prints volume headings once and numbers only chapters', async () => {
     const text = core.slice(core.indexOf('text: async (chapters) =>', core.indexOf('const downloadTo =')), core.indexOf('epub: async (chapters, options'));
     let output;
-    const save = vm.runInNewContext('({' + text + '}).text', {
+    const save = vm.runInNewContext(`${declaration('stripChapterNumber')}\n${declaration('applyTitleTemplate')}\n({${text}}).text`, {
         ndText,
         window: { Blob }, Storage: { book: { title: 'Book' } }, Config: { titleRename: '#{order} {title}' },
         download(blob) { output = blob; },

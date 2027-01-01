@@ -1,5 +1,20 @@
 [
   {
+    "version": "3.5.448.48",
+    "vi": [
+      "<b>TXT: đổi tên tiêu đề chương</b> lưu được nhiều mẫu: bấm mẫu để dùng, bấm thẻ rồi gõ chữ để tạo mẫu mới, có ví dụ trước và sau khi đổi.",
+      "Thêm thẻ <b>Tên bỏ số chương</b>: 第12章 初遇 có thể thành Chương 12: 初遇."
+    ],
+    "en": [
+      "<b>TXT: rename chapter titles</b> now keeps several templates: tap one to use it, or tap tags and type to build your own, with a before and after example.",
+      "New <b>Title without number</b> tag: 第12章 初遇 can become Chapter 12: 初遇."
+    ],
+    "zh": [
+      "<b>TXT：修改章节标题</b>可保存多个模板：点击即可使用，也可点击标签并输入文字来新建，并显示修改前后的示例。",
+      "新增<b>去掉章节号的标题</b>标签：第12章 初遇 可改为 12. 初遇。"
+    ]
+  },
+  {
     "version": "3.5.448.47",
     "vi": [
       "Thêm hỗ trợ <b>思兔閱讀</b> (sto9.com): lấy đủ mục lục và bỏ dòng quảng cáo web chèn trong chương (#67)."
