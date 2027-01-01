@@ -14,7 +14,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
 *   **Tùy chỉnh linh hoạt:** Cho phép cấu hình số luồng tải, thời gian chờ, định dạng tiêu đề, xử lý văn bản, v.v.
 *   **Hỗ trợ tải ảnh:** Có thể tải ảnh bìa và ảnh trong nội dung truyện khi xuất ra file EPUB.
 *   **Giao diện người dùng:** Cung cấp bảng điều khiển để dễ dàng cấu hình và bắt đầu quá trình tải.
-*   **Quản lý tải xuống:** Theo dõi queue/lịch sử, copy summary/lỗi, hủy hoặc retry task trong phiên hiện tại.
+*   **Quản lý tải xuống:** Theo dõi queue/lịch sử, copy summary/lỗi, hủy hoặc retry task trong phiên hiện tại, xóa nhiều mục một lượt và dọn nhanh bản tải dở cũ.
 *   **Bảng console trong UI:** Xem log/lỗi ngay trong giao diện script, có nút bật/tắt và copy.
 *   **Rule Editor:** Quản lý nhiều rule tùy chỉnh theo từng mục riêng, có toàn màn hình, panel thu gọn, tô màu code, phím tắt, format, tìm kiếm, kiểm tra dòng lỗi và autosave draft.
 *   **Danh sách web hỗ trợ:** Mở ngay trong UI, tải data từ repo và tìm nhanh theo domain hoặc tên rule.
@@ -47,7 +47,7 @@ Mã do repo phát triển dùng [AGPL-3.0-only](LICENSE). Mã và thư viện b�
 5.  **Chọn chương:** Bấm `Chọn chương` để mở danh sách chương trong popup. Nhập phạm vi như `1-25, 35, 50`. Dòng trạng thái sẽ báo số chương hợp lệ, còn thẻ chương thường/VIP được phân màu riêng. Bấm một thẻ rồi chọn `Lấy thử chap`, hoặc nhấp đúp thẻ để xem ngay title và nội dung. Nội dung xem thử được làm sạch giống file xuất. Nút `Copy chương` sao chép theo dạng `title\ncontent`.
 6.  **Bắt đầu tải:** Nhấn `TXT`, `ZIP` hoặc `EPUB` ở cuối bảng. Khi tải EPUB, chọn EPUB 2 để tương thích máy đọc cũ hoặc EPUB 3 cho metadata/nav hiện đại. Cả ba định dạng dùng tên file theo dạng `tên truyện__tác giả`. Nút `TM` tải rồi đưa truyện thẳng vào Thư viện của **TM Translate** (v3.5.5.21 trở lên, bật trên cùng trang). Gửi lại bộ đã có thì chỉ tải chương mới.
     *   Trên web truyện tranh, hàng nút là `CBZ`, `ZIP` và `EPUB`. `CBZ` lưu mỗi chương một file ngay khi đủ ảnh, hợp với bộ dài; nên chọn thư mục lưu trước để trình duyệt không hỏi từng file. Muốn cả bộ trong một file thì bật `Truyện tranh: gộp các chương vào 1 file CBZ` trong `Cài đặt nâng cao`. `ZIP` và CBZ gộp giữ mọi ảnh trong bộ nhớ đến khi tải xong, nên chỉ hợp với số chương vừa phải. Ảnh nào vẫn lỗi thì script hỏi thử lại hay lưu bản thiếu ảnh. Bản thiếu có file `thieu-anh.txt` ghi số trang và link. Mạng chậm thì bật `Truyện tranh: tải ảnh nén` trong `Cài đặt nâng cao` (dùng được với MangaDex).
-7.  **Theo dõi:** Theo dõi thanh tiến trình trên bảng điều khiển hoặc mở `Quản lý tải xuống` để xem queue/lịch sử. Bảng này có nút copy summary/lỗi, xóa lịch sử, xóa task treo và nạp lại task đã lưu khi tab bị đóng giữa chừng. Sau khi nạp, chọn lại phạm vi rồi bấm định dạng tải. Script không tự chạy phạm vi cũ.
+7.  **Theo dõi:** Theo dõi thanh tiến trình trên bảng điều khiển hoặc mở `Quản lý tải xuống` để xem queue/lịch sử. Bảng này có nút copy summary/lỗi, xóa lịch sử, xóa nhiều mục một lượt, dọn nhanh bản tải dở cũ và nạp lại task đã lưu khi tab bị đóng giữa chừng. Sau khi nạp, chọn lại phạm vi rồi bấm định dạng tải. Script không tự chạy phạm vi cũ.
 8.  **Lưu file:** Có thể dùng nút `Chọn thư mục lưu` để ghi trực tiếp bằng File System Access API. Nếu trình duyệt không hỗ trợ hoặc không cấp quyền, script tự fallback về hộp lưu mặc định của trình duyệt.
 
 ### Cấu trúc file EPUB
