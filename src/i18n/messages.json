@@ -188,10 +188,6 @@
       "en": "Group chapters by volume",
       "zh": "按卷分章"
     },
-    "Đối với TEXT: Đổi tên tiêu đề chương": {
-      "en": "TXT chapter title format",
-      "zh": "TXT 章节标题格式"
-    },
     "Loại bỏ dòng trống": {
       "en": "Blank lines",
       "zh": "空行处理"
@@ -760,10 +756,6 @@
       "en": "Applies only to missing rule fields: elementRemove, chapterPrev, chapterNext.",
       "zh": "仅补充规则中缺少的 elementRemove、chapterPrev、chapterNext。"
     },
-    "{title} Đại diện cho tiêu đề ban đầu\n{order} đại diện cho chương\neg:#{order} {title}\n Để trống để không đổi tên nó": {
-      "en": "{title} is the original title. {order} is the chapter number. Example: #{order} {title}. Leave blank to keep titles.",
-      "zh": "{title} 为原标题，{order} 为章节序号。例如 #{order} {title}。留空则不改名。"
-    },
     "Cần phải mua các chương VIP trước khi tải xuống\nNếu tính năng mua tự động được bật, tôi sẽ không chịu trách nhiệm về những tổn thất do tập lệnh này gây ra": {
       "en": "Purchase VIP chapters before downloading. If automatic purchases are enabled, you accept responsibility for any charges.",
       "zh": "请先购买 VIP 章节。如开启自动购买，相关费用由你承担。"
@@ -983,6 +975,66 @@
     "Chương có {0} ảnh.": {
       "en": "The chapter has {0} images.",
       "zh": "本章有 {0} 张图片。"
+    },
+    "TXT: đổi tên tiêu đề chương": {
+      "en": "TXT: rename chapter titles",
+      "zh": "TXT：修改章节标题"
+    },
+    "Chỉ áp dụng cho file TXT\nSố thứ tự đếm từ chương đầu tiên được tải": {
+      "en": "Applies to TXT files only\nNumbering starts at the first downloaded chapter",
+      "zh": "仅用于 TXT 文件\n序号从第一个下载的章节开始"
+    },
+    "Giữ nguyên": {
+      "en": "Keep original",
+      "zh": "保持原样"
+    },
+    "Số thứ tự": {
+      "en": "Number",
+      "zh": "序号"
+    },
+    "Tên gốc": {
+      "en": "Original title",
+      "zh": "原标题"
+    },
+    "Tên bỏ số chương": {
+      "en": "Title without number",
+      "zh": "去掉章节号的标题"
+    },
+    "Chương {order}: {name}": {
+      "en": "Chapter {order}: {name}",
+      "zh": "第{order}章 {name}"
+    },
+    "Tạo mẫu": {
+      "en": "New",
+      "zh": "新建"
+    },
+    "Tạo mẫu tên chương": {
+      "en": "New title template",
+      "zh": "新建标题模板"
+    },
+    "Sửa mẫu tên chương": {
+      "en": "Edit title template",
+      "zh": "编辑标题模板"
+    },
+    "Mẫu tên chương": {
+      "en": "Title template",
+      "zh": "标题模板"
+    },
+    "Bấm thẻ để chèn:": {
+      "en": "Tap to insert:",
+      "zh": "点击插入："
+    },
+    "Lưu và dùng": {
+      "en": "Save and use",
+      "zh": "保存并使用"
+    },
+    "Bỏ thẻ {0}": {
+      "en": "Remove {0}",
+      "zh": "移除{0}"
+    },
+    "Chữ gõ thêm": {
+      "en": "Your text",
+      "zh": "自定义文字"
     }
   },
   "Yêu cầu rule": {
