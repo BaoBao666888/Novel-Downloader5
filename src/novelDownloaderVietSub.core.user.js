@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name        novelDownloaderVietSub
 // @description Menu Download Novel hoặc nhấp đúp vào cạnh trái của trang để hiển thị bảng điều khiển
-// @version     3.5.448.48
+// @version     3.5.448.49
 // @author      dodying | BaoBao
 // @namespace   https://github.com/BaoBao666888/Novel-Downloader5
 // @supportURL  https://github.com/BaoBao666888/Novel-Downloader5/issues
@@ -15,7 +15,7 @@
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-ui-theme.js?v=1.2.0
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/download-vietnamese.js?v=1.3.9
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-console-panel.js?v=1.0.10
-// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.15
+// @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-download-manager.js?v=1.0.16
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/nd-file-save.js?v=1.0.3
 // @require     https://raw.githubusercontent.com/BaoBao666888/Novel-Downloader5/main/tools/nd-rule-editor/nd-rule-editor.js?v=1.1.6
 
@@ -33,6 +33,7 @@
 // @grant       GM_setValue
 // @grant       GM_getValue
 // @grant       GM_deleteValue
+// @grant       GM_listValues
 // @grant       GM_registerMenuCommand
 // @grant       GM_getResourceText
 // @grant       GM_addValueChangeListener
@@ -1732,6 +1733,7 @@ function decryptDES(encrypted, key, iv) {
         init();
         await showUI({ resumeRequest });
         updateNovelDownloaderLauncherVisibility();
+        if (!resumeRequest && isNovelDownloaderMainVisible()) downloadManager.suggestCleanup();
     }
 
     async function openNovelDownloaderManagerUi() {
@@ -6203,6 +6205,7 @@ function decryptDES(encrypted, key, iv) {
         init();
         await showUI({ resumeRequest });
         updateNovelDownloaderLauncherVisibility();
+        if (!resumeRequest && isNovelDownloaderMainVisible()) downloadManager.suggestCleanup();
     }
 
 

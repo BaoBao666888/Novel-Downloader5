@@ -1,5 +1,23 @@
 [
   {
+    "version": "3.5.448.49",
+    "vi": [
+      "<b>Quản lý tải xuống</b>: tick chọn nhiều mục để xóa một lượt, thêm nút <b>Dọn nhanh</b> và hiện dung lượng từng bản tải dở.",
+      "Khi bản tải dở chiếm từ 30 MB hoặc từ 20 mục, mở Novel Downloader sẽ hiện bảng nhắc dọn.",
+      "Giảm lag: dữ liệu cũ gọn hơn, tự xóa phần thừa không còn trong hàng đợi, bảng quản lý vẽ lại ít hơn khi đang tải."
+    ],
+    "en": [
+      "<b>Download manager</b>: tick several items to delete them at once, use the new <b>Quick clean</b> button, and see the size of each unfinished download.",
+      "When unfinished downloads reach 30 MB or 20 items, opening Novel Downloader suggests a cleanup.",
+      "Less lag: older data is stored more compactly, leftovers no longer in the queue are deleted, and the manager redraws less while downloading."
+    ],
+    "zh": [
+      "<b>下载管理器</b>：可勾选多项一次删除，新增<b>快速清理</b>按钮，并显示每个未完成下载的大小。",
+      "未完成下载达到 30 MB 或 20 项时，打开 Novel Downloader 会提示清理。",
+      "减少卡顿：旧数据更紧凑，自动删除队列中已不存在的残留数据，下载时管理器重绘更少。"
+    ]
+  },
+  {
     "version": "3.5.448.48",
     "vi": [
       "<b>TXT: đổi tên tiêu đề chương</b> lưu được nhiều mẫu: bấm mẫu để dùng, bấm thẻ rồi gõ chữ để tạo mẫu mới, có ví dụ trước và sau khi đổi.",

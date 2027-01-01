@@ -1292,17 +1292,9 @@
       "en": "Download manager",
       "zh": "下载管理器"
     },
-    "Đang tải & Đang chờ": {
-      "en": "Active and queued",
-      "zh": "下载中和等待中"
-    },
     "Chưa có gì trong hàng đợi.": {
       "en": "The queue is empty.",
       "zh": "队列为空。"
-    },
-    "Lịch sử Tương tác": {
-      "en": "Download history",
-      "zh": "下载历史"
     },
     "Chưa có lịch sử.": {
       "en": "No history yet.",
@@ -1552,10 +1544,6 @@
       "en": "Title: {0}",
       "zh": "标题：{0}"
     },
-    "[ND] Không thể cập nhật heartbeat trong Download Manager:": {
-      "en": "[ND] Could not update the Download Manager heartbeat:",
-      "zh": "[ND] 无法更新下载管理器心跳："
-    },
     "[ND] Lỗi thao tác download manager:": {
       "en": "[ND] Download manager action failed:",
       "zh": "[ND] 下载管理器操作出错："
@@ -1603,6 +1591,90 @@
     "Rule Editor": {
       "en": "Rule Editor",
       "zh": "规则编辑器"
+    },
+    "{0} mục": {
+      "en": "{0} items",
+      "zh": "{0} 项"
+    },
+    "[ND] Không thể dọn dữ liệu tải cũ:": {
+      "en": "[ND] Could not clean up old download data:",
+      "zh": "[ND] 无法清理旧下载数据："
+    },
+    "Đã xóa {0}.": {
+      "en": "Deleted {0}.",
+      "zh": "已删除 {0}。"
+    },
+    "{0} ngày gần đây": {
+      "en": "Last {0} day(s)",
+      "zh": "最近 {0} 天"
+    },
+    "Không giữ bản nào": {
+      "en": "Keep none",
+      "zh": "全部不保留"
+    },
+    "xóa {0}": {
+      "en": "delete {0}",
+      "zh": "删除 {0}"
+    },
+    "Nên dọn hàng đợi tải": {
+      "en": "Time to clean up the queue",
+      "zh": "建议清理下载队列"
+    },
+    "Dọn nhanh hàng đợi": {
+      "en": "Quick queue cleanup",
+      "zh": "快速清理队列"
+    },
+    "Đang giữ {0} tải dở.": {
+      "en": "Unfinished downloads kept: {0}.",
+      "zh": "保留的未完成下载：{0}。"
+    },
+    "Để nhiều dễ làm web bị lag.": {
+      "en": "Keeping many can slow down web pages.",
+      "zh": "保留过多容易使网页卡顿。"
+    },
+    "Giữ lại bản tải dở": {
+      "en": "Keep unfinished downloads from",
+      "zh": "保留未完成的下载"
+    },
+    "Bản bị xóa sẽ phải tải lại từ đầu. Truyện đang tải không bị xóa.": {
+      "en": "Deleted downloads must start over. Active downloads are not deleted.",
+      "zh": "删除后需从头下载。正在下载的作品不会被删除。"
+    },
+    "Để sau": {
+      "en": "Later",
+      "zh": "稍后"
+    },
+    "Tự chọn": {
+      "en": "Choose myself",
+      "zh": "自行选择"
+    },
+    "Dọn {0} mục": {
+      "en": "Clean up {0}",
+      "zh": "清理 {0} 项"
+    },
+    "Chọn tất cả": {
+      "en": "Select all",
+      "zh": "全选"
+    },
+    "Xóa mục đã chọn": {
+      "en": "Delete selected",
+      "zh": "删除所选"
+    },
+    "Dọn nhanh": {
+      "en": "Quick clean",
+      "zh": "快速清理"
+    },
+    "Xóa {0} mục": {
+      "en": "Delete {0}",
+      "zh": "删除 {0} 项"
+    },
+    "Đang tải, không xóa được": {
+      "en": "Downloading, cannot be deleted",
+      "zh": "正在下载，无法删除"
+    },
+    "Xóa {0}? Phần đã tải dở sẽ mất.": {
+      "en": "Delete {0}? The chapters saved so far will be lost.",
+      "zh": "删除 {0}？已下载的部分将丢失。"
     }
   },
   "Rule Editor": {

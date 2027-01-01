@@ -24,6 +24,7 @@ function openTab(store, stats = { written: 0, read: 0 }) {
             store.set(key, text);
         },
         GM_deleteValue: async (key) => { store.delete(key); },
+        GM_listValues: async () => [...store.keys()],
         GM_addValueChangeListener() {},
     });
     return window.NDDownloadManager.TaskManager;
@@ -118,4 +119,95 @@ test('downloads saved by older versions can be resumed and are converted', async
     await manager.saveResumeData(id, bookData(chapters));
     assert.equal(JSON.parse(store.get(HEAD_KEY + id)).chapters, undefined);
     assert.deepEqual(plain((await openTab(store).getResumeData(id)).chapters), chapters);
+});
+
+const legacyBook = (chapters) => JSON.stringify({ ...bookData(chapters), savedAt: new Date().toISOString() });
+
+test('bulk delete removes only the chosen tasks and all their data', async () => {
+    const store = new Map();
+    const manager = openTab(store);
+    const ids = [];
+    for (let i = 0; i < 4; i++) {
+        const { id } = await manager.createTask({});
+        await manager.saveResumeData(id, bookData(chapterList(25)));
+        ids.push(id);
+    }
+    await manager.finishTask(ids[3]);
+    await manager.setRuntimeState(ids[0], { status: 'downloading' });
+    assert.deepEqual(plain((await manager.getIdleTasks()).map((task) => task.id)), [ids[2], ids[1]]);
+
+    assert.equal((await manager.removeTasks([ids[1], ids[2], ids[3], 'unknown'])).length, 3);
+    const state = await manager.getState();
+    assert.deepEqual(plain(state.queue.map((task) => task.id)), [ids[0]]);
+    assert.equal(state.history.length, 0);
+    assert.ok(resumeKeys(store).length && resumeKeys(store).every((key) => key.startsWith(HEAD_KEY + ids[0])));
+});
+
+test('housekeeping deletes leftovers but never queued or running downloads', async () => {
+    const store = new Map();
+    const manager = openTab(store);
+    const { id } = await manager.createTask({});
+    await manager.saveResumeData(id, bookData(chapterList(25)));
+    const kept = resumeKeys(store);
+    // Running in another tab, but lost from the queue.
+    const lost = 'nd-1700000000000-abc123';
+    store.set(HEAD_KEY + lost, '{}');
+    await manager.setRuntimeState(lost, { status: 'downloading' });
+    store.set(HEAD_KEY + 'request', JSON.stringify({ taskId: id }));
+    const orphan = 'nd-1700000000001-abc123';
+    for (const suffix of ['', '_w1_0', '_w1_info']) store.set(HEAD_KEY + orphan + suffix, '{}');
+    store.set('nd_manager_runtime_' + orphan, 'null');
+    store.set('config', '{}');
+
+    await manager.housekeep();
+    assert.deepEqual([...store.keys()].filter((key) => key.includes(orphan)), []);
+    for (const key of [...kept, HEAD_KEY + lost, HEAD_KEY + 'request', 'config']) assert.ok(store.has(key), key);
+});
+
+test('old books are measured and stored once per chapter', async () => {
+    const store = new Map();
+    const manager = openTab(store);
+    const { id } = await manager.createTask({ meta: { resumeAvailable: true } });
+    const chapters = chapterList(40).map((chapter) => fill(chapter, 'x'.repeat(5000)));
+    store.set(HEAD_KEY + id, legacyBook(chapters));
+    const before = store.get(HEAD_KEY + id).length;
+
+    await manager.housekeep();
+    const size = (await manager.getState()).queue[0].meta.resumeSize;
+    assert.ok(size > 40 * 5000 * 2 && size < 40 * 5000 * 2.2, 'size ' + size);
+    const after = resumeKeys(store).reduce((sum, key) => sum + store.get(key).length, 0);
+    assert.ok(after < before * 0.6, before + ' -> ' + after);
+    assert.deepEqual(plain((await manager.getResumeData(id)).chapters), chapters);
+});
+
+test('updating one download does not reread other unfinished books', async () => {
+    const store = new Map();
+    const setup = openTab(store);
+    for (let i = 0; i < 5; i++) {
+        const { id } = await setup.createTask({ meta: { resumeAvailable: true } });
+        store.set(HEAD_KEY + id, legacyBook(chapterList(40).map((chapter) => fill(chapter, 'x'.repeat(5000)))));
+    }
+    const stats = { written: 0, read: 0 };
+    const manager = openTab(store, stats);
+    const { id } = await manager.createTask({});
+    stats.read = 0;
+    for (let i = 0; i < 20; i++) await manager.updateTask(id, { progress: { completed: i } });
+    assert.ok(stats.read < 200000, 'read ' + stats.read);
+});
+
+test('the saved state keeps only the newest errors but counts all of them', async () => {
+    const store = new Map();
+    const manager = openTab(store);
+    const { id } = await manager.createTask({});
+    for (let i = 1; i <= 150; i++) await manager.recordError(id, { title: 'c' + i, message: 'x'.repeat(2000) });
+    let [task] = (await manager.getState()).queue;
+    assert.equal(task.errors.length, 100);
+    assert.equal(task.errors[99].title, 'c150');
+    assert.equal(task.errors[99].message.length, 500);
+    assert.equal(task.errorCount, 150);
+    assert.equal(task.progress.failed, 150);
+    await manager.finishTask(id, 'completed_with_errors');
+    [task] = (await manager.getState()).history;
+    assert.equal(task.errors.length, 20);
+    assert.equal(task.errorCount, 150);
 });
